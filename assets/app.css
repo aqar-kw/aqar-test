@@ -397,3 +397,8 @@ body.has-db{padding-bottom:calc(var(--foot-h) + var(--db-h) + 16px)}
   body.r-guard .dbbar{bottom:0}
 }
 @media print{.dbbar{display:none!important}}
+.admin{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.admin .kpis.adm-k{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.admin .kpi b{display:block;font-size:26px}
+@media (max-width:620px){.admin .kpis.adm-k{grid-template-columns:repeat(2,minmax(0,1fr))}.admin .bar .acts{width:100%}.admin .bar .acts .btn{flex:1}}
+@media (max-width:900px){body.r-login .dbbar{bottom:0}}

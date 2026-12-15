@@ -2,7 +2,7 @@
 // مفتاح الخدمة يبقى هنا على الخادم فقط ولا يصل إلى الموقع أبداً.
 // الإجراءات:
 //   status        هل جُهّز النظام (يوجد صاحب نظام)؟
-//   bootstrap     أول حساب في النظام فقط: يصبح صاحب النظام ومدير أول منشأة
+//   bootstrap     أول حساب في النظام فقط: يصبح صاحب النظام (بلا منشأة)
 //   create_client صاحب النظام يفتح حساب عميل (منشأة + مديرها) بتجربة 3 أشهر
 //   add_member    مدير المنشأة يضيف موظفاً بدوره وعقاراته
 //   set_password  مدير المنشأة يغيّر كلمة سر موظف لا ينتمي لمنشأة أخرى
@@ -78,11 +78,11 @@ Deno.serve(async (req) => {
       if ((await saCount()) > 0) return fail('النظام مُجهّز مسبقاً', 403);
       if (!phone) return fail('رقم الجوال غير صحيح');
       if (!name) return fail('اكتب الاسم');
-      const orgName = String(b.org_name || '').trim().slice(0, 120); if (!orgName) return fail('اكتب اسم المنشأة');
+      // صاحب النظام حساب مستقل بلا منشأة، والعملاء يُفتحون من لوحته
       const u = await ensureUser(phone, b.password, name);
       await admin.from('profiles').update({ is_super_admin: true }).eq('id', u.id);
-      const org = await newOrg(orgName, b.org_kind, u.id);
-      return json({ ok: true, org_id: org });
+      await audit(null, 'bootstrap', 'profiles', u.id);
+      return json({ ok: true });
     }
 
     if (!caller) return fail('سجّل الدخول أولاً', 401);
@@ -92,6 +92,8 @@ Deno.serve(async (req) => {
       if (!phone) return fail('رقم الجوال غير صحيح');
       const orgName = String(b.org_name || '').trim().slice(0, 120); if (!orgName) return fail('اكتب اسم المنشأة');
       if (!name) return fail('اكتب اسم المدير');
+      const { data: sp } = await admin.from('profiles').select('is_super_admin').eq('phone', phone).maybeSingle();
+      if (sp?.is_super_admin) return fail('هذا جوال صاحب النظام. استخدم رقماً آخر لمدير العميل');
       const u = await ensureUser(phone, b.password, name);
       const org = await newOrg(orgName, b.org_kind, u.id);
       return json({ ok: true, org_id: org, existing_user: !u.created });
@@ -115,6 +117,8 @@ Deno.serve(async (req) => {
         const { count } = await admin.from('memberships').select('id', { count: 'exact', head: true }).eq('org_id', org_id).eq('active', true).neq('role', 'tenant');
         if ((count ?? 0) >= org.users_limit) return fail('وصلت حد المستخدمين في باقتك (' + org.users_limit + ')');
       }
+      const { data: sp } = await admin.from('profiles').select('is_super_admin').eq('phone', phone).maybeSingle();
+      if (sp?.is_super_admin) return fail('هذا جوال صاحب النظام، ولا يُضاف لمنشأة');
       const u = await ensureUser(phone, b.password, name);
       const { data: m, error } = await admin.from('memberships').insert({ org_id, user_id: u.id, role, prop_ids }).select('id').single();
       if (error) return fail(error.code === '23505' ? 'هذا المستخدم موجود في المنشأة' : 'تعذّر إضافة المستخدم');

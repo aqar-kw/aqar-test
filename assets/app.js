@@ -476,6 +476,8 @@ async function afterLogin(user) {
   if (p.error || m.error) { AU.step = 'login'; AU.err = 'تعذّر تحميل حسابك، حاول مرة أخرى'; await SB.auth.signOut(); route(); return; }
   AU.prof = p.data || {};
   AU.orgs = (m.data || []).filter(x => x.organizations).map(x => ({ ...x.organizations, role: x.role, propIds: x.prop_ids || [] })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  // صاحب النظام حساب مستقل: يفتح على لوحته، لا على منشأة
+  if (AU.prof.is_super_admin) { AU.step = 'admin'; AU.clients = null; route(); dbWatch(); return; }
   if (!AU.orgs.length) { AU.step = 'noorg'; route(); return; }
   let last = ''; try { last = localStorage.getItem(LS0 + '-org') || ''; } catch (e) {}
   const o = AU.orgs.find(x => x.id === last) || (AU.orgs.length === 1 ? AU.orgs[0] : null);
@@ -515,12 +517,11 @@ async function doBoot() {
   const v = k => ($('#b_' + k).value || '').trim(), ph = normPhone(v('phone'));
   if (!v('name')) return authErr('اكتب اسمك');
   if (!ph) return authErr('اكتب رقم الجوال صحيحاً (8 أرقام)');
-  if (!v('org')) return authErr('اكتب اسم المنشأة');
   if ($('#b_pass').value.length < 8) return authErr('كلمة السر 8 أحرف على الأقل');
   if ($('#b_pass').value !== $('#b_pass2').value) return authErr('كلمتا السر غير متطابقتين');
   authErr(''); authBusy(true);
   try {
-    await acctFn('bootstrap', { name: v('name'), phone: ph, org_name: v('org'), org_kind: $('#b_kind').value, password: $('#b_pass').value });
+    await acctFn('bootstrap', { name: v('name'), phone: ph, password: $('#b_pass').value });
     const { data, error } = await SB.auth.signInWithPassword({ email: ph + PHONE_DOM, password: $('#b_pass').value });
     if (error) throw new Error('أُنشئ الحساب، سجّل الدخول الآن');
     await afterLogin(data.user);
@@ -540,15 +541,14 @@ function vAuth() {
   const s = AU.step, err = `<div class="err" id="aerr" role="alert">${esc(AU.err)}</div>`, brand = esc(CFG.brandName || '');
   const wrap = h => `<div class="login card pad auth">${h}</div>`;
   if (s === 'loading') return wrap('<p class="mute" style="margin:0">جارٍ التحميل…</p>');
-  if (s === 'boot') return wrap(`<h1>تجهيز النظام لأول مرة</h1><p class="mute">هذا الحساب يكون حساب صاحب النظام، ومعه أول منشأة لك. هذه الشاشة تظهر مرة واحدة فقط، وبعدها يدخل الجميع بالجوال وكلمة السر.</p>
+  if (s === 'boot') return wrap(`<h1>تجهيز النظام لأول مرة</h1><p class="mute">هذا الحساب يكون حساب صاحب النظام، ومنه تفتح حسابات العملاء وتتابعها. هذه الشاشة تظهر مرة واحدة فقط، وبعدها يدخل الجميع بالجوال وكلمة السر.</p>
     <form class="form flat" id="bootForm" novalidate><label for="b_name">اسمك<input id="b_name" autocomplete="name" required></label>${phoneField('b_phone')}
-    <label for="b_org">اسم المنشأة<input id="b_org" required placeholder="مثال: مكتب الأمانة لإدارة العقارات"></label>
-    <label for="b_kind">نوع المنشأة<select id="b_kind"><option value="office">مكتب إدارة عقارات</option><option value="owner">مالك عقار</option></select></label>
     ${pwField('b_pass', 'كلمة السر (8 أحرف على الأقل)', 'new-password')}${pwField('b_pass2', 'تأكيد كلمة السر', 'new-password')}
     ${err}<button type="submit" class="btn big" data-t="إنشاء الحساب">إنشاء الحساب</button></form>`);
   if (s === 'orgs') return wrap(`<h1>اختر المنشأة</h1><p class="mute">حسابك مرتبط بأكثر من منشأة. بيانات كل منشأة منفصلة تماماً.</p>
     <div class="ulist">${AU.orgs.map(o => `<button class="urow" data-act="pickOrg" data-id="${esc(o.id)}"><span class="tb-av ink">${esc(initial(o.name))}</span><span><b>${esc(o.name)}</b><small>${esc(CROLES[o.role] || '')} · ${o.kind === 'office' ? 'مكتب إدارة عقارات' : 'مالك عقار'}</small></span></button>`).join('')}</div>
     <div class="acts" style="margin-top:14px"><button class="btn alt" data-act="logout">خروج</button></div>`);
+  if (s === 'admin') return vAdmin();
   if (s === 'noorg') return wrap(`<h1>حسابك غير مرتبط بمنشأة</h1><p class="mute">اطلب من مدير منشأتك إضافتك، أو تواصل مع الدعم الفني.</p><div class="acts"><button class="btn alt" data-act="logout">خروج</button></div>`);
   return wrap(`<h1>تسجيل الدخول</h1><p class="mute">${brand ? brand + ' · ' : ''}ادخل برقم جوالك وكلمة السر.</p>
     <form class="form flat" id="authForm" novalidate>${phoneField('a_phone')}${pwField('a_pass', 'كلمة السر', 'current-password')}
@@ -560,20 +560,49 @@ let DB_OK = true, dbTimer = 0;
 const dbRef = () => { try { return new URL(CFG.supabase.url).hostname.split('.')[0]; } catch (e) { return ''; } };
 function renderDb() {
   const el = $('#dbbar'); if (!el) return;
-  const show = CLOUD && !!me() && !!AU.org;
+  const show = CLOUD && !!AU.user && (!!(me() && AU.org) || AU.step === 'admin');
   document.body.classList.toggle('has-db', show); el.hidden = !show; if (!show) return;
   const sa = AU.prof && AU.prof.is_super_admin, ref = dbRef(), short = ref.length > 14 ? ref.slice(0, 9) + '…' + ref.slice(-3) : ref;
   el.innerHTML = `<span class="db-dot ${DB_OK ? 'ok' : 'bad'}"></span><span class="db-t">${DB_OK ? 'متصل بقاعدة البيانات' : 'غير متصل، تحقق من الإنترنت'}</span>${sa ? `<button type="button" class="db-ref" data-act="copyRef" title="معرّف مشروع قاعدة البيانات، اضغط للنسخ">${esc(short)}</button>` : ''}`;
 }
 async function dbPing() {
-  if (!CLOUD || !SB || !AU.org) return;
+  if (!CLOUD || !SB || !AU.user) return;
   let ok = navigator.onLine !== false;
-  if (ok) { try { const { error } = await SB.from('organizations').select('id', { head: true, count: 'exact' }).eq('id', AU.org.id); ok = !error; } catch (e) { ok = false; } }
+  if (ok) { try { const { error } = await SB.from('profiles').select('id', { head: true, count: 'exact' }).eq('id', AU.user.id); ok = !error; } catch (e) { ok = false; } }
   if (ok !== DB_OK) { DB_OK = ok; renderDb(); }
 }
 function dbWatch() { clearInterval(dbTimer); dbTimer = setInterval(dbPing, 60000); dbPing(); }
 addEventListener('online', () => dbPing());
 addEventListener('offline', () => { DB_OK = false; renderDb(); });
+/* لوحة صاحب النظام: العملاء وفتح الحسابات (الاشتراكات والفواتير في 0.8.0) */
+function loadClients() {
+  AU.clients = [];
+  (async () => {
+    const { data: os } = await SB.from('organizations').select('id,name,kind,status,trial_ends_at,created_at').order('created_at', { ascending: false });
+    const { data: ms } = await SB.from('memberships').select('org_id,user_id,role,active').neq('role', 'tenant');
+    const ids = [...new Set((ms || []).map(m => m.user_id))];
+    const { data: ps } = ids.length ? await SB.from('profiles').select('id,full_name,phone').in('id', ids) : { data: [] };
+    const pm = {}; (ps || []).forEach(p => pm[p.id] = p);
+    AU.clients = (os || []).map(o => { const mm = (ms || []).filter(m => m.org_id === o.id && m.active); const mg = mm.find(m => m.role === 'manager'); return { ...o, users: mm.length, mgr: mg ? pm[mg.user_id] || {} : null }; });
+    AU.clientsAt = Date.now(); render();
+  })().catch(() => { AU.clients = []; toast('تعذّر تحميل العملاء'); });
+}
+function vAdmin() {
+  if (AU.clients === null) loadClients();
+  const cs = AU.clients || [], cnt = k => cs.filter(c => c.status === k).length;
+  const kind = c => c.kind === 'office' ? 'مكتب إدارة عقارات' : 'مالك عقار';
+  return `<div class="admin">
+    <div class="bar"><div><h1 style="margin:0">لوحة صاحب النظام</h1><p class="mute" style="margin:4px 0 0">${esc(AU.prof.full_name || '')} · كل عميل منشأة منفصلة ببياناتها، ومديرها يضيف موظفيه بنفسه.</p></div>
+      <div class="acts"><button class="btn gold" data-act="addClient">+ عميل جديد</button><button class="btn alt" data-act="logout">خروج</button></div></div>
+    <div class="kpis adm-k"><div class="kpi">${st('ink', 'العملاء')}<b>${cs.length}</b></div><div class="kpi">${st('info', 'في التجربة')}<b>${cnt('trial')}</b></div><div class="kpi">${st('ok', 'مشتركون')}<b>${cnt('active')}</b></div><div class="kpi">${st('late', 'موقوف أو قراءة فقط')}<b>${cnt('readonly') + cnt('suspended') + cnt('grace')}</b></div></div>
+    <section class="card pad"><h2 style="margin-top:0">العملاء</h2>
+    ${AU.clients === null || (!cs.length && !AU.clientsAt) ? '<p class="mute">جارٍ التحميل…</p>' : cs.length ? `<div class="ulist">${cs.map(c => { const s = ORG_ST[c.status] || ['info', c.status]; return `<div class="urow mrow"><span class="tb-av ink">${esc(initial(c.name))}</span><span class="mi"><b>${esc(c.name)}</b>
+      <small>${kind(c)} · ${c.users} مستخدم · فُتح ${esc(dmy(String(c.created_at).slice(0, 10)))}</small>
+      ${c.mgr ? `<small>المدير: ${esc(c.mgr.full_name || '')} · <bdi dir="ltr">${esc(showPhone(c.mgr.phone))}</bdi></small>` : ''}
+      ${c.status === 'trial' && c.trial_ends_at ? `<small>التجربة حتى ${esc(dmy(String(c.trial_ends_at).slice(0, 10)))}</small>` : ''}</span><span class="ms">${st(s[0], s[1])}</span></div>`; }).join('')}</div>`
+      : emptyBox('لا يوجد عملاء بعد.', '<button class="btn gold" data-act="addClient">+ افتح أول عميل</button>')}</section>
+    <p class="mute" style="font-size:13px">لتجربة النظام كعميل: افتح عميلاً تجريبياً برقم جوال آخر، ثم اخرج وادخل بذلك الرقم. لوحة الاشتراكات والفواتير الكاملة تأتي في الإصدار 0.8.0.</p></div>`;
+}
 function orgLine() { const o = AU.org; if (!o) return ''; const s = ORG_ST[o.status] || ['info', o.status]; const te = o.status === 'trial' && o.trial_ends_at ? ' حتى ' + dmy(String(o.trial_ends_at).slice(0, 10)) : ''; return `${st(s[0], s[1] + te)}`; }
 
 /* المستخدمون: يراهم ويديرهم مدير المنشأة */
@@ -635,7 +664,7 @@ function formWait(b) { const s = $('#frm button[type=submit]'); if (s) { s.disab
 /* صاحب النظام: فتح حسابات العملاء (اللوحة الكاملة في 0.8.0) */
 function clientsSection() {
   if (!(AU.prof && AU.prof.is_super_admin)) return '';
-  if (AU.clients === null) { AU.clients = []; SB.from('organizations').select('id,name,kind,status,trial_ends_at,created_at').order('created_at', { ascending: false }).then(({ data }) => { AU.clients = data || []; if (view === 'settings') render(); }); }
+  if (AU.clients === null) { AU.clients = []; SB.from('organizations').select('id,name,kind,status,trial_ends_at,created_at').order('created_at', { ascending: false }).then(({ data }) => { AU.clients = data || []; render(); }); }
   return `<section class="card pad"><div class="bar"><h2 style="margin:0">عملاء النظام</h2><button class="btn gold" data-act="addClient">+ عميل جديد</button></div>
     <p class="mute" style="margin:6px 0 10px">يظهر هذا القسم لصاحب النظام فقط. كل عميل منشأة منفصلة ببياناتها، يبدأ بتجربة 3 أشهر، ومديرها يضيف موظفيه بنفسه. لوحة الاشتراكات الكاملة تأتي في الإصدار 0.8.0.</p>
     <div class="ulist">${AU.clients.map(c => { const s = ORG_ST[c.status] || ['info', c.status]; return `<div class="urow mrow"><span class="tb-av">${esc(initial(c.name))}</span><span class="mi"><b>${esc(c.name)}</b><small>${c.kind === 'office' ? 'مكتب إدارة عقارات' : 'مالك عقار'} · فُتح ${esc(dmy(String(c.created_at).slice(0, 10)))}${c.status === 'trial' && c.trial_ends_at ? ' · التجربة حتى ' + esc(dmy(String(c.trial_ends_at).slice(0, 10))) : ''}</small></span><span class="ms">${st(s[0], s[1])}</span></div>`; }).join('') || '<p class="mute">جارٍ التحميل…</p>'}</div></section>`;
@@ -649,7 +678,7 @@ function addClient() {
       const ph = normPhone(v.phone); if (!ph) return 'اكتب رقم الجوال صحيحاً (8 أرقام)';
       formWait(true);
       acctFn('create_client', { org_name: v.org_name, org_kind: v.org_kind, name: v.name, phone: ph, password: v.password })
-        .then(r => { closeForm(); AU.clients = null; render(); toast(r.existing_user ? 'فُتح الحساب. للمدير حساب سابق فيدخل بكلمة سره الحالية' : 'فُتح حساب العميل بتجربة 3 أشهر'); })
+        .then(r => { closeForm(); AU.clients = null; AU.clientsAt = 0; render(); toast(r.existing_user ? 'فُتح الحساب. للمدير حساب سابق فيدخل بكلمة سره الحالية' : 'فُتح حساب العميل بتجربة 3 أشهر'); })
         .catch(e => { formWait(false); $('#ferr').textContent = e.message; });
       return 'wait';
     } });
