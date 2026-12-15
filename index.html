@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>إدارة العقارات</title>
+<script src="config.js"></script>
+<script src="theme-init.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#home">
+    <span class="logo" id="logo">الشعار</span>
+    <span><span class="brand-name" id="brandName"></span><span class="brand-sub" id="brandSub"></span></span>
+  </a>
+  <div class="tools">
+    <div class="seg" role="group" aria-label="نوع العرض">
+      <button type="button" data-act="view" data-id="classic">كلاسيكي</button>
+      <button type="button" data-act="view" data-id="info">إنفوجرافيك</button>
+    </div>
+    <button type="button" class="tb-btn" data-act="theme" id="themeBtn" aria-label="تبديل الثيم"></button>
+    <a class="tb-add" href="#add">+ إضافة عقار</a>
+  </div>
+</header>
+<div class="shell">
+  <nav class="side" id="nav" aria-label="القائمة"></nav>
+  <main class="main" id="main"><p class="mute">جارٍ التحميل…</p></main>
+</div>
+<div class="drawer-bg" id="drawerBg" hidden></div>
+<aside class="drawer" id="drawer" aria-label="تفاصيل" hidden></aside>
+<dialog id="dlg"><form class="form" id="frm" novalidate></form></dialog>
+<div id="toast" role="status"></div>
+<footer class="foot" id="foot"></footer>
+<script src="assets/app.js"></script>
+</body>
+</html>
