@@ -16,24 +16,23 @@
     <span class="logo" id="logo">الشعار</span>
     <span><span class="brand-name" id="brandName"></span><span class="brand-sub" id="brandSub"></span></span>
   </a>
-  <div class="tools">
-    <div class="seg" role="group" aria-label="نوع العرض">
-      <button type="button" data-act="view" data-id="classic">كلاسيكي</button>
-      <button type="button" data-act="view" data-id="info">إنفوجرافيك</button>
-    </div>
-    <button type="button" class="tb-btn" data-act="theme" id="themeBtn" aria-label="تبديل الثيم"></button>
-    <a class="tb-add" href="#add">+ إضافة عقار</a>
-  </div>
+  <div class="tools" id="tools"></div>
 </header>
-<div class="shell">
-  <nav class="side" id="nav" aria-label="القائمة"></nav>
-  <main class="main" id="main"><p class="mute">جارٍ التحميل…</p></main>
+<div class="search-float no-print" id="searchFloat" hidden>
+  <input type="search" id="gSearch" placeholder="ابحث عن عقار أو وحدة أو مستأجر أو رقم مدني" autocomplete="off">
+  <div class="sres" id="gResults"></div>
 </div>
+<div class="tb-panel no-print" id="tbPanel" hidden></div>
+<nav class="side no-print" id="nav" aria-label="القائمة"></nav>
+<main class="main" id="main"><p class="mute">جارٍ التحميل…</p></main>
+<footer class="foot no-print" id="foot"></footer>
+<nav class="mtabs no-print" id="mtabs" aria-label="القائمة السفلية"></nav>
+<div class="msheet-bg no-print" id="msheetBg" hidden></div>
+<div class="msheet no-print" id="msheet" hidden></div>
 <div class="drawer-bg" id="drawerBg" hidden></div>
 <aside class="drawer" id="drawer" aria-label="تفاصيل" hidden></aside>
 <dialog id="dlg"><form class="form" id="frm" novalidate></form></dialog>
 <div id="toast" role="status"></div>
-<footer class="foot" id="foot"></footer>
 <script src="assets/app.js"></script>
 </body>
 </html>

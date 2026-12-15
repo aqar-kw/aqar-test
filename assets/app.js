@@ -147,6 +147,7 @@ function field(f, val) {
   const id = 'f_' + f.k, req = f.req ? ' required' : '';
   let inp;
   if (f.type === 'select') inp = `<select id="${id}" name="${f.k}"${req}>${opts(f.opts, val, f.blank)}</select>`;
+  else if (f.type === 'checks') return `<div class="field"><span>${esc(f.label)}</span><div class="checks">${f.opts.length ? f.opts.map(o => `<label class="chk"><input type="checkbox" name="${f.k}" value="${esc(o.v)}"${(val || []).includes(o.v) ? ' checked' : ''}>${esc(o.t)}</label>`).join('') : '<span class="mute">لا توجد عقارات بعد.</span>'}</div></div>`;
   else if (f.type === 'textarea') inp = `<textarea id="${id}" name="${f.k}" rows="2">${esc(val)}</textarea>`;
   else inp = `<input id="${id}" name="${f.k}" type="${f.type || 'text'}"${f.type === 'number' ? ' inputmode="decimal" step="0.001" min="0"' : ''} value="${esc(val)}"${req}>`;
   return `<label for="${id}">${esc(f.label)}${f.req ? ' *' : ''}${inp}</label>`;
@@ -166,7 +167,7 @@ function openForm({ title, fields, values = {}, onSave, onDelete, saveText = 'ح
 $('#frm').addEventListener('submit', e => {
   e.preventDefault(); if (!formState) return;
   const fd = new FormData($('#frm')), v = {};
-  for (const f of formState.fields) { let x = (fd.get(f.k) ?? '').toString().trim(); if (f.type === 'number') x = x === '' ? '' : num(x); v[f.k] = x; if (f.req && (x === '' || x === null)) { $('#ferr').textContent = 'أكمل الحقل: ' + f.label; return; } }
+  for (const f of formState.fields) { if (f.type === 'checks') { v[f.k] = fd.getAll(f.k).map(String); continue; } let x = (fd.get(f.k) ?? '').toString().trim(); if (f.type === 'number') x = x === '' ? '' : num(x); v[f.k] = x; if (f.req && (x === '' || x === null)) { $('#ferr').textContent = 'أكمل الحقل: ' + f.label; return; } }
   const msg = formState.onSave(v); if (typeof msg === 'string') { $('#ferr').textContent = msg; return; }
   $('#dlg').close(); formState = null;
 });
@@ -325,7 +326,209 @@ const ICON = {
   gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1', plus: 'M12 5v14M5 12h14'
 };
 const svg = (d, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
-const NAV = [['home', 'الرئيسية', 'home'], ['add', 'إضافة عقار', 'plus'], ['tenants', 'المستأجرون', 'users'], ['leases', 'العقود', 'file'], ['money', 'المقبوضات والمصروفات', 'wallet'], ['maint', 'الصيانة', 'tool'], ['statements', 'الكشوف', 'chart'], ['settings', 'الإعدادات', 'gear']];
+/* ---------- المستخدمون والأدوار (محلياً الآن، وتسجيل دخول حقيقي مع قاعدة البيانات) ---------- */
+const UK = LS + '-users';
+const ROLES = { owner: 'مالك النظام', staff: 'موظف', guard: 'حارس أو مندوب' };
+let U = { list: [], cur: '' };
+function loadUsers() {
+  try { U = JSON.parse(localStorage.getItem(UK) || 'null') || {}; } catch (e) { U = {}; }
+  if (!Array.isArray(U.list) || !U.list.length) { U.list = [{ id: 'owner', name: (CFG.owner && CFG.owner.name) || 'صاحب النظام', role: 'owner', phone: '', propIds: [] }]; U.cur = 'owner'; }
+  if (U.cur === undefined) U.cur = U.list[0].id;
+}
+function saveUsers() { try { localStorage.setItem(UK, JSON.stringify(U)); } catch (e) {} }
+const me = () => U.list.find(x => x.id === U.cur) || null;
+const isGuard = () => me()?.role === 'guard';
+const isOwner = () => me()?.role === 'owner';
+const myProps = () => isGuard() ? L('props').filter(p => (me().propIds || []).includes(p.id)) : L('props');
+const initial = n => String(n || '؟').trim().charAt(0);
+function editUser(id) {
+  const o = U.list.find(x => x.id === id) || { role: 'guard', propIds: [] };
+  const ps = L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  openForm({ title: id ? 'تعديل مستخدم' : 'مستخدم جديد', values: o, fields: [
+    { k: 'name', label: 'الاسم', req: 1 }, { k: 'phone', label: 'الهاتف' },
+    { k: 'role', label: 'الدور', type: 'select', opts: Object.entries(ROLES).map(([v, t]) => ({ v, t })), req: 1, full: 1 },
+    { k: 'propIds', label: 'العقارات المخصصة (للحارس والمندوب)', type: 'checks', opts: ps.map(p => ({ v: p.id, t: p.name })), full: 1 }],
+    onSave: v => {
+      if (v.role !== 'owner' && o.role === 'owner' && U.list.filter(x => x.role === 'owner').length < 2) return 'يجب أن يبقى مالك واحد على الأقل';
+      if (v.role === 'guard' && !v.propIds.length) return 'اختر عقاراً واحداً على الأقل للحارس أو المندوب';
+      const r = { ...o, ...v, id: id || uid() }; if (id) U.list = U.list.map(x => x.id === id ? r : x); else U.list.push(r); saveUsers(); render(); toast('تم حفظ المستخدم');
+    },
+    onDelete: id && (() => { if (id === U.cur) return 'لا يمكن حذف المستخدم الحالي'; if (o.role === 'owner' && U.list.filter(x => x.role === 'owner').length < 2) return 'يجب أن يبقى مالك واحد على الأقل'; U.list = U.list.filter(x => x.id !== id); saveUsers(); render(); }) });
+}
+function loginAs(id) { U.cur = id; saveUsers(); qc = { ...QC0 }; closePanels(); if (isGuard()) go('collect'); else go('home'); route(); }
+function vLogin() {
+  return `<div class="login card pad"><h1>تسجيل الدخول</h1><p class="mute">اختر المستخدم. في موقع التجربة يكون الدخول بالاختيار، وكلمة المرور تأتي مع ربط قاعدة البيانات.</p>
+  <div class="ulist">${U.list.map(u => `<button class="urow" data-act="loginAs" data-id="${esc(u.id)}"><span class="tb-av ink">${esc(initial(u.name))}</span><span><b>${esc(u.name)}</b><small>${esc(ROLES[u.role] || '')}</small></span></button>`).join('')}</div></div>`;
+}
+
+/* ---------- أيقونات الشريط العلوي (نفس رسوم نظام الصرف) ---------- */
+const TI = {
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.3-4.3', bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',
+  print: 'M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
+  sun: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
+  moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z', out: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  cash: 'M2 6h20v12H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M6 12h.01M18 12h.01', more: 'M5 12h.01M12 12h.01M19 12h.01'
+};
+const WA_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="#25D366" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.5 15.2L2 22l4.9-1.5A10 10 0 1 0 12 2zm5.8 14.2c-.2.7-1.4 1.3-2 1.4-.5.1-1.2.2-3.5-.7-2.9-1.1-4.8-4.1-5-4.3-.1-.2-1.2-1.6-1.2-3s.7-2.1 1-2.4c.3-.3.6-.4.8-.4h.6c.2 0 .4 0 .6.5.2.6.8 2 .9 2.1.1.2.1.3 0 .5-.6 1.2-1.2 1.1-.6 2 .9 1.6 1.7 2.1 3 2.7.2.1.4.1.5-.1.2-.2.7-.8.9-1.1.2-.3.4-.2.6-.1.2.1 1.5.7 1.8.9.3.1.4.2.5.3.1.2.1.9-.1 1.6z"/></svg>';
+const waNum = n => { let d = String(n || '').replace(/\D/g, '').replace(/^00/, ''); if (d.length === 8) d = '965' + d; return d; };
+const isDark = () => document.documentElement.getAttribute('data-theme') === 'dark';
+
+/* ---------- الإشعارات ---------- */
+function notifs() {
+  const t = today(), ids = new Set(myProps().map(p => p.id)), out = [];
+  const inMine = l => ids.has(unit(l.unitId)?.propId);
+  L('leases').filter(inMine).map(l => ({ l, a: arrears(l) })).filter(x => x.a > 0.0005).sort((a, b) => b.a - a.a).forEach(x => out.push({ g: 'late', l: x.l, a: x.a }));
+  if (!isGuard()) {
+    L('leases').filter(l => inMine(l) && l.end && l.end >= t && l.end <= addD(t, 60)).sort((a, b) => a.end.localeCompare(b.end)).forEach(l => out.push({ g: 'end', l }));
+    L('maint').filter(m => m.status !== 'done' && ids.has(m.propId)).forEach(m => out.push({ g: 'mnt', m }));
+  }
+  return out;
+}
+function panelHtml(k) {
+  if (k === 'theme') return `<h3>الثيم</h3>${[['light', 'نهاري', TI.sun], ['dark', 'ليلي', TI.moon]].map(([v, t, ic]) => `<button class="pi${(isDark() ? 'dark' : 'light') === v ? ' on' : ''}" data-act="setTheme" data-id="${v}"><span style="display:flex;align-items:center;gap:8px">${svg(ic)}${t}</span>${(isDark() ? 'dark' : 'light') === v ? '<small>الحالي</small>' : ''}</button>`).join('')}`;
+  if (k === 'acc') { const u = me(); const sup = (CFG.support && CFG.support.numbers) || [];
+    return `<div style="display:flex;align-items:center;gap:10px;padding:8px 10px"><span class="tb-av ink">${esc(initial(u?.name))}</span><div><b>${esc(u?.name)}</b><div class="mute" style="font-size:12px">${esc(ROLES[u?.role] || '')}</div></div></div>
+    ${isGuard() ? '' : '<a class="pi" href="#settings">الإعدادات</a>'}<button class="pi" data-act="logout"><span style="display:flex;align-items:center;gap:8px">${svg(TI.out)}خروج</span></button>
+    ${sup.length ? `<div class="sup-box">${esc(CFG.support.label || 'للدعم الفني')}<br>${sup.map(n => `<a href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div>` : ''}`; }
+  const ns = notifs(); if (!ns.length) return '<h3>الإشعارات</h3><p class="mute" style="padding:0 10px">لا توجد إشعارات.</p>';
+  const grp = (g, title, f) => { const xs = ns.filter(n => n.g === g); return xs.length ? `<div class="pgrp">${title} (${xs.length})</div>` + xs.slice(0, 8).map(f).join('') : ''; };
+  return `<h3>الإشعارات</h3>${grp('late', 'متأخرات إيجار', n => `<button class="pi" data-act="qcOpen" data-id="${esc(n.l.id)}"><span>${esc(ten(n.l.tenantId)?.name)}<br><small>${esc(unitLabel(unit(n.l.unitId)))}</small></span>${st('late', kd(n.a))}</button>`)}
+  ${grp('end', 'عقود تنتهي خلال 60 يوماً', n => `<button class="pi" data-act="unit" data-id="${esc(n.l.unitId)}"><span>${esc(ten(n.l.tenantId)?.name)}<br><small>${esc(unitLabel(unit(n.l.unitId)))}</small></span>${st('vac', n.l.end)}</button>`)}
+  ${grp('mnt', 'صيانة مفتوحة', n => `<button class="pi" data-act="editMaint" data-id="${esc(n.m.id)}"><span>${esc(n.m.title)}<br><small>${esc(n.m.unitId ? unitLabel(unit(n.m.unitId)) : prop(n.m.propId)?.name)}</small></span>${mst(n.m)}</button>`)}`;
+}
+let panelK = '';
+function openPanel(k) { if (panelK === k) { closePanels(); return; } closePanels(); panelK = k; $('#tbPanel').innerHTML = panelHtml(k); $('#tbPanel').hidden = false; renderTools(); }
+function closePanels() { panelK = ''; $('#tbPanel').hidden = true; $('#searchFloat').hidden = true; $('#msheet').hidden = true; $('#msheetBg').hidden = true; renderTools(); }
+
+/* ---------- البحث العام ---------- */
+const nz = s => String(s ?? '').replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim();
+function searchHtml(q) {
+  q = nz(q); if (!q) return '<p class="mute" style="padding:8px 10px;margin:0">اكتب اسم عقار أو رقم وحدة أو اسم مستأجر أو رقمه المدني أو هاتفه.</p>';
+  const ps = L('props').filter(p => nz(p.name + ' ' + (p.area || '')).includes(q)).slice(0, 5);
+  const us = L('units').filter(u => indep(u) && nz(u.no) === q || nz(u.no).startsWith(q) && indep(u)).slice(0, 8);
+  const ts = L('tenants').filter(t => nz(t.name).includes(q) || (t.civil && q.length > 3 && nz(t.civil).includes(q)) || (t.phone && String(t.phone).replace(/\D/g, '').includes(q.replace(/\D/g, '') || '§'))).slice(0, 8);
+  const row = (act, id, a, b, c = '') => `<button class="pi" data-act="${act}" data-id="${esc(id)}"><span>${a}<br><small>${b}</small></span>${c}</button>`;
+  const out = (ps.length ? '<div class="pgrp">العقارات</div>' + ps.map(p => row('openProp', p.id, esc(p.name), esc(ptype(p).t + (p.area ? ' · ' + p.area : '')))).join('') : '')
+    + (us.length ? '<div class="pgrp">الوحدات</div>' + us.map(u => { const s = uStatus(u); return row('unit', u.id, 'وحدة ' + esc(u.no), esc(prop(u.propId)?.name), st(s.k, s.t)); }).join('') : '')
+    + (ts.length ? '<div class="pgrp">المستأجرون</div>' + ts.map(t => row('stmtTen', t.id, esc(t.name), esc([t.civil, t.phone].filter(Boolean).join(' · ')), arrState(tenantArrears(t.id)))).join('') : '');
+  return out || '<p class="mute" style="padding:8px 10px;margin:0">لا توجد نتائج.</p>';
+}
+
+/* ---------- الشريط العلوي والجانبي والسفلي ---------- */
+function renderTools() {
+  if (!me()) { $('#tools').innerHTML = ''; return; }
+  const g = isGuard(), n = g ? 0 : notifs().length, on = k => panelK === k ? ' on' : '';
+  $('#tools').innerHTML = (g ? '' : `<button type="button" class="tb-collect" data-act="go" data-id="collect">${svg(TI.cash, 20)}<span class="t">تحصيل سريع</span></button>
+    <div class="seg" role="group" aria-label="نوع العرض"><button type="button" data-act="view" data-id="classic" class="${VIEW === 'classic' ? 'on' : ''}">كلاسيكي</button><button type="button" data-act="view" data-id="info" class="${VIEW === 'info' ? 'on' : ''}">إنفوجرافيك</button></div>
+    <button type="button" class="tb-ico${$('#searchFloat').hidden ? '' : ' on'}" data-act="tbSearch" title="البحث" aria-label="البحث">${svg(TI.search, 22)}</button>
+    <button type="button" class="tb-ico${on('bell')}" data-act="panel" data-id="bell" title="الإشعارات" aria-label="الإشعارات">${svg(TI.bell, 22)}${n ? `<span class="tb-badge">${n > 99 ? '99+' : n}</span>` : ''}</button>
+    <button type="button" class="tb-ico tb-print" data-act="print" title="طباعة" aria-label="طباعة">${svg(TI.print, 22)}</button>`)
+    + `<button type="button" class="tb-ico${on('theme')}" data-act="panel" data-id="theme" title="الثيم: ${isDark() ? 'ليلي' : 'نهاري'}" aria-label="الثيم">${svg(isDark() ? TI.moon : TI.sun, 22)}</button>
+    <button type="button" class="tb-ico tb-acc${on('acc')}" data-act="panel" data-id="acc" title="حسابي" aria-label="حسابي"><span class="tb-av">${esc(initial(me()?.name))}</span></button>`;
+}
+const NAV = [['home', 'الرئيسية', 'home'], ['tenants', 'المستأجرون', 'users'], ['leases', 'العقود', 'file'], ['money', 'المقبوضات والمصروفات', 'wallet'], ['maint', 'الصيانة', 'tool'], ['statements', 'الكشوف', 'chart'], ['settings', 'الإعدادات', 'gear']];
+function renderBars() {
+  const u = me(), navKey = view === 'prop' ? 'home' : view === 'add' ? 'settings' : view;
+  document.body.classList.toggle('r-guard', !!u && isGuard());
+  document.body.classList.toggle('r-login', !u);
+  renderTools();
+  $('#nav').innerHTML = u && !isGuard() ? `<div class="nav-list">${NAV.map(([k, t, ic]) => `<a href="#${k}" class="${navKey === k ? 'on' : ''}">${svg(ICON[ic])}${t}</a>`).join('')}</div>
+    <div class="nav-foot"><button type="button" class="nav-user" data-act="panel" data-id="acc" title="حسابي"><span class="tb-av">${esc(initial(u.name))}</span><span class="nav-uinfo"><span class="nav-uname">${esc(u.name)}</span><span class="nav-urole">${esc(ROLES[u.role] || '')}</span></span></button>
+    <button type="button" class="nav-out" data-act="logout" title="خروج">${svg(TI.out)}خروج</button></div>` : '';
+  const mt = (k, t, ic, cls = '') => `<button type="button" class="mtab ${cls}${navKey === k ? ' on' : ''}" data-act="${k === 'more' ? 'more' : 'go'}" data-id="${k}">${cls ? `<span class="c">${svg(ic, 24)}</span>` : svg(ic, 22)}${t}</button>`;
+  $('#mtabs').innerHTML = u && !isGuard() ? mt('home', 'الرئيسية', ICON.home) + mt('tenants', 'المستأجرون', ICON.users) + mt('collect', 'تحصيل سريع', TI.cash, 'main-t') + mt('leases', 'العقود', ICON.file) + mt('more', 'المزيد', TI.more) : '';
+  const sup = CFG.support || {}, nums = sup.numbers || [], vd = String(CFG.versionDate || '').split('-').reverse().join('-');
+  const wh = CFG.owner && +CFG.owner.workHours;
+  const back = view !== 'home' && !isGuard() && u ? '<button type="button" class="btn f-back" data-act="back">→ رجوع</button>' : '';
+  const ctx = !u || isGuard() ? '' : view === 'home' ? '<button type="button" class="btn" data-act="addIn">+ سند قبض</button><button type="button" class="btn alt" data-act="addLease">+ عقد جديد</button>' : view === 'statements' ? '<button type="button" class="btn" data-act="print">طباعة الكشف</button>' : '';
+  $('#foot').innerHTML = `<div class="f-ver" title="${esc('الإصدار ' + CFG.version + (wh && isOwner() ? ' · ساعات العمل على النظام منذ ' + (CFG.owner.since || '') : ''))}"><span>الإصدار ${esc(CFG.version)}${vd ? ' · ' + esc(vd) : ''}</span>${wh && isOwner() ? `<span>≈ ${esc(wh)} ساعة عمل</span>` : ''}</div>
+  <div class="f-acts">${back}${ctx}</div>
+  ${nums.length ? `<div class="f-sup"><span>${esc(sup.label || 'للدعم الفني')}</span><a href="https://wa.me/${waNum(nums[0])}" target="_blank" rel="noopener" title="واتساب">${WA_ICON}</a><div class="f-nums">${nums.map(n => `<a href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div></div>` : ''}`;
+}
+function openMore() {
+  closePanels(); const sup = (CFG.support && CFG.support.numbers) || [];
+  $('#msheet').innerHTML = `${NAV.filter(([k]) => !['home', 'tenants', 'leases'].includes(k)).map(([k, t, ic]) => `<a class="pi" href="#${k}"><span style="display:flex;align-items:center;gap:8px">${svg(ICON[ic])}${t}</span></a>`).join('')}
+  <button class="pi" data-act="logout"><span style="display:flex;align-items:center;gap:8px">${svg(TI.out)}خروج (${esc(me()?.name)})</span></button>
+  <div class="sup-box">الإصدار ${esc(CFG.version)}${sup.length ? ` · ${esc(CFG.support.label || 'للدعم الفني')}: ${sup.map(n => `<a href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}` : ''}</div>`;
+  $('#msheet').hidden = false; $('#msheetBg').hidden = false;
+}
+
+/* ---------- اختيار العقار أعلى المستأجرين والعقود ---------- */
+let pSel = '';
+function propPicker(countFn) {
+  const ps = L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar')); if (ps.length < 2) return '';
+  if (pSel && !S.props[pSel]) pSel = '';
+  return `<div class="ppick" role="group" aria-label="اختر العقار"><button type="button" class="ppk${pSel ? '' : ' on'}" data-act="pSel" data-id=""><b>كل العقارات</b><small>${countFn('')}</small></button>${ps.map(p => `<button type="button" class="ppk${pSel === p.id ? ' on' : ''}" data-act="pSel" data-id="${esc(p.id)}" style="--hc:${ptype(p).color}"><b>${esc(p.name)}</b><small>${countFn(p.id)}</small></button>`).join('')}</div>`;
+}
+const inProp = (l, pid) => !pid || unit(l.unitId)?.propId === pid;
+
+/* ---------- التحصيل السريع: ابحث، اختر، حصّل ---------- */
+const QC0 = { q: '', prop: '', sel: '', method: 'نقداً', rcpt: '' };
+let qc = { ...QC0 };
+function qcLeases() {
+  const ids = new Set(myProps().filter(p => !qc.prop || p.id === qc.prop).map(p => p.id));
+  return L('leases').filter(l => ids.has(unit(l.unitId)?.propId) && (leaseOn(l) || arrears(l) > 0.0005));
+}
+function qcDue(l) { const a = Math.max(0, arrears(l)), r = num(l.rent); const cur = Math.min(a, r); return { total: num(a), prev: num(a - cur), cur: num(cur) }; }
+function qcRow(l) {
+  const u = unit(l.unitId), t = ten(l.tenantId), a = arrears(l);
+  return `<button type="button" class="qc-row" data-act="qcSel" data-id="${esc(l.id)}"><span class="qn">${esc(u?.no)}</span><span class="qt"><b>${esc(t?.name)}</b><small>${esc(prop(u?.propId)?.name)}${t?.civil ? ' · ' + esc(t.civil) : ''}</small></span><span class="qa">${a > 0.0005 ? st('late', kd(a)) : st('ok', 'مسدد')}</span></button>`;
+}
+function qcResults() {
+  const q = nz(qc.q), ls = qcLeases();
+  let xs;
+  if (!q) xs = ls.filter(l => arrears(l) > 0.0005).sort((a, b) => arrears(b) - arrears(a));
+  else xs = ls.filter(l => { const u = unit(l.unitId), t = ten(l.tenantId); return nz(u?.no).startsWith(q) || nz(t?.name).includes(q) || (t?.civil && q.length > 3 && nz(t.civil).includes(q)) || (t?.phone && q.replace(/\D/g, '').length > 3 && String(t.phone).replace(/\D/g, '').includes(q.replace(/\D/g, ''))); })
+    .sort((a, b) => String(unit(a.unitId)?.no).localeCompare(String(unit(b.unitId)?.no), 'ar', { numeric: true }));
+  const head = q ? `${xs.length} نتيجة` : `عليهم متأخرات (${xs.length})`;
+  return `<div class="pgrp">${head}</div>${xs.slice(0, 40).map(qcRow).join('') || `<p class="mute">${q ? 'لا توجد نتيجة. جرّب رقم الوحدة أو جزءاً من الاسم.' : 'لا توجد متأخرات. ابحث عن المستأجر لتسجيل دفعة.'}</p>`}`;
+}
+function vCollect() {
+  const mp = myProps();
+  if (!mp.length) return `<h1>تحصيل سريع</h1>${emptyBox(isGuard() ? 'لم تُخصَّص لك عقارات بعد. اطلب من صاحب النظام تخصيصها من الإعدادات.' : 'أضف عقاراً أولاً من الإعدادات.')}`;
+  if (qc.rcpt && S.txns[qc.rcpt]) return qcReceipt(S.txns[qc.rcpt]);
+  const l = qc.sel && S.leases[qc.sel];
+  if (l) {
+    const u = unit(l.unitId), t = ten(l.tenantId), d = qcDue(l), full = d.total > 0.0005 ? d.total : num(l.rent);
+    return `<div class="qc"><div class="bar"><h1>تحصيل سريع</h1><button type="button" class="btn alt" data-act="qcBack">→ رجوع للبحث</button></div>
+    <section class="card qc-sel"><div class="qc-h"><span class="qn big">${esc(u?.no)}</span><div><b>${esc(t?.name)}</b><small>${esc(prop(u?.propId)?.name)} · ${esc(floorName(u?.floor))}${t?.phone ? ' · <bdi dir="ltr">' + esc(t.phone) + '</bdi>' : ''}</small></div></div>
+    <div class="qc-k"><div><span>إيجار الشهر</span><b>${kd(l.rent)}</b></div><div><span>متأخرات سابقة</span><b class="${d.prev > 0 ? 'c-late' : ''}">${kd(d.prev)}</b></div><div><span>الإجمالي المستحق</span><b class="${d.total > 0 ? 'c-late' : 'c-ok'}">${kd(d.total)}</b></div></div>
+    ${d.total > 0.0005 ? '' : `<p class="mute" style="margin:0">لا يوجد مبلغ مستحق الآن. أي دفعة تُسجَّل مقدّماً للأشهر القادمة.</p>`}
+    <div class="qc-m" role="group" aria-label="طريقة الدفع">${METHODS.map(m => `<button type="button" class="fbtn${qc.method === m ? ' on' : ''}" data-act="qcMethod" data-id="${esc(m)}">${esc(m)}</button>`).join('')}</div>
+    <button type="button" class="btn qc-full" data-act="qcPay" data-id="full">${d.total > 0.0005 ? 'تحصيل كامل' : 'تحصيل إيجار شهر مقدّماً'}: ${kdc(full)}</button>
+    <div class="qc-part"><input id="qcAmt" type="text" inputmode="decimal" placeholder="أو اكتب مبلغاً آخر" aria-label="مبلغ آخر"><button type="button" class="btn alt" data-act="qcPay" data-id="part">تحصيل المبلغ</button></div>
+    <div class="err" id="qcErr"></div></section></div>`;
+  }
+  return `<div class="qc"><div class="bar"><div><h1>تحصيل سريع</h1><span class="mute">ابحث عن المستأجر، ثم اضغط «تحصيل كامل»، ثم اطبع الإيصال أو أرسله واتساب.</span></div></div>
+  <div class="qc-search"><input id="qcQ" type="search" value="${esc(qc.q)}" placeholder="رقم الوحدة أو اسم المستأجر أو الرقم المدني" autocomplete="off" aria-label="بحث">
+  ${mp.length > 1 ? `<select id="qcProp" aria-label="العقار">${opts(mp.sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(p => ({ v: p.id, t: p.name })), qc.prop, isGuard() ? 'كل عقاراتي' : 'كل العقارات')}</select>` : ''}</div>
+  <div id="qcRes" class="qc-res">${qcResults()}</div></div>`;
+}
+function qcPay(kind) {
+  const l = S.leases[qc.sel]; if (!l) return;
+  const d = qcDue(l); let amt = kind === 'full' ? (d.total > 0.0005 ? d.total : num(l.rent)) : num(String(($('#qcAmt') || {}).value || '').replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/[^\d.]/g, ''));
+  if (!(amt > 0)) { const e = $('#qcErr'); if (e) e.textContent = 'اكتب مبلغاً أكبر من صفر'; return; }
+  const u = unit(l.unitId), r = { id: uid(), kind: 'in', cat: 'إيجار', amount: amt, date: today(), method: qc.method, unitId: l.unitId, propId: u?.propId || '', leaseId: l.id, tenantId: l.tenantId, by: me()?.name || '', byId: U.cur, note: 'تحصيل سريع' };
+  r.no = 'ق-' + String(L('txns').filter(t => t.kind === 'in').length + 1).padStart(4, '0');
+  qc.rcpt = r.id; qc.sel = ''; save('txns', r); toast('تم التحصيل، السند ' + r.no); scrollTo(0, 0);
+}
+function rcptText(x) {
+  const l = S.leases[x.leaseId], u = unit(x.unitId), t = ten(x.tenantId), rest = l ? arrears(l) : 0;
+  return ['إيصال استلام إيجار', 'رقم السند: ' + x.no, 'التاريخ: ' + x.date, 'المستأجر: ' + (t?.name || ''), 'الوحدة: ' + unitLabel(u), 'المبلغ: ' + kdc(x.amount) + ' (' + x.method + ')', rest > 0.0005 ? 'المتبقي عليكم: ' + kdc(rest) : (rest < -0.0005 ? 'رصيد مقدّم لكم: ' + kdc(-rest) : 'لا يوجد مبلغ متبقٍ'), 'المستلم: ' + (x.by || ''), CFG.brandName || ''].join('\n');
+}
+function qcReceipt(x) {
+  const l = S.leases[x.leaseId], u = unit(x.unitId), t = ten(x.tenantId), rest = l ? arrears(l) : 0;
+  const f = (k, v, c) => `<div><dt>${k}</dt><dd${c ? ` class="st c-${c}"` : ''}>${v}</dd></div>`;
+  const wa = 'https://wa.me/' + (t?.phone ? waNum(t.phone) : '') + '?text=' + encodeURIComponent(rcptText(x));
+  return `<div class="qc"><div class="bar no-print"><h1>تم التحصيل</h1></div>
+  <div class="rcpt-wrap"><div class="stmt rcpt"><div class="head"><div><h2>إيصال استلام إيجار</h2><div class="mute">رقم السند <b>${esc(x.no)}</b> · التاريخ ${esc(x.date)}</div></div><div class="mute">${esc(CFG.brandName || '')}</div></div>
+  <div class="rcpt-amt">${kdc(x.amount)}</div>
+  <dl class="facts">${f('استلمنا من', esc(t?.name))}${f('الوحدة', esc(unitLabel(u)))}${f('طريقة الدفع', esc(x.method))}${f('عن', 'إيجار' + (l ? ' · الإيجار الشهري ' + kd(l.rent) : ''))}${f('المتبقي بعد الدفع', rest > 0.0005 ? kdc(rest) : rest < -0.0005 ? 'رصيد مقدّم ' + kdc(-rest) : 'لا يوجد', rest > 0.0005 ? 'late' : 'ok')}${f('المستلم', esc(x.by || ''))}</dl>
+  <div class="rcpt-sign"><span>توقيع المستلم: ............................</span><span>الختم</span></div></div></div>
+  <div class="qc-acts no-print"><button type="button" class="btn" data-act="qcPrint">طباعة الإيصال</button><a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${WA_ICON}إرسال واتساب</a><button type="button" class="btn alt" data-act="qcNew">تحصيل جديد</button></div>
+  ${t?.phone ? '' : '<p class="mute no-print">لا يوجد هاتف للمستأجر، سيطلب منك واتساب اختيار جهة الاتصال.</p>'}</div>`;
+}
+
 function emptyBox(t, btn) { return `<div class="empty"><p>${esc(t)}</p>${btn || ''}</div>`; }
 function tableBox(head, rows, foot) { return `<div class="tbl"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>${foot || ''}</table></div>`; }
 
@@ -559,15 +762,18 @@ function unitDrawer(id) {
 
 /* ---------- الصفحات العامة ---------- */
 function vTenants() {
-  const ts = L('tenants').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-  return `<div class="bar"><div><h1>المستأجرون</h1><span class="mute">${ts.length} مستأجر</span></div><button class="btn" data-act="addTenant">إضافة مستأجر</button></div>
+  const tIn = pid => L('tenants').filter(t => !pid || tenantLeases(t.id).some(l => inProp(l, pid)));
+  const ts = tIn(pSel).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  return `<div class="bar"><div><h1>المستأجرون</h1><span class="mute">${ts.length} مستأجر${pSel ? ' في ' + esc(prop(pSel)?.name) : ''}</span></div><button class="btn" data-act="addTenant">إضافة مستأجر</button></div>
+  ${propPicker(pid => tIn(pid).length + ' مستأجر')}
   ${ts.length ? tableBox(['الاسم', 'الرقم المدني', 'الهاتف', 'الوحدة الحالية', 'الإيجار', 'السداد', ''], ts.map(t => { const ls = tenantLeases(t.id).filter(l => leaseOn(l)); return `<tr><td><b>${esc(t.name)}</b>${t.kind === 'شركة' ? ' <span class="mute">(شركة)</span>' : ''}</td><td class="n">${esc(t.civil)}</td><td class="n"><bdi dir="ltr">${esc(t.phone)}</bdi></td><td>${ls.length ? ls.map(l => esc(unitLabel(unit(l.unitId)))).join('<br>') : '<span class="mute">بلا عقد ساري</span>'}</td><td class="n">${kd(sum(ls, l => l.rent))}</td><td>${arrState(tenantArrears(t.id))}</td><td><div class="acts">${ls[0] ? `<button class="btn sm" data-act="collect" data-id="${esc(ls[0].id)}">تحصيل</button>` : ''}<button class="btn sm alt" data-act="stmtTen" data-id="${esc(t.id)}">كشف</button><button class="btn sm alt" data-act="editTenant" data-id="${esc(t.id)}">تعديل</button></div></td></tr>`; }).join('')) : emptyBox('لا يوجد مستأجرون. يُضاف المستأجر من هنا أو عند تأجير أي وحدة.')}`;
 }
 let lF = 'on';
 function vLeases() {
-  let ls = L('leases'); const t = today();
+  let ls = L('leases').filter(l => inProp(l, pSel)); const t = today();
   if (lF === 'on') ls = ls.filter(l => leaseOn(l)); else if (lF === 'soon') ls = ls.filter(l => l.end && l.end >= t && l.end <= addD(t, 60)); else if (lF === 'late') ls = ls.filter(l => arrears(l) > 0.0005);
-  return `<div class="bar"><div><h1>العقود</h1><span class="mute">${L('leases').filter(l => leaseOn(l)).length} عقد ساري</span></div><button class="btn" data-act="addLease">عقد جديد</button></div>
+  return `<div class="bar"><div><h1>العقود</h1><span class="mute">${L('leases').filter(l => leaseOn(l) && inProp(l, pSel)).length} عقد ساري${pSel ? ' في ' + esc(prop(pSel)?.name) : ''}</span></div><button class="btn" data-act="addLease">عقد جديد</button></div>
+  ${propPicker(pid => L('leases').filter(l => leaseOn(l) && inProp(l, pid)).length + ' عقد ساري')}
   <div class="filters">${[['on', 'السارية'], ['soon', 'تنتهي خلال 60 يوماً'], ['late', 'عليها متأخرات'], ['all', 'الكل']].map(([k, tt]) => `<button class="fbtn${lF === k ? ' on' : ''}" data-act="lf" data-id="${k}">${tt}</button>`).join('')}</div>${leasesTable(ls, true)}`;
 }
 let fmKind = '', fmProp = '', fmMonth = '';
@@ -625,7 +831,13 @@ function statement() {
 }
 function vSettings() {
   const counts = COLS.map(c => L(c).length);
+  const ps = L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   return `<h1>الإعدادات</h1>
+  <section class="card pad"><div class="bar"><h2 style="margin:0">العقارات</h2><a class="btn gold" href="#add">+ إضافة عقار</a></div>
+    ${ps.length ? `<div class="slist">${ps.map(p => `<div class="lrow"><a href="#p-${esc(p.id)}"><b>${esc(p.name)}</b> <span class="mute">· ${esc(ptype(p).t)} · ${propUnits(p.id).filter(indep).length} وحدة</span></a><button class="btn sm alt" data-act="editProp" data-id="${esc(p.id)}">بيانات العقار</button></div>`).join('')}</div>` : '<p class="mute" style="margin:8px 0 0">لا توجد عقارات بعد.</p>'}</section>
+  ${isOwner() ? `<section class="card pad"><div class="bar"><h2 style="margin:0">المستخدمون والصلاحيات</h2><button class="btn" data-act="addUser">+ مستخدم</button></div>
+    <p class="mute" style="margin:6px 0 10px">مالك النظام يرى كل شيء. الموظف يرى كل شيء عدا المستخدمين وحذف البيانات. الحارس أو المندوب يرى شاشة التحصيل السريع فقط، ولعقاراته المخصصة له فقط.</p>
+    ${tableBox(['الاسم', 'الدور', 'العقارات المخصصة', 'الهاتف', ''], U.list.map(u => `<tr><td><b>${esc(u.name)}</b>${u.id === U.cur ? ' ' + st('ok', 'أنت') : ''}</td><td>${esc(ROLES[u.role] || '')}</td><td>${u.role === 'guard' ? esc((u.propIds || []).map(id => prop(id)?.name).filter(Boolean).join('، ') || '-') : '<span class="mute">كل العقارات</span>'}</td><td class="n"><bdi dir="ltr">${esc(u.phone || '')}</bdi></td><td><div class="acts"><button class="btn sm alt" data-act="editUser" data-id="${esc(u.id)}">تعديل</button>${u.id !== U.cur ? `<button class="btn sm alt" data-act="loginAs" data-id="${esc(u.id)}">الدخول باسمه</button>` : ''}</div></td></tr>`).join(''))}</section>` : ''}
   <section class="card pad"><h2>طريقة العرض</h2><div class="acts">
     <button class="btn ${isInfo() ? 'alt' : ''}" data-act="view" data-id="classic">عرض كلاسيكي (جداول)</button><button class="btn ${isInfo() ? '' : 'alt'}" data-act="view" data-id="info">عرض إنفوجرافيك (بطاقات)</button>
     <button class="btn alt" data-act="theme">الثيم: ${document.documentElement.getAttribute('data-theme') === 'dark' ? 'ليلي' : 'نهاري'}</button></div>
@@ -633,24 +845,26 @@ function vSettings() {
   <section class="card pad"><h2>البيانات</h2>
     <p class="mute" style="margin-top:0">${CFG.supabase && CFG.supabase.url ? 'متصل بقاعدة البيانات.' : 'وضع محلي: البيانات محفوظة في هذا المتصفح فقط. انسخ نسخة احتياطية بانتظام.'} العقارات ${counts[0]} · الوحدات ${counts[1]} · المستأجرون ${counts[2]} · العقود ${counts[3]} · الحركات ${counts[4]}</p>
     <div class="acts"><button class="btn" data-act="export">تنزيل نسخة احتياطية</button><label class="btn alt" style="cursor:pointer">استرجاع نسخة احتياطية<input type="file" id="importFile" accept="application/json" hidden></label>
-    ${counts.every(c => !c) ? '<button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button>' : ''}<button class="btn del" data-act="wipe">حذف كل البيانات</button></div></section>
+    ${counts.every(c => !c) ? '<button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button>' : ''}${isOwner() ? '<button class="btn del" data-act="wipe">حذف كل البيانات</button>' : ''}</div></section>
   <section class="card pad"><h2>عن الموقع</h2><p style="margin:0">الإصدار <b>${esc(CFG.version)}</b> · البيئة ${CFG.env === 'production' ? st('ok', 'إنتاج') : st('vac', 'تجربة')}</p></section>`;
 }
 
 /* ---------- العرض والتنقل ---------- */
-const VIEWS = { home: vHome, add: vAdd, prop: vProp, tenants: vTenants, leases: vLeases, money: vMoney, maint: vMaint, statements: vStatements, settings: vSettings };
+const VIEWS = { login: vLogin, collect: vCollect, home: vHome, add: vAdd, prop: vProp, tenants: vTenants, leases: vLeases, money: vMoney, maint: vMaint, statements: vStatements, settings: vSettings };
 function render() {
   C = null;
-  const navKey = view === 'prop' ? 'home' : view;
-  $('#nav').innerHTML = NAV.map(([k, t, ic]) => `<a href="#${k}" class="${navKey === k ? 'on' : ''}">${svg(ICON[ic])}${t}</a>`).join('');
-  document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.id === VIEW));
-  $('#themeBtn').textContent = 'الثيم: ' + (document.documentElement.getAttribute('data-theme') === 'dark' ? 'ليلي' : 'نهاري');
+  renderBars();
   const y = scrollY; $('#main').innerHTML = (VIEWS[view] || vHome)(); scrollTo(0, y);
+  if (!$('#tbPanel').hidden && panelK) $('#tbPanel').innerHTML = panelHtml(panelK);
 }
 function route() {
   const h = location.hash.slice(1);
+  closePanels();
+  if (!me()) { view = 'login'; propSel = null; closeDrawer(); render(); return; }
+  if (isGuard()) { view = 'collect'; propSel = null; if (h !== 'collect') history.replaceState(null, '', '#collect'); closeDrawer(); render(); return; }
+  if (h === 'collect' && view !== 'collect') qc = { ...QC0 };
   if (/^p-[a-z0-9]+$/.test(h)) { if (propSel !== h.slice(2)) { pTab = 'floors'; fEdit = false; uFilter = 'all'; } view = 'prop'; propSel = h.slice(2); }
-  else { view = VIEWS[h] && h !== 'prop' ? h : 'home'; propSel = null; }
+  else { view = VIEWS[h] && !['prop', 'login'].includes(h) ? h : 'home'; propSel = null; }
   closeDrawer(); render(); scrollTo(0, 0);
 }
 addEventListener('hashchange', route);
@@ -659,6 +873,8 @@ function go(v) { if (location.hash === '#' + v) route(); else location.hash = v;
 
 document.addEventListener('input', e => {
   const id = e.target.id || '';
+  if (id === 'gSearch') { $('#gResults').innerHTML = searchHtml(e.target.value); return; }
+  if (id === 'qcQ') { qc.q = e.target.value; $('#qcRes').innerHTML = qcResults(); return; }
   if (id.startsWith('add_') && e.target.tagName !== 'SELECT') { const k = id.slice(4); const v = ['floors', 'per', 'mezzN', 'baseN'].includes(k) ? Math.max(0, Math.min(+e.target.max || 80, parseInt(e.target.value, 10) || 0)) : e.target.value; if (setCount(k, v)) { render(); return; } refreshAdd(); }
   const bind = e.target.dataset && e.target.dataset.bind;
   if (bind && e.target.tagName === 'INPUT') { setBind(bind, Math.max(0, Math.min(500, parseInt(e.target.value, 10) || 0))); refreshAdd(); }
@@ -669,18 +885,36 @@ document.addEventListener('change', e => {
   if (id === 'add_gov') { addS.gov = v; addS.area = ''; render(); return; }
   if (id === 'add_area') { addS.area = v; refreshAdd(); return; }
   if (e.target.dataset.bind && e.target.tagName === 'SELECT') { setBind(e.target.dataset.bind, v); render(); return; }
+  if (id === 'qcProp') { qc.prop = v; $('#qcRes').innerHTML = qcResults(); return; }
   const map = { fmKind: () => fmKind = v, fmProp: () => fmProp = v, fmMonth: () => fmMonth = v, fMs: () => fMs = v, stK: () => { stK = v; stId = ''; }, stId: () => stId = v, stFrom: () => stFrom = v, stTo: () => stTo = v };
   if (map[id]) { map[id](); render(); const el = document.getElementById(id); if (el) el.focus(); }
 });
 document.addEventListener('submit', e => { if (e.target.id === 'addForm') { e.preventDefault(); createProp(); } });
 $('#drawerBg').addEventListener('click', closeDrawer);
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#drawer').hidden && !$('#dlg').open) closeDrawer(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !$('#dlg').open) { if (!$('#drawer').hidden) closeDrawer(); else closePanels(); }
+  if (e.key === 'Enter' && e.target.id === 'qcQ') { const r = $('#qcRes .qc-row'); if (r && $('#qcRes').querySelectorAll('.qc-row').length === 1) r.click(); }
+  if (e.key === 'Enter' && e.target.id === 'qcAmt') qcPay('part');
+});
+$('#msheetBg').addEventListener('click', closePanels);
+function setTheme(d) { document.documentElement.setAttribute('data-theme', d); try { localStorage.setItem('aqar_theme', d); } catch (x) {} render(); }
 document.addEventListener('click', e => {
+  if (!e.target.closest('#tbPanel,#searchFloat,#msheet,.tools,.nav-foot,.mtabs,dialog') && (panelK || !$('#searchFloat').hidden || !$('#msheet').hidden)) closePanels();
+  if (e.target.closest('#tbPanel a,#msheet a,#gResults [data-act]')) setTimeout(closePanels, 0);
   const a = e.target.closest('[data-act]'); if (!a || a.closest('#frm')) return;
   if (a.tagName === 'TR' && e.target.closest('button')) return;
   const id = a.dataset.id;
   const A = {
-    theme: () => { const d = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'; document.documentElement.setAttribute('data-theme', d); try { localStorage.setItem('aqar_theme', d); } catch (x) {} render(); },
+    theme: () => setTheme(isDark() ? 'light' : 'dark'), setTheme: () => setTheme(id),
+    panel: () => openPanel(id), more: () => openMore(), back: () => { if (history.length > 1) history.back(); else go('home'); },
+    tbSearch: () => { const o = $('#searchFloat').hidden; closePanels(); if (o) { $('#searchFloat').hidden = false; $('#gResults').innerHTML = searchHtml($('#gSearch').value); $('#gSearch').focus(); renderTools(); } },
+    go: () => { closePanels(); if (id === 'collect') qc = { ...QC0 }; go(id); },
+    logout: () => { U.cur = ''; saveUsers(); closePanels(); route(); }, loginAs: () => loginAs(id), addUser: () => editUser(), editUser: () => editUser(id),
+    pSel: () => { pSel = id; render(); },
+    qcOpen: () => { closePanels(); qc = { ...QC0, sel: id }; if (location.hash === '#collect') render(); else location.hash = 'collect'; },
+    qcSel: () => { qc.sel = id; qc.rcpt = ''; render(); scrollTo(0, 0); }, qcBack: () => { qc.sel = ''; render(); }, qcMethod: () => { qc.method = id; const v = ($('#qcAmt') || {}).value; render(); if (v && $('#qcAmt')) $('#qcAmt').value = v; },
+    qcPay: () => qcPay(id), qcNew: () => { qc = { ...QC0, method: qc.method, prop: qc.prop }; render(); const i = $('#qcQ'); if (i) i.focus(); },
+    qcPrint: () => { document.body.classList.add('p-rcpt'); print(); setTimeout(() => document.body.classList.remove('p-rcpt'), 500); },
     view: () => { VIEW = id; document.documentElement.setAttribute('data-view', id); try { localStorage.setItem('aqar_view', id); } catch (x) {} render(); },
     openProp: () => go('p-' + id), tab: () => { pTab = id; render(); }, uf: () => { uFilter = id; render(); }, lf: () => { lF = id; render(); },
     fEdit: () => { fEdit = !fEdit; render(); }, editFloor: () => editFloor(id, a.dataset.floor), copyFloor: () => copyFloor(id, a.dataset.floor), addFloor: () => addFloor(id),
@@ -710,6 +944,13 @@ function importData(file) {
   if (!file) return; const r = new FileReader();
   r.onload = () => { try { const j = JSON.parse(r.result), d = j.data || j; if (!d || typeof d.props !== 'object') throw 0; COLS.forEach(c => S[c] = d[c] || {}); C = null; persist(); toast('تم استرجاع النسخة الاحتياطية'); go('home'); } catch (e) { toast('الملف غير صالح'); } };
   r.readAsText(file);
+}
+
+// مستخدمان تجريبيان لاختبار التحصيل السريع: حارس للعمارة ومندوب للعقارين
+function seedUsers(P) {
+  if (U.list.some(u => u.role === 'guard')) return;
+  U.list.push({ id: uid(), name: 'حارس عمارة السالمية', role: 'guard', phone: '', propIds: [P[1].id] }, { id: uid(), name: 'مندوب التحصيل', role: 'guard', phone: '', propIds: P.map(p => p.id) });
+  saveUsers();
 }
 
 /* ---------- بيانات تجريبية: برج تجاري 20×8 وعمارة سكنية 9×5 ---------- */
@@ -758,7 +999,7 @@ function seed() {
   M.push({ id: uid(), propId: P[0].id, unitId: '', title: 'صيانة دورية للمصاعد', cat: 'مصاعد', status: 'open', block: 'لا', date: t });
   M.push({ id: uid(), propId: P[1].id, unitId: U.find(u => u.propId === P[1].id && !u.maint).id, title: 'تسريب مياه في المطبخ', cat: 'سباكة', status: 'open', block: 'لا', date: t });
   [['props', P], ['units', U], ['tenants', T], ['leases', LS2], ['txns', X.filter(x => x.date <= t)], ['maint', M]].forEach(([c, arr]) => arr.forEach(o => S[c][o.id] = o));
-  C = null; persist(); toast('تمت إضافة بيانات تجريبية: ' + U.length + ' وحدة'); go('home');
+  seedUsers(P); C = null; persist(); toast('تمت إضافة بيانات تجريبية: ' + U.length + ' وحدة'); go('home');
 }
 
 /* ---------- التشغيل ---------- */
@@ -770,7 +1011,6 @@ function applyConfig() {
   const c = CFG.colors || {}, rs = document.documentElement.style;
   if (c.ink) rs.setProperty('--ink', c.ink); if (c.accent) rs.setProperty('--accent', c.accent);
   Object.entries(CFG.typeColors || {}).forEach(([k, v]) => { if (PTYPES[k] && v) PTYPES[k].color = v; });
-  $('#foot').innerHTML = `الإصدار ${esc(CFG.version)} · ${CFG.env === 'production' ? 'موقع الإنتاج' : 'موقع التجربة'} · ${CFG.supabase && CFG.supabase.url ? 'قاعدة بيانات سحابية' : 'البيانات محفوظة في هذا المتصفح'}`;
 }
-applyConfig(); loadLocal(); route();
+applyConfig(); loadLocal(); loadUsers(); route();
 })();
