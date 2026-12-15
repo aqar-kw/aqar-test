@@ -6,6 +6,7 @@
 //   create_client صاحب النظام يفتح حساب عميل (منشأة + مديرها) بتجربة 3 أشهر
 //   add_member    مدير المنشأة يضيف موظفاً بدوره وعقاراته
 //   set_password  مدير المنشأة يغيّر كلمة سر موظف لا ينتمي لمنشأة أخرى
+//   delete_client صاحب النظام يحذف عميلاً ما زال في التجربة فقط
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const cors = {
@@ -99,13 +100,33 @@ Deno.serve(async (req) => {
       return json({ ok: true, org_id: org, existing_user: !u.created });
     }
 
+    // حذف عميل: لصاحب النظام فقط، وللعميل في التجربة فقط (بعدها إيقاف لا حذف)
+    if (act === 'delete_client') {
+      if (!caller.sa) return fail('هذا لصاحب النظام فقط', 403);
+      const oid = String(b.org_id || '');
+      const { data: o } = await admin.from('organizations').select('id, name, status, trial_ends_at').eq('id', oid).maybeSingle();
+      if (!o) return fail('العميل غير موجود', 404);
+      if (o.status !== 'trial' || (o.trial_ends_at && new Date(o.trial_ends_at) < new Date())) return fail('لا يُحذف عميل انتهت تجربته أو اشترك. استخدم «موقوف» بدل الحذف', 403);
+      const { data: ms } = await admin.from('memberships').select('user_id').eq('org_id', oid);
+      const { error } = await admin.from('organizations').delete().eq('id', oid);
+      if (error) return fail('تعذّر الحذف');
+      await audit(null, 'delete_client', 'organizations', oid, { name: o.name });
+      // حذف حسابات مستخدميه الذين لا ينتمون لأي منشأة أخرى
+      for (const m of ms || []) {
+        const { count } = await admin.from('memberships').select('id', { count: 'exact', head: true }).eq('user_id', m.user_id);
+        const { data: pr } = await admin.from('profiles').select('is_super_admin').eq('id', m.user_id).maybeSingle();
+        if (!count && !pr?.is_super_admin) await admin.auth.admin.deleteUser(m.user_id);
+      }
+      return json({ ok: true });
+    }
+
     // الإجراءات التالية لمدير المنشأة
     const org_id = String(b.org_id || '');
     const { data: mine } = await admin.from('memberships').select('role, active').eq('org_id', org_id).eq('user_id', caller.id).maybeSingle();
     if (!(mine?.role === 'manager' && mine.active) && !caller.sa) return fail('هذا لمدير المنشأة فقط', 403);
     const { data: org } = await admin.from('organizations').select('status, users_limit').eq('id', org_id).maybeSingle();
     if (!org) return fail('المنشأة غير موجودة', 404);
-    if (!['trial', 'active', 'grace'].includes(org.status)) return fail('الحساب للقراءة فقط، لا يمكن إضافة مستخدمين', 403);
+    if (act === 'add_member' && !['trial', 'active', 'grace'].includes(org.status)) return fail('الحساب للقراءة فقط، لا يمكن إضافة مستخدمين', 403);
 
     if (act === 'add_member') {
       if (!phone) return fail('رقم الجوال غير صحيح');
