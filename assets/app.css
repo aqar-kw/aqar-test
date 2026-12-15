@@ -82,9 +82,17 @@ body{padding-top:var(--top-h);padding-right:var(--side-w);padding-bottom:calc(va
 .f-nums{display:flex;flex-direction:column;line-height:1.4}
 /* القائمة السفلية للجوال */
 .mtabs{display:none}
+.nav-ver{display:none;padding:8px 12px 12px;border-top:1px solid rgba(255,255,255,.1);font-size:11px;color:#9FC2DB;text-align:center;line-height:1.7}
+.nav-ver span{display:block}
+.nav-sup{margin-top:6px}.nav-sup a{color:#fff;font-weight:600;direction:ltr;display:block}
+.nav-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:80}
+.f-ver span{white-space:nowrap}
 @media (max-width:900px){
   :root{--side-w:0px;--foot-h:62px}
-  .side,.foot,.seg,.tb-print{display:none!important}
+  .foot,.tb-print{display:none!important}
+  .side{top:0;bottom:0;width:270px;z-index:90;transform:translateX(100%);transition:transform .2s;box-shadow:-6px 0 24px rgba(0,0,0,.4)}
+  body.nav-open .side{transform:none}
+  .nav-ver{display:block!important}
   .tb-acc{display:flex}
   .brand-sub{display:none}
   .main{padding:14px}
