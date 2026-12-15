@@ -8,7 +8,10 @@ const CUR = CFG.currency || 'د.ك';
 const DEC = CFG.decimals == null ? 3 : CFG.decimals;
 const COLS = ['props', 'units', 'tenants', 'leases', 'txns', 'maint'];
 const S = { props: {}, units: {}, tenants: {}, leases: {}, txns: {}, maint: {} };
-const LS = CFG.storageKey || 'aqar-test-v1';
+const LS0 = CFG.storageKey || 'aqar-test-v1';
+let LS = LS0;
+// الوضع السحابي: الدخول الحقيقي بالجوال وكلمة السر عند وجود قاعدة البيانات في config.js
+const CLOUD = !!(CFG.supabase && CFG.supabase.url && CFG.supabase.anonKey && window.supabase);
 
 /* ---------- أدوات ---------- */
 const $ = s => document.querySelector(s);
@@ -23,7 +26,7 @@ const pd = s => { const [y, m, d] = String(s).split('-').map(Number); return new
 const today = () => ds(new Date());
 const addM = (s, k) => { const d = pd(s), day = d.getDate(), r = new Date(d.getFullYear(), d.getMonth() + k, 1), last = new Date(r.getFullYear(), r.getMonth() + 1, 0).getDate(); r.setDate(Math.min(day, last)); return ds(r); };
 const addD = (s, k) => { const d = pd(s); d.setDate(d.getDate() + k); return ds(d); };
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const uid = () => CLOUD && window.crypto && crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 // السندات الملغاة تبقى في السجل ولا تدخل في أي حساب
 const L = c => Object.values(S[c]).filter(x => !x.void);
 const allTx = () => Object.values(S.txns);
@@ -392,8 +395,8 @@ const ICON = {
 };
 const svg = (d, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 /* ---------- المستخدمون والأدوار (محلياً الآن، وتسجيل دخول حقيقي مع قاعدة البيانات) ---------- */
-const UK = LS + '-users';
-const ROLES = { owner: 'مالك النظام', staff: 'موظف', guard: 'حارس أو مندوب' };
+let UK = LS + '-users';
+const ROLES = { owner: 'مالك النظام', staff: 'موظف', guard: 'حارس أو مندوب', manager: 'مدير', accountant: 'محاسب', maint: 'صيانة', viewer: 'مشاهد' };
 let U = { list: [], cur: '' };
 function loadUsers() {
   try { U = JSON.parse(localStorage.getItem(UK) || 'null') || {}; } catch (e) { U = {}; }
@@ -403,7 +406,7 @@ function loadUsers() {
 function saveUsers() { try { localStorage.setItem(UK, JSON.stringify(U)); } catch (e) {} }
 const me = () => U.list.find(x => x.id === U.cur) || null;
 const isGuard = () => me()?.role === 'guard';
-const isOwner = () => me()?.role === 'owner';
+const isOwner = () => ['owner', 'manager'].includes(me()?.role);
 const myProps = () => isGuard() ? L('props').filter(p => (me().propIds || []).includes(p.id)) : L('props');
 const initial = n => String(n || '؟').trim().charAt(0);
 function editUser(id) {
@@ -422,8 +425,214 @@ function editUser(id) {
 }
 function loginAs(id) { U.cur = id; saveUsers(); qc = { ...QC0 }; closePanels(); if (isGuard()) go('collect'); else go('home'); route(); }
 function vLogin() {
+  if (CLOUD) return vAuth();
   return `<div class="login card pad"><h1>تسجيل الدخول</h1><p class="mute">اختر المستخدم. في موقع التجربة يكون الدخول بالاختيار، وكلمة المرور تأتي مع ربط قاعدة البيانات.</p>
   <div class="ulist">${U.list.map(u => `<button class="urow" data-act="loginAs" data-id="${esc(u.id)}"><span class="tb-av ink">${esc(initial(u.name))}</span><span><b>${esc(u.name)}</b><small>${esc(ROLES[u.role] || '')}</small></span></button>`).join('')}</div></div>`;
+}
+
+/* ---------- الدخول الحقيقي بقاعدة البيانات (Supabase): الجوال وكلمة السر واختيار المنشأة ----------
+ * يعمل فقط إذا وُضع رابط القاعدة ومفتاحها العام في config.js، وإلا يبقى الموقع بالوضع المحلي.
+ * إنشاء المستخدمين يتم في دالة accounts على الخادم، ولا يوجد أي مفتاح سري في الموقع.
+ */
+const PHONE_DOM = '@phone.aqar.app';
+const CROLES = { manager: 'مدير', accountant: 'محاسب', maint: 'صيانة', guard: 'حارس أو مندوب', viewer: 'مشاهد' };
+const CROLE_TIP = { manager: 'يرى كل شيء ويضيف المستخدمين', accountant: 'القبض والصرف والتقارير', maint: 'طلبات الصيانة', guard: 'التحصيل لعقاراته المخصصة فقط', viewer: 'يرى ولا يعدّل' };
+const ORG_ST = { trial: ['info', 'تجربة'], active: ['ok', 'فعّال'], grace: ['vac', 'مهلة سماح'], readonly: ['late', 'قراءة فقط'], suspended: ['late', 'موقوف'] };
+const isUuid = x => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(x));
+let SB = null;
+const AU0 = { step: 'loading', err: '', busy: false, user: null, prof: null, orgs: [], org: null, clients: null };
+let AU = { ...AU0 };
+function normPhone(p) {
+  let d = String(p ?? '').replace(/[٠-٩]/g, c => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.length === 8) d = '965' + d;
+  return /^\d{10,15}$/.test(d) ? d : null;
+}
+const showPhone = p => { const d = String(p || ''); return d.startsWith('965') && d.length === 11 ? d.slice(3) : d; };
+async function acctFn(action, body = {}) {
+  const { data } = await SB.auth.getSession(), tok = data && data.session ? data.session.access_token : CFG.supabase.anonKey;
+  let r; try { r = await fetch(CFG.supabase.url + '/functions/v1/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.supabase.anonKey, Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action, ...body }) }); }
+  catch (e) { throw new Error('تعذّر الاتصال بالخادم، تحقق من الإنترنت'); }
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok || j.error) throw new Error(j.error || 'تعذّر تنفيذ الطلب');
+  return j;
+}
+async function cloudBoot() {
+  SB = window.supabase.createClient(CFG.supabase.url, CFG.supabase.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: LS0 + '-auth' } });
+  U = { list: [], cur: '' }; AU = { ...AU0 }; route();
+  try {
+    const { data } = await SB.auth.getSession();
+    if (data && data.session) { await afterLogin(data.session.user); return; }
+    const s = await acctFn('status'); AU.step = s.ready ? 'login' : 'boot';
+  } catch (e) { AU.step = 'login'; AU.err = 'تعذّر الاتصال بقاعدة البيانات. تحقق من الإنترنت ثم أعد تحميل الصفحة.'; }
+  route();
+}
+async function afterLogin(user) {
+  AU.user = user;
+  const [p, m] = await Promise.all([
+    SB.from('profiles').select('id,full_name,phone,is_super_admin').eq('id', user.id).maybeSingle(),
+    SB.from('memberships').select('org_id,role,prop_ids,active,organizations(id,name,kind,status,trial_ends_at)').eq('user_id', user.id).eq('active', true)
+  ]);
+  if (p.error || m.error) { AU.step = 'login'; AU.err = 'تعذّر تحميل حسابك، حاول مرة أخرى'; await SB.auth.signOut(); route(); return; }
+  AU.prof = p.data || {};
+  AU.orgs = (m.data || []).filter(x => x.organizations).map(x => ({ ...x.organizations, role: x.role, propIds: x.prop_ids || [] })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  if (!AU.orgs.length) { AU.step = 'noorg'; route(); return; }
+  let last = ''; try { last = localStorage.getItem(LS0 + '-org') || ''; } catch (e) {}
+  const o = AU.orgs.find(x => x.id === last) || (AU.orgs.length === 1 ? AU.orgs[0] : null);
+  if (o) await pickOrg(o.id); else { AU.step = 'orgs'; route(); }
+}
+async function pickOrg(id) {
+  const o = AU.orgs.find(x => x.id === id); if (!o) return;
+  AU.org = o; AU.clients = null; try { localStorage.setItem(LS0 + '-org', id); } catch (e) {}
+  // بيانات كل منشأة في مخزن منفصل على هذا الجهاز حتى تنتقل إلى القاعدة
+  LS = LS0 + '-' + id; UK = LS + '-users';
+  COLS.forEach(c => S[c] = {}); C = null; loadLocal();
+  await loadMembers();
+  AU.step = 'in'; qc = { ...QC0 }; closePanels(); route();
+}
+async function loadMembers() {
+  const o = AU.org, myId = AU.user.id;
+  let rows = [{ id: '', user_id: myId, role: o.role, prop_ids: o.propIds, active: true }];
+  if (o.role === 'manager') { const { data, error } = await SB.from('memberships').select('id,user_id,role,prop_ids,active,created_at').eq('org_id', o.id).neq('role', 'tenant').order('created_at'); if (!error && data && data.length) rows = data; }
+  const { data: ps } = await SB.from('profiles').select('id,full_name,phone').in('id', rows.map(r => r.user_id));
+  const pm = {}; (ps || []).forEach(p => pm[p.id] = p);
+  U = { list: rows.map(r => ({ id: r.user_id, mid: r.id, name: (pm[r.user_id] || {}).full_name || 'مستخدم', phone: (pm[r.user_id] || {}).phone || '', role: r.role, propIds: r.prop_ids || [], active: r.active !== false })), cur: myId };
+}
+function authErr(t) { AU.err = t; const e = $('#aerr'); if (e) e.textContent = t; }
+function authBusy(b) { AU.busy = b; document.querySelectorAll('.auth button[type=submit]').forEach(x => { x.disabled = b; x.textContent = b ? 'لحظة…' : x.dataset.t; }); }
+async function doLogin() {
+  if (AU.busy) return;
+  const ph = normPhone($('#a_phone').value), pw = $('#a_pass').value;
+  if (!ph) return authErr('اكتب رقم الجوال صحيحاً (8 أرقام)');
+  if (!pw) return authErr('اكتب كلمة السر');
+  authErr(''); authBusy(true);
+  const { data, error } = await SB.auth.signInWithPassword({ email: ph + PHONE_DOM, password: pw });
+  if (error) { authBusy(false); return authErr(/invalid/i.test(error.message) ? 'الجوال أو كلمة السر غير صحيحة' : /rate|many/i.test(error.message) ? 'محاولات كثيرة، انتظر قليلاً ثم حاول' : 'تعذّر الدخول، حاول مرة أخرى'); }
+  try { await afterLogin(data.user); } catch (e) { authBusy(false); authErr('تعذّر تحميل حسابك، حاول مرة أخرى'); }
+}
+async function doBoot() {
+  if (AU.busy) return;
+  const v = k => ($('#b_' + k).value || '').trim(), ph = normPhone(v('phone'));
+  if (!v('name')) return authErr('اكتب اسمك');
+  if (!ph) return authErr('اكتب رقم الجوال صحيحاً (8 أرقام)');
+  if (!v('org')) return authErr('اكتب اسم المنشأة');
+  if ($('#b_pass').value.length < 8) return authErr('كلمة السر 8 أحرف على الأقل');
+  if ($('#b_pass').value !== $('#b_pass2').value) return authErr('كلمتا السر غير متطابقتين');
+  authErr(''); authBusy(true);
+  try {
+    await acctFn('bootstrap', { name: v('name'), phone: ph, org_name: v('org'), org_kind: $('#b_kind').value, password: $('#b_pass').value });
+    const { data, error } = await SB.auth.signInWithPassword({ email: ph + PHONE_DOM, password: $('#b_pass').value });
+    if (error) throw new Error('أُنشئ الحساب، سجّل الدخول الآن');
+    await afterLogin(data.user);
+  } catch (e) { authBusy(false); AU.step = 'login'; route(); authErr(e.message); }
+}
+async function cloudLogout() {
+  try { await SB.auth.signOut(); } catch (e) {}
+  AU = { ...AU0, step: 'login' }; U = { list: [], cur: '' }; LS = LS0; UK = LS + '-users';
+  COLS.forEach(c => S[c] = {}); C = null; closePanels();
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  route();
+}
+const pwField = (id, label, ac) => `<label for="${id}">${label}<span class="pw"><input id="${id}" type="password" autocomplete="${ac}" dir="ltr" required><button type="button" class="pw-eye" data-act="pwEye" data-id="${id}">إظهار</button></span></label>`;
+const phoneField = (id, label = 'رقم الجوال') => `<label for="${id}">${label}<input id="${id}" type="tel" inputmode="numeric" autocomplete="username" dir="ltr" placeholder="9XXXXXXX" required></label>`;
+function vAuth() {
+  const s = AU.step, err = `<div class="err" id="aerr" role="alert">${esc(AU.err)}</div>`, brand = esc(CFG.brandName || '');
+  const wrap = h => `<div class="login card pad auth">${h}</div>`;
+  if (s === 'loading') return wrap('<p class="mute" style="margin:0">جارٍ التحميل…</p>');
+  if (s === 'boot') return wrap(`<h1>تجهيز النظام لأول مرة</h1><p class="mute">هذا الحساب يكون حساب صاحب النظام، ومعه أول منشأة لك. هذه الشاشة تظهر مرة واحدة فقط، وبعدها يدخل الجميع بالجوال وكلمة السر.</p>
+    <form class="form flat" id="bootForm" novalidate><label for="b_name">اسمك<input id="b_name" autocomplete="name" required></label>${phoneField('b_phone')}
+    <label for="b_org">اسم المنشأة<input id="b_org" required placeholder="مثال: مكتب الأمانة لإدارة العقارات"></label>
+    <label for="b_kind">نوع المنشأة<select id="b_kind"><option value="office">مكتب إدارة عقارات</option><option value="owner">مالك عقار</option></select></label>
+    ${pwField('b_pass', 'كلمة السر (8 أحرف على الأقل)', 'new-password')}${pwField('b_pass2', 'تأكيد كلمة السر', 'new-password')}
+    ${err}<button type="submit" class="btn big" data-t="إنشاء الحساب">إنشاء الحساب</button></form>`);
+  if (s === 'orgs') return wrap(`<h1>اختر المنشأة</h1><p class="mute">حسابك مرتبط بأكثر من منشأة. بيانات كل منشأة منفصلة تماماً.</p>
+    <div class="ulist">${AU.orgs.map(o => `<button class="urow" data-act="pickOrg" data-id="${esc(o.id)}"><span class="tb-av ink">${esc(initial(o.name))}</span><span><b>${esc(o.name)}</b><small>${esc(CROLES[o.role] || '')} · ${o.kind === 'office' ? 'مكتب إدارة عقارات' : 'مالك عقار'}</small></span></button>`).join('')}</div>
+    <div class="acts" style="margin-top:14px"><button class="btn alt" data-act="logout">خروج</button></div>`);
+  if (s === 'noorg') return wrap(`<h1>حسابك غير مرتبط بمنشأة</h1><p class="mute">اطلب من مدير منشأتك إضافتك، أو تواصل مع الدعم الفني.</p><div class="acts"><button class="btn alt" data-act="logout">خروج</button></div>`);
+  return wrap(`<h1>تسجيل الدخول</h1><p class="mute">${brand ? brand + ' · ' : ''}ادخل برقم جوالك وكلمة السر.</p>
+    <form class="form flat" id="authForm" novalidate>${phoneField('a_phone')}${pwField('a_pass', 'كلمة السر', 'current-password')}
+    ${err}<button type="submit" class="btn big" data-t="دخول">دخول</button></form>
+    <p class="mute" style="font-size:13px;margin:14px 0 0">نسيت كلمة السر؟ اطلب من مدير منشأتك تغييرها من الإعدادات.</p>`);
+}
+function orgLine() { const o = AU.org; if (!o) return ''; const s = ORG_ST[o.status] || ['info', o.status]; const te = o.status === 'trial' && o.trial_ends_at ? ' حتى ' + dmy(String(o.trial_ends_at).slice(0, 10)) : ''; return `${st(s[0], s[1] + te)}`; }
+
+/* المستخدمون: يراهم ويديرهم مدير المنشأة */
+function cloudUsersSection() {
+  const act = U.list.filter(u => u.active).length;
+  return `<section class="card pad"><div class="bar"><h2 style="margin:0">المستخدمون والصلاحيات</h2><button class="btn" data-act="addMember">+ مستخدم</button></div>
+    <p class="mute" style="margin:6px 0 10px">كل مستخدم يدخل بجواله وكلمة سره، ويرى ما يسمح به دوره فقط. ${act} مستخدم فعّال${AU.org.users_limit ? ' من ' + AU.org.users_limit + ' في باقتك' : ''}.</p>
+    <div class="ulist">${U.list.map(u => `<button class="urow mrow" data-act="editMember" data-id="${esc(u.id)}"><span class="tb-av ink">${esc(initial(u.name))}</span>
+      <span class="mi"><b>${esc(u.name)}${u.id === U.cur ? ' <small class="you">(أنت)</small>' : ''}</b><small>${esc(CROLES[u.role] || u.role)} · ${esc(CROLE_TIP[u.role] || '')}</small>
+      ${u.role === 'guard' ? `<small>العقارات: ${esc((u.propIds || []).map(id => prop(id)?.name).filter(Boolean).join('، ') || '-')}</small>` : ''}<small><bdi dir="ltr">${esc(showPhone(u.phone))}</bdi></small></span>
+      <span class="ms">${u.active ? st('ok', 'فعّال') : st('late', 'موقوف')}</span></button>`).join('')}</div></section>`;
+}
+const memberProps = () => L('props').filter(p => isUuid(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+const roleOpts = () => Object.entries(CROLES).map(([v, t]) => ({ v, t: t + ' (' + CROLE_TIP[v] + ')' }));
+function addMember() {
+  openForm({ title: 'مستخدم جديد', values: { role: 'accountant', propIds: [] }, saveText: 'إضافة', fields: [
+    { k: 'name', label: 'الاسم', req: 1 }, { k: 'phone', label: 'رقم الجوال', type: 'tel', req: 1 },
+    { k: 'role', label: 'الدور', type: 'select', opts: roleOpts(), req: 1, full: 1 },
+    { k: 'password', label: 'كلمة السر المؤقتة (8 أحرف على الأقل)', type: 'text', full: 1 },
+    { k: 'propIds', label: 'العقارات المخصصة (للحارس والمندوب)', type: 'checks', opts: memberProps().map(p => ({ v: p.id, t: p.name })), full: 1 }],
+    onSave: v => {
+      const ph = normPhone(v.phone); if (!ph) return 'اكتب رقم الجوال صحيحاً (8 أرقام)';
+      if (v.role === 'guard' && !v.propIds.length) return 'اختر عقاراً واحداً على الأقل للحارس أو المندوب';
+      if (U.list.some(u => u.phone === ph)) return 'هذا الجوال موجود في المنشأة';
+      formWait(true);
+      acctFn('add_member', { org_id: AU.org.id, name: v.name, phone: ph, role: v.role, password: v.password, prop_ids: v.role === 'guard' ? v.propIds : [] })
+        .then(async r => { closeForm(); await loadMembers(); render(); toast(r.existing_user ? 'أُضيف المستخدم. له حساب سابق فيدخل بكلمة سره الحالية' : 'أُضيف المستخدم. أعطه جواله وكلمة السر المؤقتة'); })
+        .catch(e => { formWait(false); $('#ferr').textContent = e.message; });
+      return 'wait';
+    } });
+}
+function editMember(id) {
+  const o = U.list.find(x => x.id === id); if (!o) return; const self = id === U.cur;
+  openForm({ title: 'المستخدم: ' + o.name, values: { role: o.role, propIds: o.propIds, active: o.active ? '1' : '0' }, fields: [
+    { k: 'role', label: 'الدور', type: 'select', opts: roleOpts(), req: 1, full: 1 },
+    { k: 'active', label: 'الحالة', type: 'select', opts: [{ v: '1', t: 'فعّال' }, { v: '0', t: 'موقوف (لا يستطيع الدخول للمنشأة)' }], full: 1 },
+    { k: 'password', label: 'كلمة سر جديدة (اتركها فارغة إن لم تغيّرها)', type: 'text', full: 1 },
+    { k: 'propIds', label: 'العقارات المخصصة (للحارس والمندوب)', type: 'checks', opts: memberProps().map(p => ({ v: p.id, t: p.name })), full: 1 }],
+    deleteText: 'إزالة من المنشأة',
+    onSave: v => {
+      if (self && (v.role !== 'manager' || v.active !== '1')) return 'لا يمكنك تغيير دورك أو إيقاف نفسك';
+      if (v.role === 'guard' && !v.propIds.length) return 'اختر عقاراً واحداً على الأقل للحارس أو المندوب';
+      if (v.password && v.password.length < 8) return 'كلمة السر 8 أحرف على الأقل';
+      formWait(true);
+      (async () => {
+        const { error } = await SB.from('memberships').update({ role: v.role, active: v.active === '1', prop_ids: v.role === 'guard' ? v.propIds : [] }).eq('id', o.mid);
+        if (error) throw new Error('تعذّر الحفظ: ليست لديك صلاحية أو الحساب للقراءة فقط');
+        if (v.password) await acctFn('set_password', { org_id: AU.org.id, user_id: id, password: v.password });
+      })().then(async () => { closeForm(); await loadMembers(); render(); toast(v.password ? 'تم الحفظ وتغيير كلمة السر' : 'تم حفظ المستخدم'); })
+        .catch(e => { formWait(false); $('#ferr').textContent = e.message; });
+      return 'wait';
+    },
+    onDelete: self ? null : () => {
+      SB.from('memberships').delete().eq('id', o.mid).then(async ({ error }) => { if (error) { toast('تعذّرت الإزالة'); return; } await loadMembers(); render(); toast('أُزيل المستخدم من المنشأة'); });
+    } });
+}
+function formWait(b) { const s = $('#frm button[type=submit]'); if (s) { s.disabled = b; if (b) { s.dataset.t = s.textContent; s.textContent = 'لحظة…'; } else if (s.dataset.t) s.textContent = s.dataset.t; } }
+
+/* صاحب النظام: فتح حسابات العملاء (اللوحة الكاملة في 0.8.0) */
+function clientsSection() {
+  if (!(AU.prof && AU.prof.is_super_admin)) return '';
+  if (AU.clients === null) { AU.clients = []; SB.from('organizations').select('id,name,kind,status,trial_ends_at,created_at').order('created_at', { ascending: false }).then(({ data }) => { AU.clients = data || []; if (view === 'settings') render(); }); }
+  return `<section class="card pad"><div class="bar"><h2 style="margin:0">عملاء النظام</h2><button class="btn gold" data-act="addClient">+ عميل جديد</button></div>
+    <p class="mute" style="margin:6px 0 10px">يظهر هذا القسم لصاحب النظام فقط. كل عميل منشأة منفصلة ببياناتها، يبدأ بتجربة 3 أشهر، ومديرها يضيف موظفيه بنفسه. لوحة الاشتراكات الكاملة تأتي في الإصدار 0.8.0.</p>
+    <div class="ulist">${AU.clients.map(c => { const s = ORG_ST[c.status] || ['info', c.status]; return `<div class="urow mrow"><span class="tb-av">${esc(initial(c.name))}</span><span class="mi"><b>${esc(c.name)}</b><small>${c.kind === 'office' ? 'مكتب إدارة عقارات' : 'مالك عقار'} · فُتح ${esc(dmy(String(c.created_at).slice(0, 10)))}${c.status === 'trial' && c.trial_ends_at ? ' · التجربة حتى ' + esc(dmy(String(c.trial_ends_at).slice(0, 10))) : ''}</small></span><span class="ms">${st(s[0], s[1])}</span></div>`; }).join('') || '<p class="mute">جارٍ التحميل…</p>'}</div></section>`;
+}
+function addClient() {
+  openForm({ title: 'عميل جديد', values: { org_kind: 'office' }, saveText: 'فتح الحساب', fields: [
+    { k: 'org_name', label: 'اسم المنشأة', req: 1, full: 1 }, { k: 'org_kind', label: 'النوع', type: 'select', opts: [{ v: 'office', t: 'مكتب إدارة عقارات' }, { v: 'owner', t: 'مالك عقار' }], full: 1 },
+    { k: 'name', label: 'اسم المدير', req: 1 }, { k: 'phone', label: 'جوال المدير', type: 'tel', req: 1 },
+    { k: 'password', label: 'كلمة السر المؤقتة للمدير (8 أحرف على الأقل)', type: 'text', full: 1 }],
+    onSave: v => {
+      const ph = normPhone(v.phone); if (!ph) return 'اكتب رقم الجوال صحيحاً (8 أرقام)';
+      formWait(true);
+      acctFn('create_client', { org_name: v.org_name, org_kind: v.org_kind, name: v.name, phone: ph, password: v.password })
+        .then(r => { closeForm(); AU.clients = null; render(); toast(r.existing_user ? 'فُتح الحساب. للمدير حساب سابق فيدخل بكلمة سره الحالية' : 'فُتح حساب العميل بتجربة 3 أشهر'); })
+        .catch(e => { formWait(false); $('#ferr').textContent = e.message; });
+      return 'wait';
+    } });
 }
 
 /* ---------- أيقونات الشريط العلوي (نفس رسوم نظام الصرف) ---------- */
@@ -458,6 +667,7 @@ function panelHtml(k) {
   if (k === 'theme') return `<h3>الثيم</h3>${[['light', 'نهاري', TI.sun], ['dark', 'ليلي', TI.moon]].map(([v, t, ic]) => `<button class="pi${(isDark() ? 'dark' : 'light') === v ? ' on' : ''}" data-act="setTheme" data-id="${v}"><span style="display:flex;align-items:center;gap:8px">${svg(ic)}${t}</span>${(isDark() ? 'dark' : 'light') === v ? '<small>الحالي</small>' : ''}</button>`).join('')}`;
   if (k === 'acc') { const u = me(); const sup = (CFG.support && CFG.support.numbers) || [];
     return `<div style="display:flex;align-items:center;gap:10px;padding:8px 10px"><span class="tb-av ink">${esc(initial(u?.name))}</span><div><b>${esc(u?.name)}</b><div class="mute" style="font-size:12px">${esc(ROLES[u?.role] || '')}</div></div></div>
+    ${CLOUD && AU.org ? `<div class="org-box"><b>${esc(AU.org.name)}</b><div>${orgLine()}</div>${AU.orgs.length > 1 ? '<button class="btn sm alt" data-act="switchOrg">تبديل المنشأة</button>' : ''}</div>` : ''}
     ${isGuard() ? '' : '<a class="pi" href="#settings">الإعدادات</a>'}<button class="pi" data-act="logout"><span style="display:flex;align-items:center;gap:8px">${svg(TI.out)}خروج</span></button>
     ${sup.length ? `<div class="sup-box">${esc(CFG.support.label || 'للدعم الفني')}<br>${sup.map(n => `<a href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div>` : ''}`; }
   const ns = notifs(); if (!ns.length) return '<h3>الإشعارات</h3><p class="mute" style="padding:0 10px">لا توجد إشعارات.</p>';
@@ -911,7 +1121,8 @@ function vSettings() {
   return `<h1>الإعدادات</h1>
   <section class="card pad"><div class="bar"><h2 style="margin:0">العقارات</h2><a class="btn gold" href="#add">+ إضافة عقار</a></div>
     ${ps.length ? `<div class="slist">${ps.map(p => `<div class="lrow"><a href="#p-${esc(p.id)}"><b>${esc(p.name)}</b> <span class="mute">· ${esc(ptype(p).t)} · ${propUnits(p.id).filter(indep).length} وحدة</span></a><button class="btn sm alt" data-act="editProp" data-id="${esc(p.id)}">بيانات العقار</button></div>`).join('')}</div>` : '<p class="mute" style="margin:8px 0 0">لا توجد عقارات بعد.</p>'}</section>
-  ${isOwner() ? `<section class="card pad"><div class="bar"><h2 style="margin:0">المستخدمون والصلاحيات</h2><button class="btn" data-act="addUser">+ مستخدم</button></div>
+  ${CLOUD ? clientsSection() + (isOwner() ? cloudUsersSection() : '') : ''}
+  ${!CLOUD && isOwner() ? `<section class="card pad"><div class="bar"><h2 style="margin:0">المستخدمون والصلاحيات</h2><button class="btn" data-act="addUser">+ مستخدم</button></div>
     <p class="mute" style="margin:6px 0 10px">مالك النظام يرى كل شيء. الموظف يرى كل شيء عدا المستخدمين وحذف البيانات. الحارس أو المندوب يرى شاشة التحصيل السريع فقط، ولعقاراته المخصصة له فقط.</p>
     ${tableBox(['الاسم', 'الدور', 'العقارات المخصصة', 'الهاتف', ''], U.list.map(u => `<tr><td><b>${esc(u.name)}</b>${u.id === U.cur ? ' ' + st('ok', 'أنت') : ''}</td><td>${esc(ROLES[u.role] || '')}</td><td>${u.role === 'guard' ? esc((u.propIds || []).map(id => prop(id)?.name).filter(Boolean).join('، ') || '-') : '<span class="mute">كل العقارات</span>'}</td><td class="n"><bdi dir="ltr">${esc(u.phone || '')}</bdi></td><td><div class="acts"><button class="btn sm alt" data-act="editUser" data-id="${esc(u.id)}">تعديل</button>${u.id !== U.cur ? `<button class="btn sm alt" data-act="loginAs" data-id="${esc(u.id)}">الدخول باسمه</button>` : ''}</div></td></tr>`).join(''))}</section>` : ''}
   ${isOwner() ? `<section class="card pad"><h2>ساعات العمل على النظام</h2><p class="mute" style="margin:0 0 8px">تظهر لك وحدك بجانب رقم الإصدار. ${esc(workTip())}</p>
@@ -921,7 +1132,7 @@ function vSettings() {
     <button class="btn alt" data-act="theme">الثيم: ${document.documentElement.getAttribute('data-theme') === 'dark' ? 'ليلي' : 'نهاري'}</button></div>
     <p class="mute" style="margin:8px 0 0">اختيارك يُحفظ في هذا المتصفح.</p></section>
   <section class="card pad"><h2>البيانات</h2>
-    <p class="mute" style="margin-top:0">${CFG.supabase && CFG.supabase.url ? 'متصل بقاعدة البيانات.' : 'وضع محلي: البيانات محفوظة في هذا المتصفح فقط. انسخ نسخة احتياطية بانتظام.'} العقارات ${counts[0]} · الوحدات ${counts[1]} · المستأجرون ${counts[2]} · العقود ${counts[3]} · الحركات ${counts[4]}</p>
+    <p class="mute" style="margin-top:0">${CLOUD ? 'الدخول متصل بقاعدة البيانات. بيانات العقارات في هذا الإصدار ما زالت محفوظة في هذا المتصفح، لكل منشأة على حدة، وتنتقل إلى القاعدة في الإصدار القادم.' : 'وضع محلي: البيانات محفوظة في هذا المتصفح فقط. انسخ نسخة احتياطية بانتظام.'} العقارات ${counts[0]} · الوحدات ${counts[1]} · المستأجرون ${counts[2]} · العقود ${counts[3]} · الحركات ${counts[4]}</p>
     <div class="acts"><button class="btn" data-act="export">تنزيل نسخة احتياطية</button><label class="btn alt" style="cursor:pointer">استرجاع نسخة احتياطية<input type="file" id="importFile" accept="application/json" hidden></label>
     ${counts.every(c => !c) ? '<button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button>' : ''}${isOwner() ? '<button class="btn del" data-act="wipe">حذف كل البيانات</button>' : ''}</div></section>
   <section class="card pad"><h2>عن الموقع</h2><p style="margin:0">الإصدار <b>${esc(CFG.version)}</b> · البيئة ${CFG.env === 'production' ? st('ok', 'إنتاج') : st('vac', 'تجربة')}</p></section>`;
@@ -941,7 +1152,7 @@ function route() {
   if (!me()) { view = 'login'; propSel = null; closeDrawer(); render(); return; }
   if (isGuard()) { view = 'collect'; propSel = null; if (h !== 'collect') history.replaceState(null, '', '#collect'); closeDrawer(); render(); return; }
   if (h === 'collect' && view !== 'collect' && !qc.keep) qc = { ...QC0 }; qc.keep = false;
-  if (/^p-[a-z0-9]+$/.test(h)) { if (propSel !== h.slice(2)) { pTab = 'floors'; fEdit = false; uFilter = 'all'; } view = 'prop'; propSel = h.slice(2); }
+  if (/^p-[a-z0-9-]+$/.test(h)) { if (propSel !== h.slice(2)) { pTab = 'floors'; fEdit = false; uFilter = 'all'; } view = 'prop'; propSel = h.slice(2); }
   else { view = VIEWS[h] && !['prop', 'login'].includes(h) ? h : 'home'; propSel = null; }
   closeDrawer(); render(); scrollTo(0, 0);
 }
@@ -969,7 +1180,7 @@ document.addEventListener('change', e => {
   const map = { fmKind: () => fmKind = v, fmProp: () => fmProp = v, fmMonth: () => fmMonth = v, fMs: () => fMs = v, stK: () => { stK = v; stId = ''; }, stId: () => stId = v, stFrom: () => stFrom = v, stTo: () => stTo = v };
   if (map[id]) { map[id](); render(); const el = document.getElementById(id); if (el) el.focus(); }
 });
-document.addEventListener('submit', e => { if (e.target.id === 'addForm') { e.preventDefault(); createProp(); } });
+document.addEventListener('submit', e => { if (e.target.id === 'addForm') { e.preventDefault(); createProp(); } if (e.target.id === 'authForm') { e.preventDefault(); doLogin(); } if (e.target.id === 'bootForm') { e.preventDefault(); doBoot(); } });
 $('#drawerBg').addEventListener('click', closeDrawer);
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('#dlg').open) { if (!$('#drawer').hidden) closeDrawer(); else closePanels(); }
@@ -990,7 +1201,10 @@ document.addEventListener('click', e => {
     panel: () => openPanel(id), more: () => openNav(), navClose: () => closeNav(), back: () => { if (history.length > 1) history.back(); else go('home'); },
     tbSearch: () => { const o = $('#searchFloat').hidden; closePanels(); if (o) { $('#searchFloat').hidden = false; $('#gResults').innerHTML = searchHtml($('#gSearch').value); $('#gSearch').focus(); renderTools(); } },
     go: () => { closePanels(); if (id === 'collect') qc = { ...QC0 }; go(id); },
-    logout: () => { U.cur = ''; saveUsers(); closePanels(); route(); }, loginAs: () => loginAs(id), addUser: () => editUser(), editUser: () => editUser(id),
+    logout: () => { if (CLOUD) { cloudLogout(); return; } U.cur = ''; saveUsers(); closePanels(); route(); },
+    pickOrg: () => pickOrg(id), switchOrg: () => { closePanels(); U = { list: [], cur: '' }; AU.step = 'orgs'; route(); },
+    addMember: () => addMember(), editMember: () => editMember(id), addClient: () => addClient(),
+    pwEye: () => { const i = document.getElementById(id); if (!i) return; const sh = i.type === 'password'; i.type = sh ? 'text' : 'password'; a.textContent = sh ? 'إخفاء' : 'إظهار'; }, loginAs: () => loginAs(id), addUser: () => editUser(), editUser: () => editUser(id),
     pSel: () => { pSel = id; render(); },
     saveWork: () => { const v = Math.round(Number(String(($('#workBase') || {}).value || '0').replace(/[^\d.-]/g, '')) || 0); try { localStorage.setItem(LS + '-workbase', String(v)); } catch (x) {} toast('تم الحفظ: ≈ ' + workTotal() + ' ساعة عمل'); render(); },
     qcOpen: () => { closePanels(); qc = { ...QC0, sel: id, keep: true }; if (location.hash === '#collect') render(); else location.hash = 'collect'; },
@@ -1081,7 +1295,7 @@ function seed() {
   M.push({ id: uid(), propId: P[0].id, unitId: '', title: 'صيانة دورية للمصاعد', cat: 'مصاعد', status: 'open', block: 'لا', date: t });
   M.push({ id: uid(), propId: P[1].id, unitId: U.find(u => u.propId === P[1].id && !u.maint).id, title: 'تسريب مياه في المطبخ', cat: 'سباكة', status: 'open', block: 'لا', date: t });
   [['props', P], ['units', U], ['tenants', T], ['leases', LS2], ['txns', X.filter(x => x.date <= t)], ['maint', M]].forEach(([c, arr]) => arr.forEach(o => S[c][o.id] = o));
-  seedUsers(P); C = null; persist(); toast('تمت إضافة بيانات تجريبية: ' + U.length + ' وحدة'); go('home');
+  if (!CLOUD) seedUsers(P); C = null; persist(); toast('تمت إضافة بيانات تجريبية: ' + U.length + ' وحدة'); go('home');
 }
 
 /* ---------- التشغيل ---------- */
@@ -1094,5 +1308,6 @@ function applyConfig() {
   if (c.ink) rs.setProperty('--ink', c.ink); if (c.accent) rs.setProperty('--accent', c.accent);
   Object.entries(CFG.typeColors || {}).forEach(([k, v]) => { if (PTYPES[k] && v) PTYPES[k].color = v; });
 }
-applyConfig(); loadLocal(); loadUsers(); route();
+applyConfig();
+if (CLOUD) cloudBoot(); else { loadLocal(); loadUsers(); route(); }
 })();

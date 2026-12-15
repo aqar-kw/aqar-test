@@ -363,3 +363,21 @@ tr.voided td .st{text-decoration:none}
 }
 
 #toast{position:fixed;bottom:calc(var(--foot-h) + 14px);left:50%;transform:translateX(-50%);background:#1B2733;color:#fff;padding:10px 18px;border-radius:8px;z-index:60;display:none;font-weight:600}
+
+/* ---------- الدخول بالجوال وكلمة السر (0.6.0) ---------- */
+.auth{margin:24px auto}
+.auth h1{margin:0 0 6px}
+.form.flat{padding:0;margin-top:14px}
+.auth .form input,.auth .form select{height:48px;font-size:16px}  /* 16px يمنع تكبير الشاشة تلقائياً في آيفون */
+.pw{position:relative;display:flex}
+.pw input{flex:1;min-width:0;padding-inline-end:76px}
+.pw-eye{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);height:36px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);font-size:13px;font-weight:600}
+.btn.big{height:50px;font-size:16px;width:100%}
+.btn:disabled{opacity:.6}
+.mrow{width:100%}
+.mrow .mi{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+.mrow .mi small{white-space:normal}
+.mrow .ms{margin-inline-start:auto;flex:0 0 auto}
+.mrow .you{display:inline;color:var(--muted);font-weight:400}
+.org-box{margin:2px 10px 8px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--paper2);display:flex;flex-direction:column;gap:6px;align-items:flex-start;font-size:13px}
+@media (max-width:520px){.auth{margin:12px auto;border-radius:0;border-inline:0}.mrow{align-items:flex-start}}

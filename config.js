@@ -5,7 +5,7 @@
  */
 window.APP_CONFIG = {
   // رقم الإصدار، يُحدَّث مع كل تحديث ويُسجَّل في CHANGELOG.md
-  version: '0.4.0',
+  version: '0.6.0',
   versionDate: '2026-12-15',
 
   // بيئة الموقع: 'test' لموقع التجربة، 'production' لموقع الإنتاج
@@ -38,14 +38,18 @@ window.APP_CONFIG = {
   // ساعات العمل على النظام كما في نظام الصرف: تظهر لمالك النظام وحده بجانب رقم الإصدار.
   // تقدير = وقت المحادثات + 25% للتجربة. تُحدَّث مع كل إصدار: base حتى تاريخ at، وextra بعده، وhours المجموع.
   // ويمكن للمالك إضافة تعديل يدوي من الإعدادات.
-  work: { hours: 16, base: 14, extra: 2, at: '2026-12-15T15:30:00+03:00', since: '2026-12-13' },
+  work: { hours: 19, base: 16, extra: 3, at: '2026-12-15T21:15:00+03:00', since: '2026-12-13' },
 
   // العملة
   currency: 'د.ك',
   decimals: 3,
 
-  // قاعدة البيانات (Supabase). فارغة = وضع محلي، البيانات تُحفظ في هذا المتصفح فقط
-  supabase: { url: '', anonKey: '' },
+  // قاعدة البيانات (Supabase). فارغة = وضع محلي بلا تسجيل دخول حقيقي، والبيانات في هذا المتصفح فقط.
+  // anonKey هو المفتاح العام فقط (آمن في الموقع لأن صلاحيات RLS تحمي البيانات). لا تضع هنا مفتاح الخدمة السري أبداً.
+  supabase: {
+    url: 'https://tuloezgbskdlxjvbdcyp.supabase.co',
+    anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR1bG9lemdic2tkbHhqdmJkY3lwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczNTI4MjQsImV4cCI6MjExMjkyODgyNH0.ol40PuAM_WVaFxxOBaI9vCiwb1LdVAxM-ZgHdAkPgVc'
+  },
 
   // مفتاح التخزين المحلي، غيّره لكل عميل حتى لا تختلط البيانات على نفس الجهاز
   storageKey: 'aqar-test-v1'
