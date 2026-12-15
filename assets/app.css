@@ -370,8 +370,8 @@ tr.voided td .st{text-decoration:none}
 .form.flat{padding:0;margin-top:14px}
 .auth .form input,.auth .form select{height:48px;font-size:16px}  /* 16px يمنع تكبير الشاشة تلقائياً في آيفون */
 .pw{position:relative;display:flex}
-.pw input{flex:1;min-width:0;padding-inline-end:76px}
-.pw-eye{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);height:36px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);font-size:13px;font-weight:600}
+.pw input{flex:1;min-width:0;padding-left:84px;padding-right:12px}  /* الحقل اتجاهه LTR والزر على اليسار */
+.pw-eye{position:absolute;left:4px;top:50%;transform:translateY(-50%);height:36px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);font-size:13px;font-weight:600}
 .btn.big{height:50px;font-size:16px;width:100%}
 .btn:disabled{opacity:.6}
 .mrow{width:100%}
