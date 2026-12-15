@@ -1,0 +1,141 @@
+// دالة الحسابات: إنشاء المستخدمين بالجوال وكلمة السر.
+// مفتاح الخدمة يبقى هنا على الخادم فقط ولا يصل إلى الموقع أبداً.
+// الإجراءات:
+//   status        هل جُهّز النظام (يوجد صاحب نظام)؟
+//   bootstrap     أول حساب في النظام فقط: يصبح صاحب النظام ومدير أول منشأة
+//   create_client صاحب النظام يفتح حساب عميل (منشأة + مديرها) بتجربة 3 أشهر
+//   add_member    مدير المنشأة يضيف موظفاً بدوره وعقاراته
+//   set_password  مدير المنشأة يغيّر كلمة سر موظف لا ينتمي لمنشأة أخرى
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const ROLES = ['manager', 'accountant', 'maint', 'guard', 'viewer'];
+const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, 'Content-Type': 'application/json' } });
+const fail = (msg: string, s = 400) => json({ error: msg }, s);
+
+export function normPhone(p: unknown): string | null {
+  let d = String(p ?? '').replace(/[٠-٩]/g, c => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.length === 8) d = '965' + d;
+  return /^\d{10,15}$/.test(d) ? d : null;
+}
+const emailOf = (phone: string) => phone + '@phone.aqar.app';
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (req.method !== 'POST') return fail('method', 405);
+  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+  let b: Record<string, any> = {};
+  try { b = await req.json(); } catch { return fail('طلب غير صالح'); }
+
+  // المستدعي (إن وُجد) من رمز الدخول
+  const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+  let caller: { id: string; sa: boolean } | null = null;
+  if (tok) {
+    const { data } = await admin.auth.getUser(tok);
+    if (data?.user) {
+      const { data: pr } = await admin.from('profiles').select('is_super_admin').eq('id', data.user.id).maybeSingle();
+      caller = { id: data.user.id, sa: !!pr?.is_super_admin };
+    }
+  }
+  const audit = (org_id: string | null, action: string, table_name: string, row_id: string | null, detail: unknown = null) =>
+    admin.from('audit_log').insert({ org_id, user_id: caller?.id ?? null, action, table_name, row_id, after: detail });
+
+  const saCount = async () => (await admin.from('profiles').select('id', { count: 'exact', head: true }).eq('is_super_admin', true)).count ?? 0;
+
+  // إنشاء مستخدم جديد أو إيجاد الموجود بنفس الجوال
+  async function ensureUser(phone: string, password: string | undefined, name: string) {
+    const { data: ex } = await admin.from('profiles').select('id, full_name').eq('phone', phone).maybeSingle();
+    if (ex) return { id: ex.id as string, created: false };
+    if (!password || String(password).length < 8) throw new Error('كلمة السر 8 أحرف على الأقل');
+    const { data, error } = await admin.auth.admin.createUser({ email: emailOf(phone), password, email_confirm: true, user_metadata: { full_name: name, phone } });
+    if (error || !data.user) throw new Error(error?.message?.includes('already') ? 'هذا الجوال مسجّل مسبقاً' : 'تعذّر إنشاء المستخدم');
+    const { error: e2 } = await admin.from('profiles').insert({ id: data.user.id, full_name: name, phone, email: emailOf(phone) });
+    if (e2) { await admin.auth.admin.deleteUser(data.user.id); throw new Error('تعذّر حفظ بيانات المستخدم'); }
+    return { id: data.user.id, created: true };
+  }
+  async function newOrg(name: string, kind: string, managerId: string) {
+    const { data: o, error } = await admin.from('organizations').insert({ name, kind: kind === 'office' ? 'office' : 'owner', status: 'trial', trial_ends_at: new Date(Date.now() + 92 * 864e5).toISOString() }).select('id').single();
+    if (error || !o) throw new Error('تعذّر إنشاء المنشأة');
+    const { error: e2 } = await admin.from('memberships').insert({ org_id: o.id, user_id: managerId, role: 'manager' });
+    if (e2) throw new Error('تعذّر ربط المدير بالمنشأة');
+    await audit(o.id, 'create_org', 'organizations', o.id, { name, kind });
+    return o.id as string;
+  }
+
+  try {
+    const act = String(b.action || '');
+    if (act === 'status') return json({ ready: (await saCount()) > 0 });
+
+    const phone = b.phone !== undefined ? normPhone(b.phone) : null;
+    const name = String(b.name || '').trim().slice(0, 120);
+
+    if (act === 'bootstrap') {
+      if ((await saCount()) > 0) return fail('النظام مُجهّز مسبقاً', 403);
+      if (!phone) return fail('رقم الجوال غير صحيح');
+      if (!name) return fail('اكتب الاسم');
+      const orgName = String(b.org_name || '').trim().slice(0, 120); if (!orgName) return fail('اكتب اسم المنشأة');
+      const u = await ensureUser(phone, b.password, name);
+      await admin.from('profiles').update({ is_super_admin: true }).eq('id', u.id);
+      const org = await newOrg(orgName, b.org_kind, u.id);
+      return json({ ok: true, org_id: org });
+    }
+
+    if (!caller) return fail('سجّل الدخول أولاً', 401);
+
+    if (act === 'create_client') {
+      if (!caller.sa) return fail('هذا لصاحب النظام فقط', 403);
+      if (!phone) return fail('رقم الجوال غير صحيح');
+      const orgName = String(b.org_name || '').trim().slice(0, 120); if (!orgName) return fail('اكتب اسم المنشأة');
+      if (!name) return fail('اكتب اسم المدير');
+      const u = await ensureUser(phone, b.password, name);
+      const org = await newOrg(orgName, b.org_kind, u.id);
+      return json({ ok: true, org_id: org, existing_user: !u.created });
+    }
+
+    // الإجراءات التالية لمدير المنشأة
+    const org_id = String(b.org_id || '');
+    const { data: mine } = await admin.from('memberships').select('role, active').eq('org_id', org_id).eq('user_id', caller.id).maybeSingle();
+    if (!(mine?.role === 'manager' && mine.active) && !caller.sa) return fail('هذا لمدير المنشأة فقط', 403);
+    const { data: org } = await admin.from('organizations').select('status, users_limit').eq('id', org_id).maybeSingle();
+    if (!org) return fail('المنشأة غير موجودة', 404);
+    if (!['trial', 'active', 'grace'].includes(org.status)) return fail('الحساب للقراءة فقط، لا يمكن إضافة مستخدمين', 403);
+
+    if (act === 'add_member') {
+      if (!phone) return fail('رقم الجوال غير صحيح');
+      if (!name) return fail('اكتب الاسم');
+      const role = String(b.role || ''); if (!ROLES.includes(role)) return fail('اختر الدور');
+      const prop_ids = Array.isArray(b.prop_ids) ? b.prop_ids.map(String).filter((x: string) => /^[0-9a-f-]{36}$/i.test(x)) : [];
+      if (role === 'guard' && !prop_ids.length) return fail('اختر عقاراً واحداً على الأقل للحارس أو المندوب');
+      if (org.users_limit) {
+        const { count } = await admin.from('memberships').select('id', { count: 'exact', head: true }).eq('org_id', org_id).eq('active', true).neq('role', 'tenant');
+        if ((count ?? 0) >= org.users_limit) return fail('وصلت حد المستخدمين في باقتك (' + org.users_limit + ')');
+      }
+      const u = await ensureUser(phone, b.password, name);
+      const { data: m, error } = await admin.from('memberships').insert({ org_id, user_id: u.id, role, prop_ids }).select('id').single();
+      if (error) return fail(error.code === '23505' ? 'هذا المستخدم موجود في المنشأة' : 'تعذّر إضافة المستخدم');
+      await audit(org_id, 'add_member', 'memberships', m.id, { role, phone });
+      return json({ ok: true, existing_user: !u.created });
+    }
+
+    if (act === 'set_password') {
+      const uid = String(b.user_id || '');
+      if (!b.password || String(b.password).length < 8) return fail('كلمة السر 8 أحرف على الأقل');
+      const { data: ms } = await admin.from('memberships').select('org_id').eq('user_id', uid);
+      if (!ms?.length || !ms.some(x => x.org_id === org_id)) return fail('المستخدم ليس في منشأتك', 404);
+      const { data: pr } = await admin.from('profiles').select('is_super_admin').eq('id', uid).maybeSingle();
+      if (!caller.sa && (ms.some(x => x.org_id !== org_id) || pr?.is_super_admin)) return fail('هذا المستخدم مرتبط بمنشأة أخرى، ويغيّر كلمة سره بنفسه', 403);
+      const { error } = await admin.auth.admin.updateUserById(uid, { password: String(b.password) });
+      if (error) return fail('تعذّر تغيير كلمة السر');
+      await audit(org_id, 'set_password', 'profiles', uid);
+      return json({ ok: true });
+    }
+    return fail('إجراء غير معروف');
+  } catch (e) {
+    return fail((e as Error).message || 'خطأ غير متوقع', 400);
+  }
+});
