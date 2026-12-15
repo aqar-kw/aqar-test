@@ -370,8 +370,8 @@ tr.voided td .st{text-decoration:none}
 .form.flat{padding:0;margin-top:14px}
 .auth .form input,.auth .form select{height:48px;font-size:16px}  /* 16px يمنع تكبير الشاشة تلقائياً في آيفون */
 .pw{position:relative;display:flex}
-.pw input{flex:1;min-width:0;padding-inline-end:76px}
-.pw-eye{position:absolute;inset-inline-end:4px;top:50%;transform:translateY(-50%);height:36px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);font-size:13px;font-weight:600}
+.pw input{flex:1;min-width:0;padding-left:84px;padding-right:12px}  /* الحقل اتجاهه LTR والزر على اليسار */
+.pw-eye{position:absolute;left:4px;top:50%;transform:translateY(-50%);height:36px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);font-size:13px;font-weight:600}
 .btn.big{height:50px;font-size:16px;width:100%}
 .btn:disabled{opacity:.6}
 .mrow{width:100%}
@@ -381,3 +381,24 @@ tr.voided td .st{text-decoration:none}
 .mrow .you{display:inline;color:var(--muted);font-weight:400}
 .org-box{margin:2px 10px 8px;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--paper2);display:flex;flex-direction:column;gap:6px;align-items:flex-start;font-size:13px}
 @media (max-width:520px){.auth{margin:12px auto;border-radius:0;border-inline:0}.mrow{align-items:flex-start}}
+
+/* ---------- شريط الاتصال بقاعدة البيانات (0.6.2): نصف ارتفاع شريط نظام الصرف ---------- */
+:root{--db-h:28px}
+.dbbar{position:fixed;right:0;bottom:var(--foot-h);width:var(--side-w);height:var(--db-h);z-index:26;background:var(--ink);color:#9FC2DB;border-top:1px solid rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;gap:8px;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;padding:0 8px}
+.dbbar[hidden]{display:none}
+.db-dot{width:8px;height:8px;border-radius:50%;flex:0 0 8px;background:#2E7D4F;box-shadow:0 0 0 2px rgba(46,125,79,.3)}
+.db-dot.bad{background:#B23A2E;box-shadow:0 0 0 2px rgba(178,58,46,.3)}
+.dbbar .db-ref{height:20px;padding:0 6px;border:1px solid rgba(255,255,255,.15);border-radius:4px;background:transparent;color:#9FC2DB;font-size:10.5px;direction:ltr;font-family:inherit}
+body.has-db .side{bottom:calc(var(--foot-h) + var(--db-h))}
+body.has-db{padding-bottom:calc(var(--foot-h) + var(--db-h) + 16px)}
+@media (max-width:900px){
+  .dbbar{left:0;width:auto}
+  body.has-db .side{bottom:0}
+  body.r-guard .dbbar{bottom:0}
+}
+@media print{.dbbar{display:none!important}}
+.admin{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.admin .kpis.adm-k{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.admin .kpi b{display:block;font-size:26px}
+@media (max-width:620px){.admin .kpis.adm-k{grid-template-columns:repeat(2,minmax(0,1fr))}.admin .bar .acts{width:100%}.admin .bar .acts .btn{flex:1}}
+@media (max-width:900px){body.r-login .dbbar{bottom:0}}
