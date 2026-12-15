@@ -363,7 +363,7 @@ function vHome() {
 /* ---------- إضافة عقار ---------- */
 const addS = { name: '', ptype: 'inv', gov: '', area: '', block: '', street: '', avenue: '', plot: '', paci: '', floors: 5, per: 4, shops: 0, rent: '' };
 function addPreview() {
-  const pt = PTYPES[addS.ptype], rows = [], shown = Math.min(addS.floors, 12), cols = Math.max(addS.per, addS.shops, 1);
+  const pt = PTYPES[addS.ptype], rows = [], shown = Math.min(addS.floors, 12), cols = addS.per || Math.max(addS.shops, 1);
   for (let f = addS.floors; f > addS.floors - shown; f--) { const us = []; for (let i = 1; i <= addS.per; i++) us.push(f * 100 + i); rows.push([floorName(String(f)), us]); }
   if (addS.floors > shown) rows.push(['…', []]);
   if (addS.shops > 0) { const us = []; for (let i = 1; i <= addS.shops; i++) us.push('م' + i); rows.push(['الأرضي', us]); }
@@ -437,7 +437,9 @@ function tabFloors(p, s) {
   const pu = propUnits(p.id), ss = new Map(pu.map(u => [u.id, uStatus(u)]));
   const g = {}; pu.forEach(u => { const k = String(u.floor ?? ''); (g[k] = g[k] || []).push(u); });
   const fl = Object.keys(g).sort((a, b) => floorRank(b) - floorRank(a));
-  const per = Math.max(1, ...fl.map(f => g[f].length));
+  // عرض الصف = عدد وحدات الدور المعتاد (الأكثر تكراراً)، والدور الأكبر ينقسم على صفوف بنفس العرض
+  const freq = {}; fl.forEach(f => { const n = g[f].length; freq[n] = (freq[n] || 0) + 1; });
+  const per = +Object.keys(freq).sort((a, b) => freq[b] - freq[a] || b - a)[0] || 1, perM = per <= 4 ? per : [4, 3, 2].find(d => per % d === 0 && per / d <= 4) || 3;
   const F = [['all', 'الكل', 'ink', s.n], ['ok', 'مؤجرة', 'ok', s.ok], ['late', 'متأخرة', 'late', s.late], ['vac', 'شاغرة', 'vac', s.vac], ['mnt', 'صيانة', 'mnt', s.mnt]];
   const filters = `<div class="filters" role="group" aria-label="تصفية">${F.map(([k, t, c, n]) => `<button class="fbtn c-${c}${uFilter === k ? ' on' : ''}" data-act="uf" data-id="${k}">${st(c, t)} ${n}</button>`).join('')}</div>`;
   const tools = `<div class="acts">${fEdit ? `<button class="btn alt" data-act="addFloor" data-id="${esc(p.id)}">إضافة دور</button><button class="btn alt" data-act="addUnit" data-id="${esc(p.id)}">إضافة وحدة</button>` : ''}<button class="btn ${fEdit ? '' : 'alt'}" data-act="fEdit">${fEdit ? 'إنهاء الإعدادات' : 'إعدادات الأدوار والوحدات'}</button></div>`;
@@ -448,7 +450,7 @@ function tabFloors(p, s) {
   if (isInfo()) {
     body = `<div class="floors">${fl.map(f => { const us = sortU(g[f]), occ = us.filter(u => { const k = ss.get(u.id).k; return k === 'ok' || k === 'late'; }).length;
       return `<section class="floor"><div class="fl"><b>${esc(floorName(f))}</b><small>${occ} من ${us.length} مؤجرة</small>${fEdit ? `<button class="btn sm alt" data-act="editFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">تعديل الدور</button><button class="btn sm alt" data-act="copyFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">نسخ لأدوار</button><button class="btn sm alt" data-act="addUnitFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">+ وحدة</button>` : ''}</div>
-      <div class="ucards" style="--per:${per}">${us.map(u => ucard(u, ss.get(u.id))).join('')}</div></section>`; }).join('')}</div>`;
+      <div class="ucards" style="--per:${per};--perm:${perM}">${us.map(u => ucard(u, ss.get(u.id))).join('')}</div></section>`; }).join('')}</div>`;
   } else {
     const rows = fl.flatMap(f => sortU(g[f])).filter(u => uFilter === 'all' || ss.get(u.id).k === uFilter).map(u => { const s2 = ss.get(u.id), l = s2.l;
       return `<tr class="click" data-act="unit" data-id="${esc(u.id)}"><td><b>${esc(u.no)}</b></td><td>${esc(floorName(u.floor))}</td><td>${esc(u.type || '')}</td><td>${st(s2.k, s2.t)}</td><td>${l ? esc(ten(l.tenantId)?.name) : '<span class="mute">-</span>'}</td><td class="n">${l ? kd(l.rent) : (u.rent ? kd(u.rent) : '')}</td><td class="n">${s2.a ? st('late', kd(s2.a)) : ''}</td><td class="n">${l ? esc(l.end || 'مفتوح') : ''}</td></tr>`; }).join('');

@@ -135,7 +135,7 @@ tfoot td{font-weight:700;background:var(--paper2)}
 .fl b{color:var(--ink-text)}
 .fl small{font-size:12px;color:var(--muted)}
 .ucards{flex:999 1 400px;min-width:0;display:grid;grid-template-columns:repeat(var(--per,5),minmax(0,1fr));gap:8px}
-@media (max-width:900px){.ucards{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}}
+@media (max-width:700px){.ucards{grid-template-columns:repeat(var(--perm,3),minmax(0,1fr))}}
 .ucard{text-align:right;background:var(--card);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:8px;padding:8px 10px;color:var(--text);min-width:0;display:flex;flex-direction:column;gap:1px}
 .ucard.c-vac{background:var(--vac-bg)}
 .ucard:hover{box-shadow:0 2px 8px rgba(0,0,0,.12)}
