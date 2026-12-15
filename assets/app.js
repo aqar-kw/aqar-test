@@ -30,7 +30,7 @@ const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'ماي�
 const monthKey = d => String(d).slice(0, 7);
 const monthName = k => { const [y, m] = k.split('-'); return MONTHS[+m - 1] + ' ' + y; };
 const st = (k, t) => `<span class="st c-${k}"><i></i>${esc(t)}</span>`;
-const UTYPES = ['شقة', 'مكتب', 'محل', 'دور', 'شاليه', 'مزرعة', 'جاخور', 'مخزن', 'ورشة', 'سرداب', 'ملحق'];
+const UTYPES = ['شقة', 'مكتب', 'محل', 'دور', 'شاليه', 'مزرعة', 'جاخور', 'مخزن', 'ورشة', 'موقف', 'ملحق', 'غرفة حارس', 'سرداب'];
 // أنواع العقار: نوع الوحدة الافتراضي، لون رأس البطاقة، ورسمها
 const PI = {
   house: 'M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10',
@@ -106,7 +106,11 @@ const tenantArrears = tid => num(tenantLeases(tid).reduce((a, l) => a + arrears(
 const propUnits = pid => L('units').filter(u => u.propId === pid);
 const openMaint = uId => L('maint').filter(m => m.unitId === uId && m.status !== 'done');
 const unitUsed = uId => L('leases').some(l => l.unitId === uId) || L('txns').some(t => t.unitId === uId);
+// وحدة مستقلة = تُؤجَّر وتُحسب في الأرقام (غير غرف الحارس وغير المواقف المخصصة لوحدة)
+const indep = u => !u.svc && u.pk !== 'assigned';
 function uStatus(u) {
+  if (u.svc) return { k: 'info', t: 'خدمات', l: null };
+  if (u.pk === 'assigned') { const lu = unit(u.link), ll = lu && unitLease(lu.id); return lu ? (ll ? { k: 'ok', t: 'مخصص لـ ' + lu.no, l: null, via: ll } : { k: 'vac', t: 'مخصص لـ ' + lu.no, l: null }) : { k: 'vac', t: 'موقف غير مربوط', l: null }; }
   const l = unitLease(u.id);
   if (u.maint === 'نعم' || openMaint(u.id).some(m => m.block === 'نعم')) return { k: 'mnt', t: 'صيانة', l };
   if (!l) return { k: 'vac', t: 'شاغرة', l: null };
@@ -120,18 +124,20 @@ const MST = { open: ['late', 'جديد'], prog: ['vac', 'قيد التنفيذ']
 const mst = m => st(...(MST[m.status] || MST.open));
 function monthRange() { const mk = monthKey(today()); return { mk, ms: mk + '-01', me: mk + '-31' }; }
 function propStats(p) {
-  const pu = propUnits(p.id), ss = pu.map(uStatus), { mk, ms, me } = monthRange();
+  const pu = propUnits(p.id).filter(indep), ss = pu.map(uStatus), { mk, ms, me } = monthRange();
   const ls = L('leases').filter(l => unit(l.unitId)?.propId === p.id);
   const due = sum(ls.filter(l => l.start <= me && (!l.end || l.end >= ms)), l => l.rent);
   const col = sum(L('txns').filter(x => x.kind === 'in' && x.cat === 'إيجار' && x.propId === p.id && monthKey(x.date) === mk), x => x.amount);
   const c = k => ss.filter(s => s.k === k).length;
-  return { n: pu.length, ok: c('ok'), late: c('late'), vac: c('vac'), mnt: c('mnt'), arr: sum(ls, l => Math.max(arrears(l), 0)), floors: new Set(pu.map(u => String(u.floor ?? ''))).size, due, col };
+  return { n: pu.length, ok: c('ok'), late: c('late'), vac: c('vac'), mnt: c('mnt'), arr: sum(ls, l => Math.max(arrears(l), 0)), floors: new Set(propUnits(p.id).map(u => String(u.floor ?? ''))).size, due, col };
 }
 
 /* ---------- الأدوار ---------- */
-const FLN = { 'سرداب': -1, 'السرداب': -1, 'الأرضي': 0, 'أرضي': 0, 'الميزانين': 0.5, 'السطح': 999 };
+// رموز الأدوار الخاصة: R السطح، M1/M2 ميزانين، الأرضي، B1-B3 سراديب، P مواقف خارج العقار
+const FLN = { R: 999, 'السطح': 999, M2: 0.6, M1: 0.5, 'الميزانين': 0.5, 'الأرضي': 0, 'أرضي': 0, B1: -1, 'سرداب': -1, 'السرداب': -1, B2: -2, B3: -3, P: -10 };
+const FLNAME = { R: 'السطح', M1: 'ميزانين 1', M2: 'ميزانين 2', B1: 'سرداب 1', B2: 'سرداب 2', B3: 'سرداب 3', P: 'مواقف خارج العقار' };
 const floorRank = f => { const s = String(f ?? '').trim(); if (s in FLN) return FLN[s]; const n = parseFloat(s); return isNaN(n) ? 500 : n; };
-const floorName = f => { const s = String(f ?? '').trim(); if (!s) return 'بدون دور'; if (/^\d+$/.test(s)) return 'الدور ' + s; if (s === 'أرضي' || s === 'الأرضي') return 'الدور الأرضي'; return s; };
+const floorName = f => { const s = String(f ?? '').trim(); if (!s) return 'بدون دور'; if (/^\d+$/.test(s)) return 'الدور ' + s; if (s === 'أرضي' || s === 'الأرضي') return 'الدور الأرضي'; return FLNAME[s] || s; };
 const floorUnits = (pid, f) => propUnits(pid).filter(u => String(u.floor ?? '') === String(f)).sort((a, b) => String(a.no).localeCompare(String(b.no), 'ar', { numeric: true }));
 
 /* ---------- النماذج ---------- */
@@ -170,7 +176,7 @@ $('#frm').addEventListener('click', e => {
   if (a.dataset.fact === 'del') { if (!formState.armed) { formState.armed = true; a.textContent = 'اضغط مرة أخرى لتأكيد الحذف'; return; } const r = formState.onDelete(); if (typeof r === 'string') { $('#ferr').textContent = r; return; } $('#dlg').close(); formState = null; }
 });
 const propOpts = () => L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(p => ({ v: p.id, t: p.name }));
-const unitOpts = pid => L('units').filter(u => !pid || u.propId === pid).sort((a, b) => unitLabel(a).localeCompare(unitLabel(b), 'ar', { numeric: true })).map(u => ({ v: u.id, t: unitLabel(u) }));
+const unitOpts = pid => L('units').filter(u => (!pid || u.propId === pid) && indep(u)).sort((a, b) => unitLabel(a).localeCompare(unitLabel(b), 'ar', { numeric: true })).map(u => ({ v: u.id, t: unitLabel(u) }));
 const tenOpts = () => L('tenants').sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(t => ({ v: t.id, t: t.name }));
 
 function editTenant(id) {
@@ -245,8 +251,10 @@ function editUnit(id, pid, floor) {
   openForm({ title: id ? 'تعديل وحدة ' + o.no : 'إضافة وحدة', values: o, fields: [
     { k: 'propId', label: 'العقار', type: 'select', opts: propOpts(), req: 1, full: 1 }, { k: 'no', label: 'رقم الوحدة', req: 1 }, { k: 'floor', label: 'الدور' }, { k: 'type', label: 'النوع', type: 'select', opts: UTYPES },
     { k: 'maint', label: 'حالة الوحدة', type: 'select', opts: [{ v: '', t: 'في الخدمة' }, { v: 'نعم', t: 'تحت الصيانة' }] }, { k: 'rooms', label: 'عدد الغرف' }, { k: 'area', label: 'المساحة (م²)', type: 'number' }, { k: 'rent', label: 'الإيجار المطلوب (' + CUR + ')', type: 'number' },
+    { k: 'pk', label: 'نوع الموقف (للمواقف فقط)', type: 'select', opts: [{ v: '', t: 'ليست موقفاً' }, { v: 'assigned', t: 'مخصص لوحدة (ضمن عقدها)' }, { v: 'rent', t: 'للإيجار منفصل' }] },
+    { k: 'link', label: 'مربوط بالوحدة', type: 'select', opts: unitOpts(o.propId).filter(x => x.v !== id), blank: '- بدون ربط -' },
     { k: 'elec', label: 'رقم عداد الكهرباء' }, { k: 'notes', label: 'ملاحظات', type: 'textarea' }],
-    onSave: v => { if (L('units').some(u => u.propId === v.propId && String(u.no) === String(v.no) && u.id !== id)) return 'رقم الوحدة مكرر في هذا العقار'; save('units', { ...o, ...v, id: id || uid() }); },
+    onSave: v => { if (L('units').some(u => u.propId === v.propId && String(u.no) === String(v.no) && u.id !== id)) return 'رقم الوحدة مكرر في هذا العقار'; if (v.pk === 'assigned' && !v.link) return 'اختر الوحدة التي يُخصص لها الموقف'; if (v.pk === 'assigned' && L('leases').some(l => l.unitId === id)) return 'على الموقف عقد منفصل، اجعله للإيجار أو احذف العقد'; if (v.pk && v.type !== 'موقف') v.type = 'موقف'; save('units', { ...o, ...v, id: id || uid() }); },
     onDelete: id && (() => { if (L('leases').some(l => l.unitId === id)) return 'للوحدة عقود مسجلة، احذفها أولاً'; L('maint').filter(m => m.unitId === id).forEach(m => delete S.maint[m.id]); remove('units', id); closeDrawer(); }) });
 }
 function editFloor(pid, f) {
@@ -329,7 +337,7 @@ function vHome() {
   const stats = ps.map(p => ({ p, s: propStats(p) }));
   const T = k => stats.reduce((a, x) => a + x.s[k], 0);
   const n = T('n'), rented = T('ok') + T('late'), due = T('due'), col = T('col'), arr = T('arr');
-  const vacRent = sum(L('units').filter(u => uStatus(u).k === 'vac'), u => u.rent);
+  const vacRent = sum(L('units').filter(u => indep(u) && uStatus(u).k === 'vac'), u => u.rent);
   const kpis = `<div class="kpis">
     <div class="kpi">${st('ink', 'إجمالي الوحدات')}<b>${n}</b><small>في ${ps.length} عقار</small></div>
     <div class="kpi">${st('ok', 'مؤجرة')}<b>${rented}</b><small>إشغال ${n ? Math.round(rented / n * 100) : 0}%</small></div>
@@ -361,59 +369,99 @@ function vHome() {
 }
 
 /* ---------- إضافة عقار ---------- */
-const addS = { name: '', ptype: 'inv', gov: '', area: '', block: '', street: '', avenue: '', plot: '', paci: '', floors: 5, per: 4, shops: 0, rent: '' };
+const addS = { name: '', ptype: 'inv', gov: '', area: '', block: '', street: '', avenue: '', plot: '', paci: '', floors: 5, per: 4, shops: 0, groundType: 'shop', rent: '',
+  basements: [], mezz: [], roof: 'none', roofN: 1, outPk: 'none', outN: 0 };
+const BTYPES = [{ v: 'park', t: 'مواقف سيارات' }, { v: 'store', t: 'مخازن' }, { v: 'shop', t: 'محلات' }];
+const PKS = [{ v: 'assigned', t: 'مخصصة لكل وحدة (ضمن عقدها)' }, { v: 'shared', t: 'مشتركة بأسبقية الوصول' }, { v: 'rent', t: 'للإيجار منفصلة' }];
+const p2 = n => String(n).padStart(2, '0');
+// يبني قائمة الأدوار والوحدات من بيانات النموذج، من الأعلى إلى الأسفل
+function planUnits() {
+  const pt = PTYPES[addS.ptype], F = [], shared = [];
+  const mk = (floor, n, no, type, extra = {}) => { const us = []; for (let j = 1; j <= n; j++) us.push({ no: no(j), type, floor, ...extra }); return us; };
+  if (addS.roof !== 'none' && addS.roofN > 0) F.push(['R', mk('R', addS.roofN, j => 'ر-' + p2(j), addS.roof === 'guard' ? 'غرفة حارس' : 'ملحق', addS.roof === 'guard' ? { svc: true } : {})]);
+  for (let f = addS.floors; f >= 1; f--) F.push([String(f), mk(String(f), addS.per, j => String(f * 100 + j), pt.unit)]);
+  for (let k = addS.mezz.length; k >= 1; k--) if (addS.mezz[k - 1] > 0) F.push(['M' + k, mk('M' + k, addS.mezz[k - 1], j => 'م' + k + '-' + p2(j), pt.unit)]);
+  if (addS.shops > 0) F.push(['الأرضي', mk('الأرضي', addS.shops, j => 'أ-' + p2(j), addS.groundType === 'shop' ? 'محل' : pt.unit)]);
+  addS.basements.forEach((b, i) => { const k = i + 1, loc = 'B' + k; if (!(b.n > 0)) return;
+    if (b.type === 'park' && b.pk === 'shared') { shared.push({ loc, n: b.n }); F.push([loc, [], b.n + ' موقف مشترك بأسبقية الوصول']); return; }
+    F.push([loc, mk(loc, b.n, j => 'س' + k + '-' + p2(j), b.type === 'park' ? 'موقف' : b.type === 'store' ? 'مخزن' : 'محل', b.type === 'park' ? { pk: b.pk } : {})]); });
+  if (addS.outPk !== 'none' && addS.outN > 0) {
+    if (addS.outPk === 'shared') { shared.push({ loc: 'P', n: addS.outN }); F.push(['P', [], addS.outN + ' موقف مشترك بأسبقية الوصول']); }
+    else F.push(['P', mk('P', addS.outN, j => 'خ-' + p2(j), 'موقف', { pk: addS.outPk })]);
+  }
+  return { F, shared };
+}
 function addPreview() {
-  const pt = PTYPES[addS.ptype], rows = [], shown = Math.min(addS.floors, 12), cols = addS.per || Math.max(addS.shops, 1);
-  for (let f = addS.floors; f > addS.floors - shown; f--) { const us = []; for (let i = 1; i <= addS.per; i++) us.push(f * 100 + i); rows.push([floorName(String(f)), us]); }
-  if (addS.floors > shown) rows.push(['…', []]);
-  if (addS.shops > 0) { const us = []; for (let i = 1; i <= addS.shops; i++) us.push('م' + i); rows.push(['الأرضي', us]); }
-  const total = addS.floors * addS.per + addS.shops;
+  const pt = PTYPES[addS.ptype], { F } = planUnits(), cols = addS.per || 4;
+  const total = F.reduce((a, r) => a + r[1].length, 0);
+  const reg = F.filter(r => /^\d+$/.test(r[0])), shownReg = new Set(reg.slice(0, 10).map(r => r[0]));
+  const rows = []; F.forEach(r => { if (/^\d+$/.test(r[0]) && !shownReg.has(r[0])) { if (!rows.some(x => x[0] === '…')) rows.push(['…', []]); return; } rows.push(r); });
   const addr = [addS.gov, addS.area, addS.block && 'قطعة ' + addS.block].filter(Boolean).join(' · ');
   return `<div class="pcard prev" style="--hc:${pt.color}"><div class="phead"><div style="display:flex;align-items:center;gap:10px">${svg(PI[pt.icon], 30)}<div><span class="pt">${esc(addS.name || 'اسم العقار')}</span><span class="ps">${esc(pt.t)}${addr ? ' · ' + esc(addr) : ''}</span></div></div><div class="pn"><b>${total}</b><small>وحدة</small></div></div>
-  <div class="pad"><div class="mute" style="font-size:13px">هكذا ستظهر الوحدات بأرقامها تلقائياً (${esc(pt.units)}${addS.shops ? ' ومحلات في الأرضي' : ''}):</div>
-  ${rows.map(([l, us]) => `<div class="prow"><span class="pl">${esc(l)}</span><div class="pu" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${us.map(u => `<span>${u}</span>`).join('')}</div></div>`).join('')}
-  <p style="margin:10px 0 0;font-size:12px">${st('vac', 'شاغرة')} <span class="mute">كل الوحدات تبدأ شاغرة حتى تسجيل عقد عليها.</span></p></div></div>`;
+  <div class="pad"><div class="mute" style="font-size:13px">هكذا ستظهر الأدوار والوحدات بأرقامها تلقائياً:</div>
+  ${rows.map(([f, us, note]) => `<div class="prow"><span class="pl">${esc(f === '…' ? '…' : floorName(f))}</span>${note ? `<span class="mute" style="font-size:12px">${esc(note)}</span>` : `<div class="pu" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${us.map(u => `<span${u.pk ? ' class="pk"' : ''}>${esc(u.no)}</span>`).join('')}</div>`}</div>`).join('')}
+  <p style="margin:10px 0 0;font-size:12px">${st('vac', 'شاغرة')} <span class="mute">كل الوحدات تبدأ شاغرة حتى تسجيل عقد عليها. المواقف المخصصة تُربط بالوحدات بالترتيب ويمكن تعديل الربط لاحقاً.</span></p></div></div>`;
 }
 function vAdd() {
   const pt = PTYPES[addS.ptype];
-  const stp = (k, label, hint) => `<div class="stepper"><div><b>${label}</b><div class="mute" style="font-size:12px">${hint}</div></div><div class="ctl"><button type="button" data-act="step" data-id="${k}" data-d="1" aria-label="زيادة">+</button><input id="add_${k}" type="number" min="0" inputmode="numeric" value="${addS[k]}" aria-label="${label}"><button type="button" data-act="step" data-id="${k}" data-d="-1" aria-label="إنقاص">−</button></div></div>`;
+  const stp = (k, label, hint, max = 80) => `<div class="stepper"><div><b>${label}</b><div class="mute" style="font-size:12px">${hint}</div></div><div class="ctl"><button type="button" data-act="step" data-id="${k}" data-d="1" data-max="${max}" aria-label="زيادة">+</button><input id="add_${k}" type="number" min="0" max="${max}" inputmode="numeric" value="${addS[k]}" aria-label="${label}"><button type="button" data-act="step" data-id="${k}" data-d="-1" data-max="${max}" aria-label="إنقاص">−</button></div></div>`;
   const txt = (k, label, ph) => `<label class="field">${label}<input id="add_${k}" value="${esc(addS[k])}"${ph ? ` placeholder="${esc(ph)}"` : ''}></label>`;
+  const sel = (bind, list, val, label) => `<label class="field">${label}<select data-bind="${bind}">${opts(list, val)}</select></label>`;
+  const nin = (bind, val, label) => `<label class="field">${label}<input type="number" min="0" inputmode="numeric" data-bind="${bind}" value="${val}"></label>`;
+  const bRows = addS.basements.map((b, i) => `<div class="xrow"><b>سرداب ${i + 1}</b>${sel('basements.' + i + '.type', BTYPES, b.type, 'نوعه')}${b.type === 'park' ? sel('basements.' + i + '.pk', PKS, b.pk, 'نظام المواقف') : ''}${nin('basements.' + i + '.n', b.n, b.type === 'park' ? 'عدد المواقف' : 'عدد الوحدات')}</div>`).join('');
+  const mRows = addS.mezz.map((n, i) => `<div class="xrow"><b>ميزانين ${i + 1}</b>${nin('mezz.' + i, n, 'عدد الوحدات')}</div>`).join('');
   return `<div class="bar"><h1>إضافة عقار جديد</h1><a class="btn alt" href="#home">إلغاء</a></div>
   <div class="addwrap"><form class="card pad" id="addForm" style="display:flex;flex-direction:column;gap:14px" novalidate>
     <div><b style="font-size:16px">بيانات قليلة، والوحدات تُنشأ تلقائياً</b><div class="mute" style="font-size:13px">نوع الوحدة يؤخذ من نوع العقار، ويمكن تغييره لوحدة بعينها لاحقاً.</div></div>
     ${txt('name', 'اسم العقار *', 'مثال: عمارة السالمية')}
     <div class="field">نوع العقار<div class="ptypes">${Object.entries(PTYPES).map(([k, v]) => `<button type="button" data-act="addType" data-id="${k}" class="${addS.ptype === k ? 'on' : ''}" style="--hc:${v.color}">${svg(PI[v.icon], 22)}<b>${esc(v.t)}</b><small>${esc(v.sub)}</small></button>`).join('')}</div></div>
-    <b style="font-size:15px;margin-top:4px">العنوان</b>
+    <b class="sec">العنوان</b>
     <div class="two"><label class="field">المحافظة<select id="add_gov">${opts(Object.keys(GOVS), addS.gov, '- اختر المحافظة -')}</select></label>
     <label class="field">المنطقة<select id="add_area"${addS.gov ? '' : ' disabled'}>${opts(addS.gov ? GOVS[addS.gov] : [], addS.area, addS.gov ? '- اختر المنطقة -' : '- اختر المحافظة أولاً -')}</select></label></div>
     <div class="two">${txt('block', 'القطعة')}${txt('street', 'الشارع')}</div>
     <div class="two">${txt('avenue', 'الجادة (اختياري)')}${txt('plot', 'رقم العقار')}</div>
     ${txt('paci', 'الرقم الآلي للعنوان (PACI)')}
-    <b style="font-size:15px;margin-top:4px">الأدوار والوحدات</b>
-    ${stp('floors', 'عدد الأدوار', pt.ground ? 'فوق الدور الأرضي' : 'بدون الدور الأرضي')}
-    ${stp('per', 'عدد ' + pt.units + ' في كل دور', 'يمكن تعديل دور بعينه لاحقاً')}
-    ${stp('shops', 'محلات في الدور الأرضي', pt.ground ? 'الأرضي محلات في هذا النوع' : 'اختياري، تُرقّم م1، م2…')}
+    <b class="sec">الأدوار المتكررة</b>
+    ${stp('floors', 'عدد الأدوار', 'الأدوار العادية فوق الأرضي والميزانين')}
+    ${stp('per', 'عدد ' + pt.units + ' في كل دور', 'يمكن تعديل دور بعينه لاحقاً', 60)}
+    <b class="sec">أدوار إضافية <span class="mute" style="font-weight:400;font-size:13px">(اختياري)</span></b>
+    <div class="xrow"><b>الدور الأرضي</b>${sel('groundType', [{ v: 'shop', t: 'محلات' }, { v: 'unit', t: pt.units }], addS.groundType, 'نوعه')}${nin('shops', addS.shops, 'عدد الوحدات')}</div>
+    ${stp('mezzN', 'عدد الميزانين', 'من 0 إلى 2', 2)}${mRows}
+    ${stp('baseN', 'عدد السراديب', 'من 0 إلى 3، والسرداب قد يكون مواقف أو مخازن أو محلات', 3)}${bRows}
+    <div class="xrow"><b>السطح</b>${sel('roof', [{ v: 'none', t: 'لا يوجد' }, { v: 'annex', t: 'ملحق للإيجار' }, { v: 'guard', t: 'غرف حارس' }], addS.roof, 'نوعه')}${addS.roof !== 'none' ? nin('roofN', addS.roofN, 'العدد') : ''}</div>
+    <div class="xrow"><b>مواقف خارج العقار</b>${sel('outPk', [{ v: 'none', t: 'لا يوجد' }, ...PKS], addS.outPk, 'نظامها')}${addS.outPk !== 'none' ? nin('outN', addS.outN, 'عدد المواقف') : ''}</div>
     <label class="field">الإيجار المعتاد للوحدة (اختياري)<input id="add_rent" type="number" min="0" inputmode="decimal" value="${esc(addS.rent)}" placeholder="${CUR}"></label>
     <div class="err" id="addErr"></div>
-    <div class="acts"><button type="submit" class="btn" style="height:48px">حفظ وإنشاء <span id="addTotal">${addS.floors * addS.per + addS.shops}</span> وحدة</button></div>
+    <div class="acts"><button type="submit" class="btn" style="height:48px">حفظ وإنشاء <span id="addTotal">${planUnits().F.reduce((a, r) => a + r[1].length, 0)}</span> وحدة</button></div>
   </form><section id="addPrev">${addPreview()}</section></div>`;
 }
-function refreshAdd() { const p = $('#addPrev'); if (p) p.innerHTML = addPreview(); const t = $('#addTotal'); if (t) t.textContent = addS.floors * addS.per + addS.shops; }
+function refreshAdd() { const p = $('#addPrev'); if (p) p.innerHTML = addPreview(); const t = $('#addTotal'); if (t) t.textContent = planUnits().F.reduce((a, r) => a + r[1].length, 0); }
+function setCount(k, v) {
+  if (k === 'mezzN') { addS.mezz = Array.from({ length: v }, (_, i) => addS.mezz[i] ?? addS.per); return true; }
+  if (k === 'baseN') { addS.basements = Array.from({ length: v }, (_, i) => addS.basements[i] ?? { type: 'park', pk: 'assigned', n: addS.floors * addS.per }); return true; }
+  addS[k] = v; return false;
+}
+Object.defineProperty(addS, 'mezzN', { get: () => addS.mezz.length, enumerable: false });
+Object.defineProperty(addS, 'baseN', { get: () => addS.basements.length, enumerable: false });
 function createProp() {
   const err = m => { $('#addErr').textContent = m; };
   if (!addS.name.trim()) return err('اكتب اسم العقار');
-  if (addS.floors < 1 && addS.shops < 1) return err('اكتب عدد الأدوار');
-  if (addS.floors > 80 || addS.per > 60 || addS.shops > 60) return err('الحد 80 دوراً و60 وحدة في الدور');
   if (addS.floors > 0 && addS.per < 1) return err('اكتب عدد الوحدات في كل دور');
   if (L('props').some(p => p.name === addS.name.trim())) return err('يوجد عقار بنفس الاسم');
-  const pt = PTYPES[addS.ptype], pid = uid(), us = [];
-  for (let j = 1; j <= addS.shops; j++) us.push({ id: uid(), propId: pid, no: 'م' + j, type: 'محل', floor: 'الأرضي', rent: '' });
-  for (let f = 1; f <= addS.floors; f++) for (let j = 1; j <= addS.per; j++) us.push({ id: uid(), propId: pid, no: String(f * 100 + j), type: pt.unit, floor: String(f), rent: addS.rent || '' });
-  const { floors, per, shops, rent, ...info } = addS;
-  S.props[pid] = { ...info, id: pid, name: addS.name.trim(), cat: pt.t };
+  const { F, shared } = planUnits(); const plan = F.flatMap(r => r[1]);
+  if (!plan.length) return err('اكتب عدد الأدوار والوحدات');
+  if (plan.length > 3000) return err('عدد الوحدات كبير جداً');
+  const pt = PTYPES[addS.ptype], pid = uid();
+  const us = plan.map(u => ({ id: uid(), propId: pid, rent: !u.pk && !u.svc && /^\d+$/.test(u.floor) ? addS.rent || '' : '', ...u }));
+  // ربط المواقف المخصصة بالوحدات المتكررة بالترتيب
+  const homes = us.filter(u => /^\d+$/.test(u.floor)).sort((a, b) => +a.floor - +b.floor || String(a.no).localeCompare(String(b.no), 'ar', { numeric: true }));
+  const assigned = us.filter(u => u.pk === 'assigned'); let extra = 0;
+  assigned.forEach((u, i) => { if (homes[i]) u.link = homes[i].id; else { u.pk = 'rent'; extra++; } });
+  const { floors, per, shops, rent, basements, mezz, roof, roofN, outPk, outN, groundType, ...info } = addS;
+  S.props[pid] = { ...info, id: pid, name: addS.name.trim(), cat: pt.t, sharedParking: shared };
   us.forEach(u => S.units[u.id] = u); C = null; persist();
   Object.assign(addS, { name: '', block: '', street: '', avenue: '', plot: '', paci: '', rent: '' });
-  toast('تم إنشاء العقار و' + us.length + ' وحدة'); go('p-' + pid);
+  toast('تم إنشاء العقار و' + us.length + ' وحدة' + (extra ? '، و' + extra + ' موقف زائد عن الوحدات صار للإيجار' : '')); go('p-' + pid);
 }
 
 /* ---------- صفحة العقار ---------- */
@@ -429,7 +477,7 @@ function vProp() {
   ${(T[pTab] || tabFloors)(p, s)}`;
 }
 function ucard(u, s) {
-  const r = s.l ? s.l.rent : u.rent, who = s.l ? ten(s.l.tenantId)?.name || '' : (s.k === 'vac' ? 'متاحة للتأجير' : '');
+  const r = s.l ? s.l.rent : (indep(u) ? u.rent : ''), who = s.l ? ten(s.l.tenantId)?.name || '' : s.via ? ten(s.via.tenantId)?.name || '' : u.svc ? (u.type || '') : u.pk === 'assigned' ? 'ضمن عقد الوحدة' : (s.k === 'vac' ? 'متاحة للتأجير' : '');
   const dim = uFilter !== 'all' && uFilter !== s.k ? ' dim' : '';
   return `<button class="ucard c-${s.k}${dim}" data-act="unit" data-id="${esc(u.id)}" aria-label="الوحدة ${esc(u.no)}"><span class="top"><span class="no">${esc(u.no)}</span><span class="rent">${r ? kd0(r) + ' ' + CUR : ''}</span></span>${st(s.k, s.k === 'late' ? 'متأخرة ' + kd0(s.a) : s.t)}<span class="who">${esc(who)}</span></button>`;
 }
@@ -438,18 +486,20 @@ function tabFloors(p, s) {
   const g = {}; pu.forEach(u => { const k = String(u.floor ?? ''); (g[k] = g[k] || []).push(u); });
   const fl = Object.keys(g).sort((a, b) => floorRank(b) - floorRank(a));
   // عرض الصف = عدد وحدات الدور المعتاد (الأكثر تكراراً)، والدور الأكبر ينقسم على صفوف بنفس العرض
-  const freq = {}; fl.forEach(f => { const n = g[f].length; freq[n] = (freq[n] || 0) + 1; });
+  const freq = {}; (fl.some(f => /^\d+$/.test(f)) ? fl.filter(f => /^\d+$/.test(f)) : fl).forEach(f => { const n = g[f].length; freq[n] = (freq[n] || 0) + 1; });
   const per = +Object.keys(freq).sort((a, b) => freq[b] - freq[a] || b - a)[0] || 1, perM = per <= 4 ? per : [4, 3, 2].find(d => per % d === 0 && per / d <= 4) || 3;
   const F = [['all', 'الكل', 'ink', s.n], ['ok', 'مؤجرة', 'ok', s.ok], ['late', 'متأخرة', 'late', s.late], ['vac', 'شاغرة', 'vac', s.vac], ['mnt', 'صيانة', 'mnt', s.mnt]];
   const filters = `<div class="filters" role="group" aria-label="تصفية">${F.map(([k, t, c, n]) => `<button class="fbtn c-${c}${uFilter === k ? ' on' : ''}" data-act="uf" data-id="${k}">${st(c, t)} ${n}</button>`).join('')}</div>`;
   const tools = `<div class="acts">${fEdit ? `<button class="btn alt" data-act="addFloor" data-id="${esc(p.id)}">إضافة دور</button><button class="btn alt" data-act="addUnit" data-id="${esc(p.id)}">إضافة وحدة</button>` : ''}<button class="btn ${fEdit ? '' : 'alt'}" data-act="fEdit">${fEdit ? 'إنهاء الإعدادات' : 'إعدادات الأدوار والوحدات'}</button></div>`;
-  const note = fEdit ? '<p class="note">وضع الإعدادات: من أزرار كل دور تعدّل وحداته دفعة واحدة أو تنسخه لأدوار أخرى أو تضيف وحدة، ومن تفاصيل الوحدة تدمجها أو تحذفها.</p>' : '';
+  const shared = (p.sharedParking || []).filter(x => x.n > 0);
+  const sharedNote = shared.length ? `<p class="note">مواقف مشتركة بأسبقية الوصول: ${shared.map(x => x.n + ' في ' + floorName(x.loc)).join('، ')}.</p>` : '';
+  const note = sharedNote + (fEdit ? '<p class="note">وضع الإعدادات: من أزرار كل دور تعدّل وحداته دفعة واحدة أو تنسخه لأدوار أخرى أو تضيف وحدة، ومن تفاصيل الوحدة تدمجها أو تحذفها.</p>' : '');
   if (!fl.length) return `<div class="bar">${filters}${tools}</div>${emptyBox('لا توجد وحدات بعد. أضف دوراً وحدد عدد وحداته.')}`;
   const sortU = a => a.sort((x, y) => String(x.no).localeCompare(String(y.no), 'ar', { numeric: true }));
   let body;
   if (isInfo()) {
-    body = `<div class="floors">${fl.map(f => { const us = sortU(g[f]), occ = us.filter(u => { const k = ss.get(u.id).k; return k === 'ok' || k === 'late'; }).length;
-      return `<section class="floor"><div class="fl"><b>${esc(floorName(f))}</b><small>${occ} من ${us.length} مؤجرة</small>${fEdit ? `<button class="btn sm alt" data-act="editFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">تعديل الدور</button><button class="btn sm alt" data-act="copyFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">نسخ لأدوار</button><button class="btn sm alt" data-act="addUnitFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">+ وحدة</button>` : ''}</div>
+    body = `<div class="floors">${fl.map(f => { const us = sortU(g[f]), ind = us.filter(indep), occ = ind.filter(u => { const k = ss.get(u.id).k; return k === 'ok' || k === 'late'; }).length;
+      return `<section class="floor"><div class="fl"><b>${esc(floorName(f))}</b><small>${ind.length ? occ + ' من ' + ind.length + ' مؤجرة' : us.length + ' ' + esc(us[0].type || 'وحدة')}</small>${fEdit ? `<button class="btn sm alt" data-act="editFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">تعديل الدور</button><button class="btn sm alt" data-act="copyFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">نسخ لأدوار</button><button class="btn sm alt" data-act="addUnitFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">+ وحدة</button>` : ''}</div>
       <div class="ucards" style="--per:${per};--perm:${perM}">${us.map(u => ucard(u, ss.get(u.id))).join('')}</div></section>`; }).join('')}</div>`;
   } else {
     const rows = fl.flatMap(f => sortU(g[f])).filter(u => uFilter === 'all' || ss.get(u.id).k === uFilter).map(u => { const s2 = ss.get(u.id), l = s2.l;
@@ -489,14 +539,16 @@ function closeDrawer() { $('#drawer').hidden = true; $('#drawerBg').hidden = tru
 function unitDrawer(id) {
   const u = unit(id); if (!u) return; const s = uStatus(u), l = s.l, t = l && ten(l.tenantId), p = prop(u.propId), om = openMaint(u.id);
   const fact = (k, v, c) => v === '' || v == null ? '' : `<div><dt>${k}</dt><dd${c ? ` class="st c-${c}"` : ''}>${esc(v)}</dd></div>`;
+  const parks = L('units').filter(x => x.link === u.id), linkU = u.link && unit(u.link);
+  const parkInfo = (parks.length ? fact('المواقف', parks.map(x => x.no + (x.pk === 'assigned' ? ' (ضمن العقد)' : ' (للإيجار)')).join('، ')) : '') + (linkU ? fact(u.pk === 'assigned' ? 'مخصص للوحدة' : 'مربوط بالوحدة', linkU.no) : '');
   const pays = l ? L('txns').filter(x => x.leaseId === l.id && x.kind === 'in').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4) : [];
   openDrawer(`<div class="dh c-${s.k}"><div><div style="font-size:13px;opacity:.9">${esc(u.type || '')} · ${esc(floorName(u.floor))} · ${esc(p?.name)}</div><big>${esc(u.no)}</big><b>${esc(s.t)}${s.a ? ' · ' + kdc(s.a) : ''}</b></div><button class="x" data-act="closeD" aria-label="إغلاق">×</button></div>
   <div class="db">
-  <dl class="facts" style="margin:0">${l ? fact('المستأجر', t?.name) + fact('الهاتف', t?.phone) + fact('الإيجار الشهري', kdc(l.rent)) + fact('المتأخر', s.a ? kdc(s.a) : 'لا يوجد', s.a ? 'late' : 'ok') + fact('بداية العقد', l.start) + fact('نهاية العقد', l.end || 'مفتوح') + fact('رقم العقد', l.no) + fact('التأمين', l.deposit ? kdc(l.deposit) : '') : fact('الإيجار المطلوب', u.rent ? kdc(u.rent) : 'غير محدد') + fact('الحالة', 'متاحة للتأجير', 'vac')}
-  ${fact('عدد الغرف', u.rooms)}${fact('المساحة', u.area ? u.area + ' م²' : '')}${fact('عداد الكهرباء', u.elec)}</dl>
+  <dl class="facts" style="margin:0">${l ? fact('المستأجر', t?.name) + fact('الهاتف', t?.phone) + fact('الإيجار الشهري', kdc(l.rent)) + fact('المتأخر', s.a ? kdc(s.a) : 'لا يوجد', s.a ? 'late' : 'ok') + fact('بداية العقد', l.start) + fact('نهاية العقد', l.end || 'مفتوح') + fact('رقم العقد', l.no) + fact('التأمين', l.deposit ? kdc(l.deposit) : '') : !indep(u) ? (u.svc ? fact('الاستخدام', u.type || 'خدمات') : fact('المستأجر', s.via ? ten(s.via.tenantId)?.name : 'الوحدة المرتبطة شاغرة', s.via ? '' : 'vac') + fact('الإيجار', 'ضمن عقد الوحدة')) : fact('الإيجار المطلوب', u.rent ? kdc(u.rent) : 'غير محدد') + fact('الحالة', 'متاحة للتأجير', 'vac')}
+  ${parkInfo}${fact('عدد الغرف', u.rooms)}${fact('المساحة', u.area ? u.area + ' م²' : '')}${fact('عداد الكهرباء', u.elec)}</dl>
   ${l ? `<div><b>آخر الدفعات</b>${pays.length ? pays.map(x => `<div class="lrow"><span>${esc(x.date)} · ${esc(x.no)}</span>${st('ok', kd(x.amount))}</div>`).join('') : '<p class="mute">لا توجد دفعات مسجلة.</p>'}</div>` : ''}
   ${om.length ? `<div><b>صيانة مفتوحة</b>${om.map(m => `<div class="lrow"><span>${esc(m.title)}</span>${mst(m)}</div>`).join('')}</div>` : ''}
-  <div class="dacts">${l ? `<button class="btn" data-act="collect" data-id="${esc(l.id)}">تحصيل إيجار</button>` : `<button class="btn" data-act="leaseUnit" data-id="${esc(u.id)}">تأجير الوحدة</button>`}
+  <div class="dacts">${l ? `<button class="btn" data-act="collect" data-id="${esc(l.id)}">تحصيل إيجار</button>` : indep(u) ? `<button class="btn" data-act="leaseUnit" data-id="${esc(u.id)}">تأجير الوحدة</button>` : linkU ? `<button class="btn" data-act="unit" data-id="${esc(linkU.id)}">فتح الوحدة ${esc(linkU.no)}</button>` : ''}
   <button class="btn alt" data-act="stmtUnit" data-id="${esc(u.id)}">كشف حساب الوحدة</button>
   ${t ? `<button class="btn alt" data-act="stmtTen" data-id="${esc(t.id)}">كشف المستأجر</button>` : ''}
   <button class="btn alt" data-act="maintUnit" data-id="${esc(u.id)}">طلب صيانة</button>
@@ -602,17 +654,21 @@ function route() {
   closeDrawer(); render(); scrollTo(0, 0);
 }
 addEventListener('hashchange', route);
+function setBind(path, v) { const ks = path.split('.'); let o = addS; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks[ks.length - 1]] = v; }
 function go(v) { if (location.hash === '#' + v) route(); else location.hash = v; }
 
 document.addEventListener('input', e => {
   const id = e.target.id || '';
-  if (id.startsWith('add_') && e.target.tagName !== 'SELECT') { const k = id.slice(4); addS[k] = ['floors', 'per', 'shops'].includes(k) ? Math.max(0, Math.min(80, parseInt(e.target.value, 10) || 0)) : e.target.value; refreshAdd(); }
+  if (id.startsWith('add_') && e.target.tagName !== 'SELECT') { const k = id.slice(4); const v = ['floors', 'per', 'mezzN', 'baseN'].includes(k) ? Math.max(0, Math.min(+e.target.max || 80, parseInt(e.target.value, 10) || 0)) : e.target.value; if (setCount(k, v)) { render(); return; } refreshAdd(); }
+  const bind = e.target.dataset && e.target.dataset.bind;
+  if (bind && e.target.tagName === 'INPUT') { setBind(bind, Math.max(0, Math.min(500, parseInt(e.target.value, 10) || 0))); refreshAdd(); }
 });
 document.addEventListener('change', e => {
   const id = e.target.id, v = e.target.value;
   if (id === 'importFile') { importData(e.target.files[0]); return; }
   if (id === 'add_gov') { addS.gov = v; addS.area = ''; render(); return; }
   if (id === 'add_area') { addS.area = v; refreshAdd(); return; }
+  if (e.target.dataset.bind && e.target.tagName === 'SELECT') { setBind(e.target.dataset.bind, v); render(); return; }
   const map = { fmKind: () => fmKind = v, fmProp: () => fmProp = v, fmMonth: () => fmMonth = v, fMs: () => fMs = v, stK: () => { stK = v; stId = ''; }, stId: () => stId = v, stFrom: () => stFrom = v, stTo: () => stTo = v };
   if (map[id]) { map[id](); render(); const el = document.getElementById(id); if (el) el.focus(); }
 });
@@ -630,8 +686,8 @@ document.addEventListener('click', e => {
     fEdit: () => { fEdit = !fEdit; render(); }, editFloor: () => editFloor(id, a.dataset.floor), copyFloor: () => copyFloor(id, a.dataset.floor), addFloor: () => addFloor(id),
     addUnit: () => editUnit(null, id), addUnitFloor: () => editUnit(null, id, a.dataset.floor), editUnit: () => editUnit(id), mergeUnit: () => mergeUnit(id),
     unit: () => unitDrawer(id), closeD: () => closeDrawer(), editProp: () => editProp(id),
-    step: () => { const k = id; addS[k] = Math.max(0, Math.min(80, addS[k] + (+a.dataset.d))); const inp = $('#add_' + k); if (inp) inp.value = addS[k]; refreshAdd(); },
-    addType: () => { addS.ptype = id; if (PTYPES[id].ground && !addS.shops) addS.shops = Math.max(2, addS.per); render(); },
+    step: () => { const k = id, v = Math.max(0, Math.min(+a.dataset.max || 80, addS[k] + (+a.dataset.d))); if (setCount(k, v)) { render(); return; } const inp = $('#add_' + k); if (inp) inp.value = v; refreshAdd(); },
+    addType: () => { addS.ptype = id; if (PTYPES[id].ground && !addS.shops) { addS.shops = Math.max(2, addS.per); addS.groundType = 'shop'; } render(); },
     leaseUnit: () => editLease(null, { unitId: id }), addLease: () => editLease(), editLease: () => editLease(id),
     renew: () => { const l = S.leases[id]; const s = l.end ? addD(l.end, 1) : today(); editLease(null, { unitId: l.unitId, tenantId: l.tenantId, rent: l.rent, deposit: 0, start: s, end: addD(addM(s, 12), -1), purpose: l.purpose }); },
     collect: () => { const l = S.leases[id]; const a2 = arrears(l); editTxn(null, { kind: 'in', cat: 'إيجار', unitId: l.unitId, amount: a2 > 0 ? a2 : l.rent }); },
@@ -665,10 +721,17 @@ function seed() {
              { id: uid(), name: 'عمارة السالمية', ptype: 'inv', cat: 'استثماري', gov: 'حولي', area: 'السالمية', block: '5', street: 'عمر بن الخطاب', plot: '112', owner: '[اسم المالك]' }];
   const U = [];
   [[P[0], 20, 8, 'مكتب', 600], [P[1], 9, 5, 'شقة', 260]].forEach(([p, F, N, ty, base]) => { for (let f = 1; f <= F; f++) for (let j = 1; j <= N; j++) U.push({ id: uid(), propId: p.id, no: String(f * 100 + j), type: ty, floor: String(f), rent: base + (f % 5) * 10 + (j % 3) * 15, rooms: ty === 'شقة' ? String(2 + (j % 2)) : '', area: ty === 'شقة' ? 90 + (j % 3) * 20 : 60 + (j % 4) * 15 }); });
+  // سرداب مواقف للإيجار ومواقف مشتركة في البرج، ومواقف مخصصة لكل شقة وغرفتا حارس في العمارة
+  for (let j = 1; j <= 40; j++) U.push({ id: uid(), propId: P[0].id, no: 'س1-' + p2(j), type: 'موقف', floor: 'B1', pk: 'rent', rent: 25 });
+  P[0].sharedParking = [{ loc: 'B2', n: 60 }];
+  const flats = U.filter(u => u.propId === P[1].id);
+  flats.forEach((f, j) => U.push({ id: uid(), propId: P[1].id, no: 'س1-' + p2(j + 1), type: 'موقف', floor: 'B1', pk: 'assigned', link: f.id }));
+  for (let j = 1; j <= 2; j++) U.push({ id: uid(), propId: P[1].id, no: 'ر-' + p2(j), type: 'غرفة حارس', floor: 'R', svc: true });
   const FN = ['أحمد', 'محمد', 'خالد', 'فهد', 'يوسف', 'سالم', 'عبدالله', 'ناصر', 'مشعل', 'بدر', 'سارة', 'نورة', 'مريم', 'حسين', 'علي'], LN = ['العنزي', 'الشمري', 'المطيري', 'الرشيدي', 'الكندري', 'العجمي', 'الهاجري', 'الدوسري', 'الصباح', 'القحطاني'];
   const CO = ['شركة الريادة', 'مؤسسة النخبة', 'مكتب السلام للمحاماة', 'شركة الأفق', 'مكتب الخليج للاستشارات', 'شركة الإتقان', 'مجموعة البيان', 'شركة المدار', 'مكتب الدقة للمحاسبة', 'شركة الواحة'];
   const T = [], LS2 = [], X = [], M = []; let qi = 1, si = 1;
   U.forEach((u, i) => {
+    if (u.pk || u.svc) return;
     const x = rnd(); if (x < 0.1) return; // شاغرة
     if (x < 0.12) { u.maint = 'نعم'; return; } // صيانة
     const com = u.type === 'مكتب';
@@ -682,6 +745,11 @@ function seed() {
     ch.forEach((c, k) => { if (k >= ch.length - late) return; X.push({ id: uid(), no: 'ق-' + String(qi++).padStart(4, '0'), kind: 'in', cat: 'إيجار', amount: l.rent, date: addD(c.date, k % 5), method: METHODS[k % 4], unitId: u.id, propId: u.propId, leaseId: l.id, tenantId: tt.id }); });
     X.push({ id: uid(), no: 'ق-' + String(qi++).padStart(4, '0'), kind: 'in', cat: 'تأمين', amount: l.deposit, date: l.start, method: 'شيك', unitId: u.id, propId: u.propId, leaseId: l.id, tenantId: tt.id });
   });
+  // تأجير 25 موقفاً لمستأجري المكاتب
+  const offL = LS2.filter(l => U.find(u => u.id === l.unitId).propId === P[0].id);
+  U.filter(u => u.pk === 'rent').slice(0, 25).forEach((u, i) => { const ol = offL[i]; if (!ol) return; u.link = ol.unitId;
+    const l = { id: uid(), no: 'ع-' + String(LS2.length + 1).padStart(4, '0'), unitId: u.id, tenantId: ol.tenantId, start: ol.start, end: ol.end, rent: 25, deposit: 0, purpose: 'تجاري' }; LS2.push(l);
+    charges(l, t).forEach((c, k) => X.push({ id: uid(), no: 'ق-' + String(qi++).padStart(4, '0'), kind: 'in', cat: 'إيجار', amount: 25, date: c.date, method: 'كي نت', unitId: u.id, propId: u.propId, leaseId: l.id, tenantId: l.tenantId })); });
   for (let k = -5; k <= 0; k++) P.forEach((p, j) => {
     X.push({ id: uid(), no: 'ص-' + String(si++).padStart(4, '0'), kind: 'out', cat: 'كهرباء وماء', amount: j ? 140.25 : 520.5, date: addD(addM(m1, k), 9), method: 'كي نت', propId: p.id, payee: 'وزارة الكهرباء والماء' });
     X.push({ id: uid(), no: 'ص-' + String(si++).padStart(4, '0'), kind: 'out', cat: 'رواتب عمال', amount: j ? 180 : 650, date: addD(addM(m1, k), 27), method: 'تحويل بنكي', propId: p.id, payee: 'عمال العقار' });
