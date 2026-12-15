@@ -488,7 +488,7 @@ async function pickOrg(id) {
   LS = LS0 + '-' + id; UK = LS + '-users';
   COLS.forEach(c => S[c] = {}); C = null; loadLocal();
   await loadMembers();
-  AU.step = 'in'; qc = { ...QC0 }; closePanels(); route();
+  AU.step = 'in'; qc = { ...QC0 }; closePanels(); route(); dbWatch();
 }
 async function loadMembers() {
   const o = AU.org, myId = AU.user.id;
@@ -528,6 +528,7 @@ async function doBoot() {
 }
 async function cloudLogout() {
   try { await SB.auth.signOut(); } catch (e) {}
+  clearInterval(dbTimer); DB_OK = true;
   AU = { ...AU0, step: 'login' }; U = { list: [], cur: '' }; LS = LS0; UK = LS + '-users';
   COLS.forEach(c => S[c] = {}); C = null; closePanels();
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -554,6 +555,25 @@ function vAuth() {
     ${err}<button type="submit" class="btn big" data-t="دخول">دخول</button></form>
     <p class="mute" style="font-size:13px;margin:14px 0 0">نسيت كلمة السر؟ اطلب من مدير منشأتك تغييرها من الإعدادات.</p>`);
 }
+/* شريط الاتصال بقاعدة البيانات (كما في نظام الصرف، بنصف الارتفاع) */
+let DB_OK = true, dbTimer = 0;
+const dbRef = () => { try { return new URL(CFG.supabase.url).hostname.split('.')[0]; } catch (e) { return ''; } };
+function renderDb() {
+  const el = $('#dbbar'); if (!el) return;
+  const show = CLOUD && !!me() && !!AU.org;
+  document.body.classList.toggle('has-db', show); el.hidden = !show; if (!show) return;
+  const sa = AU.prof && AU.prof.is_super_admin, ref = dbRef(), short = ref.length > 14 ? ref.slice(0, 9) + '…' + ref.slice(-3) : ref;
+  el.innerHTML = `<span class="db-dot ${DB_OK ? 'ok' : 'bad'}"></span><span class="db-t">${DB_OK ? 'متصل بقاعدة البيانات' : 'غير متصل، تحقق من الإنترنت'}</span>${sa ? `<button type="button" class="db-ref" data-act="copyRef" title="معرّف مشروع قاعدة البيانات، اضغط للنسخ">${esc(short)}</button>` : ''}`;
+}
+async function dbPing() {
+  if (!CLOUD || !SB || !AU.org) return;
+  let ok = navigator.onLine !== false;
+  if (ok) { try { const { error } = await SB.from('organizations').select('id', { head: true, count: 'exact' }).eq('id', AU.org.id); ok = !error; } catch (e) { ok = false; } }
+  if (ok !== DB_OK) { DB_OK = ok; renderDb(); }
+}
+function dbWatch() { clearInterval(dbTimer); dbTimer = setInterval(dbPing, 60000); dbPing(); }
+addEventListener('online', () => dbPing());
+addEventListener('offline', () => { DB_OK = false; renderDb(); });
 function orgLine() { const o = AU.org; if (!o) return ''; const s = ORG_ST[o.status] || ['info', o.status]; const te = o.status === 'trial' && o.trial_ends_at ? ' حتى ' + dmy(String(o.trial_ends_at).slice(0, 10)) : ''; return `${st(s[0], s[1] + te)}`; }
 
 /* المستخدمون: يراهم ويديرهم مدير المنشأة */
@@ -712,7 +732,7 @@ function renderBars() {
   const u = me(), navKey = view === 'prop' ? 'home' : view === 'add' ? 'settings' : view;
   document.body.classList.toggle('r-guard', !!u && isGuard());
   document.body.classList.toggle('r-login', !u);
-  renderTools();
+  renderTools(); renderDb();
   const sup = CFG.support || {}, nums = sup.numbers || [];
   $('#nav').innerHTML = u && !isGuard() ? `<div class="nav-list">${NAV.map(([k, t, ic]) => `<a href="#${k}" class="${navKey === k ? 'on' : ''}">${svg(ICON[ic])}${t}</a>`).join('')}</div>
     <div class="nav-foot"><button type="button" class="nav-user" data-act="panel" data-id="acc" title="حسابي"><span class="tb-av">${esc(initial(u.name))}</span><span class="nav-uinfo"><span class="nav-uname">${esc(u.name)}</span><span class="nav-urole">${esc(ROLES[u.role] || '')}</span></span></button>
@@ -1202,7 +1222,7 @@ document.addEventListener('click', e => {
     tbSearch: () => { const o = $('#searchFloat').hidden; closePanels(); if (o) { $('#searchFloat').hidden = false; $('#gResults').innerHTML = searchHtml($('#gSearch').value); $('#gSearch').focus(); renderTools(); } },
     go: () => { closePanels(); if (id === 'collect') qc = { ...QC0 }; go(id); },
     logout: () => { if (CLOUD) { cloudLogout(); return; } U.cur = ''; saveUsers(); closePanels(); route(); },
-    pickOrg: () => pickOrg(id), switchOrg: () => { closePanels(); U = { list: [], cur: '' }; AU.step = 'orgs'; route(); },
+    pickOrg: () => pickOrg(id), copyRef: () => { const r = dbRef(), done = () => toast('نُسخ معرّف المشروع: ' + r); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(r).then(done).catch(done); else done(); }, switchOrg: () => { closePanels(); U = { list: [], cur: '' }; AU.step = 'orgs'; route(); },
     addMember: () => addMember(), editMember: () => editMember(id), addClient: () => addClient(),
     pwEye: () => { const i = document.getElementById(id); if (!i) return; const sh = i.type === 'password'; i.type = sh ? 'text' : 'password'; a.textContent = sh ? 'إخفاء' : 'إظهار'; }, loginAs: () => loginAs(id), addUser: () => editUser(), editUser: () => editUser(id),
     pSel: () => { pSel = id; render(); },
