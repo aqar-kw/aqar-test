@@ -652,3 +652,58 @@ begin
 end $$;
 revoke execute on function public.set_org_letterhead(uuid, text) from public, anon;
 grant execute on function public.set_org_letterhead(uuid, text) to authenticated;
+
+-- ===== 0.8.1 الدخول والتأمين =====
+create table if not exists public.app_config (k text primary key, v jsonb not null, updated_at timestamptz default now());
+alter table public.app_config enable row level security;
+insert into public.app_config(k,v) values ('security_mode','"dev"') on conflict do nothing;
+
+create table if not exists public.login_attempts (
+  id bigserial primary key, ident text not null, ip text, ok boolean not null default false,
+  ua text, device text, user_id uuid, at timestamptz not null default now());
+alter table public.login_attempts enable row level security;
+create index if not exists login_attempts_ident_at on public.login_attempts(ident, at desc);
+create index if not exists login_attempts_ip_at on public.login_attempts(ip, at desc);
+create index if not exists login_attempts_user_at on public.login_attempts(user_id, at desc);
+
+-- سجل الدخول لمدير المنشأة (أو صاحب النظام)
+create or replace function public.get_login_log(p_org uuid, p_limit int default 200)
+returns table(at timestamptz, ok boolean, ident text, full_name text, ip text, ua text, device text)
+language plpgsql security definer set search_path = public as $$
+begin
+  if not (exists(select 1 from profiles where id = auth.uid() and is_super_admin)
+       or exists(select 1 from memberships where org_id = p_org and user_id = auth.uid() and role = 'manager' and active)) then
+    raise exception 'not allowed';
+  end if;
+  return query
+    select a.at, a.ok, a.ident, p.full_name, a.ip, a.ua, a.device
+    from login_attempts a
+    join profiles p on (p.id = a.user_id or (a.user_id is null and (a.ident = p.phone or lower(a.ident) = lower(p.email))))
+    join memberships m on m.user_id = p.id and m.org_id = p_org
+    order by a.at desc limit least(greatest(p_limit,1),1000);
+end $$;
+revoke all on function public.get_login_log(uuid,int) from public, anon;
+grant execute on function public.get_login_log(uuid,int) to authenticated;
+
+-- بعد تأكيد بريد حقيقي: ينسخ بريد الدخول إلى الملف الشخصي
+create or replace function public.sync_my_email()
+returns text language plpgsql security definer set search_path = public as $$
+declare e text;
+begin
+  select email into e from auth.users where id = auth.uid();
+  if e is null then raise exception 'no user'; end if;
+  update profiles set email = e where id = auth.uid();
+  return e;
+end $$;
+revoke all on function public.sync_my_email() from public, anon;
+grant execute on function public.sync_my_email() to authenticated;
+grant select, insert, update, delete on public.app_config, public.login_attempts to service_role;
+grant usage, select on sequence public.login_attempts_id_seq to service_role;
+create or replace function public.get_my_logins(p_limit int default 30)
+returns table(at timestamptz, ok boolean, ip text, ua text, device text)
+language sql security definer set search_path = public stable as $$
+  select a.at, a.ok, a.ip, a.ua, a.device from login_attempts a
+  where a.user_id = auth.uid() order by a.at desc limit least(greatest(p_limit,1),200);
+$$;
+revoke all on function public.get_my_logins(int) from public, anon;
+grant execute on function public.get_my_logins(int) to authenticated;

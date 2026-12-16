@@ -7,6 +7,8 @@
 //   add_member    مدير المنشأة يضيف موظفاً بدوره وعقاراته
 //   set_password  مدير المنشأة يغيّر كلمة سر موظف لا ينتمي لمنشأة أخرى
 //   delete_client صاحب النظام يحذف عميلاً ما زال في التجربة فقط
+//   login         الدخول عبر الخادم بالجوال أو البريد: قفل بعد المحاولات الخاطئة ورسالة خطأ واحدة وسجل دخول
+//   set_mode      صاحب النظام يبدّل وضع الأمان: dev (تطوير سهل) أو prod (تشغيل مشدد)
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const cors = {
@@ -25,6 +27,23 @@ export function normPhone(p: unknown): string | null {
   return /^\d{10,15}$/.test(d) ? d : null;
 }
 const emailOf = (phone: string) => phone + '@phone.aqar.app';
+
+// إعدادات كل وضع: عدد الأخطاء المسموح، ونافذة القفل بالدقائق، والخمول بالدقائق (0 = بلا)
+const MODES: Record<string, { idFails: number; ipFails: number; win: number; idle: number; strongPw: boolean }> = {
+  dev: { idFails: 10, ipFails: 60, win: 5, idle: 0, strongPw: false },
+  prod: { idFails: 5, ipFails: 25, win: 15, idle: 30, strongPw: true },
+};
+const COMMON = new Set(['12345678', '123456789', '1234567890', '87654321', '11111111', '00000000', '12341234', '11223344', 'password', 'password1', 'password123', 'qwerty123', 'qwertyuiop', 'abc12345', 'abcd1234', 'aa123456', 'a1234567', 'iloveyou1', 'kuwait123', 'kuwait1234', 'q1w2e3r4', '1q2w3e4r', 'admin123', 'welcome1', 'pass1234', '12qwaszx', 'asdf1234', 'zxcv1234']);
+export function pwProblem(pw: unknown, strong: boolean): string | null {
+  const s = String(pw ?? '');
+  if (s.length < 8) return 'كلمة السر 8 أحرف على الأقل';
+  if (s.length > 72) return 'كلمة السر طويلة جداً';
+  if (!strong) return null;
+  if (!/[A-Za-z\u0600-\u06FF]/.test(s) || !/[0-9٠-٩]/.test(s)) return 'كلمة السر تحتاج حروفاً وأرقاماً معاً';
+  if (COMMON.has(s.toLowerCase()) || /^(.)\1+$/.test(s)) return 'كلمة السر سهلة التخمين، اختر غيرها';
+  return null;
+}
+const GENERIC = 'بيانات الدخول غير صحيحة';
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -46,13 +65,17 @@ Deno.serve(async (req) => {
   const audit = (org_id: string | null, action: string, table_name: string, row_id: string | null, detail: unknown = null) =>
     admin.from('audit_log').insert({ org_id, user_id: caller?.id ?? null, action, table_name, row_id, after: detail });
 
+  const modeName = async () => {
+    const { data } = await admin.from('app_config').select('v').eq('k', 'security_mode').maybeSingle();
+    return data?.v === 'prod' ? 'prod' : 'dev';
+  };
   const saCount = async () => (await admin.from('profiles').select('id', { count: 'exact', head: true }).eq('is_super_admin', true)).count ?? 0;
 
   // إنشاء مستخدم جديد أو إيجاد الموجود بنفس الجوال
   async function ensureUser(phone: string, password: string | undefined, name: string) {
     const { data: ex } = await admin.from('profiles').select('id, full_name').eq('phone', phone).maybeSingle();
     if (ex) return { id: ex.id as string, created: false };
-    if (!password || String(password).length < 8) throw new Error('كلمة السر 8 أحرف على الأقل');
+    const pp = pwProblem(password, MODES[await modeName()].strongPw); if (pp) throw new Error(pp);
     const { data, error } = await admin.auth.admin.createUser({ email: emailOf(phone), password, email_confirm: true, user_metadata: { full_name: name, phone } });
     if (error || !data.user) throw new Error(error?.message?.includes('already') ? 'هذا الجوال مسجّل مسبقاً' : 'تعذّر إنشاء المستخدم');
     const { error: e2 } = await admin.from('profiles').insert({ id: data.user.id, full_name: name, phone, email: emailOf(phone) });
@@ -70,7 +93,40 @@ Deno.serve(async (req) => {
 
   try {
     const act = String(b.action || '');
-    if (act === 'status') return json({ ready: (await saCount()) > 0 });
+    if (act === 'status') { const m = await modeName(); return json({ ready: (await saCount()) > 0, mode: m, idle: MODES[m].idle, strong: MODES[m].strongPw }); }
+
+    if (act === 'login') {
+      const m = MODES[await modeName()];
+      const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim().slice(0, 64) || null;
+      const ua = String(req.headers.get('user-agent') || '').slice(0, 300);
+      const device = String(b.device || '').replace(/[^\w-]/g, '').slice(0, 64) || null;
+      const byEmail = b.email !== undefined && b.email !== '';
+      const ident = byEmail ? String(b.email).trim().toLowerCase().slice(0, 200) : normPhone(b.phone);
+      const pw = String(b.password ?? '');
+      if (!ident || !pw || pw.length > 200) return fail(GENERIC, 401);
+      const since = new Date(Date.now() - m.win * 60e3).toISOString();
+      const fails = async (col: string, v: string) => (await admin.from('login_attempts').select('id', { count: 'exact', head: true }).eq(col, v).eq('ok', false).gte('at', since)).count ?? 0;
+      if ((await fails('ident', ident)) >= m.idFails || (ip && (await fails('ip', ip)) >= m.ipFails))
+        return json({ error: 'محاولات خاطئة كثيرة. حاول بعد ' + m.win + ' دقيقة', locked: true, minutes: m.win }, 429);
+      // إيجاد بريد الدخول الحقيقي للحساب من الجوال أو البريد
+      const q = admin.from('profiles').select('id');
+      const { data: pr } = await (byEmail ? q.ilike('email', ident.replace(/[%_\\]/g, '\\$&')) : q.eq('phone', ident)).limit(1).maybeSingle();
+      let authEmail: string | null = null;
+      if (pr?.id) { const { data: u } = await admin.auth.admin.getUserById(pr.id); authEmail = u?.user?.email ?? null; }
+      const anon = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { data: sg, error: se } = await anon.auth.signInWithPassword({ email: authEmail || ('x' + crypto.randomUUID() + '@none.invalid'), password: pw });
+      const ok = !!(authEmail && sg?.session && !se);
+      const uid = ok ? sg.user!.id : (pr?.id ?? null);
+      let newDevice = false;
+      if (ok && device) {
+        const { count: seen } = await admin.from('login_attempts').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('ok', true).eq('device', device);
+        const { count: any } = await admin.from('login_attempts').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('ok', true);
+        newDevice = !seen && (any ?? 0) > 0;
+      }
+      await admin.from('login_attempts').insert({ ident, ip, ok, ua, device, user_id: uid });
+      if (!ok) return fail(GENERIC, 401);
+      return json({ ok: true, session: { access_token: sg.session!.access_token, refresh_token: sg.session!.refresh_token }, new_device: newDevice, idle: m.idle });
+    }
 
     const phone = b.phone !== undefined ? normPhone(b.phone) : null;
     const name = String(b.name || '').trim().slice(0, 120);
@@ -87,6 +143,14 @@ Deno.serve(async (req) => {
     }
 
     if (!caller) return fail('سجّل الدخول أولاً', 401);
+
+    if (act === 'set_mode') {
+      if (!caller.sa) return fail('هذا لصاحب النظام فقط', 403);
+      const v = b.mode === 'prod' ? 'prod' : 'dev';
+      await admin.from('app_config').upsert({ k: 'security_mode', v, updated_at: new Date().toISOString() });
+      await audit(null, 'set_mode', 'app_config', null, { mode: v });
+      return json({ ok: true, mode: v });
+    }
 
     if (act === 'create_client') {
       if (!caller.sa) return fail('هذا لصاحب النظام فقط', 403);
@@ -151,7 +215,7 @@ Deno.serve(async (req) => {
 
     if (act === 'set_password') {
       const uid = String(b.user_id || '');
-      if (!b.password || String(b.password).length < 8) return fail('كلمة السر 8 أحرف على الأقل');
+      const pp = pwProblem(b.password, MODES[await modeName()].strongPw); if (pp) return fail(pp);
       const { data: ms } = await admin.from('memberships').select('org_id').eq('user_id', uid);
       if (!ms?.length || !ms.some(x => x.org_id === org_id)) return fail('المستخدم ليس في منشأتك', 404);
       const { data: pr } = await admin.from('profiles').select('is_super_admin').eq('id', uid).maybeSingle();

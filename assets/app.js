@@ -221,6 +221,7 @@ function field(f, val) {
   if (f.type === 'sep') return `<h4 class="fsep">${esc(f.label)}</h4>`;
   if (f.type === 'select') inp = `<select id="${id}" name="${f.k}"${req}>${opts(f.opts, val, f.blank)}</select>`;
   else if (f.type === 'checks') return `<div class="field"><span>${esc(f.label)}</span><div class="checks">${f.opts.length ? f.opts.map(o => `<label class="chk"><input type="checkbox" name="${f.k}" value="${esc(o.v)}"${(val || []).includes(o.v) ? ' checked' : ''}>${esc(o.t)}</label>`).join('') : '<span class="mute">لا توجد عقارات بعد.</span>'}</div></div>`;
+  else if (f.type === 'tel') { const x = telSplit(val); inp = `<span class="ph-row" dir="ltr">${ccSel(`name="${f.k}__cc"`, x.cc)}<input id="${id}" name="${f.k}" type="tel" inputmode="tel" dir="ltr" value="${esc(x.loc)}"${req}></span>`; }
   else if (f.type === 'textarea') inp = `<textarea id="${id}" name="${f.k}" rows="2">${esc(val)}</textarea>`;
   else inp = `<input id="${id}" name="${f.k}" type="${f.type || 'text'}"${f.type === 'number' ? ' inputmode="decimal" step="0.001" min="0"' : ''} value="${esc(val)}"${req}>`;
   return `<label for="${id}">${lab(esc(f.label), f.req ? ' *' : '')}${inp}</label>`;
@@ -247,7 +248,9 @@ $('#frm').addEventListener('input', e => { const lb = e.target.closest('.f-bad')
 $('#frm').addEventListener('submit', e => {
   e.preventDefault(); if (!formState) return;
   const fd = new FormData($('#frm')), v = {};
-  for (const f of formState.fields) { if (f.type === 'sep') continue; if (f.type === 'checks') { v[f.k] = fd.getAll(f.k).map(String); continue; } let x = (fd.get(f.k) ?? '').toString().trim(); if (f.type === 'number') x = x === '' ? '' : num(x); v[f.k] = x; if (f.req && (x === '' || x === null)) { fieldErr(f.k, 'هذا الحقل مطلوب'); $('#ferr').textContent = 'أكمل الحقل: ' + f.label; return; } }
+  for (const f of formState.fields) { if (f.type === 'sep') continue; if (f.type === 'checks') { v[f.k] = fd.getAll(f.k).map(String); continue; } let x = (fd.get(f.k) ?? '').toString().trim(); if (f.type === 'number') x = x === '' ? '' : num(x);
+    if (f.type === 'tel' && x !== '') { const cc = String(fd.get(f.k + '__cc') || defCC()), ph = parsePhone(cc, x); if (!ph) { fieldErr(f.k, 'الرقم ' + ccLen(cc) + ' بعد المفتاح'); $('#ferr').textContent = 'رقم «' + f.label + '» غير صحيح: ' + ccLen(cc) + ' بعد مفتاح الدولة'; return; } x = telStore(ph); try { localStorage.setItem(LS0 + '-cc', ph.cc); } catch (e) {} }
+    v[f.k] = x; if (f.req && (x === '' || x === null)) { fieldErr(f.k, 'هذا الحقل مطلوب'); $('#ferr').textContent = 'أكمل الحقل: ' + f.label; return; } }
   const msg = formState.onSave(v); if (msg === 'wait') return; if (typeof msg === 'string') { $('#ferr').textContent = msg; return; }
   if (formState && formState.draft) try { localStorage.removeItem(DRK(formState.draft)); } catch (x) {}
   $('#dlg').close(); formState = null;
@@ -264,7 +267,7 @@ $('#frm').addEventListener('click', e => {
 function closeForm() { if ($('#dlg').open) $('#dlg').close(); formState = null; }
 
 /* ---------- نافذة التأكيد: لا يُسجَّل قبض أو صرف أو عقد أو إخلاء إلا بعد «تأكيد» ---------- */
-const OPS = { in: ['ok', 'سند قبض'], out: ['late', 'سند صرف'], lease: ['info', 'تأجير وحدة'], renew: ['info', 'تجديد عقد'], edit: ['info', 'تعديل عقد'], evict: ['vac', 'إخلاء وحدة'], void: ['late', 'إلغاء سند'] };
+const OPS = { in: ['ok', 'سند قبض'], out: ['late', 'سند صرف'], lease: ['info', 'تأجير وحدة'], renew: ['info', 'تجديد عقد'], edit: ['info', 'تعديل عقد'], evict: ['vac', 'إخلاء وحدة'], void: ['late', 'إلغاء سند'], sec: ['late', 'الأمان'] };
 let cOk = null;
 function confirmOp({ op, title, rows, amount, amountLabel, okText, onOk }) {
   const [c, t] = OPS[op]; cOk = onOk;
@@ -639,25 +642,33 @@ async function acctFn(action, body = {}) {
   return j;
 }
 async function cloudBoot() {
-  SB = window.supabase.createClient(CFG.supabase.url, CFG.supabase.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: LS0 + '-auth' } });
+  SB = window.supabase.createClient(CFG.supabase.url, CFG.supabase.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: LS0 + '-auth', flowType: 'pkce', detectSessionInUrl: true } });
   U = { list: [], cur: '' }; AU = { ...AU0 }; route();
   try {
     const { data } = await SB.auth.getSession();
+    // العودة من الدخول بحساب Google: تنظيف الرابط وإظهار أي خطأ
+    const qs = new URLSearchParams(location.search), oErr = qs.get('error_description');
+    if (qs.has('code') || oErr) history.replaceState(null, '', location.pathname + location.hash);
+    if (oErr && !(data && data.session)) AU.err = /signup|not allowed|disabled/i.test(oErr) ? 'هذا البريد غير مسجّل في النظام. ادخل بالجوال أولاً، ثم أضف بريدك من صفحة «الأمان»' : 'تعذّر الدخول بحساب Google';
+    // الخروج عند الخمول يشمل إغلاق المتصفح وفتحه بعد مدة
+    if (data && data.session) { try { const s0 = await acctFn('status'); setSec(s0); } catch (x) {} if (SEC.idle && lastAct() && Date.now() - lastAct() > SEC.idle * 60e3) { await SB.auth.signOut(); data.session = null; AU.err = 'خرجت تلقائياً بعد مدة بلا نشاط، لحماية حسابك'; } }
     // «تذكرني» غير مختار: الجلسة تنتهي بإغلاق المتصفح
     if (data && data.session && !remOn()) { let live = false; try { live = sessionStorage.getItem(REMK()) === '1'; } catch (x) {} if (!live) { await SB.auth.signOut(); data.session = null; } }
     if (data && data.session) { await afterLogin(data.session.user); return; }
-    const s = await acctFn('status'); AU.step = s.ready ? 'login' : 'boot';
+    const s = await acctFn('status'); setSec(s); AU.step = s.ready ? 'login' : 'boot';
   } catch (e) { AU.step = 'login'; AU.err = 'تعذّر الاتصال بقاعدة البيانات. تحقق من الإنترنت ثم أعد تحميل الصفحة.'; }
   route();
 }
 async function afterLogin(user) {
   AU.user = user;
   const [p, m] = await Promise.all([
-    SB.from('profiles').select('id,full_name,phone,is_super_admin').eq('id', user.id).maybeSingle(),
+    SB.from('profiles').select('id,full_name,phone,email,is_super_admin').eq('id', user.id).maybeSingle(),
     SB.from('memberships').select('org_id,role,prop_ids,active,organizations(id,name,kind,status,trial_ends_at,logo_url,demo,letterhead)').eq('user_id', user.id).eq('active', true)
   ]);
   if (p.error || m.error) { AU.step = 'login'; AU.err = 'تعذّر تحميل حسابك، حاول مرة أخرى'; await SB.auth.signOut(); route(); return; }
+  if (!p.data) { await SB.auth.signOut(); AU.step = 'login'; AU.err = 'هذا الحساب غير مسجّل في النظام. ادخل بالجوال أولاً، ثم أضف بريدك من صفحة «الأمان»'; route(); return; }
   AU.prof = p.data || {};
+  acctFn('status').then(x => { setSec(x); idleCheck(); }).catch(() => {});
   AU.orgs = (m.data || []).filter(x => x.organizations).map(x => ({ ...x.organizations, role: x.role, propIds: x.prop_ids || [] })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   // صاحب النظام حساب مستقل: يفتح على لوحته، لا على منشأة
   if (AU.prof.is_super_admin) { U = { list: [{ id: user.id, name: AU.prof.full_name || 'صاحب النظام', role: 'sa', phone: AU.prof.phone || '' }], cur: user.id }; AU.step = 'in'; AU.org = null; AU.clients = null; LS = LS0; UK = LS + '-users'; COLS.forEach(c => S[c] = {}); C = null; closePanels(); route(); dbWatch(); return; }
@@ -688,23 +699,12 @@ async function loadMembers() {
 }
 function authErr(t) { AU.err = t; const e = $('#aerr'); if (e) e.textContent = t; }
 function authBusy(b) { AU.busy = b; document.querySelectorAll('.auth button[type=submit]').forEach(x => { x.disabled = b; x.textContent = b ? 'لحظة…' : x.dataset.t; }); }
-async function doLogin() {
-  if (AU.busy) return;
-  const ph = normPhone($('#a_phone').value), pw = $('#a_pass').value;
-  if (!ph) return authErr('اكتب رقم الجوال صحيحاً (8 أرقام)');
-  if (!pw) return authErr('اكتب كلمة السر');
-  authErr(''); authBusy(true);
-  const { data, error } = await SB.auth.signInWithPassword({ email: ph + PHONE_DOM, password: pw });
-  if (error) { authBusy(false); return authErr(/invalid/i.test(error.message) ? 'الجوال أو كلمة السر غير صحيحة' : /rate|many/i.test(error.message) ? 'محاولات كثيرة، انتظر قليلاً ثم حاول' : 'تعذّر الدخول، حاول مرة أخرى'); }
-  try { localStorage.setItem(REMK(), $('#a_rem') && !$('#a_rem').checked ? '0' : '1'); sessionStorage.setItem(REMK(), '1'); } catch (x) {}
-  try { await afterLogin(data.user); } catch (e) { authBusy(false); authErr('تعذّر تحميل حسابك، حاول مرة أخرى'); }
-}
 async function doBoot() {
   if (AU.busy) return;
-  const v = k => ($('#b_' + k).value || '').trim(), ph = normPhone(v('phone'));
+  const v = k => ($('#b_' + k).value || '').trim(), ph = phoneVal('b_phone');
   if (!v('name')) return authErr('اكتب اسمك');
-  if (!ph) return authErr('اكتب رقم الجوال صحيحاً (8 أرقام)');
-  if ($('#b_pass').value.length < 8) return authErr('كلمة السر 8 أحرف على الأقل');
+  if (!ph) return authErr('اكتب رقم الجوال صحيحاً (' + ccLen($('#b_phone_cc').value) + ' بعد مفتاح الدولة)');
+  const pp = pwProblem($('#b_pass').value); if (pp) return authErr(pp);
   if ($('#b_pass').value !== $('#b_pass2').value) return authErr('كلمتا السر غير متطابقتين');
   authErr(''); authBusy(true);
   try {
@@ -717,14 +717,223 @@ async function doBoot() {
 async function cloudLogout() {
   try { await SB.auth.signOut(); } catch (e) {}
   clearInterval(dbTimer); DB_OK = true;
-  AU = { ...AU0, step: 'login' }; U = { list: [], cur: '' }; LS = LS0; UK = LS + '-users';
+  AU = { ...AU0, step: 'login', lt: AU.lt }; U = { list: [], cur: '' }; SECLOG = { mine: null, org: null, k: '' }; LS = LS0; UK = LS + '-users';
   COLS.forEach(c => S[c] = {}); C = null; closePanels();
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   route();
 }
 const PW_EYE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>', PW_EYE_OFF = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 const pwField = (id, label, ac) => `<label for="${id}">${label}<span class="pw"><input id="${id}" type="password" autocomplete="${ac}" dir="ltr" placeholder="••••••••" required><button type="button" class="pw-eye" data-act="pwEye" data-id="${id}" title="إظهار كلمة السر" aria-label="إظهار كلمة السر">${PW_EYE}</button></span></label>`;
-const phoneField = (id, label = 'رقم الجوال') => `<label for="${id}">${label}<input id="${id}" type="tel" inputmode="numeric" autocomplete="username" dir="ltr" placeholder="9XXXXXXX" required></label>`;
+/* ---------- 0.8.1 الدخول والتأمين ----------
+ * الدخول عبر دالة الخادم accounts (login) بالجوال مع مفتاح الدولة أو بالبريد: قفل بعد المحاولات الخاطئة ورسالة خطأ واحدة وسجل دخول.
+ * وضع الأمان من لوحة صاحب النظام: dev تطوير سهل، prod تشغيل مشدد (قفل أسرع، خروج عند الخمول، كلمة سر قوية).
+ */
+const CCS = [['965', 'الكويت', '🇰🇼', 8, 8], ['966', 'السعودية', '🇸🇦', 9, 9], ['971', 'الإمارات', '🇦🇪', 9, 9], ['974', 'قطر', '🇶🇦', 8, 8], ['973', 'البحرين', '🇧🇭', 8, 8], ['968', 'عُمان', '🇴🇲', 8, 8],
+  ['20', 'مصر', '🇪🇬', 10, 10], ['962', 'الأردن', '🇯🇴', 9, 9], ['961', 'لبنان', '🇱🇧', 7, 8], ['963', 'سوريا', '🇸🇾', 9, 9], ['964', 'العراق', '🇮🇶', 10, 10], ['967', 'اليمن', '🇾🇪', 9, 9], ['970', 'فلسطين', '🇵🇸', 9, 9],
+  ['249', 'السودان', '🇸🇩', 9, 9], ['218', 'ليبيا', '🇱🇾', 9, 10], ['216', 'تونس', '🇹🇳', 8, 8], ['213', 'الجزائر', '🇩🇿', 9, 9], ['212', 'المغرب', '🇲🇦', 9, 9],
+  ['91', 'الهند', '🇮🇳', 10, 10], ['92', 'باكستان', '🇵🇰', 10, 10], ['880', 'بنغلاديش', '🇧🇩', 10, 10], ['63', 'الفلبين', '🇵🇭', 10, 10], ['94', 'سريلانكا', '🇱🇰', 9, 9], ['977', 'نيبال', '🇳🇵', 10, 10],
+  ['98', 'إيران', '🇮🇷', 10, 10], ['90', 'تركيا', '🇹🇷', 10, 10], ['44', 'بريطانيا', '🇬🇧', 10, 10], ['1', 'أمريكا وكندا', '🇺🇸', 10, 10]];
+const TZ_CC = { 'Asia/Kuwait': '965', 'Asia/Riyadh': '966', 'Asia/Dubai': '971', 'Asia/Qatar': '974', 'Asia/Bahrain': '973', 'Asia/Muscat': '968', 'Africa/Cairo': '20', 'Asia/Amman': '962', 'Asia/Beirut': '961', 'Asia/Damascus': '963', 'Asia/Baghdad': '964', 'Asia/Aden': '967', 'Asia/Gaza': '970', 'Asia/Hebron': '970', 'Africa/Khartoum': '249', 'Africa/Tripoli': '218', 'Africa/Tunis': '216', 'Africa/Algiers': '213', 'Africa/Casablanca': '212', 'Asia/Kolkata': '91', 'Asia/Calcutta': '91', 'Asia/Karachi': '92', 'Asia/Dhaka': '880', 'Asia/Manila': '63', 'Asia/Colombo': '94', 'Asia/Kathmandu': '977', 'Asia/Tehran': '98', 'Europe/Istanbul': '90', 'Europe/London': '44' };
+// المفتاح الافتراضي: آخر مفتاح استُعمل على هذا الجهاز، وإلا من المنطقة الزمنية للجهاز (الكويت تعطي +965)
+function defCC() {
+  try { const s = localStorage.getItem(LS0 + '-cc'); if (s && CCS.some(c => c[0] === s)) return s; } catch (e) {}
+  let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) {}
+  if (TZ_CC[tz]) return TZ_CC[tz];
+  if (/^America\/(New_York|Chicago|Denver|Los_Angeles|Toronto|Vancouver|Phoenix)/.test(tz)) return '1';
+  return '965';
+}
+const digitsOf = s => String(s ?? '').replace(/[٠-٩]/g, c => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/[۰-۹]/g, c => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/\D/g, '');
+// يقرأ الرقم: المحلي يأخذ المفتاح المختار، وما يبدأ بـ + أو 00 يُؤخذ مفتاحه منه. النتيجة { cc, loc } أو null
+const CCS_BY_LEN = () => CCS.slice().sort((a, b) => b[0].length - a[0].length);
+function parsePhone(cc, raw) {
+  const r = String(raw ?? '').trim(); let d = digitsOf(r);
+  const fit = (c, loc) => loc.length >= c[3] && loc.length <= c[4];
+  if (/^\+/.test(r) || d.startsWith('00')) { d = d.replace(/^00/, ''); for (const c of CCS_BY_LEN()) if (d.startsWith(c[0])) { const loc = d.slice(c[0].length).replace(/^0+/, ''); if (fit(c, loc)) return { cc: c[0], loc }; } return null; }
+  const c = CCS.find(x => x[0] === cc) || CCS[0];
+  if (d.startsWith(c[0]) && fit(c, d.slice(c[0].length))) return { cc: c[0], loc: d.slice(c[0].length) };
+  d = d.replace(/^0+/, '');
+  return fit(c, d) ? { cc: c[0], loc: d } : null;
+}
+function intlPhone(cc, local) { const x = parsePhone(cc, local); return x ? x.cc + x.loc : null; }
+// للحفظ في بيانات المستأجرين: رقم الكويت يبقى 8 أرقام كما كان، وغيره بمفتاحه
+const telStore = x => x.cc === '965' ? x.loc : '+' + x.cc + ' ' + x.loc;
+// لتعبئة الحقل من رقم محفوظ: 8 أرقام بلا مفتاح = الكويت (البيانات القديمة)
+function telSplit(v) {
+  const r = String(v || '').trim(), d = digitsOf(r);
+  if (!r) return { cc: defCC(), loc: '' };
+  if (!/^\+|^00/.test(r) && d.length === 8) return { cc: '965', loc: d };
+  if (/^\+|^00/.test(r) || d.length > 10) { const x = parsePhone('', /^\+|^00/.test(r) ? r : '+' + d); if (x) return x; }
+  return { cc: defCC(), loc: r };
+}
+const ccLab = cc => { const c = CCS.find(x => x[0] === cc) || CCS[0]; return c[2] + ' +' + c[0]; };
+const ccSel = (attrs, sel) => `<span class="ph-ccw"><span class="ph-ccv" aria-hidden="true">${ccLab(sel)}</span><select ${attrs} class="ph-cc" aria-label="مفتاح الدولة">${ccOpts(sel)}</select></span>`;
+const ccOpts = sel => CCS.map(c => `<option value="${c[0]}" title="${c[1]}"${c[0] === sel ? ' selected' : ''}>${c[2]} +${c[0]} · ${c[1]}</option>`).join('');
+const ccLen = cc => { const c = CCS.find(x => x[0] === cc) || CCS[0]; return c[3] === c[4] ? c[3] + ' أرقام' : c[3] + ' إلى ' + c[4] + ' أرقام'; };
+const phoneVal = id => { const s = $('#' + id + '_cc'); return s ? intlPhone(s.value, $('#' + id).value) : normPhone($('#' + id).value); };
+const phoneField = (id, label = 'رقم الجوال') => { const cc = defCC();
+  return `<label for="${id}">${label}<span class="ph-row" dir="ltr">${ccSel(`id="${id}_cc"`, cc)}<input id="${id}" type="tel" inputmode="numeric" autocomplete="username" dir="ltr" placeholder="${'X'.repeat((CCS.find(c => c[0] === cc) || CCS[0])[3])}" required></span></label>`; };
+const emailOk = e => /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i.test(String(e || '').trim());
+const realEmail = e => e && !/@phone\.aqar\.app$/i.test(e) ? e : '';
+// وضع الأمان كما يرسله الخادم
+let SEC = { mode: 'dev', idle: 0, strong: false };
+const setSec = s => { if (s && s.mode) SEC = { mode: s.mode, idle: +s.idle || 0, strong: !!s.strong }; };
+const COMMON_PW = ['12345678', '123456789', '1234567890', '87654321', '11111111', '00000000', '12341234', '11223344', 'password', 'password1', 'password123', 'qwerty123', 'qwertyuiop', 'abc12345', 'abcd1234', 'aa123456', 'a1234567', 'kuwait123', 'kuwait1234', 'q1w2e3r4', '1q2w3e4r', 'admin123', 'pass1234', 'asdf1234', 'zxcv1234'];
+function pwProblem(pw) {
+  const s = String(pw || '');
+  if (s.length < 8) return 'كلمة السر 8 أحرف على الأقل';
+  if (s.length > 72) return 'كلمة السر طويلة جداً';
+  if (!SEC.strong) return '';
+  if (!/[A-Za-z؀-ۿ]/.test(s) || !/[0-9٠-٩]/.test(s)) return 'كلمة السر تحتاج حروفاً وأرقاماً معاً';
+  if (COMMON_PW.includes(s.toLowerCase()) || /^(.)\1+$/.test(s)) return 'كلمة السر سهلة التخمين، اختر غيرها';
+  return '';
+}
+const pwHint = () => SEC.strong ? '8 أحرف على الأقل، فيها حروف وأرقام' : '8 أحرف على الأقل';
+// معرّف هذا الجهاز (عشوائي، لا يحمل أي بيانات) لتمييز الأجهزة في سجل الدخول
+function devId() { const k = LS0 + '-dev'; try { let d = localStorage.getItem(k); if (!d) { d = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()).replace(/[^\w-]/g, ''); localStorage.setItem(k, d); } return d; } catch (e) { return ''; } }
+function uaName(ua) {
+  ua = String(ua || ''); const os = /iPhone/.test(ua) ? 'آيفون' : /iPad/.test(ua) ? 'آيباد' : /Android/.test(ua) ? 'أندرويد' : /Windows/.test(ua) ? 'ويندوز' : /Mac OS/.test(ua) ? 'ماك' : /Linux/.test(ua) ? 'لينكس' : 'جهاز';
+  const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung' : /Firefox\//.test(ua) ? 'Firefox' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+  return os + (br ? ' · ' + br : '');
+}
+const lockMsg = m => { const n = parseInt(String(m).replace(/\D+/g, ' ').trim(), 10) || 15; return 'محاولات خاطئة كثيرة. حاول بعد ' + n + (n <= 10 ? ' دقائق' : ' دقيقة'); };
+const saveRem = () => { try { localStorage.setItem(REMK(), $('#a_rem') && !$('#a_rem').checked ? '0' : '1'); sessionStorage.setItem(REMK(), '1'); } catch (x) {} };
+async function doLogin() {
+  if (AU.busy) return;
+  const byMail = AU.lt === 'email', pw = $('#a_pass').value; let body;
+  if (byMail) { const em = ($('#a_email').value || '').trim(); if (!emailOk(em)) { fieldErr('a_email', 'اكتب البريد صحيحاً'); return authErr('اكتب البريد الإلكتروني صحيحاً'); } body = { email: em }; }
+  else { const cc = $('#a_phone_cc').value, ph = phoneVal('a_phone'); if (!ph) { fieldErr('a_phone', 'الرقم ' + ccLen(cc)); return authErr('اكتب رقم الجوال صحيحاً (' + ccLen(cc) + ' بعد مفتاح الدولة)'); } body = { phone: ph }; try { localStorage.setItem(LS0 + '-cc', cc); } catch (x) {} }
+  if (!pw) { fieldErr('a_pass', 'هذا الحقل مطلوب'); return authErr('اكتب كلمة السر'); }
+  authErr(''); authBusy(true);
+  let j; try { j = await acctFn('login', { ...body, password: pw, device: devId() }); }
+  catch (e) { authBusy(false); return authErr(/محاولات/.test(e.message) ? lockMsg(e.message) : e.message); }
+  const { data, error } = await SB.auth.setSession(j.session);
+  if (error || !data || !data.user) { authBusy(false); return authErr('تعذّر الدخول، حاول مرة أخرى'); }
+  saveRem(); SEC.idle = +j.idle || 0; touchAct(true);
+  if (j.new_device) setTimeout(() => toast('دخول من جهاز جديد، وسُجّل في «سجل الدخول» بصفحة الأمان'), 900);
+  try { await afterLogin(data.user); } catch (e) { authBusy(false); authErr('تعذّر تحميل حسابك، حاول مرة أخرى'); }
+}
+async function googleLogin() {
+  saveRem();
+  const { error } = await SB.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } });
+  if (error) authErr('تعذّر فتح الدخول بحساب Google');
+}
+// استعادة كلمة السر برمز من 6 أرقام يصل على البريد المسجّل في الحساب
+async function doForgot() {
+  if (AU.busy) return;
+  const em = ($('#f_email').value || '').trim(); if (!emailOk(em)) { fieldErr('f_email', 'اكتب البريد صحيحاً'); return authErr('اكتب البريد الإلكتروني صحيحاً'); }
+  authErr(''); authBusy(true);
+  const { error } = await SB.auth.resetPasswordForEmail(em);
+  authBusy(false);
+  if (error && /rate|seconds|many/i.test(error.message)) return authErr('طلبت رموزاً كثيرة. انتظر قليلاً ثم حاول');
+  AU.fEmail = em; AU.step = 'reset'; AU.err = ''; route();
+  toast('إن كان البريد مسجلاً في حساب، يصلك رمز من 6 أرقام خلال دقائق. افحص البريد المزعج أيضاً');
+}
+async function doReset() {
+  if (AU.busy) return;
+  const code = digitsOf($('#r_code').value), p1 = $('#r_pass').value, p2 = $('#r_pass2').value;
+  if (code.length !== 6) { fieldErr('r_code', 'الرمز 6 أرقام'); return authErr('اكتب الرمز المكون من 6 أرقام'); }
+  const pp = pwProblem(p1); if (pp) { fieldErr('r_pass', pp); return authErr(pp); }
+  if (p1 !== p2) { fieldErr('r_pass2', 'غير متطابقة'); return authErr('كلمتا السر غير متطابقتين'); }
+  authErr(''); authBusy(true);
+  const { data, error } = await SB.auth.verifyOtp({ email: AU.fEmail, token: code, type: 'recovery' });
+  if (error || !data || !data.user) { authBusy(false); return authErr('الرمز غير صحيح أو انتهت صلاحيته'); }
+  const u2 = await SB.auth.updateUser({ password: p1 });
+  if (u2.error) { authBusy(false); await SB.auth.signOut(); return authErr(/same|different/i.test(u2.error.message) ? 'اختر كلمة سر مختلفة عن السابقة' : 'تعذّر تغيير كلمة السر، حاول مرة أخرى'); }
+  saveRem(); touchAct(true); toast('تغيّرت كلمة السر ودخلت إلى حسابك');
+  try { await afterLogin(data.user); } catch (e) { authBusy(false); authErr('تعذّر تحميل حسابك، حاول مرة أخرى'); }
+}
+/* الخروج التلقائي عند الخمول (في وضع التشغيل فقط). آخر نشاط يُحفظ ليشمل كل نوافذ المتصفح */
+const ACTK = () => LS0 + '-act';
+let actT = 0;
+function touchAct(force) { const n = Date.now(); if (!force && n - actT < 15000) return; actT = n; try { localStorage.setItem(ACTK(), String(n)); } catch (e) {} }
+const lastAct = () => { try { return +localStorage.getItem(ACTK()) || 0; } catch (e) { return 0; } };
+['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach(ev => addEventListener(ev, () => { if (AU.user) touchAct(); }, { passive: true }));
+async function idleCheck() {
+  if (!CLOUD || !AU.user || !SEC.idle) return;
+  const la = lastAct(); if (la && Date.now() - la > SEC.idle * 60e3) { const n = SEC.idle; await cloudLogout(); authErr('خرجت تلقائياً بعد ' + n + (n <= 10 ? ' دقائق' : ' دقيقة') + ' بلا نشاط، لحماية حسابك'); }
+}
+setInterval(idleCheck, 30000);
+addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
+
+/* صفحة الأمان: البريد وكلمة السر والأجهزة وسجل الدخول، ولصاحب النظام مفتاح وضع الأمان */
+let SECLOG = { mine: null, org: null, k: '' };
+async function loadSecLogs(force) {
+  const k = (AU.user && AU.user.id) + '|' + (AU.org ? AU.org.id : '');
+  if (!force && SECLOG.k === k && SECLOG.mine) return; SECLOG = { mine: null, org: null, k };
+  const a = await SB.rpc('get_my_logins', { p_limit: 30 });
+  SECLOG.mine = a.error ? [] : a.data || [];
+  if (AU.org && AU.org.role === 'manager') { const b = await SB.rpc('get_login_log', { p_org: AU.org.id, p_limit: 200 }); SECLOG.org = b.error ? [] : b.data || []; }
+  if (view === 'security') render();
+}
+const tsTxt = t => { const d = new Date(t); return isNaN(d) ? '' : dmy(d.toISOString().slice(0, 10)) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const logRes = ok => ok ? st('ok', 'ناجح') : st('late', 'خاطئ');
+const logDev = r => esc(uaName(r.ua)) + (r.device && r.device === devId() ? ' <b>(هذا الجهاز)</b>' : '');
+function vSecurity() {
+  if (!CLOUD) return `<h1>الأمان</h1><section class="card pad"><p style="margin:0">صفحة الأمان تعمل مع قاعدة البيانات.</p></section>`;
+  const p = AU.prof || {}, em = realEmail(p.email), mgr = AU.org && AU.org.role === 'manager';
+  if (!SECLOG.mine) setTimeout(() => loadSecLogs(), 0);
+  const wait = '<p style="margin:0">جارٍ التحميل…</p>';
+  return `<h1>الأمان</h1>
+  <section class="card pad"><h2>بيانات الدخول</h2>
+    <div class="facts sec-f"><div><small>رقم الجوال</small><b dir="ltr">+${esc(p.phone || '')}</b></div><div><small>البريد الإلكتروني</small><b dir="ltr">${em ? esc(em) : '—'}</b></div></div>
+    <p style="margin:10px 0">${em ? 'تدخل بالجوال أو بهذا البريد، وتستعيد كلمة السر برمز يصلك عليه.' : 'لم تُضف بريداً بعد. أضفه لتدخل به أيضاً، ولتستعيد كلمة السر بنفسك برمز يصلك عليه.'}${CFG.auth && CFG.auth.google ? ' وإن كان بريد Gmail تدخل به بزر Google.' : ''}</p>
+    <div class="acts"><button class="btn" data-act="secEmail">${em ? 'تغيير البريد' : 'إضافة بريد'}</button><button class="btn alt" data-act="secPw">تغيير كلمة السر</button></div></section>
+  <section class="card pad"><h2>الأجهزة والجلسات</h2>
+    <p style="margin:0 0 10px">إن فقدت جهازاً أو شككت أن أحداً يعرف كلمة سرك: غيّر كلمة السر، ثم اخرج من كل الأجهزة.${SEC.idle ? ' يخرج النظام تلقائياً بعد ' + SEC.idle + ' دقيقة بلا نشاط.' : ''}</p>
+    <div class="acts"><button class="btn no" data-act="secOutAll">خروج من كل الأجهزة</button></div>
+    <h3 class="fsep">آخر عمليات دخولك</h3>
+    ${!SECLOG.mine ? wait : SECLOG.mine.length ? tableBox(['الوقت', 'النتيجة', 'الجهاز', 'العنوان'], SECLOG.mine.map(r => `<tr><td>${esc(tsTxt(r.at))}</td><td>${logRes(r.ok)}</td><td>${logDev(r)}</td><td dir="ltr">${esc(r.ip || '')}</td></tr>`).join(''), '', 'mylog') : '<p style="margin:0">لا توجد عمليات دخول مسجلة بعد. يبدأ السجل من الإصدار 0.8.1.</p>'}</section>
+  ${mgr ? `<section class="card pad"><h2>سجل دخول مستخدمي المنشأة</h2><p style="margin:0 0 10px">كل محاولة دخول لمستخدمي «${esc(AU.org.name)}»، الناجحة والخاطئة.</p>
+    ${!SECLOG.org ? wait : SECLOG.org.length ? tableBox(['الوقت', 'المستخدم', 'النتيجة', 'الجهاز', 'العنوان'], SECLOG.org.map(r => `<tr><td>${esc(tsTxt(r.at))}</td><td><b>${esc(r.full_name || '')}</b></td><td>${logRes(r.ok)}</td><td>${logDev(r)}</td><td dir="ltr">${esc(r.ip || '')}</td></tr>`).join(''), '', 'orglog') : '<p style="margin:0">لا توجد عمليات دخول مسجلة بعد.</p>'}</section>` : ''}
+  ${isSA() ? secModeSection() : ''}`;
+}
+function secModeSection() {
+  const prod = SEC.mode === 'prod';
+  return `<section class="card pad"><h2>وضع الأمان للنظام كله</h2>
+    <p style="margin:0 0 6px">الحالي: ${prod ? st('late', 'تشغيل فعلي (مشدد)') : st('vac', 'تجربة وتطوير (سهل)')}</p>
+    <div class="sec-modes"><div><b>تجربة وتطوير</b><small>قفل 5 دقائق بعد 10 محاولات خاطئة. لا خروج عند الخمول. كلمة السر 8 أحرف فقط.</small></div>
+    <div><b>تشغيل فعلي</b><small>قفل 15 دقيقة بعد 5 محاولات خاطئة. خروج تلقائي بعد 30 دقيقة بلا نشاط. كلمة السر الجديدة 8 أحرف بحروف وأرقام، وترفض السهلة.</small></div></div>
+    <div class="acts">${prod ? '<button class="btn alt" data-act="secMode" data-id="dev">رجوع لوضع التجربة</button>' : '<button class="btn warn" data-act="secMode" data-id="prod">تفعيل وضع التشغيل الفعلي</button>'}</div></section>`;
+}
+function secEmail() {
+  const cur = realEmail((AU.prof || {}).email);
+  openForm({ title: cur ? 'تغيير البريد' : 'إضافة بريد', saveText: 'إرسال الرمز', values: { email: cur }, fields: [{ k: 'email', label: 'البريد الإلكتروني', type: 'email', req: 1, full: 1 }],
+    onSave: v => {
+      const em = String(v.email || '').trim().toLowerCase(); if (!emailOk(em)) return 'اكتب البريد صحيحاً';
+      if (em === cur) return 'هذا بريدك الحالي';
+      formWait(true);
+      SB.auth.updateUser({ email: em }).then(({ error }) => {
+        if (error) { formWait(false); $('#ferr').textContent = /registered|exists|already/i.test(error.message) ? 'هذا البريد مستعمل في حساب آخر' : /rate|seconds/i.test(error.message) ? 'طلبت رموزاً كثيرة. انتظر قليلاً ثم حاول' : 'تعذّر إرسال الرمز'; return; }
+        closeForm(); setTimeout(() => secEmailCode(em), 50);
+      });
+      return 'wait';
+    } });
+}
+function secEmailCode(em) {
+  openForm({ title: 'تأكيد البريد', saveText: 'تأكيد', fields: [{ k: '_n', label: 'أرسلنا رمزاً من 6 أرقام إلى ' + em + '. افحص البريد المزعج أيضاً.', type: 'sep' }, { k: 'code', label: 'الرمز', req: 1, full: 1 }],
+    onSave: v => {
+      const code = digitsOf(v.code); if (code.length !== 6) return 'الرمز 6 أرقام';
+      formWait(true);
+      SB.auth.verifyOtp({ email: em, token: code, type: 'email_change' }).then(async ({ error }) => {
+        if (error) { formWait(false); $('#ferr').textContent = 'الرمز غير صحيح أو انتهت صلاحيته'; return; }
+        const r = await SB.rpc('sync_my_email'); if (!r.error && r.data) AU.prof = { ...AU.prof, email: r.data };
+        closeForm(); render(); toast(realEmail(AU.prof.email) ? 'تم ربط البريد بحسابك' : 'تم التأكيد. إن طُلب تأكيد البريد القديم أيضاً، فراجع الدعم الفني');
+      });
+      return 'wait';
+    } });
+}
+function secPw() {
+  openForm({ title: 'تغيير كلمة السر', saveText: 'تغيير', fields: [{ k: 'old', label: 'كلمة السر الحالية', type: 'password', req: 1, full: 1 }, { k: 'p1', label: 'كلمة السر الجديدة (' + pwHint() + ')', type: 'password', req: 1, full: 1 }, { k: 'p2', label: 'تأكيد كلمة السر الجديدة', type: 'password', req: 1, full: 1 }],
+    onSave: v => {
+      const pp = pwProblem(v.p1); if (pp) return pp; if (v.p1 !== v.p2) return 'كلمتا السر غير متطابقتين'; if (v.p1 === v.old) return 'اختر كلمة سر مختلفة عن الحالية';
+      formWait(true);
+      acctFn('login', { phone: (AU.prof || {}).phone, password: v.old, device: devId() })
+        .then(async () => { const { error } = await SB.auth.updateUser({ password: v.p1 }); if (error) throw new Error('تعذّر تغيير كلمة السر'); closeForm(); toast('تغيّرت كلمة السر. يُنصح بالخروج من الأجهزة الأخرى'); })
+        .catch(e => { formWait(false); $('#ferr').textContent = /محاولات/.test(e.message) ? lockMsg(e.message) : /غير صحيحة/.test(e.message) ? 'كلمة السر الحالية غير صحيحة' : e.message; });
+      return 'wait';
+    } });
+}
+const G_LOGO = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 function vAuth() {
   const s = AU.step, err = `<div class="err" id="aerr" role="alert">${esc(AU.err)}</div>`, brand = esc(CFG.brandName || '');
   const wrap = h => loginSplit(h);
@@ -741,10 +950,22 @@ function vAuth() {
     <div class="acts">${sup.map(n => `<a class="btn wa" href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">واتساب <bdi dir="ltr">${esc(n)}</bdi></a>`).join('')}</div>
     <div class="acts" style="margin-top:10px">${AU.orgs.length > 1 ? '<button class="btn" data-act="switchOrg">منشأة أخرى</button>' : ''}<button class="btn alt" data-act="logout">خروج</button></div>`); }
   if (s === 'noorg') return wrap(`<h1>حسابك غير مرتبط بمنشأة</h1><p class="mute">اطلب من مدير منشأتك إضافتك، أو تواصل مع الدعم الفني.</p><div class="acts"><button class="btn alt" data-act="logout">خروج</button></div>`);
+  if (s === 'forgot') return wrap(`<h1>استعادة كلمة السر</h1><p class="mute">اكتب البريد المضاف إلى حسابك، ونرسل لك رمزاً من 6 أرقام. إن كان حسابك بالجوال فقط بلا بريد، فاطلب من مدير منشأتك تغيير كلمة السر.</p>
+    <form class="form flat" id="forgotForm" novalidate><label for="f_email">البريد الإلكتروني<input id="f_email" type="email" autocomplete="email" dir="ltr" value="${esc(AU.fEmail || '')}" required></label>
+    ${err}<button type="submit" class="btn big" data-t="إرسال الرمز">إرسال الرمز</button></form>
+    <p class="lg-forgot"><a href="#" data-act="lgBack">رجوع إلى الدخول</a></p>`);
+  if (s === 'reset') return wrap(`<h1>كلمة سر جديدة</h1><p class="mute">اكتب الرمز الذي وصلك على <bdi dir="ltr">${esc(AU.fEmail || '')}</bdi>، ثم كلمة السر الجديدة.</p>
+    <form class="form flat" id="resetForm" novalidate><label for="r_code">الرمز<input id="r_code" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="6" placeholder="000000" required></label>
+    ${pwField('r_pass', 'كلمة السر الجديدة (' + pwHint() + ')', 'new-password')}${pwField('r_pass2', 'تأكيد كلمة السر', 'new-password')}
+    ${err}<button type="submit" class="btn big" data-t="تغيير كلمة السر والدخول">تغيير كلمة السر والدخول</button></form>
+    <p class="lg-forgot"><a href="#" data-act="forgotPw">إعادة إرسال الرمز</a> · <a href="#" data-act="lgBack">رجوع إلى الدخول</a></p>`);
+  const byMail = AU.lt === 'email';
   return wrap(`<h1>تسجيل الدخول</h1>
-    <form class="form flat" id="authForm" novalidate>${phoneField('a_phone')}${pwField('a_pass', 'كلمة السر', 'current-password')}
+    <div class="lg-tabs" role="tablist"><button type="button" role="tab" aria-selected="${!byMail}" class="${byMail ? '' : 'on'}" data-act="lgTab" data-id="phone">الجوال</button><button type="button" role="tab" aria-selected="${byMail}" class="${byMail ? 'on' : ''}" data-act="lgTab" data-id="email">البريد الإلكتروني</button></div>
+    <form class="form flat" id="authForm" novalidate>${byMail ? '<label for="a_email">البريد الإلكتروني<input id="a_email" type="email" autocomplete="username" dir="ltr" placeholder="name@example.com" required></label>' : phoneField('a_phone')}${pwField('a_pass', 'كلمة السر', 'current-password')}
     <label class="chk"><input id="a_rem" type="checkbox"${remOn() ? ' checked' : ''}>تذكرني على هذا الجهاز</label>
     ${err}<button type="submit" class="btn big" data-t="دخول">دخول</button></form>
+    ${CFG.auth && CFG.auth.google ? `<div class="lg-or"><span>أو</span></div><button type="button" class="btn big g-btn" data-act="googleLogin">${G_LOGO}الدخول بحساب Google</button>` : ''}
     <p class="lg-forgot"><a href="#" data-act="forgotPw">نسيت كلمة السر؟</a></p>`);
 }
 /* شريط الاتصال بقاعدة البيانات (كما في نظام الصرف، بنصف الارتفاع) */
@@ -783,6 +1004,7 @@ function vAdmin() {
     <div class="kpis"><div class="kpi">${st('ink', 'العملاء')}<b>${ready ? cs.length : '…'}</b></div><div class="kpi">${st('info', 'في التجربة')}<b>${cnt('trial')}</b></div><div class="kpi">${st('ok', 'مشتركون')}<b>${cnt('active')}</b></div><div class="kpi">${st('late', 'موقوف أو قراءة فقط')}<b>${cnt('readonly') + cnt('suspended') + cnt('grace')}</b></div></div>
     <section class="card pad"><div class="bar"><h2 style="margin:0">تجارب تنتهي خلال 14 يوماً</h2><a class="btn alt" href="#clients">كل العملاء</a></div>
     ${soon.length ? `<div class="ulist" style="margin-top:10px">${soon.map(c => `<button class="urow mrow" data-act="editClient" data-id="${esc(c.id)}"><span class="tb-av ink">${esc(initial(c.name))}</span><span class="mi"><b>${esc(c.name)}</b><small>التجربة حتى ${esc(dmy(String(c.trial_ends_at).slice(0, 10)))}${c.mgr ? ' · ' + esc(c.mgr.full_name || '') + ' · <bdi dir="ltr">' + esc(showPhone(c.mgr.phone)) + '</bdi>' : ''}</small></span></button>`).join('')}</div>` : `<p style="margin:10px 0 0">لا توجد تجارب قريبة الانتهاء.</p>`}</section>
+    ${secModeSection()}
     <section class="card pad"><h2>ساعات العمل على النظام</h2><p style="margin:0 0 8px">تظهر لك وحدك بجانب رقم الإصدار. ${esc(workTip())}</p>
     <div class="acts"><label class="field" style="flex-direction:row;align-items:center;gap:8px">تعديل يدوي (ساعات)<input id="workBase" type="text" inputmode="numeric" value="${workAdj() || ''}" style="width:100px"></label><button class="btn" data-act="saveWork">حفظ</button></div></section>
     <p style="font-size:var(--fs-label)">لتجربة النظام كعميل: افتح عميلاً تجريبياً برقم جوال آخر، ثم اخرج وادخل بذلك الرقم.</p>`;
@@ -944,7 +1166,7 @@ function panelHtml(k) {
   if (k === 'acc') { const u = me(); const sup = (CFG.support && CFG.support.numbers) || [];
     return `<div style="display:flex;align-items:center;gap:10px;padding:8px 10px"><span class="tb-av ink">${esc(initial(u?.name))}</span><div><b>${esc(u?.name)}</b><div class="mute" style="font-size:var(--fs-hint)">${esc(ROLES[u?.role] || '')}</div></div></div>
     ${CLOUD && AU.org ? `<div class="org-box"><b>${esc(AU.org.name)}</b><div>${orgLine()}</div>${AU.orgs.length > 1 ? '<button class="btn sm alt" data-act="switchOrg">تبديل المنشأة</button>' : ''}</div>` : ''}
-    ${isGuard() || isSA() ? '' : '<a class="pi" href="#settings">الإعدادات</a>'}${standalone() ? '' : `<button class="pi" data-act="installApp"><span style="display:flex;align-items:center;gap:8px">${svg(TI.dl)}تثبيت التطبيق</span></button>`}<button class="pi" data-act="logout"><span style="display:flex;align-items:center;gap:8px">${svg(TI.out)}خروج</span></button>
+    ${isGuard() || isSA() ? '' : '<a class="pi" href="#settings">الإعدادات</a>'}${CLOUD ? '<a class="pi" href="#security">الأمان وسجل الدخول</a>' : ''}${standalone() ? '' : `<button class="pi" data-act="installApp"><span style="display:flex;align-items:center;gap:8px">${svg(TI.dl)}تثبيت التطبيق</span></button>`}<button class="pi" data-act="logout"><span style="display:flex;align-items:center;gap:8px">${svg(TI.out)}خروج</span></button>
     ${sup.length ? `<div class="sup-box">${esc(CFG.support.label || 'للدعم الفني')}<br>${sup.map(n => `<a href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div>` : ''}`; }
   const ns = notifs(); if (!ns.length) return '<h3>الإشعارات</h3><p class="mute" style="padding:0 10px">لا توجد إشعارات.</p>';
   const grp = (g, title, f) => { const xs = ns.filter(n => n.g === g); return xs.length ? `<div class="pgrp">${title} (${xs.length})</div>` + xs.slice(0, 8).map(f).join('') : ''; };
@@ -2050,8 +2272,8 @@ async function supRevoke(id, a) {
 
 /* ---------- العرض والتنقل ---------- */
 // سطر التعريف بكل صفحة (الصف الفاتح) حين لا تكتب الصفحة سطرها
-const VNOTE = { guide: 'شرح مختصر لكل أجزاء النظام وإجابات الأسئلة الشائعة.', home: '', tenants: 'كل مستأجريك. اضغط أي مستأجر لفتح بطاقته وكل إجراءاته.', leases: 'عقود الإيجار وحالة سدادها. اختر من الأقسام أعلاه.', money: 'كل دينار داخل أو خارج، مربوط بالعقار والوحدة والمستأجر.', maint: 'طلبات الصيانة وحالتها. عند إنجاز الطلب بتكلفة يُسجَّل سند صرف تلقائياً.', statements: 'كشوف حساب المستأجر والوحدة والعقار لأي فترة، جاهزة للطباعة.', settings: 'عقاراتك ومكتبك والمستخدمون وإذن الدعم الفني والنسخ الاحتياطي.', collect: 'ابحث عن المستأجر أو الوحدة، ثم سجّل التحصيل واطبع الإيصال أو أرسله.', add: 'اكتب بيانات العقار وعدد أدواره ووحدات كل دور، وينشئ النظام الوحدات تلقائياً.', imp: 'استيراد العقارات والوحدات والمستأجرين والعقود من ملف Excel، بمراجعة كل صف قبل الحفظ.', admin: 'عملاؤك وتجاربهم واشتراكاتهم.', clients: 'كل العملاء. اضغط «تعديل» لتغيير بيانات العميل أو حالته.' };
-const VIEWS = { admin: vAdmin, clients: vClients, login: vLogin, collect: vCollect, home: vHome, add: vAdd, prop: vProp, tenants: vTenants, leases: vLeases, money: vMoney, maint: vMaint, statements: vStatements, settings: vSettings, imp: vImp, guide: vGuide };
+const VNOTE = { guide: 'شرح مختصر لكل أجزاء النظام وإجابات الأسئلة الشائعة.', security: 'بريدك وكلمة السر والأجهزة وسجل الدخول.', home: '', tenants: 'كل مستأجريك. اضغط أي مستأجر لفتح بطاقته وكل إجراءاته.', leases: 'عقود الإيجار وحالة سدادها. اختر من الأقسام أعلاه.', money: 'كل دينار داخل أو خارج، مربوط بالعقار والوحدة والمستأجر.', maint: 'طلبات الصيانة وحالتها. عند إنجاز الطلب بتكلفة يُسجَّل سند صرف تلقائياً.', statements: 'كشوف حساب المستأجر والوحدة والعقار لأي فترة، جاهزة للطباعة.', settings: 'عقاراتك ومكتبك والمستخدمون وإذن الدعم الفني والنسخ الاحتياطي.', collect: 'ابحث عن المستأجر أو الوحدة، ثم سجّل التحصيل واطبع الإيصال أو أرسله.', add: 'اكتب بيانات العقار وعدد أدواره ووحدات كل دور، وينشئ النظام الوحدات تلقائياً.', imp: 'استيراد العقارات والوحدات والمستأجرين والعقود من ملف Excel، بمراجعة كل صف قبل الحفظ.', admin: 'عملاؤك وتجاربهم واشتراكاتهم.', clients: 'كل العملاء. اضغط «تعديل» لتغيير بيانات العميل أو حالته.' };
+const VIEWS = { admin: vAdmin, clients: vClients, login: vLogin, collect: vCollect, home: vHome, add: vAdd, prop: vProp, tenants: vTenants, leases: vLeases, money: vMoney, maint: vMaint, statements: vStatements, settings: vSettings, imp: vImp, guide: vGuide, security: vSecurity };
 function render() {
   C = null;
   renderBars();
@@ -2062,7 +2284,8 @@ function route() {
   const h = location.hash.slice(1);
   closePanels(); closeNav();
   if (!me()) { view = 'login'; propSel = null; closeDrawer(); render(); return; }
-  if (isSA()) { view = ['admin', 'clients'].includes(h) ? h : 'admin'; propSel = null; closeDrawer(); render(); scrollTo(0, 0); return; }
+  if (isSA()) { view = ['admin', 'clients', 'security'].includes(h) ? h : 'admin'; propSel = null; closeDrawer(); render(); scrollTo(0, 0); return; }
+  if (isGuard() && h === 'security') { view = 'security'; propSel = null; closeDrawer(); render(); scrollTo(0, 0); return; }
   if (isGuard()) { view = 'collect'; propSel = null; if (h !== 'collect') history.replaceState(null, '', '#collect'); closeDrawer(); render(); return; }
   if (h === 'collect' && view !== 'collect' && !qc.keep) qc = { ...QC0 }; qc.keep = false;
   if (/^p-[a-z0-9-]+$/.test(h)) { if (propSel !== h.slice(2)) { pTab = 'floors'; fEdit = false; uFilter = 'all'; flSel = ''; } view = 'prop'; propSel = h.slice(2); }
@@ -2084,6 +2307,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const id = e.target.id, v = e.target.value;
+  if (e.target.classList.contains('ph-cc')) { const l = e.target.previousElementSibling; if (l) l.textContent = ccLab(v); const inp = e.target.closest('.ph-row').querySelector('input'); if (inp) { if (inp.placeholder) inp.placeholder = 'X'.repeat((CCS.find(c => c[0] === v) || CCS[0])[3]); inp.focus(); } return; }
   if (id === 'importFile') { importData(e.target.files[0]); return; }
   if (id === 'impFile') { impRead(e.target.files[0]); e.target.value = ''; return; }
   if (id === 'rcptPhoto') { const f = e.target.files[0], x = S.txns[e.target.dataset.id]; if (!f || !x) return; compressImg(f).then(d => { save('txns', { ...x, photo: d, manualNo: ($('#rcptManNo') || {}).value || x.manualNo || '', photoAt: stamp() }); toast('حُفظت صورة الإيصال مع السند ' + x.no); }).catch(() => toast('تعذّر قراءة الصورة')); return; }
@@ -2095,7 +2319,7 @@ document.addEventListener('change', e => {
   const map = { fmKind: () => fmKind = v, fmProp: () => fmProp = v, fmMonth: () => fmMonth = v, fMs: () => fMs = v, stK: () => { stK = v; stId = ''; }, stId: () => stId = v, stFrom: () => stFrom = v, stTo: () => stTo = v };
   if (map[id]) { map[id](); render(); const el = document.getElementById(id); if (el) el.focus(); }
 });
-document.addEventListener('submit', e => { if (e.target.id === 'addForm') { e.preventDefault(); createProp(); } if (e.target.id === 'authForm') { e.preventDefault(); doLogin(); } if (e.target.id === 'bootForm') { e.preventDefault(); doBoot(); } });
+document.addEventListener('submit', e => { if (e.target.id === 'addForm') { e.preventDefault(); createProp(); } if (e.target.id === 'authForm') { e.preventDefault(); doLogin(); } if (e.target.id === 'bootForm') { e.preventDefault(); doBoot(); } if (e.target.id === 'forgotForm') { e.preventDefault(); doForgot(); } if (e.target.id === 'resetForm') { e.preventDefault(); doReset(); } });
 $('#drawerBg').addEventListener('click', closeDrawer);
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('#dlg').open) { if (!$('#drawer').hidden) closeDrawer(); else closePanels(); }
@@ -2121,7 +2345,11 @@ document.addEventListener('click', e => {
     logout: () => { if (CLOUD) { cloudLogout(); return; } U.cur = ''; saveUsers(); closePanels(); route(); },
     pickOrg: () => pickOrg(id), copyRef: () => { const r = dbRef(), done = () => toast('نُسخ معرّف المشروع: ' + r); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(r).then(done).catch(done); else done(); }, switchOrg: () => { closePanels(); U = { list: [], cur: '' }; AU.step = 'orgs'; route(); },
     addMember: () => addMember(), editMember: () => editMember(id), addClient: () => addClient(), editClient: () => editClient(id),
-    forgotPw: () => { const sup = (CFG.support && CFG.support.numbers) || []; toast('اطلب من مدير منشأتك تغيير كلمة السر من الإعدادات' + (sup.length ? '، أو تواصل مع الدعم الفني ' + sup[0] : '')); },
+    forgotPw: () => { if (!CLOUD) { toast('اطلب من مالك النظام تغيير كلمة السر'); return; } AU.fEmail = AU.lt === 'email' && $('#a_email') ? $('#a_email').value.trim() : AU.fEmail || ''; AU.step = 'forgot'; AU.err = ''; route(); },
+    lgBack: () => { AU.step = 'login'; AU.err = ''; route(); }, lgTab: () => { AU.lt = id; AU.err = ''; route(); const f = $(id === 'email' ? '#a_email' : '#a_phone'); if (f) f.focus(); },
+    googleLogin: () => googleLogin(), secEmail: () => secEmail(), secPw: () => secPw(),
+    secOutAll: () => confirmOp({ op: 'sec', title: 'خروج من كل الأجهزة', rows: [['ما يحدث', 'تُغلق جلستك على كل الأجهزة ومنها هذا الجهاز، وتحتاج الدخول من جديد']], okText: 'خروج من الكل', onOk: async () => { try { await SB.auth.signOut({ scope: 'global' }); } catch (x) {} await cloudLogout(); authErr('خرجت من كل الأجهزة'); } }),
+    secMode: () => { const m = id === 'prod' ? 'prod' : 'dev'; confirmOp({ op: 'sec', title: m === 'prod' ? 'تفعيل وضع التشغيل الفعلي' : 'رجوع لوضع التجربة', rows: [['ما يحدث', m === 'prod' ? 'يطبق على كل المستخدمين فوراً: قفل أسرع، وخروج تلقائي بعد 30 دقيقة بلا نشاط، وكلمة سر قوية لكل كلمة سر جديدة.' : 'يخفف القفل ويلغي الخروج عند الخمول وشروط قوة كلمة السر لكل المستخدمين.']], okText: 'تأكيد', onOk: () => acctFn('set_mode', { mode: m }).then(() => acctFn('status')).then(x => { setSec(x); render(); toast(m === 'prod' ? 'فُعّل وضع التشغيل الفعلي' : 'رجع النظام لوضع التجربة'); }).catch(e => toast(e.message)) }); },
     pwEye: () => { const i = document.getElementById(id); if (!i) return; const sh = i.type === 'password'; i.type = sh ? 'text' : 'password'; a.innerHTML = sh ? PW_EYE_OFF : PW_EYE; a.title = sh ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'; a.setAttribute('aria-label', a.title); }, loginAs: () => loginAs(id), addUser: () => editUser(), editUser: () => editUser(id),
     pSel: () => { pSel = id; render(); },
     saveWork: () => { const v = Math.round(Number(String(($('#workBase') || {}).value || '0').replace(/[^\d.-]/g, '')) || 0); try { localStorage.setItem(LS + '-workbase', String(v)); } catch (x) {} toast('تم الحفظ: ≈ ' + workTotal() + ' ساعة عمل'); render(); },
