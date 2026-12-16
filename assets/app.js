@@ -873,7 +873,7 @@ const TI = {
   print: 'M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
   sun: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
   moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z', out: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
-  menu: 'M3 6h18M3 12h18M3 18h18', table: 'M3 5h18v14H3zM3 10h18M3 15h18M9 5v14', pie: 'M21 12A9 9 0 1 1 12 3v9zM15 2.5A9 9 0 0 1 21.5 9H15z', cash: 'M2 6h20v12H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M6 12h.01M18 12h.01', more: 'M5 12h.01M12 12h.01M19 12h.01', back: 'M5 12h14M13 6l6 6-6 6'
+  menu: 'M3 6h18M3 12h18M3 18h18', kebab: 'M12 5h.01M12 12h.01M12 19h.01', table: 'M3 5h18v14H3zM3 10h18M3 15h18M9 5v14', pie: 'M21 12A9 9 0 1 1 12 3v9zM15 2.5A9 9 0 0 1 21.5 9H15z', cash: 'M2 6h20v12H2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M6 12h.01M18 12h.01', more: 'M5 12h.01M12 12h.01M19 12h.01', back: 'M5 12h14M13 6l6 6-6 6'
 };
 const WA_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="#25D366" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.5 15.2L2 22l4.9-1.5A10 10 0 1 0 12 2zm5.8 14.2c-.2.7-1.4 1.3-2 1.4-.5.1-1.2.2-3.5-.7-2.9-1.1-4.8-4.1-5-4.3-.1-.2-1.2-1.6-1.2-3s.7-2.1 1-2.4c.3-.3.6-.4.8-.4h.6c.2 0 .4 0 .6.5.2.6.8 2 .9 2.1.1.2.1.3 0 .5-.6 1.2-1.2 1.1-.6 2 .9 1.6 1.7 2.1 3 2.7.2.1.4.1.5-.1.2-.2.7-.8.9-1.1.2-.3.4-.2.6-.1.2.1 1.5.7 1.8.9.3.1.4.2.5.3.1.2.1.9-.1 1.6z"/></svg>';
 const waNum = n => { let d = String(n || '').replace(/\D/g, '').replace(/^00/, ''); if (d.length === 8) d = '965' + d; return d; };
@@ -913,7 +913,7 @@ function panelHtml(k) {
 }
 let panelK = '';
 function openPanel(k) { if (panelK === k) { closePanels(); return; } closePanels(); panelK = k; $('#tbPanel').innerHTML = panelHtml(k); $('#tbPanel').hidden = false; renderTools(); }
-function closePanels() { panelK = ''; $('#tbPanel').hidden = true; $('#searchFloat').hidden = true; $('#msheet').hidden = true; $('#msheetBg').hidden = true; renderTools(); }
+function closePanels() { panelK = ''; tbMore = false; $('#tbPanel').hidden = true; $('#searchFloat').hidden = true; $('#msheet').hidden = true; $('#msheetBg').hidden = true; renderTools(); }
 
 /* ---------- البحث العام ---------- */
 // البحث الذكي (كالصرف): أ إ آ ٱ = ا، ة = ه، ى = ي، ؤ = و، ئ = ي، بلا تشكيل ولا تطويل، والأرقام العربية = الإنجليزية
@@ -934,14 +934,18 @@ function searchHtml(q) {
 function renderTools() {
   if (!me()) { $('#tools').innerHTML = ''; return; }
   const g = isGuard() || isSA(), n = g ? 0 : notifs().length, on = k => panelK === k ? ' on' : '';
+  const ml = t => `<span class="ml">${t}</span>`;
+  // على الجوال (كنظام الصرف): الإشعارات ثم زر ⋮ يفتح بقية الأدوات؛ وعلى الكمبيوتر تظهر كلها. «حسابي» في القائمة الجانبية لا في الشريط العلوي
   $('#tools').innerHTML = (g ? '' : `<button type="button" class="tb-collect" data-act="go" data-id="collect">${svg(TI.cash, 20)}<span class="t">تحصيل سريع</span></button>
-    <button type="button" class="tb-ico${$('#searchFloat').hidden ? '' : ' on'}" data-act="tbSearch" title="البحث" aria-label="البحث">${svg(TI.search, 22)}</button>
-    <button type="button" class="tb-ico${on('bell')}" data-act="panel" data-id="bell" title="الإشعارات" aria-label="الإشعارات">${svg(TI.bell, 22)}${n ? `<span class="tb-badge">${n > 99 ? '99+' : n}</span>` : ''}</button>
-    <button type="button" class="tb-ico tb-print" data-act="print" title="طباعة" aria-label="طباعة">${svg(TI.print, 22)}</button>`)
-    + (g ? '' : `<button type="button" class="tb-ico" data-act="view" data-id="${VIEW === 'info' ? 'classic' : 'info'}" title="العرض: ${VIEW === 'info' ? 'إنفوجرافيك، اضغط للتبديل إلى الكلاسيكي' : 'كلاسيكي، اضغط للتبديل إلى الإنفوجرافيك'}" aria-label="تبديل نوع العرض">${svg(VIEW === 'info' ? TI.pie : TI.table, 22)}</button>`)
-    + `<button type="button" class="tb-ico${on('theme')}" data-act="panel" data-id="theme" title="الثيم: ${themeName()}" aria-label="الثيم">${svg(isDark() ? TI.moon : TI.sun, 22)}</button>
-    <button type="button" class="tb-ico tb-acc${on('acc')}" data-act="panel" data-id="acc" title="حسابي" aria-label="حسابي"><span class="tb-av">${esc(initial(me()?.name))}</span></button>`;
+    <button type="button" class="tb-ico${on('bell')}" data-act="panel" data-id="bell" title="الإشعارات" aria-label="الإشعارات">${svg(TI.bell, 22)}${n ? `<span class="tb-badge">${n > 99 ? '99+' : n}</span>` : ''}</button>`)
+    + `<button type="button" class="tb-ico tb-more${tbMore ? ' on' : ''}" data-act="tbMore" title="أدوات أخرى" aria-label="أدوات أخرى" aria-expanded="${tbMore}">${svg(TI.kebab, 24)}</button>
+    <div class="tb-more-p${tbMore ? ' open' : ''}">`
+    + (g ? '' : `<button type="button" class="tb-ico${$('#searchFloat').hidden ? '' : ' on'}" data-act="tbSearch" title="البحث" aria-label="البحث">${svg(TI.search, 22)}${ml('البحث')}</button>
+    <button type="button" class="tb-ico tb-print" data-act="print" title="طباعة" aria-label="طباعة">${svg(TI.print, 22)}${ml('طباعة')}</button>
+    <button type="button" class="tb-ico" data-act="view" data-id="${VIEW === 'info' ? 'classic' : 'info'}" title="العرض: ${VIEW === 'info' ? 'إنفوجرافيك، اضغط للتبديل إلى الكلاسيكي' : 'كلاسيكي، اضغط للتبديل إلى الإنفوجرافيك'}" aria-label="تبديل نوع العرض">${svg(VIEW === 'info' ? TI.pie : TI.table, 22)}${ml('العرض: ' + (VIEW === 'info' ? 'إنفوجرافيك' : 'كلاسيكي'))}</button>`)
+    + `<button type="button" class="tb-ico${on('theme')}" data-act="panel" data-id="theme" title="الثيم: ${themeName()}" aria-label="الثيم">${svg(isDark() ? TI.moon : TI.sun, 22)}${ml('الثيم: ' + themeName())}</button></div>`;
 }
+let tbMore = false;
 const NAV = [['home', 'الرئيسية', 'home'], ['tenants', 'المستأجرون', 'users'], ['leases', 'العقود', 'file'], ['money', 'المقبوضات والمصروفات', 'wallet'], ['maint', 'الصيانة', 'tool'], ['statements', 'الكشوف', 'chart'], ['settings', 'الإعدادات', 'gear'], ['guide', 'دليل الاستخدام', 'help']];
 function verHtml() { const vd = dmy(CFG.versionDate); return `<span>الإصدار ${esc(CFG.version)}${vd ? ' · ' + esc(vd) : ''}</span>${showHours() ? `<span>≈ ${workTotal()} ساعة عمل</span>` : ''}`; }
 // عناصر القائمة حسب الدور: صاحب النظام لوحته وعملاؤه، والحارس التحصيل فقط
@@ -964,9 +968,8 @@ function renderBars() {
     <button type="button" class="nav-out" data-act="logout" title="خروج">${svg(TI.out)}خروج</button></div>
     <div class="nav-ver" title="${esc(showHours() ? workTip() : '')}">${verHtml()}${nums.length ? `<div class="nav-sup">${esc(sup.label || 'للدعم الفني')}: ${nums.map(n => `<a href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' ')}</div>` : ''}</div>` : '';
   const mt = (k, t, ic, cls = '') => `<button type="button" class="mtab ${cls}${navKey === k ? ' on' : ''}" data-act="${k === 'more' ? 'more' : 'go'}" data-id="${k}">${cls ? `<span class="c">${svg(ic, 24)}</span>` : svg(ic, 22)}${t}</button>`;
-  // زر الرجوع أول عنصر (أقصى اليمين) في الشريط السفلي، في كل الصفحات ولكل المستخدمين، ويرجع للصفحة السابقة
-  const mback = `<button type="button" class="mtab mback" data-act="back" aria-label="رجوع للصفحة السابقة">${svg(TI.back, 22)}رجوع</button>`;
-  $('#mtabs').innerHTML = !u ? '' : mback + (isSA() ? mt('admin', 'لوحتي', ICON.chart) + mt('clients', 'العملاء', ICON.users) : isGuard() ? mt('collect', 'تحصيل سريع', TI.cash, 'main-t') : mt('home', 'الرئيسية', ICON.home) + mt('tenants', 'المستأجرون', ICON.users) + mt('collect', 'تحصيل سريع', TI.cash, 'main-t') + mt('leases', 'العقود', ICON.file)) + mt('more', 'القائمة', TI.menu);
+  // الجوال كنظام الصرف: «القائمة» أول عنصر (أقصى اليمين) لأن القائمة تنفتح من اليمين، والرجوع بزر رجوع الهاتف نفسه
+  $('#mtabs').innerHTML = !u ? '' : mt('more', 'القائمة', TI.menu) + (isSA() ? mt('admin', 'لوحتي', ICON.chart) + mt('clients', 'العملاء', ICON.users) : isGuard() ? mt('collect', 'تحصيل سريع', TI.cash, 'main-t') : mt('home', 'الرئيسية', ICON.home) + mt('collect', 'تحصيل سريع', TI.cash, 'main-t') + mt('tenants', 'المستأجرون', ICON.users) + mt('leases', 'العقود', ICON.file));
   const back = u ? `<button type="button" class="btn f-back" data-act="back">${svg(TI.back, 18)}رجوع</button>` : '';
   const ctx = !u || isGuard() || isSA() ? '' : view === 'home' ? '<button type="button" class="btn" data-act="addIn">+ سند قبض</button><button type="button" class="btn" data-act="addOut">+ سند صرف</button><button type="button" class="btn alt" data-act="addTenant">+ مستأجر جديد</button>' : view === 'statements' ? '<button type="button" class="btn" data-act="print">طباعة الكشف</button>' : '';
   $('#foot').innerHTML = `<div class="f-ver" title="${esc('الإصدار ' + CFG.version + ' · ' + dmy(CFG.versionDate) + (showHours() ? '\n' + workTip() : ''))}">${verBadge()}</div>
@@ -2045,7 +2048,8 @@ $('#navBg').addEventListener('click', closeNav);
 $('#nav').addEventListener('click', e => { if (e.target.closest('a')) closeNav(); });
 function setTheme(d) { document.documentElement.setAttribute('data-theme', d); try { localStorage.setItem('aqar_theme', d); } catch (x) {} render(); }
 document.addEventListener('click', e => {
-  if (!e.target.closest('#tbPanel,#searchFloat,#msheet,.tools,.nav-foot,.mtabs,dialog') && (panelK || !$('#searchFloat').hidden || !$('#msheet').hidden)) closePanels();
+  if (!e.target.closest('#tbPanel,#searchFloat,#msheet,.tools,.nav-foot,.mtabs,dialog') && (panelK || tbMore || !$('#searchFloat').hidden || !$('#msheet').hidden)) closePanels();
+  if (tbMore && e.target.closest('.tb-more-p [data-act]')) { tbMore = false; setTimeout(renderTools, 0); }
   if (e.target.closest('#tbPanel a,#msheet a,#gResults [data-act]')) setTimeout(closePanels, 0);
   const a = e.target.closest('[data-act]'); if (!a || a.closest('#frm')) return;
   if (a.tagName === 'TR' && e.target.closest('button')) return;
@@ -2053,6 +2057,7 @@ document.addEventListener('click', e => {
   const A = {
     theme: () => setTheme(isDark() ? 'light' : 'dark'), setTheme: () => setTheme(id),
     panel: () => openPanel(id), more: () => openNav(), navClose: () => closeNav(), back: () => { if (history.length > 1) history.back(); else go('home'); },
+    tbMore: () => { const o = !tbMore; closePanels(); tbMore = o; renderTools(); },
     tbSearch: () => { const o = $('#searchFloat').hidden; closePanels(); if (o) { $('#searchFloat').hidden = false; $('#gResults').innerHTML = searchHtml($('#gSearch').value); $('#gSearch').focus(); renderTools(); } },
     go: () => { closePanels(); if (id === 'collect') qc = { ...QC0 }; go(id); },
     logout: () => { if (CLOUD) { cloudLogout(); return; } U.cur = ''; saveUsers(); closePanels(); route(); },

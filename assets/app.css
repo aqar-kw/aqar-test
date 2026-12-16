@@ -650,3 +650,17 @@ th{position:relative}
 .gd-i p{margin:0 0 12px;line-height:1.9;color:var(--text)}
 .gd-faq{grid-column:1/-1}
 .gd-help{margin:16px 0 0;font-weight:600;color:var(--text)}
+/* 0.7.12 أدوات الشريط العلوي كنظام الصرف: على الجوال الإشعارات + ⋮ */
+.tb-more{display:none}
+.tb-more-p{display:contents}
+.tb-more-p .ml{display:none}
+.tb-acc{display:none!important}
+@media (max-width:900px){
+  .tb-more{display:flex}
+  .tb-more-p{display:none;position:fixed;top:calc(var(--top-h,60px) + 4px);left:8px;z-index:70;flex-direction:column;align-items:stretch;gap:2px;min-width:200px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.3);padding:6px}
+  .tb-more-p.open{display:flex}
+  .tb-more-p .tb-ico{width:100%;height:44px;justify-content:flex-start;gap:10px;padding:0 10px;color:var(--text);font:inherit;font-weight:600;font-size:14px}
+  .tb-more-p .tb-ico:hover,.tb-more-p .tb-ico.on{background:var(--paper2)}
+  .tb-more-p .ml{display:inline}
+  .tb-more-p .tb-print{display:flex!important}
+}
