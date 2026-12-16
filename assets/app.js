@@ -131,7 +131,14 @@ const propUnits = pid => L('units').filter(u => u.propId === pid);
 const openMaint = uId => L('maint').filter(m => m.unitId === uId && m.status !== 'done');
 const unitUsed = uId => L('leases').some(l => l.unitId === uId) || L('txns').some(t => t.unitId === uId);
 // وحدة مستقلة = تُؤجَّر وتُحسب في الأرقام (غير غرف الحارس وغير المواقف المخصصة لوحدة)
-const indep = u => !u.svc && u.pk !== 'assigned';
+// الشقة الأم المقسمة (تأسيس 0.8.2): u.split = true على الأم فلا تُحسب ولا تُؤجَّر، وكل وحدة فرعية تحمل parentId للأم
+const indep = u => !u.svc && u.pk !== 'assigned' && !u.split;
+const subUnits = u => u && u.split ? L('units').filter(x => x.parentId === u.id) : [];
+const parentOf = u => u && u.parentId ? S.units[u.parentId] || null : null;
+// على من التكاليف (تأسيس 0.8.2): العقد l.costs ثم افتراضي العقار p.costs ثم «شامل في الإيجار»
+const COST_KEYS = [['elec', 'الكهرباء'], ['water', 'الماء'], ['ac', 'صيانة المكيف'], ['maint', 'الصيانة العامة داخل الوحدة'], ['common', 'المشتركات (المصعد، إنارة المدخل، التنظيف)']];
+const COST_WHO = { incl: 'شامل في الإيجار', tenant: 'على المستأجر', owner: 'على المالك' };
+const costWho = (l, k) => (l && l.costs && COST_WHO[l.costs[k]] ? l.costs[k] : '') || ((S.props[l && (l.propId || (S.units[l.unitId] || {}).propId)] || {}).costs || {})[k] || 'incl';
 // النزاع (0.7.13): علامة فوق حالة الوحدة، تُظهرها بنفسجية مع بقاء العقد والمتأخرات كما هي
 const DSTG = ['إنذار', 'مطالبة ودية', 'دعوى مرفوعة', 'حكم', 'تنفيذ أو إخلاء'];
 const inDsp = u => !!(u && u.dispute && !u.dispute.closed);
