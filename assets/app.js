@@ -561,7 +561,8 @@ async function afterLogin(user) {
   AU.orgs = (m.data || []).filter(x => x.organizations).map(x => ({ ...x.organizations, role: x.role, propIds: x.prop_ids || [] })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   // صاحب النظام حساب مستقل: يفتح على لوحته، لا على منشأة
   if (AU.prof.is_super_admin) { U = { list: [{ id: user.id, name: AU.prof.full_name || 'صاحب النظام', role: 'sa', phone: AU.prof.phone || '' }], cur: user.id }; AU.step = 'in'; AU.org = null; AU.clients = null; LS = LS0; UK = LS + '-users'; COLS.forEach(c => S[c] = {}); C = null; closePanels(); route(); dbWatch(); return; }
-  if (!AU.orgs.length) { AU.step = 'noorg'; route(); return; }
+  // المنشأة الموقوفة تحجبها قاعدة البيانات عن مستخدميها، فعضوية بلا منشأة ظاهرة = حساب موقوف
+  if (!AU.orgs.length) { AU.step = (m.data || []).length ? 'suspended' : 'noorg'; AU.org = null; route(); return; }
   let last = ''; try { last = localStorage.getItem(LS0 + '-org') || ''; } catch (e) {}
   const o = AU.orgs.find(x => x.id === last) || (AU.orgs.length === 1 ? AU.orgs[0] : null);
   if (o) await pickOrg(o.id); else { AU.step = 'orgs'; route(); }
@@ -632,7 +633,10 @@ function vAuth() {
   if (s === 'orgs') return wrap(`<h1>اختر المنشأة</h1><p class="mute">حسابك مرتبط بأكثر من منشأة. بيانات كل منشأة منفصلة تماماً.</p>
     <div class="ulist">${AU.orgs.map(o => `<button class="urow" data-act="pickOrg" data-id="${esc(o.id)}"><span class="tb-av ink">${esc(initial(o.name))}</span><span><b>${esc(o.name)}</b><small>${esc(CROLES[o.role] || '')} · ${o.kind === 'office' ? 'مكتب إدارة عقارات' : 'مالك عقار'}</small></span></button>`).join('')}</div>
     <div class="acts" style="margin-top:14px"><button class="btn alt" data-act="logout">خروج</button></div>`);
-  if (s === 'suspended') return wrap(`<h1>حساب المنشأة موقوف</h1><p>حساب «${esc(AU.org ? AU.org.name : '')}» موقوف حالياً، وبياناتك محفوظة. تواصل مع الدعم الفني لإعادة تفعيله.</p><div class="acts">${AU.orgs.length > 1 ? '<button class="btn" data-act="switchOrg">منشأة أخرى</button>' : ''}<button class="btn alt" data-act="logout">خروج</button></div>`);
+  if (s === 'suspended') { const sup = (CFG.support && CFG.support.numbers) || [];
+    return wrap(`<h1>حساب منشأتك موقوف مؤقتاً</h1><p>${AU.org && AU.org.name ? '«' + esc(AU.org.name) + '»: ' : ''}بياناتك محفوظة كاملة، ولم يُحذف منها شيء. لإعادة تفعيل الحساب تواصل مع الدعم الفني:</p>
+    <div class="acts">${sup.map(n => `<a class="btn wa" href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">واتساب <bdi dir="ltr">${esc(n)}</bdi></a>`).join('')}</div>
+    <div class="acts" style="margin-top:10px">${AU.orgs.length > 1 ? '<button class="btn" data-act="switchOrg">منشأة أخرى</button>' : ''}<button class="btn alt" data-act="logout">خروج</button></div>`); }
   if (s === 'noorg') return wrap(`<h1>حسابك غير مرتبط بمنشأة</h1><p class="mute">اطلب من مدير منشأتك إضافتك، أو تواصل مع الدعم الفني.</p><div class="acts"><button class="btn alt" data-act="logout">خروج</button></div>`);
   return wrap(`<h1>تسجيل الدخول</h1><p class="mute">${brand ? brand + ' · ' : ''}ادخل برقم جوالك وكلمة السر.</p>
     <form class="form flat" id="authForm" novalidate>${phoneField('a_phone')}${pwField('a_pass', 'كلمة السر', 'current-password')}
@@ -772,23 +776,31 @@ function editMember(id) {
 function formWait(b) { const s = $('#frm button[type=submit]'); if (s) { s.disabled = b; if (b) { s.dataset.t = s.textContent; s.textContent = 'لحظة…'; } else if (s.dataset.t) s.textContent = s.dataset.t; } }
 
 /* صاحب النظام: فتح حساب عميل جديد */
+const TRIALS = [{ v: '7', t: 'أسبوع' }, { v: '14', t: 'أسبوعان' }, { v: '30', t: 'شهر' }, { v: '60', t: 'شهران' }, { v: '92', t: '3 أشهر' }, { v: 'custom', t: 'عدد أيام محدد' }];
+const trialTxt = d => { const x = TRIALS.find(t => +t.v === d); return x ? x.t : d + ' يوم'; };
 function addClient() {
-  openForm({ title: 'عميل جديد', values: { org_kind: 'office' }, saveText: 'فتح الحساب', fields: [
+  openForm({ title: 'عميل جديد', values: { org_kind: 'office', trial: '92' }, saveText: 'فتح الحساب', fields: [
     { k: 'org_name', label: 'اسم المنشأة', req: 1, full: 1 }, { k: 'org_kind', label: 'النوع', type: 'select', opts: [{ v: 'office', t: 'مكتب إدارة عقارات' }, { v: 'owner', t: 'مالك عقار' }], full: 1 },
     { k: 'name', label: 'اسم المدير', req: 1 }, { k: 'phone', label: 'جوال المدير', type: 'tel', req: 1 },
-    { k: 'password', label: 'كلمة السر المؤقتة للمدير (8 أحرف على الأقل)', type: 'text', full: 1 }],
+    { k: 'password', label: 'كلمة السر المؤقتة للمدير (8 أحرف على الأقل)', type: 'text', full: 1 },
+    { k: 'trial', label: 'مدة التجربة', type: 'select', opts: TRIALS }, { k: 'days', label: 'عدد الأيام (عند اختيار عدد محدد)', type: 'number' }],
     onSave: v => {
       const ph = normPhone(v.phone); if (!ph) return 'اكتب رقم الجوال صحيحاً (8 أرقام)';
+      const days = v.trial === 'custom' ? Math.round(num(v.days)) : +v.trial;
+      if (!(days >= 1 && days <= 3650)) return 'اكتب عدد أيام التجربة من 1 إلى 3650';
       formWait(true);
-      acctFn('create_client', { org_name: v.org_name, org_kind: v.org_kind, name: v.name, phone: ph, password: v.password })
-        .then(r => { closeForm(); AU.clients = null; AU.clientsAt = 0; render(); toast(r.existing_user ? 'فُتح الحساب. للمدير حساب سابق فيدخل بكلمة سره الحالية' : 'فُتح حساب العميل بتجربة 3 أشهر'); })
+      acctFn('create_client', { org_name: v.org_name, org_kind: v.org_kind, name: v.name, phone: ph, password: v.password, trial_days: days })
+        .then(r => { closeForm(); AU.clients = null; AU.clientsAt = 0; render(); toast((r.existing_user ? 'فُتح الحساب. للمدير حساب سابق فيدخل بكلمة سره الحالية' : 'فُتح حساب العميل') + ' · تجربة ' + trialTxt(days)); })
         .catch(e => { formWait(false); $('#ferr').textContent = e.message; });
       return 'wait';
     } });
+  const tg = () => { const l = $('#f_days') && $('#f_days').closest('label'); if (l) l.style.visibility = $('#f_trial').value === 'custom' ? '' : 'hidden'; if ($('#f_trial').value === 'custom') $('#f_days').focus(); };
+  tg(); $('#f_trial').addEventListener('change', tg);
 }
 
 /* ---------- أيقونات الشريط العلوي (نفس رسوم نظام الصرف) ---------- */
 const TI = {
+  dl: 'M12 3v12M7 10l5 5 5-5M5 21h14',
   xls: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13l4 5M12 13l-4 5',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.3-4.3', bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',
   print: 'M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
@@ -824,7 +836,7 @@ function panelHtml(k) {
   if (k === 'acc') { const u = me(); const sup = (CFG.support && CFG.support.numbers) || [];
     return `<div style="display:flex;align-items:center;gap:10px;padding:8px 10px"><span class="tb-av ink">${esc(initial(u?.name))}</span><div><b>${esc(u?.name)}</b><div class="mute" style="font-size:12px">${esc(ROLES[u?.role] || '')}</div></div></div>
     ${CLOUD && AU.org ? `<div class="org-box"><b>${esc(AU.org.name)}</b><div>${orgLine()}</div>${AU.orgs.length > 1 ? '<button class="btn sm alt" data-act="switchOrg">تبديل المنشأة</button>' : ''}</div>` : ''}
-    ${isGuard() || isSA() ? '' : '<a class="pi" href="#settings">الإعدادات</a>'}<button class="pi" data-act="logout"><span style="display:flex;align-items:center;gap:8px">${svg(TI.out)}خروج</span></button>
+    ${isGuard() || isSA() ? '' : '<a class="pi" href="#settings">الإعدادات</a>'}${standalone() ? '' : `<button class="pi" data-act="installApp"><span style="display:flex;align-items:center;gap:8px">${svg(TI.dl)}تثبيت التطبيق</span></button>`}<button class="pi" data-act="logout"><span style="display:flex;align-items:center;gap:8px">${svg(TI.out)}خروج</span></button>
     ${sup.length ? `<div class="sup-box">${esc(CFG.support.label || 'للدعم الفني')}<br>${sup.map(n => `<a href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div>` : ''}`; }
   const ns = notifs(); if (!ns.length) return '<h3>الإشعارات</h3><p class="mute" style="padding:0 10px">لا توجد إشعارات.</p>';
   const grp = (g, title, f) => { const xs = ns.filter(n => n.g === g); return xs.length ? `<div class="pgrp">${title} (${xs.length})</div>` + xs.slice(0, 8).map(f).join('') : ''; };
@@ -1039,6 +1051,21 @@ document.addEventListener('change', async e => {
   if (e.target.id !== 'ofcLogo' || !e.target.files[0]) return;
   try { const d = await shrinkImg(e.target.files[0], 256); if (d.length > 200000) { toast('الصورة كبيرة، اختر صورة أصغر'); return; } saveOffice({ logo: d }); } catch (x) { toast('تعذر قراءة الصورة'); }
 });
+/* ---------- تثبيت النظام كتطبيق (كنظام الصرف) ---------- */
+let instEvt = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; });
+window.addEventListener('appinstalled', () => { instEvt = null; toast('تم تثبيت التطبيق'); });
+try { if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {})); } catch (e) {}
+async function installApp() {
+  closePanels();
+  if (instEvt) { instEvt.prompt(); try { await instEvt.userChoice; } catch (e) {} instEvt = null; return; }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  openForm({ title: 'تثبيت التطبيق', saveText: 'تم', fields: [{ k: '_i', type: 'sep', label: ios ? 'على الآيفون من متصفح Safari:' : 'من قائمة المتصفح:' }], onSave: () => {} });
+  $('#frm .fsep').insertAdjacentHTML('afterend', ios
+    ? '<ol class="inst-steps"><li>اضغط زر المشاركة (المربع والسهم للأعلى) أسفل الشاشة.</li><li>اختر «إضافة إلى الشاشة الرئيسية».</li><li>اضغط «إضافة»، فتظهر أيقونة «إدارة العقارات» مع تطبيقاتك.</li></ol>'
+    : '<ol class="inst-steps"><li>افتح قائمة المتصفح (⋮ أو ⋯).</li><li>اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</li><li>أكّد التثبيت، فتظهر أيقونة «إدارة العقارات» مع تطبيقاتك.</li></ol>');
+}
 /* ---------- أدوات الجداول: بحث، فلتر، ترتيب، تصدير Excel، طباعة احترافية (لكل جداول النظام) ---------- */
 const TBS = {};
 const cellTxt = td => (td ? td.innerText : '').replace(/\s+/g, ' ').trim();
@@ -1556,6 +1583,7 @@ document.addEventListener('click', e => {
     addTenant: () => newTenant(), newTenant: () => newTenant(id ? { unitId: id } : {}), editTenant: () => editTenant(id), tenant: () => tenantDrawer(id),
     leaseTen: () => { closeDrawer(); editLease(null, { tenantId: id }); }, rcpt: () => { closeDrawer(); showReceipt(id); },
     stmtUnit: () => { stK = 'unit'; stId = id; go('statements'); }, stmtProp: () => { stK = 'prop'; stId = id; go('statements'); }, stmtTen: () => { stK = 'tenant'; stId = id; go('statements'); },
+    installApp: () => installApp(),
     ofcSave: () => saveOffice({ name: ($('#ofcName') || {}).value || '' }), ofcDel: () => saveOffice({ logo: '' }),
     print: () => print(), seed: () => seed(), export: () => exportData(),
     wipe: () => { if (!a.dataset.armed) { a.dataset.armed = '1'; a.textContent = 'اضغط مرة أخرى لحذف كل البيانات نهائياً'; return; } COLS.forEach(c => S[c] = {}); C = null; persist(); toast('تم حذف كل البيانات'); go('home'); }

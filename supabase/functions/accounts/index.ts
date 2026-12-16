@@ -3,7 +3,7 @@
 // الإجراءات:
 //   status        هل جُهّز النظام (يوجد صاحب نظام)؟
 //   bootstrap     أول حساب في النظام فقط: يصبح صاحب النظام (بلا منشأة)
-//   create_client صاحب النظام يفتح حساب عميل (منشأة + مديرها) بتجربة 3 أشهر
+//   create_client صاحب النظام يفتح حساب عميل (منشأة + مديرها) بمدة تجربة يختارها (الافتراضي 3 أشهر)
 //   add_member    مدير المنشأة يضيف موظفاً بدوره وعقاراته
 //   set_password  مدير المنشأة يغيّر كلمة سر موظف لا ينتمي لمنشأة أخرى
 //   delete_client صاحب النظام يحذف عميلاً ما زال في التجربة فقط
@@ -59,8 +59,8 @@ Deno.serve(async (req) => {
     if (e2) { await admin.auth.admin.deleteUser(data.user.id); throw new Error('تعذّر حفظ بيانات المستخدم'); }
     return { id: data.user.id, created: true };
   }
-  async function newOrg(name: string, kind: string, managerId: string) {
-    const { data: o, error } = await admin.from('organizations').insert({ name, kind: kind === 'office' ? 'office' : 'owner', status: 'trial', trial_ends_at: new Date(Date.now() + 92 * 864e5).toISOString() }).select('id').single();
+  async function newOrg(name: string, kind: string, managerId: string, trialDays = 92) {
+    const { data: o, error } = await admin.from('organizations').insert({ name, kind: kind === 'office' ? 'office' : 'owner', status: 'trial', trial_ends_at: new Date(Date.now() + trialDays * 864e5).toISOString() }).select('id').single();
     if (error || !o) throw new Error('تعذّر إنشاء المنشأة');
     const { error: e2 } = await admin.from('memberships').insert({ org_id: o.id, user_id: managerId, role: 'manager' });
     if (e2) throw new Error('تعذّر ربط المدير بالمنشأة');
@@ -92,11 +92,13 @@ Deno.serve(async (req) => {
       if (!caller.sa) return fail('هذا لصاحب النظام فقط', 403);
       if (!phone) return fail('رقم الجوال غير صحيح');
       const orgName = String(b.org_name || '').trim().slice(0, 120); if (!orgName) return fail('اكتب اسم المنشأة');
+      const trialDays = b.trial_days == null ? 92 : Math.round(Number(b.trial_days));
+      if (!(trialDays >= 1 && trialDays <= 3650)) return fail('مدة التجربة من يوم إلى 3650 يوماً');
       if (!name) return fail('اكتب اسم المدير');
       const { data: sp } = await admin.from('profiles').select('is_super_admin').eq('phone', phone).maybeSingle();
       if (sp?.is_super_admin) return fail('هذا جوال صاحب النظام. استخدم رقماً آخر لمدير العميل');
       const u = await ensureUser(phone, b.password, name);
-      const org = await newOrg(orgName, b.org_kind, u.id);
+      const org = await newOrg(orgName, b.org_kind, u.id, trialDays);
       return json({ ok: true, org_id: org, existing_user: !u.created });
     }
 

@@ -37,7 +37,7 @@ h2{font-size:16px;margin:0 0 10px;color:var(--ink-text)}
 .n{font-variant-numeric:tabular-nums;white-space:nowrap}
 
 /* ===== الشرائط الثلاثة مثبتة: العلوي والجانبي والسفلي بلون واحد ===== */
-:root{--top-h:60px;--side-w:230px;--foot-h:55px}
+:root{--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--top-h:calc(60px + var(--sat));--side-w:230px;--foot-h:55px}
 body{padding-top:var(--top-h);padding-right:var(--side-w);padding-bottom:calc(var(--foot-h) + 16px)}
 .topbar{position:fixed;top:0;right:0;left:0;height:var(--top-h);z-index:30;background:var(--ink);color:#fff;padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 .brand{display:flex;align-items:center;gap:12px;min-width:0}
@@ -100,7 +100,7 @@ body{padding-top:var(--top-h);padding-right:var(--side-w);padding-bottom:calc(va
 .nav-bg{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:80}
 .f-ver span{white-space:nowrap}
 @media (max-width:900px){
-  :root{--side-w:0px;--foot-h:62px}
+  :root{--side-w:0px;--foot-h:calc(62px + var(--sab))}
   .foot,.tb-print{display:none!important}
   .side{top:0;bottom:0;width:270px;z-index:90;transform:translateX(100%);transition:transform .2s;box-shadow:-6px 0 24px rgba(0,0,0,.4)}
   body.nav-open .side{transform:none}
@@ -108,7 +108,7 @@ body{padding-top:var(--top-h);padding-right:var(--side-w);padding-bottom:calc(va
   .tb-acc{display:flex}
   .brand-sub{display:none}
   .main{padding:14px}
-  .mtabs{display:flex;position:fixed;right:0;left:0;bottom:0;height:var(--foot-h);z-index:25;background:var(--ink);border-top:1px solid rgba(255,255,255,.08)}
+  .mtabs{display:flex;position:fixed;right:0;left:0;bottom:0;height:var(--foot-h);padding-bottom:var(--sab);box-sizing:border-box;z-index:25;background:var(--ink);border-top:1px solid rgba(255,255,255,.08)}
   .mtab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;background:transparent;color:rgba(255,255,255,.88);font-size:11px;font-weight:600}
   .mtab.on{color:#fff}
   .mtab.main-t span.c{width:46px;height:46px;margin-top:-18px;border-radius:50%;background:var(--accent);color:#1B2733;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.3)}
@@ -512,3 +512,7 @@ body{padding-top:calc(var(--top-h) + var(--sbt-h) + var(--sbn-h))}
 td .acts{flex-wrap:nowrap;gap:5px}
 .sb-note .btn{height:30px;min-width:105px;font-size:12px;box-shadow:none;padding:0 8px}
 @media (max-width:700px){.ucard .top{flex-direction:column;align-items:flex-start;gap:0}.ucard .rent{font-size:11px}}
+
+/* التطبيق المثبّت على الآيفون: الشريط العلوي يمتد تحت شريط الحالة */
+.topbar{padding-top:var(--sat);box-sizing:border-box}
+.inst-steps{margin:6px 0 0;padding-right:18px;line-height:1.9;font-weight:600}
