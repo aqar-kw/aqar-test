@@ -599,3 +599,26 @@ grant select, insert, update, delete on public.profiles, public.memberships, pub
 grant select, insert on public.audit_log to service_role;
 create unique index if not exists profiles_phone_uniq on public.profiles(phone) where phone is not null;
 revoke update (phone, email) on public.profiles from authenticated;
+
+-- ===== 0.7.0: منع حذف عميل بعد التجربة (إيقاف فقط)، وشعار المنشأة يرفعه مديرها =====
+create or replace function private.org_delete_guard() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if old.status <> 'trial' or (old.trial_ends_at is not null and old.trial_ends_at < now()) then
+    raise exception 'لا يُحذف عميل انتهت تجربته أو اشترك، استخدم الإيقاف';
+  end if;
+  return old;
+end $$;
+drop trigger if exists org_delete_guard on public.organizations;
+create trigger org_delete_guard before delete on public.organizations for each row execute function private.org_delete_guard();
+
+create or replace function public.set_org_logo(p_org uuid, p_logo text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if private.my_role(p_org) is distinct from 'manager' and not private.is_super_admin() then raise exception 'not allowed'; end if;
+  if p_logo is not null and (length(p_logo) > 200000 or p_logo !~ '^data:image/(png|jpeg|webp);base64,') then raise exception 'invalid logo'; end if;
+  update public.organizations set logo_url = p_logo where id = p_org;
+  insert into public.audit_log(org_id, user_id, action, table_name, row_id) values (p_org, auth.uid(), 'set_logo', 'organizations', p_org);
+end $$;
+revoke execute on function public.set_org_logo(uuid, text) from public, anon;
+grant execute on function public.set_org_logo(uuid, text) to authenticated;

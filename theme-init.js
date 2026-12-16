@@ -2,7 +2,7 @@
 (function () {
   try {
     var t = localStorage.getItem('aqar_theme');
-    if (t !== 'light' && t !== 'dark') {
+    if (['light', 'dark', 'gold', 'teal', 'royal', 'emerald', 'maroon', 'slate', 'rose', 'lavender', 'mauve'].indexOf(t) === -1) {
       t = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
     }
     document.documentElement.setAttribute('data-theme', t);
