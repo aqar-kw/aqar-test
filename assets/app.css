@@ -600,3 +600,16 @@ td.nw{white-space:nowrap}
 .frow .fc{align-items:end}
 .frow .fc .field,.frow .fdet .field{white-space:nowrap}
 .frow .fc .field>*,.frow .fdet .field>*{white-space:normal}
+/* 0.7.10: ميزات من الصرف */
+.kdn.neg{color:var(--late)}
+.kdn[title]{cursor:help}
+.tafq{font-size:12.5px;font-weight:600;margin-top:4px;line-height:1.6;color:var(--text)}
+.cf-amt .tafq{font-size:12px}
+.rcpt-amt .tafq{font-size:14px}
+.tafq-l{margin:8px 0 0;font-size:13px;font-weight:700}
+.itip{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;margin-inline-start:5px;border-radius:50%;border:1.5px solid var(--info);color:var(--info);font-size:12px;font-weight:700;line-height:1;cursor:pointer;vertical-align:middle;font-style:normal}
+.itip:hover{background:var(--info);color:#fff}
+#tipBox{position:fixed;z-index:200;background:var(--ink);color:#fff;font-size:13px;font-weight:600;line-height:1.7;padding:9px 12px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.25);text-align:right;direction:rtl}
+.drft{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 10px;padding:8px 10px;border:1px solid var(--vac);border-radius:8px;background:color-mix(in srgb,var(--vac) 10%,var(--card));font-size:13px;font-weight:700}
+.drft .btn{width:auto}
+.lt{display:inline-flex;align-items:center;gap:0}
