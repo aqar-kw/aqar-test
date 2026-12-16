@@ -92,7 +92,7 @@ const MCATS = ['تكييف', 'كهرباء', 'سباكة', 'دهان', 'نجار
 const isCom = p => p && ['com', 'ind', 'craft'].includes(ptypeKey(p));
 const defUType = p => ptype(p).unit;
 
-function toast(t) { const e = $('#toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3500); }
+function toast(t, kind) { const e = $('#toast'); e.textContent = t; e.className = 'tst-' + (kind || (/^(تعذ|لا يمكن|خطأ|نوع الملف غير)/.test(t) ? 'err' : /^(تم|حُفظ|سُجل|انتهى)/.test(t) ? 'ok' : 'info')); e.style.display = 'flex'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3500); }
 
 /* ---------- التخزين (محلي الآن، Supabase لاحقاً من config.js) ---------- */
 function persist() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { toast('تعذّر الحفظ: مساحة المتصفح ممتلئة'); } }
@@ -240,10 +240,14 @@ function openForm({ title, fields, values = {}, onSave, onDelete, saveText = 'ح
   $('#dlg').showModal();
   const first = $('#frm').querySelector('input,select,textarea'); if (first) first.focus();
 }
+// خطأ الحقل كنظام الصرف: إطار أحمر ورسالة تحت الحقل نفسه، ويزول عند الكتابة فيه
+function fieldErr(k, msg) { $('#frm').querySelectorAll('.f-bad').forEach(x => x.classList.remove('f-bad')); $('#frm').querySelectorAll('.f-msg').forEach(x => x.remove());
+  const i = $('#frm').querySelector(`[name="${k}"]`); if (!i) return; const lb = i.closest('label') || i.parentElement; lb.classList.add('f-bad'); lb.insertAdjacentHTML('beforeend', `<small class="f-msg">${esc(msg)}</small>`); i.focus(); }
+$('#frm').addEventListener('input', e => { const lb = e.target.closest('.f-bad'); if (lb) { lb.classList.remove('f-bad'); const m = lb.querySelector('.f-msg'); if (m) m.remove(); } });
 $('#frm').addEventListener('submit', e => {
   e.preventDefault(); if (!formState) return;
   const fd = new FormData($('#frm')), v = {};
-  for (const f of formState.fields) { if (f.type === 'sep') continue; if (f.type === 'checks') { v[f.k] = fd.getAll(f.k).map(String); continue; } let x = (fd.get(f.k) ?? '').toString().trim(); if (f.type === 'number') x = x === '' ? '' : num(x); v[f.k] = x; if (f.req && (x === '' || x === null)) { $('#ferr').textContent = 'أكمل الحقل: ' + f.label; return; } }
+  for (const f of formState.fields) { if (f.type === 'sep') continue; if (f.type === 'checks') { v[f.k] = fd.getAll(f.k).map(String); continue; } let x = (fd.get(f.k) ?? '').toString().trim(); if (f.type === 'number') x = x === '' ? '' : num(x); v[f.k] = x; if (f.req && (x === '' || x === null)) { fieldErr(f.k, 'هذا الحقل مطلوب'); $('#ferr').textContent = 'أكمل الحقل: ' + f.label; return; } }
   const msg = formState.onSave(v); if (msg === 'wait') return; if (typeof msg === 'string') { $('#ferr').textContent = msg; return; }
   if (formState && formState.draft) try { localStorage.removeItem(DRK(formState.draft)); } catch (x) {}
   $('#dlg').close(); formState = null;
@@ -343,12 +347,12 @@ function tenantDrawer(id) {
   const fact = (a, b, c) => b === '' || b == null ? '' : `<div><dt>${a}</dt><dd${c ? ` class="st c-${c}"` : ''}>${b}</dd></div>`;
   const pays = allTx().filter(x => x.tenantId === id && x.kind === 'in' && !x.void).sort((a, b) => (b.date + b.no).localeCompare(a.date + a.no)).slice(0, 5);
   const tel = String(t.phone || '').replace(/[^\d+]/g, '');
-  openDrawer(`<div class="dh c-${k}"><div><div style="font-size:13px">${t.kind === 'شركة' ? 'شركة' : 'مستأجر'}${t.nat ? ' · ' + esc(t.nat) : ''}</div><big>${esc(t.name)}</big><b>${ar > 0.0005 ? 'متأخر ' + kdc(ar) : ar < -0.0005 ? 'رصيد مقدّم ' + kdc(-ar) : on.length ? 'مسدد' : 'بلا عقد ساري'}</b></div><button class="x" data-act="closeD" aria-label="إغلاق">×</button></div>
+  openDrawer(`<div class="dh c-${k}"><div><div style="font-size:var(--fs-label)">${t.kind === 'شركة' ? 'شركة' : 'مستأجر'}${t.nat ? ' · ' + esc(t.nat) : ''}</div><big>${esc(t.name)}</big><b>${ar > 0.0005 ? 'متأخر ' + kdc(ar) : ar < -0.0005 ? 'رصيد مقدّم ' + kdc(-ar) : on.length ? 'مسدد' : 'بلا عقد ساري'}</b></div><button class="x" data-act="closeD" aria-label="إغلاق">×</button></div>
   <div class="db">
   <dl class="facts" style="margin:0">${fact('الهاتف', tel ? `<a class="tel" href="tel:${esc(tel)}"><bdi dir="ltr">${esc(t.phone)}</bdi></a>` : '')}${fact('الرقم المدني', esc(t.civil || ''))}${fact('جهة العمل', esc(t.work || ''))}${fact('البريد', esc(t.email || ''))}</dl>
   ${on.length ? on.map(l => { const a = arrears(l); return `<div class="tl"><div class="tl-h"><b>${esc(unitLabel(unit(l.unitId)))}</b>${leaseState(l)}</div>
     <dl class="facts">${fact('رقم العقد', esc(l.no || ''))}${fact('الإيجار الشهري', esc(kdc(l.rent)))}${fact('المدة', esc(l.start + ' إلى ' + (l.end || 'مفتوح')))}${fact('التأمين', l.deposit ? esc(kdc(l.deposit)) : '')}${fact('المتأخر', a > 0.0005 ? esc(kdc(a)) : 'لا يوجد', a > 0.0005 ? 'late' : 'ok')}</dl>
-    <div class="dacts"><button class="btn" data-act="collect" data-id="${esc(l.id)}">تحصيل</button><button class="btn alt" data-act="renew" data-id="${esc(l.id)}">تجديد</button><button class="btn alt" data-act="editLease" data-id="${esc(l.id)}">تعديل العقد</button><button class="btn alt" data-act="evict" data-id="${esc(l.id)}">إخلاء</button></div></div>`; }).join('')
+    <div class="dacts"><button class="btn" data-act="collect" data-id="${esc(l.id)}">تحصيل</button><button class="btn alt" data-act="renew" data-id="${esc(l.id)}">تجديد</button><button class="btn alt" data-act="editLease" data-id="${esc(l.id)}">تعديل العقد</button><button class="btn no" data-act="evict" data-id="${esc(l.id)}">إخلاء</button></div></div>`; }).join('')
     : `<div class="tl"><p style="margin:0 0 8px">لا يوجد عقد ساري لهذا المستأجر.</p><button class="btn" data-act="leaseTen" data-id="${esc(id)}">تأجير وحدة له</button></div>`}
   <div><b>آخر الدفعات</b>${pays.length ? pays.map(x => `<div class="lrow"><span>${esc(dmy(x.date))} · ${esc(x.no)} · ${esc(x.cat)}</span><span class="acts">${st('ok', kd(x.amount))}<button class="btn sm alt" data-act="rcpt" data-id="${esc(x.id)}">الإيصال</button></span></div>`).join('') : '<p class="mute" style="margin:4px 0">لا توجد دفعات مسجلة.</p>'}</div>
   ${old.length ? `<div><b>عقود سابقة</b>${old.map(l => `<div class="lrow"><span>${esc(unitLabel(unit(l.unitId)))} · ${esc(l.start)} إلى ${esc(l.end || '')}</span>${l.evicted ? st('vac', 'أُخليت') : st('late', 'منتهي')}</div>`).join('')}</div>` : ''}
@@ -589,10 +593,22 @@ function editUser(id) {
     onDelete: id && (() => { if (id === U.cur) return 'لا يمكن حذف المستخدم الحالي'; if (o.role === 'owner' && U.list.filter(x => x.role === 'owner').length < 2) return 'يجب أن يبقى مالك واحد على الأقل'; U.list = U.list.filter(x => x.id !== id); saveUsers(); render(); }) });
 }
 function loginAs(id) { U.cur = id; saveUsers(); qc = { ...QC0 }; closePanels(); if (isGuard()) go('collect'); else go('home'); route(); }
+/* صفحة الدخول كنظام الصرف: نصفان، يمين لوحة الهوية الداكنة، ويسار صندوق الدخول؛ وعلى الجوال شريط داكن فوق الصندوق */
+const LOGIN_PTS = [['bld', 'العقارات والوحدات وحالاتها'], ['wallet', 'التحصيل والسندات والإيصالات'], ['chart', 'الكشوف والتقارير']];
+function loginSplit(inner) {
+  const name = CFG.brandName || 'إدارة العقارات', logo = CFG.logo || '';
+  return `<div class="login-split"><div class="login-brand">${logo ? `<img class="lh-logo" src="${esc(logo)}" alt="">` : ''}<div class="lh-name">${esc(name)}</div>
+    <div class="lh-tag">كل دينار… من العقد إلى الإيصال</div>
+    <ul class="lh-pts">${LOGIN_PTS.map(([i, t]) => `<li>${svg(ICON[i], 22)}<span>${t}</span></li>`).join('')}</ul>
+    <div class="lh-tail">لكل عقار ووحدة ومستأجر، وكل عملية موثقة باسم صاحبها ووقتها.</div></div>
+    <div class="login-form"><div class="card login-card">${inner}</div></div></div>`;
+}
+const REMK = () => LS0 + '-remember';
+const remOn = () => { try { return localStorage.getItem(REMK()) !== '0'; } catch (e) { return true; } };
 function vLogin() {
   if (CLOUD) return vAuth();
-  return `<div class="login card pad"><h1>تسجيل الدخول</h1><p class="mute">اختر المستخدم. في موقع التجربة يكون الدخول بالاختيار، وكلمة المرور تأتي مع ربط قاعدة البيانات.</p>
-  <div class="ulist">${U.list.map(u => `<button class="urow" data-act="loginAs" data-id="${esc(u.id)}"><span class="tb-av ink">${esc(initial(u.name))}</span><span><b>${esc(u.name)}</b><small>${esc(ROLES[u.role] || '')}</small></span></button>`).join('')}</div></div>`;
+  return loginSplit(`<h1>تسجيل الدخول</h1><p class="mute">اختر المستخدم. في موقع التجربة يكون الدخول بالاختيار، وكلمة المرور تأتي مع ربط قاعدة البيانات.</p>
+  <div class="ulist">${U.list.map(u => `<button class="urow" data-act="loginAs" data-id="${esc(u.id)}"><span class="tb-av ink">${esc(initial(u.name))}</span><span><b>${esc(u.name)}</b><small>${esc(ROLES[u.role] || '')}</small></span></button>`).join('')}</div>`);
 }
 
 /* ---------- الدخول الحقيقي بقاعدة البيانات (Supabase): الجوال وكلمة السر واختيار المنشأة ----------
@@ -627,6 +643,8 @@ async function cloudBoot() {
   U = { list: [], cur: '' }; AU = { ...AU0 }; route();
   try {
     const { data } = await SB.auth.getSession();
+    // «تذكرني» غير مختار: الجلسة تنتهي بإغلاق المتصفح
+    if (data && data.session && !remOn()) { let live = false; try { live = sessionStorage.getItem(REMK()) === '1'; } catch (x) {} if (!live) { await SB.auth.signOut(); data.session = null; } }
     if (data && data.session) { await afterLogin(data.session.user); return; }
     const s = await acctFn('status'); AU.step = s.ready ? 'login' : 'boot';
   } catch (e) { AU.step = 'login'; AU.err = 'تعذّر الاتصال بقاعدة البيانات. تحقق من الإنترنت ثم أعد تحميل الصفحة.'; }
@@ -678,6 +696,7 @@ async function doLogin() {
   authErr(''); authBusy(true);
   const { data, error } = await SB.auth.signInWithPassword({ email: ph + PHONE_DOM, password: pw });
   if (error) { authBusy(false); return authErr(/invalid/i.test(error.message) ? 'الجوال أو كلمة السر غير صحيحة' : /rate|many/i.test(error.message) ? 'محاولات كثيرة، انتظر قليلاً ثم حاول' : 'تعذّر الدخول، حاول مرة أخرى'); }
+  try { localStorage.setItem(REMK(), $('#a_rem') && !$('#a_rem').checked ? '0' : '1'); sessionStorage.setItem(REMK(), '1'); } catch (x) {}
   try { await afterLogin(data.user); } catch (e) { authBusy(false); authErr('تعذّر تحميل حسابك، حاول مرة أخرى'); }
 }
 async function doBoot() {
@@ -703,11 +722,12 @@ async function cloudLogout() {
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   route();
 }
-const pwField = (id, label, ac) => `<label for="${id}">${label}<span class="pw"><input id="${id}" type="password" autocomplete="${ac}" dir="ltr" required><button type="button" class="pw-eye" data-act="pwEye" data-id="${id}">إظهار</button></span></label>`;
+const PW_EYE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>', PW_EYE_OFF = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+const pwField = (id, label, ac) => `<label for="${id}">${label}<span class="pw"><input id="${id}" type="password" autocomplete="${ac}" dir="ltr" placeholder="••••••••" required><button type="button" class="pw-eye" data-act="pwEye" data-id="${id}" title="إظهار كلمة السر" aria-label="إظهار كلمة السر">${PW_EYE}</button></span></label>`;
 const phoneField = (id, label = 'رقم الجوال') => `<label for="${id}">${label}<input id="${id}" type="tel" inputmode="numeric" autocomplete="username" dir="ltr" placeholder="9XXXXXXX" required></label>`;
 function vAuth() {
   const s = AU.step, err = `<div class="err" id="aerr" role="alert">${esc(AU.err)}</div>`, brand = esc(CFG.brandName || '');
-  const wrap = h => `<div class="login card pad auth">${h}</div>`;
+  const wrap = h => loginSplit(h);
   if (s === 'loading') return wrap('<p class="mute" style="margin:0">جارٍ التحميل…</p>');
   if (s === 'boot') return wrap(`<h1>تجهيز النظام لأول مرة</h1><p class="mute">هذا الحساب يكون حساب صاحب النظام، ومنه تفتح حسابات العملاء وتتابعها. هذه الشاشة تظهر مرة واحدة فقط، وبعدها يدخل الجميع بالجوال وكلمة السر.</p>
     <form class="form flat" id="bootForm" novalidate><label for="b_name">اسمك<input id="b_name" autocomplete="name" required></label>${phoneField('b_phone')}
@@ -721,10 +741,11 @@ function vAuth() {
     <div class="acts">${sup.map(n => `<a class="btn wa" href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">واتساب <bdi dir="ltr">${esc(n)}</bdi></a>`).join('')}</div>
     <div class="acts" style="margin-top:10px">${AU.orgs.length > 1 ? '<button class="btn" data-act="switchOrg">منشأة أخرى</button>' : ''}<button class="btn alt" data-act="logout">خروج</button></div>`); }
   if (s === 'noorg') return wrap(`<h1>حسابك غير مرتبط بمنشأة</h1><p class="mute">اطلب من مدير منشأتك إضافتك، أو تواصل مع الدعم الفني.</p><div class="acts"><button class="btn alt" data-act="logout">خروج</button></div>`);
-  return wrap(`<h1>تسجيل الدخول</h1><p class="mute">${brand ? brand + ' · ' : ''}ادخل برقم جوالك وكلمة السر.</p>
+  return wrap(`<h1>تسجيل الدخول</h1>
     <form class="form flat" id="authForm" novalidate>${phoneField('a_phone')}${pwField('a_pass', 'كلمة السر', 'current-password')}
+    <label class="chk"><input id="a_rem" type="checkbox"${remOn() ? ' checked' : ''}>تذكرني على هذا الجهاز</label>
     ${err}<button type="submit" class="btn big" data-t="دخول">دخول</button></form>
-    <p class="mute" style="font-size:13px;margin:14px 0 0">نسيت كلمة السر؟ اطلب من مدير منشأتك تغييرها من الإعدادات.</p>`);
+    <p class="lg-forgot"><a href="#" data-act="forgotPw">نسيت كلمة السر؟</a></p>`);
 }
 /* شريط الاتصال بقاعدة البيانات (كما في نظام الصرف، بنصف الارتفاع) */
 let DB_OK = true, dbTimer = 0;
@@ -764,7 +785,7 @@ function vAdmin() {
     ${soon.length ? `<div class="ulist" style="margin-top:10px">${soon.map(c => `<button class="urow mrow" data-act="editClient" data-id="${esc(c.id)}"><span class="tb-av ink">${esc(initial(c.name))}</span><span class="mi"><b>${esc(c.name)}</b><small>التجربة حتى ${esc(dmy(String(c.trial_ends_at).slice(0, 10)))}${c.mgr ? ' · ' + esc(c.mgr.full_name || '') + ' · <bdi dir="ltr">' + esc(showPhone(c.mgr.phone)) + '</bdi>' : ''}</small></span></button>`).join('')}</div>` : `<p style="margin:10px 0 0">لا توجد تجارب قريبة الانتهاء.</p>`}</section>
     <section class="card pad"><h2>ساعات العمل على النظام</h2><p style="margin:0 0 8px">تظهر لك وحدك بجانب رقم الإصدار. ${esc(workTip())}</p>
     <div class="acts"><label class="field" style="flex-direction:row;align-items:center;gap:8px">تعديل يدوي (ساعات)<input id="workBase" type="text" inputmode="numeric" value="${workAdj() || ''}" style="width:100px"></label><button class="btn" data-act="saveWork">حفظ</button></div></section>
-    <p style="font-size:13px">لتجربة النظام كعميل: افتح عميلاً تجريبياً برقم جوال آخر، ثم اخرج وادخل بذلك الرقم.</p>`;
+    <p style="font-size:var(--fs-label)">لتجربة النظام كعميل: افتح عميلاً تجريبياً برقم جوال آخر، ثم اخرج وادخل بذلك الرقم.</p>`;
 }
 function vClients() {
   const ready = clientsReady(), cs = AU.clients || [];
@@ -921,7 +942,7 @@ function notifs() {
 function panelHtml(k) {
   if (k === 'theme') { const cur = curTheme(); return `<h3>الثيم</h3><div class="th-grid">${THEMES.map(([v, t, c]) => `<button class="th-i${cur === v ? ' on' : ''}" data-act="setTheme" data-id="${v}"><i style="background:${c}"></i><b>${t}</b>${cur === v ? '<small>الحالي</small>' : ''}</button>`).join('')}</div>`; }
   if (k === 'acc') { const u = me(); const sup = (CFG.support && CFG.support.numbers) || [];
-    return `<div style="display:flex;align-items:center;gap:10px;padding:8px 10px"><span class="tb-av ink">${esc(initial(u?.name))}</span><div><b>${esc(u?.name)}</b><div class="mute" style="font-size:12px">${esc(ROLES[u?.role] || '')}</div></div></div>
+    return `<div style="display:flex;align-items:center;gap:10px;padding:8px 10px"><span class="tb-av ink">${esc(initial(u?.name))}</span><div><b>${esc(u?.name)}</b><div class="mute" style="font-size:var(--fs-hint)">${esc(ROLES[u?.role] || '')}</div></div></div>
     ${CLOUD && AU.org ? `<div class="org-box"><b>${esc(AU.org.name)}</b><div>${orgLine()}</div>${AU.orgs.length > 1 ? '<button class="btn sm alt" data-act="switchOrg">تبديل المنشأة</button>' : ''}</div>` : ''}
     ${isGuard() || isSA() ? '' : '<a class="pi" href="#settings">الإعدادات</a>'}${standalone() ? '' : `<button class="pi" data-act="installApp"><span style="display:flex;align-items:center;gap:8px">${svg(TI.dl)}تثبيت التطبيق</span></button>`}<button class="pi" data-act="logout"><span style="display:flex;align-items:center;gap:8px">${svg(TI.out)}خروج</span></button>
     ${sup.length ? `<div class="sup-box">${esc(CFG.support.label || 'للدعم الفني')}<br>${sup.map(n => `<a href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div>` : ''}`; }
@@ -992,7 +1013,10 @@ function renderBars() {
   // الجوال كنظام الصرف: «القائمة» أول عنصر (أقصى اليمين) لأن القائمة تنفتح من اليمين، والرجوع بزر رجوع الهاتف نفسه
   $('#mtabs').innerHTML = !u ? '' : mt('more', 'القائمة', TI.menu) + (isSA() ? mt('admin', 'لوحتي', ICON.chart) + mt('clients', 'العملاء', ICON.users) : isGuard() ? mt('collect', 'تحصيل سريع', TI.cash, 'main-t') : mt('home', 'الرئيسية', ICON.home) + mt('collect', 'تحصيل سريع', TI.cash, 'main-t') + mt('tenants', 'المستأجرون', ICON.users) + mt('leases', 'العقود', ICON.file));
   const back = u ? `<button type="button" class="btn f-back" data-act="back">${svg(TI.back, 18)}رجوع</button>` : '';
-  const ctx = !u || isGuard() || isSA() ? '' : view === 'home' ? '<button type="button" class="btn" data-act="addIn">+ سند قبض</button><button type="button" class="btn" data-act="addOut">+ سند صرف</button><button type="button" class="btn alt" data-act="addTenant">+ مستأجر جديد</button>' : view === 'statements' ? '<button type="button" class="btn" data-act="print">طباعة الكشف</button>' : '';
+  const ctx = !u || isGuard() || isSA() ? '' : view === 'home' ? '<button type="button" class="btn" data-act="addIn">+ سند قبض</button><button type="button" class="btn" data-act="addOut">+ سند صرف</button><button type="button" class="btn alt" data-act="addTenant">+ مستأجر جديد</button>' : '';
+  // الجوال كنظام الصرف: أزرار الصفحة في سطر فوق أيقونات التنقل
+  let ma = $('#mActs'); if (!ma) { ma = document.createElement('div'); ma.id = 'mActs'; ma.className = 'macts no-print'; document.body.appendChild(ma); }
+  ma.innerHTML = ctx;
   $('#foot').innerHTML = `<div class="f-ver" title="${esc('الإصدار ' + CFG.version + ' · ' + dmy(CFG.versionDate) + (showHours() ? '\n' + workTip() : ''))}">${verBadge()}</div>
   <div class="f-acts">${back}${ctx}</div>
   ${nums.length ? `<div class="f-sup"><span>${esc(sup.label || 'للدعم الفني')}</span><a href="https://wa.me/${waNum(nums[0])}" target="_blank" rel="noopener" title="واتساب">${WA_ICON}</a><div class="f-nums">${nums.map(n => `<a href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div></div>` : ''}`;
@@ -1108,7 +1132,9 @@ function setPageTitle() {
   if (!note && inApp) note = VNOTE[view] || '';
   // لا أزرار في الصف الفاتح: أزرار رأس الصفحة تنزل إلى الشريط السفلي على الكمبيوتر، وتبقى في الصفحة على الجوال
   const wide = !matchMedia('(max-width:900px)').matches;
-  if (h && wide) { const bar = h.closest('.bar'), hb = bar && [...bar.children].find(e => e.contains(h)); if (bar && hb && bar.parentElement === $('#main')) { const rest = [...bar.children].filter(e => e !== hb); if (rest.length) { const fa = $('#foot .f-acts'); rest.forEach(e => { (e.matches('.acts') ? [...e.children] : [e]).forEach(b => { if (b.matches('.btn,a.btn,label.btn')) fa && fa.appendChild(b); }); }); bar.remove(); $('#main').prepend(hb); hb.style.display = 'none'; } } }
+  if (h) { const bar = h.closest('.bar'), hb = bar && [...bar.children].find(e => e.contains(h)); if (bar && hb && bar.parentElement === $('#main')) { const rest = [...bar.children].filter(e => e !== hb); if (rest.length) { const fa = wide ? $('#foot .f-acts') : $('#mActs'); rest.forEach(e => { (e.matches('.acts') ? [...e.children] : [e]).forEach(b => { if (b.matches('.btn,a.btn,label.btn')) fa && fa.appendChild(b); }); }); bar.remove(); $('#main').prepend(hb); hb.style.display = 'none'; } } }
+  { const ma = $('#mActs'), n = ma && !wide && me() && view !== 'login' ? ma.children.length : 0; document.body.classList.toggle('m-acts', n > 0);
+    if (n) { const cols = Math.min(3, n); ma.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`; document.body.style.setProperty('--macts-h', (Math.ceil(n / cols) * 48 + 10) + 'px'); } }
   // الصفّان ثابتان في كل الصفحات: الداكن لأقسام الصفحة (أو اسمها)، والفاتح لسطر التعريف
   $('#sbTabs').innerHTML = '';
   if (tabs) $('#sbTabs').appendChild(tabs); else if (inApp && t) $('#sbTabs').innerHTML = `<div class="tabs"><button class="on" type="button" tabindex="-1">${esc(t)}</button></div>`;
@@ -1136,14 +1162,14 @@ function officeSection() {
     <p class="mute" style="margin:0 0 10px">يظهر في الشريط العلوي بجانب اسم النظام، وفي الطباعة.</p>
     <div class="ofc"><span class="ofc-logo">${o.logo ? `<img src="${esc(o.logo)}" alt="">` : 'الشعار'}</span>
     <div class="ofc-f">${CLOUD ? `<b>${esc(o.name)}</b>` : `<label>اسم المكتب<input id="ofcName" value="${esc(o.name)}" placeholder="مثال: مكتب الأمانة لإدارة العقارات"></label>`}
-    <div class="acts"><label class="btn alt">رفع شعار<input type="file" id="ofcLogo" accept="image/png,image/jpeg,image/webp" hidden></label><small class="dz-h">أو اسحب الملف وأفلته هنا</small>${o.logo ? '<button class="btn alt" data-act="ofcDel">حذف الشعار</button>' : ''}${CLOUD ? '' : '<button class="btn" data-act="ofcSave">حفظ الاسم</button>'}</div></div></div></section>`;
+    <div class="acts"><label class="btn alt">رفع شعار<input type="file" id="ofcLogo" accept="image/png,image/jpeg,image/webp" hidden></label><small class="dz-h">أو اسحب الملف وأفلته هنا</small>${o.logo ? '<button class="btn no" data-act="ofcDel">حذف الشعار</button>' : ''}${CLOUD ? '' : '<button class="btn" data-act="ofcSave">حفظ الاسم</button>'}</div></div></div></section>`;
 }
 function lhSection() {
   const o = office() || {};
   return `<section class="card pad"><h2 style="margin:0 0 6px">ترويسة الطباعة</h2>
     <p class="mute" style="margin:0 0 10px">صورة عرضية بشعار المكتب وبياناته (مثل الورق الرسمي)، تظهر أعلى الإيصالات والكشوف وطباعة الجداول. الأنسب صورة بعرض 2000 وارتفاع 300 تقريباً.</p>
     ${o.lh ? `<div class="lh-prev"><img src="${esc(o.lh)}" alt="الترويسة"></div>` : '<div class="lh-prev lh-empty">لا توجد ترويسة. تُطبع المستندات باسم المكتب فقط.</div>'}
-    <div class="acts"><label class="btn alt">${o.lh ? 'تغيير الترويسة' : 'رفع ترويسة'}<input type="file" id="lhFile" accept="image/png,image/jpeg,image/webp" hidden></label>${o.lh ? '<button class="btn alt" data-act="lhDel">حذف الترويسة</button>' : ''}<small class="dz-h">أو اسحب الصورة وأفلتها هنا</small></div></section>`;
+    <div class="acts"><label class="btn alt">${o.lh ? 'تغيير الترويسة' : 'رفع ترويسة'}<input type="file" id="lhFile" accept="image/png,image/jpeg,image/webp" hidden></label>${o.lh ? '<button class="btn no" data-act="lhDel">حذف الترويسة</button>' : ''}<small class="dz-h">أو اسحب الصورة وأفلتها هنا</small></div></section>`;
 }
 async function saveOffice(patch) {
   if (CLOUD && 'lh' in patch) {
@@ -1369,7 +1395,7 @@ function vHome() {
         <div class="pstats">${segs.map(([k, v]) => `<div>${st(k, { ok: 'مؤجرة', late: 'متأخرة', vac: 'شاغرة', mnt: 'صيانة', dsp: 'نزاع' }[k])}<b>${v}</b></div>`).join('')}</div></div>
         <div class="sbar">${segs.map(([k, v]) => `<span style="width:${s.n ? v / s.n * 100 : 0}%;background:var(--${k})"></span>`).join('')}</div>
         <div class="pcoll"><div class="row"><b>تحصيل إيجار الشهر</b><span class="mute">${kd0(s.col)} من ${kd0(s.due)} ${CUR}</span></div><div class="track"><span style="width:${cp}%"></span></div></div></a>`; }).join('')}</div>`
-    : tableBox(['العقار', 'النوع', 'الوحدات', 'مؤجرة', 'متأخرة', 'شاغرة', 'صيانة', 'المتأخرات', 'تحصيل الشهر'], stats.map(({ p, s }) => `<tr class="click" data-act="openProp" data-id="${esc(p.id)}"><td><b>${esc(p.name)}</b><div class="mute" style="font-size:12px">${esc(p.area || '')} · ${s.floors} أدوار</div></td><td>${esc(ptype(p).t)}</td><td class="n"><b>${s.n}</b></td><td class="n">${st('ok', s.ok)}</td><td class="n">${st('late', s.late)}</td><td class="n">${st('vac', s.vac)}</td><td class="n">${st('mnt', s.mnt)}</td><td class="n">${kd(s.arr)}</td><td class="n">${kd0(s.col)} / ${kd0(s.due)} <span class="mute">(${s.due ? Math.round(s.col / s.due * 100) : 0}%)</span></td></tr>`).join(''));
+    : tableBox(['العقار', 'النوع', 'الوحدات', 'مؤجرة', 'متأخرة', 'شاغرة', 'صيانة', 'المتأخرات', 'تحصيل الشهر'], stats.map(({ p, s }) => `<tr class="click" data-act="openProp" data-id="${esc(p.id)}"><td><b>${esc(p.name)}</b><div class="mute" style="font-size:var(--fs-hint)">${esc(p.area || '')} · ${s.floors} أدوار</div></td><td>${esc(ptype(p).t)}</td><td class="n"><b>${s.n}</b></td><td class="n">${st('ok', s.ok)}</td><td class="n">${st('late', s.late)}</td><td class="n">${st('vac', s.vac)}</td><td class="n">${st('mnt', s.mnt)}</td><td class="n">${kd(s.arr)}</td><td class="n">${kd0(s.col)} / ${kd0(s.due)} <span class="mute">(${s.due ? Math.round(s.col / s.due * 100) : 0}%)</span></td></tr>`).join(''));
   const t = today();
   const late = L('leases').map(l => ({ l, a: arrears(l) })).filter(x => x.a > 0.0005).sort((a, b) => b.a - a.a).slice(0, 8);
   const ending = L('leases').filter(l => l.end && l.end >= t && l.end <= addD(t, 60)).sort((a, b) => a.end.localeCompare(b.end)).slice(0, 8);
@@ -1439,14 +1465,14 @@ function addPreview() {
   const rows = []; F.forEach(r => { if (/^\d+$/.test(r[0]) && !shownReg.has(r[0])) { if (!rows.some(x => x[0] === '…')) rows.push(['…', []]); return; } rows.push(r); });
   const addr = [addS.gov, addS.area, addS.block && 'قطعة ' + addS.block].filter(Boolean).join(' · ');
   return `<div class="pcard prev" style="--hc:${pt.color}"><div class="phead"><div style="display:flex;align-items:center;gap:10px">${svg(PI[pt.icon], 30)}<div><span class="pt">${esc(addS.name || 'اسم العقار')}</span><span class="ps">${esc(pt.t)}${addr ? ' · ' + esc(addr) : ''}</span></div></div><div class="pn"><b>${total}</b><small>وحدة</small></div></div>
-  <div class="pad"><div class="mute" style="font-size:13px">هكذا ستظهر الأدوار والوحدات بأرقامها تلقائياً:</div>
+  <div class="pad"><div class="mute" style="font-size:var(--fs-label)">هكذا ستظهر الأدوار والوحدات بأرقامها تلقائياً:</div>
   ${addS.floors > 0 && addS.types.length > 1 ? `<div class="plg">${addS.types.map((t, i) => `<span class="${i ? 'alt' + Math.min(i, 3) : ''}"><i></i>${esc(utName(t))} ${t.n}</span>`).join('')}</div>` : ''}
-  ${rows.map(([f, us, note]) => `<div class="prow"><span class="pl">${esc(f === '…' ? '…' : floorName(f))}</span>${note ? `<span class="mute" style="font-size:12px">${esc(note)}</span>` : `<div class="pu" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${us.map(u => `<span class="${u.pk ? 'pk' : ''}${u.alt ? ' alt' + Math.min(u.alt, 3) : ''}" title="${esc(utName(u))}">${esc(u.no)}</span>`).join('')}</div>`}</div>`).join('')}
-  <p style="margin:10px 0 0;font-size:12px">${st('vac', 'شاغرة')} <span class="mute">كل الوحدات تبدأ شاغرة حتى تسجيل عقد عليها. المواقف المخصصة تُربط بالوحدات بالترتيب ويمكن تعديل الربط لاحقاً.</span></p></div></div>`;
+  ${rows.map(([f, us, note]) => `<div class="prow"><span class="pl">${esc(f === '…' ? '…' : floorName(f))}</span>${note ? `<span class="mute" style="font-size:var(--fs-hint)">${esc(note)}</span>` : `<div class="pu" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${us.map(u => `<span class="${u.pk ? 'pk' : ''}${u.alt ? ' alt' + Math.min(u.alt, 3) : ''}" title="${esc(utName(u))}">${esc(u.no)}</span>`).join('')}</div>`}</div>`).join('')}
+  <p style="margin:10px 0 0;font-size:var(--fs-hint)">${st('vac', 'شاغرة')} <span class="mute">كل الوحدات تبدأ شاغرة حتى تسجيل عقد عليها. المواقف المخصصة تُربط بالوحدات بالترتيب ويمكن تعديل الربط لاحقاً.</span></p></div></div>`;
 }
 function vAdd() {
   const pt = PTYPES[addS.ptype];
-  const stp = (k, label, hint, max = 80) => `<div class="stepper"><div><b>${lab(label)}</b><div class="mute" style="font-size:12px">${hint}</div></div><div class="ctl"><button type="button" data-act="step" data-id="${k}" data-d="1" data-max="${max}" aria-label="زيادة">+</button><input id="add_${k}" type="number" min="0" max="${max}" inputmode="numeric" value="${addS[k]}" aria-label="${label}"><button type="button" data-act="step" data-id="${k}" data-d="-1" data-max="${max}" aria-label="إنقاص">−</button></div></div>`;
+  const stp = (k, label, hint, max = 80) => `<div class="stepper"><div><b>${lab(label)}</b><div class="mute" style="font-size:var(--fs-hint)">${hint}</div></div><div class="ctl"><button type="button" data-act="step" data-id="${k}" data-d="1" data-max="${max}" aria-label="زيادة">+</button><input id="add_${k}" type="number" min="0" max="${max}" inputmode="numeric" value="${addS[k]}" aria-label="${label}"><button type="button" data-act="step" data-id="${k}" data-d="-1" data-max="${max}" aria-label="إنقاص">−</button></div></div>`;
   const txt = (k, label, ph) => `<label class="field">${lab(label)}<input id="add_${k}" value="${esc(addS[k])}"${ph ? ` placeholder="${esc(ph)}"` : ''}></label>`;
   const sel = (bind, list, val, label) => `<label class="field">${lab(label)}<select data-bind="${bind}">${opts(list, val)}</select></label>`;
   const nin = (bind, val, label) => `<label class="field">${lab(label)}<input type="number" min="0" inputmode="numeric" data-bind="${bind}" value="${val}"></label>`;
@@ -1471,7 +1497,7 @@ function vAdd() {
   return `<div class="bar"><h1>إضافة عقار جديد</h1><a class="btn alt" href="#home">إلغاء</a></div>
   ${isOwner() ? `<section class="card pad xl-hint"><div><b>عندك عقارات كثيرة؟</b><span>أدخلها كلها مرة واحدة من ملف Excel: العقارات والوحدات والمستأجرون والعقود.</span></div><div class="acts"><button class="btn alt" data-act="impTpl">تنزيل نموذج الاستيراد</button><a class="btn alt" href="#imp">استيراد من Excel</a></div></section>` : ''}
   <div class="addwrap"><form class="card pad" id="addForm" style="display:flex;flex-direction:column;gap:14px" novalidate>
-    <div><b style="font-size:16px">بيانات قليلة، والوحدات تُنشأ تلقائياً</b><div class="mute" style="font-size:13px">نوع الوحدة يؤخذ من نوع العقار، ويمكن تغييره لوحدة بعينها لاحقاً.</div></div>
+    <div><b style="font-size:var(--fs-h2)">بيانات قليلة، والوحدات تُنشأ تلقائياً</b><div class="mute" style="font-size:var(--fs-label)">نوع الوحدة يؤخذ من نوع العقار، ويمكن تغييره لوحدة بعينها لاحقاً.</div></div>
     ${txt('name', 'اسم العقار *', 'مثال: عمارة السالمية')}
     <div class="field">نوع العقار<div class="ptypes">${Object.entries(PTYPES).map(([k, v]) => `<button type="button" data-act="addType" data-id="${k}" class="${addS.ptype === k ? 'on' : ''}" style="--hc:${v.color}">${svg(PI[v.icon], 22)}<b>${esc(v.t)}</b><small>${esc(v.sub)}</small></button>`).join('')}</div></div>
     <b class="sec">العنوان</b>
@@ -1484,7 +1510,7 @@ function vAdd() {
     ${stp('floors', 'الأدوار المتكررة', 'الأدوار العادية فوق الأرضي والميزانين')}
     ${stp('mezzN', 'الميزانين', 'من 0 إلى 2', 2)}
     ${stp('baseN', 'السراديب', 'من 0 إلى 3', 3)}
-    <b class="sec">2. الوحدات في كل دور <span style="font-weight:400;font-size:13px">(النوع والعدد والإيجار، والتفاصيل مرة واحدة لكل نوع)</span></b>
+    <b class="sec">2. الوحدات في كل دور <span style="font-weight:400;font-size:var(--fs-label)">(النوع والعدد والإيجار، والتفاصيل مرة واحدة لكل نوع)</span></b>
     <div class="fgrid">${tRows}${mRows}${gRows}${bRows}${rRows}${oRow}</div>
     <div class="err" id="addErr"></div>
     <div class="acts"><button type="submit" class="btn" style="height:48px">حفظ وإنشاء <span id="addTotal">${planUnits().F.reduce((a, r) => a + r[1].length, 0)}</span> وحدة</button></div>
@@ -1608,8 +1634,8 @@ function unitDrawer(id) {
   const dd = inDsp(u) ? u.dispute : null;
   const dspHtml = dd ? `<div class="dsp-box"><b>${st('dsp', 'نزاع: ' + (dd.stage || ''))}</b><dl class="facts" style="margin:8px 0 0">${fact('بداية النزاع', dd.since)}${fact('رقم القضية', dd.caseNo)}${fact('المحكمة', dd.court)}${fact('المحامي', dd.lawyer)}${fact('الجلسة القادمة', dd.hearing ? dmy(dd.hearing) : '')}${fact('ملاحظات', dd.notes)}</dl>
     ${(dd.log || []).length ? `<div class="dsp-log">${dd.log.slice().reverse().map(g => `<div class="lrow"><span>${esc(dmy(g.d))} · ${esc(g.stage)}</span><small>${esc(g.by || '')}</small></div>`).join('')}</div>` : ''}
-    <div class="dsp-acts"><button class="btn alt" data-act="dspEdit" data-id="${esc(u.id)}">تحديث النزاع</button><button class="btn alt" data-act="dspEnd" data-id="${esc(u.id)}">إنهاء النزاع</button></div></div>` : '';
-  openDrawer(`<div class="dh c-${s.k}"><div><div style="font-size:13px;opacity:.9">${esc(utName(u))} · ${esc(floorName(u.floor))} · ${esc(p?.name)}</div><big>${esc(u.no)}</big><b>${esc(s.t)}${s.bt ? ' · ' + esc(s.bt) : ''}${s.a ? ' · ' + kdc(s.a) : ''}</b></div><button class="x" data-act="closeD" aria-label="إغلاق">×</button></div>
+    <div class="dsp-acts"><button class="btn alt" data-act="dspEdit" data-id="${esc(u.id)}">تحديث النزاع</button><button class="btn warn" data-act="dspEnd" data-id="${esc(u.id)}">إنهاء النزاع</button></div></div>` : '';
+  openDrawer(`<div class="dh c-${s.k}"><div><div style="font-size:var(--fs-label);opacity:.9">${esc(utName(u))} · ${esc(floorName(u.floor))} · ${esc(p?.name)}</div><big>${esc(u.no)}</big><b>${esc(s.t)}${s.bt ? ' · ' + esc(s.bt) : ''}${s.a ? ' · ' + kdc(s.a) : ''}</b></div><button class="x" data-act="closeD" aria-label="إغلاق">×</button></div>
   <div class="db">
   <dl class="facts" style="margin:0">${l ? fact('المستأجر', t?.name) + fact('الهاتف', t?.phone) + fact('الإيجار الشهري', kdc(l.rent)) + fact('المتأخر', s.a ? kdc(s.a) : 'لا يوجد', s.a ? 'late' : 'ok') + fact('بداية العقد', l.start) + fact('نهاية العقد', l.end || 'مفتوح') + fact('رقم العقد', l.no) + fact('التأمين', l.deposit ? kdc(l.deposit) : '') : !indep(u) ? (u.svc ? fact('الاستخدام', u.type || 'خدمات') : fact('المستأجر', s.via ? ten(s.via.tenantId)?.name : 'الوحدة المرتبطة شاغرة', s.via ? '' : 'vac') + fact('الإيجار', 'ضمن عقد الوحدة')) : fact('الإيجار المطلوب', u.rent ? kdc(u.rent) : 'غير محدد') + fact('الحالة', 'متاحة للتأجير', 'vac')}
   ${lastL ? fact('شاغرة منذ', lastL.end ? lastL.end + (vacDays ? ' (' + vacDays + ' يوماً)' : '') : '') + fact('آخر مستأجر', ten(lastL.tenantId)?.name) : !l && indep(u) ? fact('الحالة السابقة', 'لم تؤجَّر من قبل') : ''}${parkInfo}${fact('الوصف', u.desc)}${detsFor(u.type).map(d => fact(d.t.replace(/ م²?$/, ''), u[d.k] == null || u[d.k] === '' ? '' : u[d.k] + (d.k === 'area' ? ' م²' : d.amt ? ' م' : ''))).join('')}${fact('عداد الكهرباء', u.elec)}</dl>
@@ -1619,7 +1645,7 @@ function unitDrawer(id) {
   ${om.length ? `<div><b>صيانة مفتوحة</b>${om.map(m => `<div class="lrow"><span>${esc(m.title)}</span>${mst(m)}</div>`).join('')}</div>` : ''}
   ${(() => { const A = [l ? `<button class="btn" data-act="collect" data-id="${esc(l.id)}">تحصيل إيجار</button>` : '', !l && indep(u) ? `<button class="btn" data-act="newTenant" data-id="${esc(u.id)}">+ مستأجر جديد</button>` : '', !l && indep(u) ? `<button class="btn alt" data-act="leaseUnit" data-id="${esc(u.id)}">تأجير لمستأجر مسجّل</button>` : '', !l && !indep(u) && linkU ? `<button class="btn" data-act="unit" data-id="${esc(linkU.id)}">فتح الوحدة ${esc(linkU.no)}</button>` : '',
     `<button class="btn alt" data-act="stmtUnit" data-id="${esc(u.id)}">كشف حساب الوحدة</button>`, t ? `<button class="btn alt" data-act="tenant" data-id="${esc(t.id)}">بطاقة المستأجر</button>` : '',
-    `<button class="btn alt" data-act="maintUnit" data-id="${esc(u.id)}">طلب صيانة</button>`, l ? `<button class="btn alt" data-act="editLease" data-id="${esc(l.id)}">تعديل العقد</button>` : '', l ? `<button class="btn alt" data-act="evict" data-id="${esc(l.id)}">إخلاء الوحدة</button>` : '',
+    `<button class="btn alt" data-act="maintUnit" data-id="${esc(u.id)}">طلب صيانة</button>`, l ? `<button class="btn alt" data-act="editLease" data-id="${esc(l.id)}">تعديل العقد</button>` : '', l ? `<button class="btn no" data-act="evict" data-id="${esc(l.id)}">إخلاء الوحدة</button>` : '',
     indep(u) && !dd ? `<button class="btn alt" data-act="dspEdit" data-id="${esc(u.id)}">تسجيل نزاع</button>` : '',
     `<button class="btn alt" data-act="editUnit" data-id="${esc(u.id)}">تعديل الوحدة</button>`, fEdit && !unitUsed(u.id) ? `<button class="btn alt" data-act="mergeUnit" data-id="${esc(u.id)}">دمج مع وحدة أخرى</button>` : ''].filter(Boolean);
     // أزرار ثابتة أسفل النافذة: أهم ثلاثة، والباقي خلف «المزيد» إن زادت عن أربعة
@@ -1669,7 +1695,7 @@ function vStatements() {
 }
 function statement() {
   const brand = `<div class="mute">${esc(orgName())} · تاريخ الإصدار ${today()}</div>`;
-  const kp = (k, v) => `<div class="kpi">${st('ink', k)}<b style="font-size:20px">${kdc(v)}</b></div>`;
+  const kp = (k, v) => `<div class="kpi">${st('ink', k)}<b style="font-size:var(--fs-h1)">${kdc(v)}</b></div>`;
   if (stK === 'tenant') {
     const t = ten(stId), ls = tenantLeases(stId), rows = [];
     ls.forEach(l => charges(l, stTo).forEach(c => rows.push({ date: c.date, desc: 'إيجار ' + monthName(c.date.slice(0, 7)) + ' - ' + unitLabel(unit(l.unitId)), dr: c.amount, cr: 0 })));
@@ -1682,7 +1708,7 @@ function statement() {
     return `<div class="stmt">${lhImg()}<div class="head"><div><h2>كشف حساب مستأجر: ${esc(t?.name)}</h2><div class="mute">${t?.civil ? 'الرقم المدني ' + esc(t.civil) + ' · ' : ''}الفترة من ${esc(stFrom)} إلى ${esc(stTo)}</div></div>${brand}</div>
     <div class="kpis">${kp('رصيد أول المدة', open)}${kp('إيجارات مستحقة', dr)}${kp('المدفوع', cr)}${kp('الرصيد المستحق', bal)}</div><br>
     ${tableBox(['التاريخ', 'البيان', 'مستحق', 'مدفوع', 'الرصيد'], `<tr><td></td><td>رصيد أول المدة</td><td></td><td></td><td class="n">${kd(open)}</td></tr>${body}`, `<tfoot><tr><td></td><td>الإجمالي</td><td class="n">${kd(dr)}</td><td class="n">${kd(cr)}</td><td class="n">${kd(bal)}</td></tr></tfoot>`)}<p class="tafq-l">الرصيد: ${esc(tafq(bal))}${bal < 0 ? ' (لصالح المستأجر)' : ''}</p>
-    <p class="mute" style="font-size:12px">الرصيد الموجب مبلغ مستحق على المستأجر. مبالغ التأمين والرسوم تظهر في الكشف ولا تُخصم من الإيجار.</p></div>`;
+    <p class="mute" style="font-size:var(--fs-hint)">الرصيد الموجب مبلغ مستحق على المستأجر. مبالغ التأمين والرسوم تظهر في الكشف ولا تُخصم من الإيجار.</p></div>`;
   }
   const isU = stK === 'unit', name = isU ? unitLabel(unit(stId)) : prop(stId)?.name;
   const tx = L('txns').filter(x => (isU ? x.unitId === stId : x.propId === stId) && x.date <= stTo).sort((a, b) => a.date.localeCompare(b.date));
@@ -1999,7 +2025,7 @@ function supportSection() {
     <p style="margin:6px 0 10px">صاحب النظام لا يرى بياناتك التفصيلية إلا بإذن منك، بالمستوى والمدة التي تختارها. الإذن يُقفل تلقائياً عند انتهاء مدته، وتلغيه متى شئت بضغطة، وكل إذن مسجل هنا.</p>
     ${live.length ? live.map(g => `<div class="lrow sup-live"><span>${st('ok', 'ساري')} <b>${esc(SUP_LV[g.level || 'view'][0])}</b> · ${g.ends_at ? 'حتى ' + esc(dtTxt(g.ends_at)) : 'دائم حتى تلغيه'}</span><button class="btn sm del" data-act="supRevoke" data-id="${esc(g.id)}">إلغاء الإذن</button></div>`).join('') : `<p>${st('info', 'لا يوجد إذن ساري')} صاحب النظام يرى الأرقام العامة فقط (عدد الوحدات والمستخدمين).</p>`}
     ${SUPG.list.length ? `<h3 class="fsep">سجل الأذونات</h3>${tableBox(['المنح', 'المستوى', 'الانتهاء', 'الحالة', 'بواسطة'], SUPG.list.map(g => `<tr><td class="n">${esc(dtTxt(g.created_at))}</td><td>${esc(SUP_LV[g.level || 'view'][0])}</td><td class="n">${g.ends_at ? esc(dtTxt(g.ends_at)) : 'دائم'}</td><td>${g.revoked_at ? st('late', 'أُلغي ' + dtTxt(g.revoked_at)) : supLive(g) ? st('ok', 'ساري') : st('info', 'انتهى')}</td><td>${esc(who(g.granted_by))}</td></tr>`).join(''), '', 'support')}` : ''}
-    <p style="margin:10px 0 0;font-size:13px">ملاحظة: اطلاع صاحب النظام الفعلي على بياناتك يبدأ بعد انتقالها إلى قاعدة البيانات في الإصدار 0.8.0، وكل اطلاع سيُسجل ويظهر لك هنا.</p></section>`;
+    <p style="margin:10px 0 0;font-size:var(--fs-label)">ملاحظة: اطلاع صاحب النظام الفعلي على بياناتك يبدأ بعد انتقالها إلى قاعدة البيانات في الإصدار 0.8.0، وكل اطلاع سيُسجل ويظهر لك هنا.</p></section>`;
 }
 function supGrant() {
   openForm({ title: 'منح إذن الدعم الفني', values: { level: 'view', dur: '1', days: '' }, saveText: 'منح الإذن', fields: [
@@ -2095,7 +2121,8 @@ document.addEventListener('click', e => {
     logout: () => { if (CLOUD) { cloudLogout(); return; } U.cur = ''; saveUsers(); closePanels(); route(); },
     pickOrg: () => pickOrg(id), copyRef: () => { const r = dbRef(), done = () => toast('نُسخ معرّف المشروع: ' + r); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(r).then(done).catch(done); else done(); }, switchOrg: () => { closePanels(); U = { list: [], cur: '' }; AU.step = 'orgs'; route(); },
     addMember: () => addMember(), editMember: () => editMember(id), addClient: () => addClient(), editClient: () => editClient(id),
-    pwEye: () => { const i = document.getElementById(id); if (!i) return; const sh = i.type === 'password'; i.type = sh ? 'text' : 'password'; a.textContent = sh ? 'إخفاء' : 'إظهار'; }, loginAs: () => loginAs(id), addUser: () => editUser(), editUser: () => editUser(id),
+    forgotPw: () => { const sup = (CFG.support && CFG.support.numbers) || []; toast('اطلب من مدير منشأتك تغيير كلمة السر من الإعدادات' + (sup.length ? '، أو تواصل مع الدعم الفني ' + sup[0] : '')); },
+    pwEye: () => { const i = document.getElementById(id); if (!i) return; const sh = i.type === 'password'; i.type = sh ? 'text' : 'password'; a.innerHTML = sh ? PW_EYE_OFF : PW_EYE; a.title = sh ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'; a.setAttribute('aria-label', a.title); }, loginAs: () => loginAs(id), addUser: () => editUser(), editUser: () => editUser(id),
     pSel: () => { pSel = id; render(); },
     saveWork: () => { const v = Math.round(Number(String(($('#workBase') || {}).value || '0').replace(/[^\d.-]/g, '')) || 0); try { localStorage.setItem(LS + '-workbase', String(v)); } catch (x) {} toast('تم الحفظ: ≈ ' + workTotal() + ' ساعة عمل'); render(); },
     qcOpen: () => { closePanels(); qc = { ...QC0, sel: id, keep: true }; if (location.hash === '#collect') render(); else location.hash = 'collect'; },
