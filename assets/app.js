@@ -12,6 +12,18 @@ const LS0 = CFG.storageKey || 'aqar-test-v1';
 let LS = LS0;
 // الوضع السحابي: الدخول الحقيقي بالجوال وكلمة السر عند وجود قاعدة البيانات في config.js
 const CLOUD = !!(CFG.supabase && CFG.supabase.url && CFG.supabase.anonKey && window.supabase);
+// الشريط الذهبي المتحرك أعلى الصفحة أثناء الاتصال بقاعدة البيانات، كما في نظام الصرف وبنصف ارتفاعه (لا يظهر للفحص الخلفي الصامت)
+let netN = 0, netT = null, netH = null, netAt = 0, netSilent = false;
+if (CLOUD) {
+  const of = window.fetch.bind(window), base = CFG.supabase.url;
+  window.fetch = (u, o) => {
+    const mine = !netSilent && String(u && u.url || u).startsWith(base);
+    if (!mine) return of(u, o);
+    netN++; if (netN === 1) { clearTimeout(netT); clearTimeout(netH); netT = setTimeout(() => { const b = document.getElementById('netBar'); if (b) { b.classList.add('on'); netAt = Date.now(); } }, 120); }
+    const end = () => { netN = Math.max(0, netN - 1); if (netN) return; clearTimeout(netT); const b = document.getElementById('netBar'); if (!b || !b.classList.contains('on')) return; netH = setTimeout(() => { if (!netN) b.classList.remove('on'); }, Math.max(0, 600 - (Date.now() - netAt))); };
+    return of(u, o).then(r => { end(); return r; }, e => { end(); throw e; });
+  };
+}
 
 /* ---------- أدوات ---------- */
 const $ = s => document.querySelector(s);
@@ -633,7 +645,7 @@ const dbRef = () => { try { return new URL(CFG.supabase.url).hostname.split('.')
 async function dbPing() {
   if (!CLOUD || !SB || !AU.user) return;
   let ok = navigator.onLine !== false;
-  if (ok) { try { const { error } = await SB.from('profiles').select('id', { head: true, count: 'exact' }).eq('id', AU.user.id); ok = !error; } catch (e) { ok = false; } }
+  if (ok) { netSilent = true; try { const { error } = await SB.from('profiles').select('id', { head: true, count: 'exact' }).eq('id', AU.user.id); ok = !error; } catch (e) { ok = false; } netSilent = false; }
   if (ok !== DB_OK) { DB_OK = ok; if (me()) renderBars(); }
 }
 function dbWatch() { clearInterval(dbTimer); dbTimer = setInterval(dbPing, 60000); dbPing(); }
@@ -983,6 +995,18 @@ const orgName = () => (office() || {}).name || CFG.brandName || '';
 function setPageTitle() {
   const h = me() && view !== 'login' ? $('#main h1') : null, t = h ? h.textContent.trim() : '';
   if (h) h.classList.add('pg-h');
+  // الصفّان تحت الشريط العلوي كنظام الصرف: الداكن لتبويبات الصفحة، والفاتح لسطر الملاحظة (يختفي على الجوال)
+  const tabs = me() && view !== 'login' ? $('#main .pg-tabs') : null;
+  let note = '', nActs = null;
+  if (h) { const box = h.parentElement, sub = [...box.children].find(e => e !== h && e.classList.contains('mute') && !e.matches('a')); if (sub) { note = sub.textContent.trim(); sub.remove(); } }
+  const wide = !matchMedia('(max-width:640px)').matches, pa = $('#main .pg-acts');
+  if (pa && wide) nActs = pa;
+  else if (h && wide) { const bar = h.closest('.bar'), hb = bar && [...bar.children].find(e => e.contains(h)); if (bar && hb && bar.parentElement === $('#main')) { const rest = [...bar.children].filter(e => e !== hb); if (rest.length) { nActs = document.createElement('div'); nActs.className = 'acts'; rest.forEach(e => nActs.appendChild(e)); bar.remove(); $('#main').prepend(hb); hb.style.display = 'none'; } } }
+  $('#sbTabs').innerHTML = ''; if (tabs) $('#sbTabs').appendChild(tabs);
+  $('#sbNote').innerHTML = note ? `<span>${esc(note)}</span>` : ''; if (nActs) $('#sbNote').appendChild(nActs);
+  const hasT = !!tabs, hasN = !!(note || nActs);
+  $('#subbar').hidden = !(hasT || hasN);
+  document.body.classList.toggle('sb-t', hasT); document.body.classList.toggle('sb-n', hasN);
   const o = me() && !isSA() ? office() : null, og = $('#tbOrg');
   og.hidden = !(o && (o.name || o.logo));
   if (!og.hidden) og.innerHTML = `${o.logo ? `<span class="org-logo"><img src="${esc(o.logo)}" alt=""></span>` : ''}<span class="org-t"><b>${esc(o.name)}</b><span class="org-pg">${esc(t)}</span></span>`;
@@ -1264,9 +1288,9 @@ function vProp() {
   if (!p) return emptyBox('هذا العقار غير موجود.', '<a class="btn" href="#home">الرئيسية</a>');
   const s = propStats(p);
   const T = { floors: tabFloors, leases: tabLeases, maint: tabMaint, acc: tabAcc, info: tabInfo };
-  return `<div class="bar"><div><a href="#home" class="mute">→ الرئيسية</a><h1>${esc(p.name)}</h1><div class="mute">${esc([ptype(p).t, addrLine(p), s.floors + ' أدوار', s.n + ' وحدة'].filter(Boolean).join(' · '))}</div></div>
-  <div class="acts"><button class="btn alt" data-act="stmtProp" data-id="${esc(p.id)}">كشف العقار</button><button class="btn alt" data-act="editProp" data-id="${esc(p.id)}">تعديل بيانات العقار</button></div></div>
-  <div class="tabs" role="tablist">${TABS.map(([k, t]) => `<button role="tab" aria-selected="${pTab === k}" class="${pTab === k ? 'on' : ''}" data-act="tab" data-id="${k}">${t}</button>`).join('')}</div>
+  return `<div class="bar"><div><h1>${esc(p.name)}</h1><div class="mute">${esc([ptype(p).t, addrLine(p), s.floors + ' أدوار', s.n + ' وحدة'].filter(Boolean).join(' · '))}</div></div>
+  <div class="acts pg-acts"><button class="btn sm alt" data-act="stmtProp" data-id="${esc(p.id)}">كشف العقار</button><button class="btn sm alt" data-act="editProp" data-id="${esc(p.id)}">تعديل العقار</button></div></div>
+  <div class="tabs pg-tabs" role="tablist">${TABS.map(([k, t]) => `<button role="tab" aria-selected="${pTab === k}" class="${pTab === k ? 'on' : ''}" data-act="tab" data-id="${k}">${t}</button>`).join('')}</div>
   ${(T[pTab] || tabFloors)(p, s)}`;
 }
 function ucard(u, s) {
