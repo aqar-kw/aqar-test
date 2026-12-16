@@ -1548,16 +1548,16 @@ function tabFloors(p, s) {
   const F = [['all', 'الكل', 'ink', s.n], ['ok', 'مؤجرة', 'ok', s.ok], ['late', 'متأخرة', 'late', s.late], ['vac', 'شاغرة', 'vac', s.vac], ['mnt', 'صيانة', 'mnt', s.mnt], ...(s.dsp ? [['dsp', 'نزاع', 'dsp', s.dsp]] : [])];
   if (flSel && !g[flSel]) flSel = '';
   const flPick = fl.length > 1 ? `<select id="flPick" class="fbtn fl-pick${flSel ? ' on' : ''}" aria-label="الدور"><option value="">الدور: الكل</option>${fl.map(f => `<option value="${esc(f)}"${flSel === f ? ' selected' : ''}>${esc(floorName(f))}</option>`).join('')}</select>` : '';
-  const filters = `<div class="filters" role="group" aria-label="تصفية">${F.map(([k, t, c, n]) => `<button class="fbtn c-${c}${uFilter === k ? ' on' : ''}" data-act="uf" data-id="${k}">${st(c, t)} ${n}</button>`).join('')}${flPick}</div>`;
+  const filters = `<div class="filters" role="group" aria-label="تصفية">${F.map(([k, t, c, n]) => `<button class="fbtn c-${c}${uFilter === k ? ' on' : ''}" data-act="uf" data-id="${k}">${st(c, t)} ${n}</button>`).join('')}</div>`;
   const tools = `<div class="acts">${fEdit ? `<button class="btn alt" data-act="addFloor" data-id="${esc(p.id)}">إضافة دور</button><button class="btn alt" data-act="addUnit" data-id="${esc(p.id)}">إضافة وحدة</button>` : ''}<button class="btn ${fEdit ? '' : 'alt'}" data-act="fEdit">${fEdit ? 'إنهاء الإعدادات' : 'إعدادات الأدوار والوحدات'}</button></div>`;
   const shared = (p.sharedParking || []).filter(x => x.n > 0), shOf = f => shared.filter(x => String(x.loc) === String(f)).reduce((a, x) => a + num(x.n), 0);
   const note = (fEdit ? '<p class="note">وضع الإعدادات: من أزرار كل دور تعدّل وحداته دفعة واحدة أو تنسخه لأدوار أخرى أو تضيف وحدة، ومن تفاصيل الوحدة تدمجها أو تحذفها.</p>' : '');
-  if (!fl.length) return `<div class="bar">${filters}${tools}</div>${emptyBox('لا توجد وحدات بعد. أضف دوراً وحدد عدد وحداته.')}`;
+  if (!fl.length) return `<div class="bar fbar">${filters}<div class="frow2">${tools}</div></div>${emptyBox('لا توجد وحدات بعد. أضف دوراً وحدد عدد وحداته.')}`;
   const sortU = a => a.sort((x, y) => String(x.no).localeCompare(String(y.no), 'ar', { numeric: true }));
   let body;
   if (isInfo()) {
     const flv = flSel ? [flSel] : fl;
-    body = `<div class="floors">${flv.map(f => { const us = sortU(g[f]), ind = us.filter(indep), occ = ind.filter(u => { const k = ss.get(u.id).k; return k === 'ok' || k === 'late'; }).length;
+    body = `<div class="floors">${flv.map(f => { const us = sortU(g[f]), ind = us.filter(indep), occ = ind.filter(u => !!ss.get(u.id).l).length;
       return `<section class="floor"><div class="fl"><b>${esc(floorName(f))}</b><small>${ind.length ? occ + ' من ' + ind.length + ' مؤجرة' : us.length + ' ' + esc(us[0].type || 'وحدة')}</small>${shOf(f) ? `<small class="fl-sh">${shOf(f)} موقف مشترك بأسبقية الوصول</small>` : ''}${fEdit ? `<button class="btn sm alt" data-act="editFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">تعديل الدور</button><button class="btn sm alt" data-act="copyFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">نسخ لأدوار</button><button class="btn sm alt" data-act="addUnitFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">+ وحدة</button>` : ''}</div>
       <div class="ucards" style="--per:${per};--perm:${perM}">${us.map(u => ucard(u, ss.get(u.id))).join('')}</div></section>`; }).join('')}${flSel ? '' : shared.filter(x => !g[String(x.loc)]).map(x => `<section class="floor"><div class="fl"><b>${esc(floorName(x.loc))}</b><small class="fl-sh">${x.n} موقف مشترك بأسبقية الوصول</small></div></section>`).join('')}</div>`;
   } else {
@@ -1565,7 +1565,7 @@ function tabFloors(p, s) {
       return `<tr class="click" data-act="unit" data-id="${esc(u.id)}"><td><b>${esc(u.no)}</b></td><td>${esc(floorName(u.floor))}</td><td>${esc(u.type || '')}</td><td>${st(s2.k, s2.t)}</td><td>${l ? esc(ten(l.tenantId)?.name) : '<span class="mute">-</span>'}</td><td class="n">${l ? kd(l.rent) : (u.rent ? kd(u.rent) : '')}</td><td class="n">${s2.a ? st('late', kd(s2.a)) : ''}</td><td class="n">${l ? esc(l.end || 'مفتوح') : ''}</td></tr>`; }).join('');
     body = tableBox(['الوحدة', 'الدور', 'النوع', 'الحالة', 'المستأجر', 'الإيجار', 'المتأخر', 'نهاية العقد'], rows || '<tr><td colspan="8" class="mute">لا توجد وحدات بهذه الحالة.</td></tr>');
   }
-  return `<div class="bar">${filters}${tools}</div>${note}${body}`;
+  return `<div class="bar fbar">${filters}<div class="frow2">${flPick}${tools}</div></div>${note}${body}`;
 }
 function leasesTable(ls, showProp) {
   ls = ls.slice().sort((a, b) => b.start.localeCompare(a.start));

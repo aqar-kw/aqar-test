@@ -684,3 +684,28 @@ th{position:relative}
 .dacts.open .d-more{background:var(--paper2)}
 .ucard .ua{white-space:nowrap}
 @media (max-width:700px){.ucard .st{display:flex;flex-wrap:wrap;align-items:center;column-gap:4px}.ucard .ua{flex-basis:100%;font-size:12px;padding-right:12px;text-align:right}}
+/* 0.7.14 استغلال المساحات على الهاتف */
+.frow2{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.frow2 .acts{margin:0}
+@media (max-width:700px){
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+  .kpis>.kpi:first-child,.kpis>.kpi:last-child:nth-child(even){grid-column:1/-1}
+  .kpi{padding:10px 12px}
+  .kpi b{font-size:24px}
+  .pbody{flex-wrap:nowrap;gap:14px;padding:14px}
+  .pstats{flex:1 1 auto;min-width:0;gap:6px 10px}
+  .ring{width:100px;height:100px;flex:0 0 100px}.ring svg{width:100%;height:100%}
+  .fbar{flex-direction:column;align-items:stretch;min-width:0;max-width:100%}.fbar>*{min-width:0;max-width:100%}
+  .fbar .filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -14px;padding:2px 14px;max-width:none;width:calc(100% + 28px);box-sizing:border-box}
+  .fbar .filters::-webkit-scrollbar{display:none}
+  .fbar .fbtn{flex:0 0 auto;min-width:0;padding:0 12px}
+  .frow2{flex-wrap:nowrap}
+  .frow2>select.fl-pick{flex:1 1 0;min-width:0}
+  .frow2>.acts{flex:1 1 0;min-width:0;display:flex;gap:8px}
+  .frow2>.acts .btn{flex:1 1 0;min-width:0;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .floor .fl{flex:1 1 100%;flex-direction:row;flex-wrap:wrap;align-items:baseline;justify-content:flex-start;column-gap:10px;row-gap:2px;border-left:0;padding-left:0}
+  .floor .fl .btn{margin:0;height:34px;padding:0 8px;order:2;flex:1 1 0;min-width:0}
+  .floor .fl:has(.btn)::after{content:'';flex-basis:100%;order:1;height:4px}
+  .frow2:has(.acts .btn + .btn){flex-wrap:wrap}
+  .frow2:has(.acts .btn + .btn)>select.fl-pick,.frow2:has(.acts .btn + .btn)>.acts{flex:1 1 100%}
+}
