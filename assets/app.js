@@ -556,7 +556,7 @@ async function afterLogin(user) {
   AU.user = user;
   const [p, m] = await Promise.all([
     SB.from('profiles').select('id,full_name,phone,is_super_admin').eq('id', user.id).maybeSingle(),
-    SB.from('memberships').select('org_id,role,prop_ids,active,organizations(id,name,kind,status,trial_ends_at,logo_url)').eq('user_id', user.id).eq('active', true)
+    SB.from('memberships').select('org_id,role,prop_ids,active,organizations(id,name,kind,status,trial_ends_at,logo_url,demo)').eq('user_id', user.id).eq('active', true)
   ]);
   if (p.error || m.error) { AU.step = 'login'; AU.err = 'تعذّر تحميل حسابك، حاول مرة أخرى'; await SB.auth.signOut(); route(); return; }
   AU.prof = p.data || {};
@@ -576,6 +576,7 @@ async function pickOrg(id) {
   // بيانات كل منشأة في مخزن منفصل على هذا الجهاز حتى تنتقل إلى القاعدة
   LS = LS0 + '-' + id; UK = LS + '-users';
   COLS.forEach(c => S[c] = {}); C = null; loadLocal();
+  if (!o.demo && hasDemo()) { const n = purgeDemo(); if (n) setTimeout(() => toast('حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية'), 800); }
   await loadMembers();
   AU.step = 'in'; qc = { ...QC0 }; closePanels(); route(); dbWatch();
 }
@@ -661,7 +662,7 @@ addEventListener('offline', () => { DB_OK = false; if (me()) renderBars(); });
 function loadClients() {
   AU.clients = [];
   (async () => {
-    const { data: os } = await SB.from('organizations').select('id,name,kind,status,trial_ends_at,created_at').order('created_at', { ascending: false });
+    const { data: os } = await SB.from('organizations').select('id,name,kind,status,trial_ends_at,created_at,demo').order('created_at', { ascending: false });
     const { data: ms } = await SB.from('memberships').select('org_id,user_id,role,active').neq('role', 'tenant');
     const ids = [...new Set((ms || []).map(m => m.user_id))];
     const { data: ps } = ids.length ? await SB.from('profiles').select('id,full_name,phone').in('id', ids) : { data: [] };
@@ -688,15 +689,16 @@ function vAdmin() {
 function vClients() {
   const ready = clientsReady(), cs = AU.clients || [];
   return `<div class="bar"><h1>العملاء</h1><button class="btn gold" data-act="addClient">+ عميل جديد</button></div>
-    ${!ready ? '<p>جارٍ التحميل…</p>' : cs.length ? tableBox(['العميل', 'النوع', 'المدير', 'جوال المدير', 'المستخدمون', 'فُتح', 'نهاية التجربة', 'الحالة', 'إذن الدعم', ''], cs.map(c => { const s = ORG_ST[c.status] || ['info', c.status]; return `<tr><td><b>${esc(c.name)}</b></td><td>${kindT(c)}</td><td>${esc(c.mgr ? c.mgr.full_name || '' : '-')}</td><td class="n"><bdi dir="ltr">${esc(c.mgr ? showPhone(c.mgr.phone) : '')}</bdi></td><td class="n">${c.users}</td><td class="n">${esc(dmy(String(c.created_at).slice(0, 10)))}</td><td class="n">${c.trial_ends_at ? esc(dmy(String(c.trial_ends_at).slice(0, 10))) : '-'}</td><td>${st(s[0], s[1])}</td><td>${c.sup ? st('ok', SUP_LV[c.sup.level || 'view'][0]) + `<small class="sub2">${c.sup.ends_at ? 'حتى ' + esc(dtTxt(c.sup.ends_at)) : 'دائم'}</small>` : st('info', 'لا يوجد')}</td><td><button class="btn sm alt" data-act="editClient" data-id="${esc(c.id)}">تعديل</button></td></tr>`; }).join(''), '', 'clients')
+    ${!ready ? '<p>جارٍ التحميل…</p>' : cs.length ? tableBox(['العميل', 'النوع', 'المدير', 'جوال المدير', 'المستخدمون', 'فُتح', 'نهاية التجربة', 'الحالة', 'إذن الدعم', ''], cs.map(c => { const s = ORG_ST[c.status] || ['info', c.status]; return `<tr><td><b>${esc(c.name)}</b>${c.demo ? '<small class="sub2">منشأة تجريبية</small>' : ''}</td><td>${kindT(c)}</td><td>${esc(c.mgr ? c.mgr.full_name || '' : '-')}</td><td class="n"><bdi dir="ltr">${esc(c.mgr ? showPhone(c.mgr.phone) : '')}</bdi></td><td class="n">${c.users}</td><td class="n">${esc(dmy(String(c.created_at).slice(0, 10)))}</td><td class="n">${c.trial_ends_at ? esc(dmy(String(c.trial_ends_at).slice(0, 10))) : '-'}</td><td>${st(s[0], s[1])}</td><td>${c.sup ? st('ok', SUP_LV[c.sup.level || 'view'][0]) + `<small class="sub2">${c.sup.ends_at ? 'حتى ' + esc(dtTxt(c.sup.ends_at)) : 'دائم'}</small>` : st('info', 'لا يوجد')}</td><td><button class="btn sm alt" data-act="editClient" data-id="${esc(c.id)}">تعديل</button></td></tr>`; }).join(''), '', 'clients')
       : emptyBox('لا يوجد عملاء بعد.', '<button class="btn gold" data-act="addClient">+ افتح أول عميل</button>')}`;
 }
 function editClient(id) {
   const c = (AU.clients || []).find(x => x.id === id); if (!c) return;
   const canDel = trialOn(c);
-  openForm({ title: 'العميل: ' + c.name, values: { name: c.name, kind: c.kind, status: c.status, trial: c.trial_ends_at ? String(c.trial_ends_at).slice(0, 10) : '' }, fields: [
+  openForm({ title: 'العميل: ' + c.name, values: { name: c.name, kind: c.kind, status: c.status, demo: c.demo ? '1' : '0', trial: c.trial_ends_at ? String(c.trial_ends_at).slice(0, 10) : '' }, fields: [
     { k: 'name', label: 'اسم المنشأة', req: 1, full: 1 }, { k: 'kind', label: 'النوع', type: 'select', opts: [{ v: 'office', t: 'مكتب إدارة عقارات' }, { v: 'owner', t: 'مالك عقار' }] },
     { k: 'status', label: 'الحالة', type: 'select', opts: Object.entries(ORG_ST).map(([v, x]) => ({ v, t: x[1] })) },
+    { k: 'demo', label: 'منشأة تجريبية', type: 'select', opts: [{ v: '0', t: 'لا: عميل حقيقي' }, { v: '1', t: 'نعم: يظهر لها زر البيانات التجريبية' }], full: 1 },
     { k: 'trial', label: 'نهاية التجربة', type: 'date' }, { k: 'password', label: 'كلمة سر جديدة للمدير (اتركها فارغة إن لم تغيّرها)', type: 'text' },
     ...(canDel ? [{ k: 'confirm', label: 'للحذف: اكتب اسم العميل هنا ثم اضغط «حذف العميل»', full: 1 }] : [])],
     deleteText: 'حذف العميل',
@@ -705,7 +707,7 @@ function editClient(id) {
       if (v.password && !c.mgrId) return 'لا يوجد مدير لهذا العميل';
       formWait(true);
       (async () => {
-        const { error } = await SB.from('organizations').update({ name: v.name, kind: v.kind, status: v.status, trial_ends_at: v.trial ? v.trial + 'T23:59:59+03:00' : null }).eq('id', id);
+        const { error } = await SB.from('organizations').update({ name: v.name, kind: v.kind, status: v.status, demo: v.demo === '1', trial_ends_at: v.trial ? v.trial + 'T23:59:59+03:00' : null }).eq('id', id);
         if (error) throw new Error('تعذّر الحفظ');
         if (v.password) await acctFn('set_password', { org_id: id, user_id: c.mgrId, password: v.password });
       })().then(() => { closeForm(); AU.clients = null; AU.clientsAt = 0; render(); toast(v.password ? 'تم الحفظ وتغيير كلمة سر المدير' : 'تم حفظ العميل'); })
@@ -1187,7 +1189,7 @@ new MutationObserver(() => { if (filsQ) return; filsQ = true; queueMicrotask(() 
 function vHome() {
   const ps = L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   if (!ps.length) return `<h1>ابدأ بإضافة أول عقار</h1><p class="mute">اكتب اسم العقار ونوعه وعدد أدواره ووحدات كل دور، وينشئ النظام الوحدات تلقائياً.</p>
-    ${emptyBox('لا توجد بيانات بعد.', `<div class="acts" style="justify-content:center"><a class="btn" href="#add">إضافة عقار</a><button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button></div>`)}`;
+    ${emptyBox('لا توجد بيانات بعد.', `<div class="acts" style="justify-content:center"><a class="btn" href="#add">إضافة عقار</a>${isOwner() ? '<a class="btn alt" href="#imp">استيراد من Excel</a>' : ''}${isOwner() && demoOk() ? '<button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button>' : ''}</div>`)}`;
   const stats = ps.map(p => ({ p, s: propStats(p) }));
   const T = k => stats.reduce((a, x) => a + x.s[k], 0);
   const n = T('n'), rented = T('ok') + T('late'), due = T('due'), col = T('col'), arr = T('arr');
@@ -1507,7 +1509,8 @@ function vSettings() {
     <div class="xl-acts">
       <div><button class="btn" data-act="export">حفظ نسخة احتياطية</button><small>ينزّل ملفاً فيه كل بياناتك (العقارات والوحدات والمستأجرين والعقود والحركات والصيانة). احفظه في مكان آمن.</small></div>
       <div><label class="btn alt" style="cursor:pointer">استرجاع نسخة احتياطية<input type="file" id="importFile" accept="application/json" hidden></label><small>يستبدل كل البيانات الحالية بما في ملف نسخة احتياطية حفظته سابقاً.</small></div>
-      ${!CLOUD && counts.every(c => !c) ? '<div><button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button><small>للتجربة فقط: عقاران بوحداتهما ومستأجرين وحركات وهمية.</small></div>' : ''}
+      ${isOwner() && demoOk() && !hasDemo() ? '<div><button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button><small>للتجربة فقط: عقاران بوحداتهما ومستأجرون وحركات وهمية، كلها معلَّمة كتجريبية فتُحذف وحدها لاحقاً.</small></div>' : ''}
+      ${isOwner() && hasDemo() ? '<div><button class="btn del" data-act="purgeDemo">حذف البيانات التجريبية</button><small>يحذف البيانات التجريبية وحدها، وما سُجل عليها من عقود وسندات وصيانة. بياناتك الحقيقية تبقى كما هي.</small></div>' : ''}
       ${isOwner() ? '<div><button class="btn del" data-act="wipe">حذف كل البيانات</button><small>يحذف كل البيانات من هذا الجهاز نهائياً. احفظ نسخة احتياطية قبله.</small></div>' : ''}</div></section>
   <section class="card pad"><h2>عن الموقع</h2><p style="margin:0">الإصدار <b>${esc(CFG.version)}</b> · البيئة ${CFG.env === 'production' ? st('ok', 'إنتاج') : st('vac', 'تجربة')}</p></section>`;
 }
@@ -1834,6 +1837,7 @@ document.addEventListener('click', e => {
     ofcSave: () => saveOffice({ name: ($('#ofcName') || {}).value || '' }), ofcDel: () => saveOffice({ logo: '' }),
     impTpl: () => impTemplate(), impSave: () => impSave(), impCancel: () => { IMP = null; go('settings'); }, expProps: () => exportProps(),
     supGrant: () => supGrant(), supRevoke: () => supRevoke(id, a),
+    purgeDemo: () => { if (!a.dataset.armed) { a.dataset.armed = '1'; a.textContent = 'اضغط مرة أخرى للتأكيد'; return; } const n = purgeDemo(); toast(n ? 'حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية' : 'لا توجد بيانات تجريبية'); go('settings'); },
     print: () => print(), seed: () => seed(), export: () => exportData(),
     wipe: () => { if (!a.dataset.armed) { a.dataset.armed = '1'; a.textContent = 'اضغط مرة أخرى لحذف كل البيانات نهائياً'; return; } COLS.forEach(c => S[c] = {}); C = null; persist(); toast('تم حذف كل البيانات'); go('home'); }
   };
@@ -1851,6 +1855,22 @@ function importData(file) {
   r.readAsText(file);
 }
 
+// البيانات التجريبية: كل سجل منها يحمل demo، فيُحذف وحده وتبقى البيانات الحقيقية
+const demoOk = () => !CLOUD || !!(AU.org && AU.org.demo);
+const hasDemo = () => COLS.some(c => Object.values(S[c]).some(o => o.demo));
+function purgeDemo() {
+  const P = new Set(Object.values(S.props).filter(o => o.demo).map(o => o.id));
+  const Un = new Set(Object.values(S.units).filter(o => o.demo || P.has(o.propId)).map(o => o.id));
+  const Ls = new Set(Object.values(S.leases).filter(o => o.demo || Un.has(o.unitId)).map(o => o.id));
+  const gone = { props: P, units: Un, leases: Ls,
+    txns: new Set(Object.values(S.txns).filter(o => o.demo || P.has(o.propId) || Un.has(o.unitId) || Ls.has(o.leaseId)).map(o => o.id)),
+    maint: new Set(Object.values(S.maint).filter(o => o.demo || P.has(o.propId) || Un.has(o.unitId)).map(o => o.id)) };
+  // المستأجر التجريبي يُحذف ما لم يكن له عقد حقيقي باقٍ
+  gone.tenants = new Set(Object.values(S.tenants).filter(o => o.demo && !Object.values(S.leases).some(l => l.tenantId === o.id && !Ls.has(l.id))).map(o => o.id));
+  let n = 0; Object.entries(gone).forEach(([c, ids]) => ids.forEach(id => { delete S[c][id]; n++; }));
+  if (!CLOUD) { const before = U.list.length; U.list = U.list.filter(u => !(u.role === 'guard' && (u.propIds || []).some(id => P.has(id)))); if (U.list.length !== before) saveUsers(); }
+  C = null; persist(); return n;
+}
 // مستخدمان تجريبيان لاختبار التحصيل السريع: حارس للعمارة ومندوب للعقارين
 function seedUsers(P) {
   if (U.list.some(u => u.role === 'guard')) return;
@@ -1860,7 +1880,8 @@ function seedUsers(P) {
 
 /* ---------- بيانات تجريبية: برج تجاري 20×8 وعمارة سكنية 9×5 ---------- */
 function seed() {
-  if (COLS.some(c => L(c).length)) { toast('البيانات التجريبية تُضاف فقط لنظام فارغ'); return; }
+  if (!demoOk()) { toast('البيانات التجريبية متاحة للمنشآت التجريبية فقط'); return; }
+  if (hasDemo()) { toast('البيانات التجريبية موجودة بالفعل'); return; }
   let r = 7; const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
   const t = today(), m1 = t.slice(0, 8) + '01';
   const P = [{ id: uid(), name: 'برج الشرق التجاري', ptype: 'com', cat: 'تجاري', gov: 'العاصمة', area: 'الشرق', block: '3', street: 'خالد بن الوليد', plot: '12', owner: '[اسم المالك]' },
@@ -1903,7 +1924,7 @@ function seed() {
   U.filter(u => u.maint === 'نعم').forEach(u => M.push({ id: uid(), propId: u.propId, unitId: u.id, title: 'تجديد ودهان قبل التأجير', cat: 'دهان', status: 'prog', block: 'نعم', vendor: 'مؤسسة مقاولات', date: m1 }));
   M.push({ id: uid(), propId: P[0].id, unitId: '', title: 'صيانة دورية للمصاعد', cat: 'مصاعد', status: 'open', block: 'لا', date: t });
   M.push({ id: uid(), propId: P[1].id, unitId: U.find(u => u.propId === P[1].id && !u.maint).id, title: 'تسريب مياه في المطبخ', cat: 'سباكة', status: 'open', block: 'لا', date: t });
-  [['props', P], ['units', U], ['tenants', T], ['leases', LS2], ['txns', X.filter(x => x.date <= t)], ['maint', M]].forEach(([c, arr]) => arr.forEach(o => S[c][o.id] = o));
+  [['props', P], ['units', U], ['tenants', T], ['leases', LS2], ['txns', X.filter(x => x.date <= t)], ['maint', M]].forEach(([c, arr]) => arr.forEach(o => { o.demo = 1; S[c][o.id] = o; }));
   if (!CLOUD) seedUsers(P); C = null; persist(); toast('تمت إضافة بيانات تجريبية: ' + U.length + ' وحدة'); go('home');
 }
 

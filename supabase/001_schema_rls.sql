@@ -636,3 +636,6 @@ language sql stable security definer set search_path = '' as $$
     order by case g.level when 'full' then 3 when 'edit' then 2 else 1 end desc limit 1) end
 $$;
 grant execute on function private.support_level(uuid) to authenticated;
+
+-- ===== 0.7.6: علامة المنشأة التجريبية =====
+alter table public.organizations add column if not exists demo boolean not null default false;
