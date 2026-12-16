@@ -639,3 +639,16 @@ grant execute on function private.support_level(uuid) to authenticated;
 
 -- ===== 0.7.6: علامة المنشأة التجريبية =====
 alter table public.organizations add column if not exists demo boolean not null default false;
+
+-- ===== 0.7.11: ترويسة المكتب للطباعة =====
+alter table public.organizations add column if not exists letterhead text;
+create or replace function public.set_org_letterhead(p_org uuid, p_img text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if private.my_role(p_org) is distinct from 'manager' and not private.is_super_admin() then raise exception 'not allowed'; end if;
+  if p_img is not null and (length(p_img) > 700000 or p_img !~ '^data:image/(png|jpeg|webp);base64,') then raise exception 'invalid image'; end if;
+  update public.organizations set letterhead = p_img where id = p_org;
+  insert into public.audit_log(org_id, user_id, action, table_name, row_id) values (p_org, auth.uid(), 'set_letterhead', 'organizations', p_org);
+end $$;
+revoke execute on function public.set_org_letterhead(uuid, text) from public, anon;
+grant execute on function public.set_org_letterhead(uuid, text) to authenticated;
