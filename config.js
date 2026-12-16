@@ -5,7 +5,7 @@
  */
 window.APP_CONFIG = {
   // رقم الإصدار، يُحدَّث مع كل تحديث ويُسجَّل في CHANGELOG.md
-  version: '0.7.2',
+  version: '0.7.3',
   versionDate: '2026-12-16',
 
   // بيئة الموقع: 'test' لموقع التجربة، 'production' لموقع الإنتاج
@@ -14,7 +14,7 @@ window.APP_CONFIG = {
   // الهوية
   brandName: 'إدارة العقارات',
   brandSub: 'نظام إدارة العقارات',
-  logo: '',            // مسار صورة الشعار مثل 'assets/logo.png'، فارغ = مربع "الشعار"
+  logo: 'assets/logo.svg',          // مسار صورة الشعار مثل 'assets/logo.png'، فارغ = مربع "الشعار"
 
   // الألوان الأساسية (اختياري): تُطبَّق فوق ألوان الثيم
   colors: {
