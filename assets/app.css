@@ -532,3 +532,35 @@ select.fl-pick{min-width:150px;font:inherit;font-weight:600;padding:0 10px;curso
 .sb-tabs .tabs button[tabindex="-1"]{cursor:default}
 /* الجوال: صف الاسم وحده يكرر عنوان الصفحة المكتوب في الشريط العلوي، فيُخفى؛ وتبقى صفوف الأقسام */
 @media (max-width:640px){body.sb-solo{--sbt-h:0px}body.sb-solo .subbar{display:none}}
+
+/* 0.7.5: الإعدادات والاستيراد وإذن الدعم */
+.xl-acts{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.xl-acts>div{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.xl-acts .btn{width:100%}
+.xl-acts small{font-size:12.5px;line-height:1.6;color:var(--text)}
+.xl-hint{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:14px;border-inline-start:4px solid var(--accent)}
+.xl-hint>div:first-child{display:flex;flex-direction:column;gap:2px}
+.xl-hint span{font-size:13px}
+.steps-l{margin:6px 0 14px;padding-inline-start:20px;line-height:1.9}
+.imp-sum .imp-k{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.imp-k>div{background:var(--paper2);border:1px solid var(--line);border-radius:8px;padding:10px;text-align:center;display:flex;flex-direction:column}
+.imp-k b{font-size:22px}.imp-k span{font-size:13px;font-weight:600}
+.imp-k .c-late{border-color:var(--late,#B23A2E);color:var(--late,#B23A2E)}
+.imp-sec h2 small{font-size:13px;font-weight:600;margin-inline-start:6px}
+tr.r-err td{background:color-mix(in srgb,#B23A2E 10%,transparent)}
+tr.r-warn td{background:color-mix(in srgb,#B5790E 8%,transparent)}
+td.imp-note{min-width:220px;white-space:normal;font-size:13px;font-weight:600}
+tr.r-err td.imp-note{color:#B23A2E}
+.sup-live{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+small.sub2{display:block;font-size:11.5px;color:var(--text)}
+@media (max-width:640px){.imp-sum .imp-k{grid-template-columns:repeat(2,minmax(0,1fr))}.xl-hint .acts{width:100%}.xl-hint .acts .btn{flex:1}}
+.imp-sum p.c-late,.imp-sum p.c-ok{color:var(--c)}
+td.nw{white-space:nowrap}
+/* الجوال بلا منشأة (صاحب النظام والوضع المحلي): عنوان الصفحة تحت اسم النظام بالذهبي بدل أن يتداخل بجانبه */
+.brand-pg{display:none}
+@media (max-width:900px){
+  body:not(.has-org) .tb-page{display:none}
+  .brand>span:last-child{min-width:0}
+  .brand-name{overflow:hidden;text-overflow:ellipsis}
+  body:not(.has-org) .brand-pg{display:block;font-size:13px;font-weight:700;color:#E8C766;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}

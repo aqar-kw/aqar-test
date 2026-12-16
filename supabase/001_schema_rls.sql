@@ -622,3 +622,17 @@ begin
 end $$;
 revoke execute on function public.set_org_logo(uuid, text) from public, anon;
 grant execute on function public.set_org_logo(uuid, text) to authenticated;
+
+-- ===== 0.7.5: مستوى إذن الدعم =====
+alter table public.support_grants add column if not exists level text not null default 'view';
+alter table public.support_grants drop constraint if exists support_grants_level_chk;
+alter table public.support_grants add constraint support_grants_level_chk check (level in ('view','edit','full'));
+create or replace function private.support_level(org uuid) returns text
+language sql stable security definer set search_path = '' as $$
+  select case when not private.is_super_admin() then null else (
+    select g.level from public.support_grants g
+    where g.org_id = org and g.revoked_at is null and g.starts_at <= now()
+      and (g.ends_at is null or g.ends_at > now())
+    order by case g.level when 'full' then 3 when 'edit' then 2 else 1 end desc limit 1) end
+$$;
+grant execute on function private.support_level(uuid) to authenticated;
