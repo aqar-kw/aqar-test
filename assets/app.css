@@ -564,3 +564,28 @@ td.nw{white-space:nowrap}
   .brand-name{overflow:hidden;text-overflow:ellipsis}
   body:not(.has-org) .brand-pg{display:block;font-size:13px;font-weight:700;color:#E8C766;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
+
+/* 0.7.7: إضافة عقار — الأعداد معاً، والأنواع في جدول واحد: الدور ثم النوع | العدد | الإيجار */
+.fgrid{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.frow{display:grid;grid-template-columns:minmax(0,1fr) 36px;align-items:end;gap:6px 10px;padding:10px 12px;border-top:1px solid var(--line);background:var(--card)}
+.frow:first-child{border-top:0}
+.frow:nth-child(odd){background:var(--paper2)}
+.frow .fl{grid-column:1/-1;font-size:14px;display:block;border:0;padding:0}
+.frow .fl:empty{display:none}
+.frow .fc{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.7fr) minmax(0,1fr);gap:10px}
+.frow .fc .field{min-width:0}
+.frow .fc .fx{visibility:hidden}
+.frow .fsub{grid-column:1/-1}
+.frow.add{grid-template-columns:1fr;padding:8px 12px}
+.frow.add .btn{justify-self:start;width:auto;padding:0 16px}
+.fdel{width:36px;height:40px;border:1.5px solid var(--late);color:var(--late);background:var(--card);border-radius:6px;font-size:20px;font-weight:700;line-height:1}
+.fdel0{width:36px}
+.prow .pu span.alt1{border-top-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--paper2))}
+.prow .pu span.alt2{border-top-color:var(--ok)}
+.prow .pu span.alt3{border-top-color:var(--late)}
+.plg{display:flex;flex-wrap:wrap;gap:6px 14px;margin:6px 0 4px;font-size:12.5px;font-weight:700}
+.plg span{display:flex;align-items:center;gap:5px}
+.plg i{width:14px;height:10px;border-top:3px solid var(--vac);border-radius:2px;background:var(--paper2);outline:1px solid var(--line)}
+.plg .alt1 i{border-top-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--paper2))}
+.plg .alt2 i{border-top-color:var(--ok)}.plg .alt3 i{border-top-color:var(--late)}
+@media (max-width:640px){.frow .fc{gap:8px}.frow.add .btn{width:100%}}
