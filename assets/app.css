@@ -923,3 +923,23 @@ body.r-login #aqarAssistant{display:none}
   #aqarAssistant{--chat--toggle--size:44px;--chat--toggle--width:44px;--chat--toggle--height:44px;--chat--window--width:calc(100vw - 24px);--chat--window--height:calc(100dvh - var(--top-h) - var(--foot-h) - 84px)}
 }
 @media print{#aqarAssistant{display:none!important}}
+
+/* ===== 0.8.11: صفوف الأدوار أقرب لبعض، وخلفية متناوبة، ولون مميز للأدوار الخاصة ===== */
+.floors{gap:6px}
+.floors>.floor{padding:8px}
+.floors>.floor:nth-of-type(even){background:color-mix(in srgb,var(--text) 7%,var(--card))}
+.floor.fk-roof{--fk:#6B4FA0}
+.floor.fk-gnd{--fk:#B08A1E}
+.floor.fk-mez{--fk:#00737A}
+.floor.fk-base{--fk:#5A6B7B}
+.floor.fk-pk{--fk:#7A6A55}
+[data-theme="dark"] .floor.fk-roof{--fk:#A88BE0}
+[data-theme="dark"] .floor.fk-gnd{--fk:#E0BC50}
+[data-theme="dark"] .floor.fk-mez{--fk:#4FC3C9}
+[data-theme="dark"] .floor.fk-base{--fk:#9AABBD}
+[data-theme="dark"] .floor.fk-pk{--fk:#C2AE90}
+.floors>.floor[class*="fk-"]{background:color-mix(in srgb,var(--fk) 10%,var(--card));border-color:color-mix(in srgb,var(--fk) 40%,var(--line))}
+.floor[class*="fk-"] .fl b{color:var(--fk)}
+/* شريط العنوان المخفي (للطباعة فقط) كان يترك فراغاً فوق الفلتر في كل صفحة */
+.main>.bar:has(>div:only-child>h1.pg-h:only-child){display:none}
+@media print{.main>.bar:has(>div:only-child>h1.pg-h:only-child){display:flex}}
