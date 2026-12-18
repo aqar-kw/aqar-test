@@ -997,6 +997,10 @@ body.r-login #aqarAssistant{display:none}
 h2 .itip{vertical-align:middle}
 /* 0.9.8: تسميات الشريط السفلي في الجوال سطر واحد (استثناء مقاس 12 لضيق المكان) */
 @media (max-width:900px){.mtab{white-space:nowrap;font-size:12px}}
+/* 0.9.9: قائمة الحساب تفتح ملاصقة لبطاقة الحساب أسفل الشريط الجانبي (لا في أعلى يسار الصفحة) */
+.tb-av{font-size:var(--fs-label);letter-spacing:0}
+@media (min-width:901px){.tb-panel.p-acc{top:auto;left:auto;right:calc(var(--side-w) + 8px)}}
+@media (max-width:900px){.tb-panel.p-acc{top:auto;left:12px;right:12px;width:auto;z-index:95}}
 
 /* 0.10.0 بيانات المتصفح قبل النقل إلى القاعدة: سطر واحد، والأزرار بجانب النص */
 .pre-box{border-inline-start:4px solid var(--accent)}

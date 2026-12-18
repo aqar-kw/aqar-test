@@ -861,7 +861,8 @@ const isSA = () => me()?.role === 'sa';
 // ساعات العمل لصاحب النظام وحده (وفي الوضع المحلي لمالك النظام)
 const showHours = () => CLOUD ? isSA() : isOwner();
 const myProps = () => isGuard() ? L('props').filter(p => (me().propIds || []).includes(p.id)) : L('props');
-const initial = n => String(n || '؟').trim().charAt(0);
+// الحرف الأول من الاسم الأول والأخير (أ غ)، لأن الألف وحدها تُقرأ كأنها I
+const initial = n => { const w = String(n || '؟').trim().split(/\s+/).filter(Boolean); return w.length > 1 ? w[0].charAt(0) + w[w.length - 1].replace(/^ال(?=..)/, '').charAt(0) : (w[0] || '؟').charAt(0); };
 function editUser(id) {
   const o = U.list.find(x => x.id === id) || { role: 'guard', propIds: [] };
   const ps = L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
@@ -1457,11 +1458,9 @@ function notifs() {
 }
 function panelHtml(k) {
   if (k === 'theme') { const cur = curTheme(); return `<h3>الثيم</h3><div class="th-grid">${THEMES.map(([v, t, c]) => `<button class="th-i${cur === v ? ' on' : ''}" data-act="setTheme" data-id="${v}"><i style="background:${c}"></i><b>${t}</b>${cur === v ? '<small>الحالي</small>' : ''}</button>`).join('')}</div>`; }
-  if (k === 'acc') { const u = me(); const sup = (CFG.support && CFG.support.numbers) || [];
-    return `<div style="display:flex;align-items:center;gap:10px;padding:8px 10px"><span class="tb-av ink">${esc(initial(u?.name))}</span><div><b>${esc(u?.name)}</b><div class="mute" style="font-size:var(--fs-hint)">${esc(ROLES[u?.role] || '')}</div></div></div>
-    ${CLOUD && AU.org ? `<div class="org-box"><b>${esc(AU.org.name)}</b><div>${orgLine()}</div>${AU.orgs.length > 1 ? '<button class="btn sm alt" data-act="switchOrg">تبديل المنشأة</button>' : ''}</div>` : ''}
-    ${isGuard() || isSA() ? '' : '<a class="pi" href="#settings">الإعدادات</a>'}${CLOUD ? '<a class="pi" href="#security">الأمان وسجل الدخول</a>' : ''}${standalone() ? '' : `<button class="pi" data-act="installApp"><span style="display:flex;align-items:center;gap:8px">${svg(TI.dl)}تثبيت التطبيق</span></button>`}<button class="pi" data-act="logout"><span style="display:flex;align-items:center;gap:8px">${svg(TI.out)}خروج</span></button>
-    ${sup.length ? `<div class="sup-box">${esc(CFG.support.label || 'للدعم الفني')}<br>${sup.map(n => `<a href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div>` : ''}`; }
+  if (k === 'acc') { 
+    return `${CLOUD && AU.org ? `<div class="org-box"><b>${esc(AU.org.name)}</b><div>${orgLine()}</div>${AU.orgs.length > 1 ? '<button class="btn sm alt" data-act="switchOrg">تبديل المنشأة</button>' : ''}</div>` : ''}
+    ${isGuard() || isSA() ? '' : '<a class="pi" href="#settings">الإعدادات</a>'}${CLOUD ? '<a class="pi" href="#security">الأمان وسجل الدخول</a>' : ''}${standalone() ? '' : `<button class="pi" data-act="installApp"><span style="display:flex;align-items:center;gap:8px">${svg(TI.dl)}تثبيت التطبيق</span></button>`}`; }
   const ns = notifs(); if (!ns.length) return '<h3>الإشعارات</h3><p class="mute" style="padding:0 10px">لا توجد إشعارات.</p>';
   const grp = (g, title, f) => { const xs = ns.filter(n => n.g === g); return xs.length ? `<div class="pgrp">${title} (${xs.length})</div>` + xs.slice(0, 8).map(f).join('') : ''; };
   return `<h3>الإشعارات</h3>${grp('late', 'متأخرات إيجار', n => `<button class="pi" data-act="qcOpen" data-id="${esc(n.l.id)}">${whoHtml(ten(n.l.tenantId)?.name, unit(n.l.unitId))}${st('late', kd(n.a))}</button>`)}
@@ -1470,7 +1469,11 @@ function panelHtml(k) {
   ${grp('mnt', 'صيانة مفتوحة', n => `<button class="pi" data-act="editMaint" data-id="${esc(n.m.id)}"><span>${esc(n.m.title)}<br><small>${esc(n.m.unitId ? unitLabel(unit(n.m.unitId)) : prop(n.m.propId)?.name)}</small></span>${mst(n.m)}</button>`)}`;
 }
 let panelK = '';
-function openPanel(k) { if (panelK === k) { closePanels(); return; } closePanels(); panelK = k; $('#tbPanel').innerHTML = panelHtml(k); $('#tbPanel').hidden = false; renderTools(); }
+function openPanel(k) { if (panelK === k) { closePanels(); return; } closePanels(); panelK = k; $('#tbPanel').innerHTML = panelHtml(k); $('#tbPanel').classList.toggle('p-acc', k === 'acc'); $('#tbPanel').hidden = false; placeAcc(); renderTools(); }
+// قائمة الحساب ملاصقة لبطاقة الحساب: بجانبها على الكمبيوتر، وفوقها على الجوال
+function placeAcc() { const pn = $('#tbPanel'), c = document.querySelector('.nav-user'); pn.style.bottom = '';
+  if (panelK !== 'acc' || !c) return; const r = c.getBoundingClientRect(), wide = !matchMedia('(max-width:900px)').matches;
+  pn.style.bottom = Math.max(8, innerHeight - (wide ? r.bottom : r.top - 6)) + 'px'; }
 function closePanels() { panelK = ''; tbMore = false; $('#tbPanel').hidden = true; $('#searchFloat').hidden = true; $('#msheet').hidden = true; $('#msheetBg').hidden = true; renderTools(); }
 
 /* ---------- البحث العام ---------- */
