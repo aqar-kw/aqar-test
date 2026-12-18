@@ -592,7 +592,12 @@ grant update (full_name, phone, email) on public.profiles to authenticated;
 grant select on public.audit_log to authenticated;
 revoke all on all tables in schema public from anon;
 -- دالة أنشأها Supabase لتفعيل RLS تلقائياً: لا تُستدعى من الموقع
-revoke execute on function public.rls_auto_enable() from public, anon, authenticated;
+-- (موجودة فقط في المشاريع المنشأة بخيار تفعيل RLS التلقائي، فلا خطأ إن غابت)
+do $$ begin
+  if to_regprocedure('public.rls_auto_enable()') is not null then
+    revoke execute on function public.rls_auto_enable() from public, anon, authenticated;
+  end if;
+end $$;
 
 -- ============ المرحلة 2 (0.6.0): صلاحيات دالة الحسابات ============
 grant select, insert, update, delete on public.profiles, public.memberships, public.organizations to service_role;
