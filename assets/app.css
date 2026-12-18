@@ -961,3 +961,5 @@ body.r-login #aqarAssistant{display:none}
 
 /* قاعدة الأزرار الثابتة (مقاسات الصرف): ارتفاع الزر لا ينضغط أبداً داخل أي صف أو عمود مرن، والنص لا ينزل لسطر ثانٍ */
 .btn{flex-shrink:0;white-space:nowrap}
+/* 0.9.2: بطاقات الوحدات لا تضيق عن 132 بكسل؛ إن ضاق المكان (شاشة صغيرة أو تكبير المتصفح) تنزل لصفوف متساوية داخل إطار الدور (8 تصير 4+4) بدل أن تنضغط وتُقطع بياناتها. العدد --pc تحسبه fitCards في app.js */
+@media (min-width:701px){.ucards{grid-template-columns:repeat(var(--pc,var(--per,5)),minmax(0,1fr))}}
