@@ -2166,14 +2166,20 @@ function tabFloors(p, s) {
   let body;
   if (isInfo()) {
     const flv = flSel ? [flSel] : fl;
+    // فلتر الحالة (0.9.3): تظهر الوحدات المطابقة وحدها، والدور الذي ليس فيه وحدة مطابقة يختفي
+    const fOn = uFilter !== 'all', fT = fOn ? (F.find(x => x[0] === uFilter) || [])[1] || '' : '';
+    const okU = u => ss.get(u.id).k === uFilter || !!(u.split && subUnits(u).some(x => uStatus(x).k === uFilter));
+    const pick = us0 => fOn ? us0.filter(okU) : us0;
+    const flLbl = (all, us, ni, occ) => fOn ? us.length + ' ' + esc(fT) + ' من ' + all.length : ni ? occ + ' من ' + ni + ' مؤجرة' : all.length + ' ' + esc(all[0].type || 'وحدة');
     // المجمع بكل العمارات: عنوان لكل عمارة ثم أدوارها
-    const sec = (bid, f, us0) => { const us = sortU(us0.slice()), [ni, occ] = cnt(us);
-      return `<section class="floor${flCls(f)}"><div class="fl"><b>${esc(floorName(f))}</b><small>${ni ? occ + ' من ' + ni + ' مؤجرة' : us.length + ' ' + esc(us[0].type || 'وحدة')}</small></div><div class="ucards" style="--per:${per};--perm:${perM}">${us.map(u => ucard(u, ss.get(u.id))).join('')}</div></section>`; };
+    const sec = (bid, f, us0) => { const all = sortU(us0.slice()), us = pick(all), [ni, occ] = cnt(all); if (!us.length) return '';
+      return `<section class="floor${flCls(f)}"><div class="fl"><b>${esc(floorName(f))}</b><small>${flLbl(all, us, ni, occ)}</small></div><div class="ucards" style="--per:${per};--perm:${perM}">${us.map(u => ucard(u, ss.get(u.id))).join('')}</div></section>`; };
     if (cmp && !bd) body = `<div class="floors">${p.blds.map(b => { const bu = pu.filter(u => u.bld === b.id), gb = {}; bu.filter(u => !inPar(u)).forEach(u => { const k = String(u.floor ?? ''); (gb[k] = gb[k] || []).push(u); });
-      const fs = flv.filter(f => gb[f]); return fs.length ? `<h2 class="bld-h">${esc(bldTitle(b.name))}<small>${bu.filter(indep).length} وحدة</small></h2>${fs.map(f => sec(b.id, f, gb[f])).join('')}` : ''; }).join('')}</div>`;
-    else body = `<div class="floors">${flv.map(f => { const us = sortU(g[f]), [ni, occ] = cnt(us);
-      return `<section class="floor${flCls(f)}"><div class="fl"><b>${esc(floorName(f))}</b><small>${ni ? occ + ' من ' + ni + ' مؤجرة' : us.length + ' ' + esc(us[0].type || 'وحدة')}</small>${shOf(f) ? `<small class="fl-sh">${shOf(f)} موقف مشترك بأسبقية الوصول</small>` : ''}${fEdit ? `<button class="btn sm alt" data-act="editFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">تعديل الدور</button><button class="btn sm alt" data-act="copyFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">نسخ لأدوار</button><button class="btn sm alt" data-act="addUnitFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">+ وحدة</button>` : ''}</div>
-      <div class="ucards" style="--per:${per};--perm:${perM}">${us.map(u => ucard(u, ss.get(u.id))).join('')}</div></section>`; }).join('')}${flSel ? '' : shared.filter(x => !g[String(x.loc)]).map(x => `<section class="floor${flCls(x.loc)}"><div class="fl"><b>${esc(floorName(x.loc))}</b><small class="fl-sh">${x.n} موقف مشترك بأسبقية الوصول</small></div></section>`).join('')}</div>`;
+      const fs = flv.filter(f => gb[f] && pick(gb[f]).length); return fs.length ? `<h2 class="bld-h">${esc(bldTitle(b.name))}<small>${bu.filter(indep).length} وحدة</small></h2>${fs.map(f => sec(b.id, f, gb[f])).join('')}` : ''; }).join('')}</div>`;
+    else body = `<div class="floors">${flv.map(f => { const all = sortU(g[f]), us = pick(all), [ni, occ] = cnt(all); if (!us.length) return '';
+      return `<section class="floor${flCls(f)}"><div class="fl"><b>${esc(floorName(f))}</b><small>${flLbl(all, us, ni, occ)}</small>${shOf(f) ? `<small class="fl-sh">${shOf(f)} موقف مشترك بأسبقية الوصول</small>` : ''}${fEdit ? `<button class="btn sm alt" data-act="editFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">تعديل الدور</button><button class="btn sm alt" data-act="copyFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">نسخ لأدوار</button><button class="btn sm alt" data-act="addUnitFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">+ وحدة</button>` : ''}</div>
+      <div class="ucards" style="--per:${per};--perm:${perM}">${us.map(u => ucard(u, ss.get(u.id))).join('')}</div></section>`; }).join('')}${flSel || fOn ? '' : shared.filter(x => !g[String(x.loc)]).map(x => `<section class="floor${flCls(x.loc)}"><div class="fl"><b>${esc(floorName(x.loc))}</b><small class="fl-sh">${x.n} موقف مشترك بأسبقية الوصول</small></div></section>`).join('')}</div>`;
+    if (fOn && !body.includes('<section')) body = emptyBox('لا توجد وحدات بحالة «' + fT + '»' + (flSel ? ' في ' + floorName(flSel) : '') + '.');
   } else {
     const bi = cmp ? new Map(p.blds.map((b, i) => [b.id, i])) : null;
     const rows = (flSel ? [flSel] : fl).flatMap(f => sortU(g[f])).sort((a, b) => cmp ? (bi.get(a.bld) ?? 99) - (bi.get(b.bld) ?? 99) : 0).filter(u => uFilter === 'all' || ss.get(u.id).k === uFilter).map(u => { const s2 = ss.get(u.id), l = s2.l;
