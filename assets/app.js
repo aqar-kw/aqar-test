@@ -1497,7 +1497,8 @@ function renderTools() {
   const g = isGuard() || isSA(), n = g ? 0 : notifs().length, on = k => panelK === k ? ' on' : '';
   const ml = t => `<span class="ml">${t}</span>`;
   // على الجوال (كنظام الصرف): الإشعارات ثم زر ⋮ يفتح بقية الأدوات؛ وعلى الكمبيوتر تظهر كلها. «حسابي» في القائمة الجانبية لا في الشريط العلوي
-  $('#tools').innerHTML = (g ? '' : `<button type="button" class="tb-collect" data-act="go" data-id="collect">${svg(TI.cash, 20)}<span class="t">تحصيل سريع</span></button>
+  const supX = AU.sup ? `<button type="button" class="tb-supx" data-act="closeClient" title="${esc('أنت في بيانات «' + AU.sup.name + '» بإذن ' + SUP_LV[AU.sup.level][0] + '. اضغط للرجوع إلى لوحتك')}" aria-label="إغلاق بيانات العميل"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="t">إغلاق بيانات العميل</span></button>` : '';
+  $('#tools').innerHTML = supX + (g ? '' : `<button type="button" class="tb-collect" data-act="go" data-id="collect">${svg(TI.cash, 20)}<span class="t">تحصيل سريع</span></button>
     <button type="button" class="tb-ico${on('bell')}" data-act="panel" data-id="bell" title="الإشعارات" aria-label="الإشعارات">${svg(TI.bell, 22)}${n ? `<span class="tb-badge">${n > 99 ? '99+' : n}</span>` : ''}</button>`)
     + `<button type="button" class="tb-ico tb-more${tbMore ? ' on' : ''}" data-act="tbMore" title="أدوات أخرى" aria-label="أدوات أخرى" aria-expanded="${tbMore}">${svg(TI.kebab, 24)}</button>
     <div class="tb-more-p${tbMore ? ' open' : ''}">`
@@ -1533,8 +1534,7 @@ function renderBars() {
   // الجوال كنظام الصرف: «القائمة» أول عنصر (أقصى اليمين) لأن القائمة تنفتح من اليمين، والرجوع بزر رجوع الهاتف نفسه
   $('#mtabs').innerHTML = !u ? '' : mt('more', 'القائمة', TI.menu) + (isSA() ? mt('admin', 'لوحتي', ICON.chart) + mt('clients', 'العملاء', ICON.users) : isGuard() ? mt('collect', 'تحصيل سريع', TI.cash, 'main-t') : mt('home', 'الرئيسية', ICON.home) + mt('collect', 'تحصيل سريع', TI.cash, 'main-t') + mt('tenants', 'المستأجرون', ICON.users) + mt('leases', 'العقود', ICON.file));
   const back = u ? `<button type="button" class="btn f-back" data-act="back">${svg(TI.back, 18)}رجوع</button>` : '';
-  const supB = u && AU.sup ? `<button type="button" class="btn gold" data-act="closeClient" title="${esc('يغلق بيانات «' + AU.sup.name + '» ويرجع إلى لوحتك')}">إغلاق بيانات العميل</button>` : '';
-  const ctx = supB + (!u || isGuard() || isSA() ? '' : view === 'home' && !SY.ro ? '<button type="button" class="btn" data-act="addIn">+ سند قبض</button><button type="button" class="btn" data-act="addOut">+ سند صرف</button><button type="button" class="btn alt" data-act="addTenant">+ مستأجر جديد</button>' : '');
+  const ctx = (!u || isGuard() || isSA() ? '' : view === 'home' && !SY.ro ? '<button type="button" class="btn" data-act="addIn">+ سند قبض</button><button type="button" class="btn" data-act="addOut">+ سند صرف</button><button type="button" class="btn alt" data-act="addTenant">+ مستأجر جديد</button>' : '');
   // الجوال كنظام الصرف: أزرار الصفحة في سطر فوق أيقونات التنقل
   let ma = $('#mActs'); if (!ma) { ma = document.createElement('div'); ma.id = 'mActs'; ma.className = 'macts no-print'; document.body.appendChild(ma); }
   ma.innerHTML = ctx;
@@ -1654,7 +1654,6 @@ function setPageTitle() {
   let note = '';
   if (h) { const box = h.parentElement, sub = [...box.children].find(e => e !== h && e.classList.contains('mute') && !e.matches('a')); if (sub) { note = sub.textContent.trim(); sub.remove(); } }
   if (!note && inApp) note = VNOTE[view] || '';
-  if (inApp && AU.sup) note = 'أنت تطّلع على بيانات «' + AU.sup.name + '» بإذن الدعم الفني (' + SUP_LV[AU.sup.level][0] + ')، وكل فتح مسجل ويراه العميل.';
   // لا أزرار في الصف الفاتح: أزرار رأس الصفحة تنزل إلى الشريط السفلي على الكمبيوتر، وتبقى في الصفحة على الجوال
   const wide = !matchMedia('(max-width:900px)').matches;
   if (h) { const bar = h.closest('.bar'), hb = bar && [...bar.children].find(e => e.contains(h)); if (bar && hb && bar.parentElement === $('#main')) { const rest = [...bar.children].filter(e => e !== hb); if (rest.length) { const fa = wide ? $('#foot .f-acts') : $('#mActs'); rest.forEach(e => { (e.matches('.acts') ? [...e.children] : [e]).forEach(b => { if (b.matches('.btn,a.btn,label.btn')) fa && fa.appendChild(b); }); }); bar.remove(); $('#main').prepend(hb); hb.style.display = 'none'; } } }
