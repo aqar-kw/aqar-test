@@ -211,7 +211,7 @@ document.addEventListener('click', e => {
 const BTN_TIPS = { 'تحصيل سريع': 'ابحث عن المستأجر وسجّل ما دفعه واطبع الإيصال', 'تحصيل': 'سجّل سند قبض لهذا المستأجر', 'تجديد': 'جدّد العقد لمدة جديدة', '+ سند قبض': 'سجّل مبلغاً استلمته',
   '+ سند صرف': 'سجّل مبلغاً دفعته (صيانة، كهرباء، رواتب…)', '+ مستأجر جديد': 'بيانات المستأجر والوحدة والعقد والتحصيل في شاشة واحدة', 'رجوع': 'العودة للصفحة السابقة',
   'كشف العقار': 'كل ما دخل وخرج على هذا العقار لفترة تختارها', 'كشف حساب الوحدة': 'كل ما استُحق ودُفع على هذه الوحدة', 'طلب صيانة': 'سجّل عطلاً أو عملاً على الوحدة',
-  'تعديل الوحدة': 'غيّر رقم الوحدة أو نوعها أو إيجارها أو تفاصيلها', 'إعدادات الأدوار والوحدات': 'نسخ دور وتعديله دفعة واحدة وحذفه ودمج الوحدات', 'Excel': 'نزّل الجدول كما يظهر الآن ملف Excel',
+  'تعديل الوحدة': 'غيّر رقم الوحدة أو نوعها أو إيجارها أو تفاصيلها', 'إعدادات الأدوار والوحدات': 'نسخ دور وتعديله دفعة واحدة وحذفه ودمج الوحدات وتغيير طريقة الترقيم', 'طريقة الترقيم': 'أعد ترقيم وحدات العقار بطريقة أخرى (للعقار الذي لا عقود عليه)', 'Excel': 'نزّل الجدول كما يظهر الآن ملف Excel',
   'طباعة': 'اطبع الجدول كما يظهر الآن', 'نسخ': 'سند صرف جديد بنفس بيانات هذا السند وتاريخ اليوم', 'التفاصيل': 'افتح التفاصيل', 'حفظ نسخة احتياطية': 'نزّل ملفاً بكل بياناتك',
   'تنزيل نموذج الاستيراد': 'ملف Excel فارغ بقوائم منسدلة وتعليمات', 'استيراد من Excel': 'ارفع ملف النموذج بعد تعبئته', 'تصدير العقارات Excel': 'كل العقارات والوحدات والعقود السارية',
   '+ منح إذن': 'اسمح للدعم الفني بالاطلاع على بياناتك لمدة تختارها', 'إلغاء الإذن': 'أوقف إذن الدعم فوراً', '+ إضافة عقار': 'أضف عقاراً وتُنشأ وحداته تلقائياً' };
@@ -274,7 +274,7 @@ $('#frm').addEventListener('click', e => {
 function closeForm() { if ($('#dlg').open) $('#dlg').close(); formState = null; }
 
 /* ---------- نافذة التأكيد: لا يُسجَّل قبض أو صرف أو عقد أو إخلاء إلا بعد «تأكيد» ---------- */
-const OPS = { in: ['ok', 'سند قبض'], out: ['late', 'سند صرف'], lease: ['info', 'تأجير وحدة'], renew: ['info', 'تجديد عقد'], edit: ['info', 'تعديل عقد'], evict: ['vac', 'إخلاء وحدة'], void: ['late', 'إلغاء سند'], sec: ['late', 'الأمان'] };
+const OPS = { in: ['ok', 'سند قبض'], out: ['late', 'سند صرف'], lease: ['info', 'تأجير وحدة'], renew: ['info', 'تجديد عقد'], edit: ['info', 'تعديل عقد'], evict: ['vac', 'إخلاء وحدة'], void: ['late', 'إلغاء سند'], sec: ['late', 'الأمان'], renum: ['info', 'إعادة ترقيم الوحدات'] };
 let cOk = null;
 function confirmOp({ op, title, rows, amount, amountLabel, okText, onOk }) {
   const [c, t] = OPS[op]; cOk = onOk;
@@ -513,7 +513,8 @@ function copyFloor(pid, f) {
       for (let n = a; n <= b; n++) {
         if (String(n) === String(f)) continue;
         const tg = floorUnits(pid, String(n)), ex = new Set(propUnits(pid).map(u => String(u.no)).concat(out.map(u => String(u.no))));
-        src.forEach((s2, k) => { const base = { type: s2.type, rent: s2.rent ?? '', rooms: s2.rooms ?? '', area: s2.area ?? '' }; if (tg[k]) { out.push({ ...tg[k], ...base }); upd++; } else { let j = k + 1, no; do { no = String(n * 100 + j); j++; } while (ex.has(no)); ex.add(no); out.push({ id: uid(), propId: pid, no, floor: String(n), ...base }); made++; } });
+        const need = src.length - Math.min(tg.length, src.length), nos = need > 0 ? newFloorNos(pid, n, need, ex) : []; let q = 0;
+        src.forEach((s2, k) => { const base = { type: s2.type, rent: s2.rent ?? '', rooms: s2.rooms ?? '', area: s2.area ?? '' }; if (tg[k]) { out.push({ ...tg[k], ...base }); upd++; } else { const no = nos[q++]; if (no == null) return; const nu = { id: uid(), propId: pid, no, floor: String(n), ...base }; out.push(nu); S.units[nu.id] = nu; made++; } });
       }
       saveMany('units', out); toast('أُنشئت ' + made + ' وحدة وعُدّلت ' + upd);
     } });
@@ -525,7 +526,8 @@ function addFloor(pid) {
     onSave: v => {
       const c = Math.floor(num(v.count)); if (c < 1 || c > 60) return 'عدد الوحدات من 1 إلى 60';
       const f = v.floor, n = /^\d+$/.test(f) ? +f : null, ex = new Set(pu.map(u => String(u.no))), us = []; let j = 1;
-      while (us.length < c && j < 2000) { const no = n !== null && n > 0 ? String(n * 100 + j) : (v.type === 'محل' ? 'م' : f.replace(/^ال/, '').slice(0, 1)) + j; if (!ex.has(no)) us.push({ id: uid(), propId: pid, no, type: v.type, floor: f, rent: v.rent || '' }); j++; }
+      if (n !== null && n > 0 || isGnd(f) && numCfg(prop(pid)).gnd === 'in') { const nos = newFloorNos(pid, n || 0, c, ex); if (nos.length < c) return 'طريقة ترقيم العقار لا تكفي لهذا العدد (الحروف محدودة). غيّرها من «طريقة الترقيم»'; nos.forEach(no => us.push({ id: uid(), propId: pid, no, type: v.type, floor: f, rent: v.rent || '' })); }
+      else while (us.length < c && j < 2000) { const no = (v.type === 'محل' ? 'م' : f.replace(/^ال/, '').slice(0, 1)) + j; if (!ex.has(no)) us.push({ id: uid(), propId: pid, no, type: v.type, floor: f, rent: v.rent || '' }); j++; }
       saveMany('units', us); toast('تمت إضافة ' + us.length + ' وحدة');
     } });
 }
@@ -1638,11 +1640,102 @@ function vHome() {
   </div>`;
 }
 
+/* ---------- طرق ترقيم الوحدات (0.8.4): تُختار لكل عقار وتُحفظ في p.num ---------- */
+// s الطريقة، abc الحروف (ar/en)، start بداية التسلسل، pre بادئة، gnd الأرضي (own بترقيمه الخاص أ-01، in ضمن الطريقة)
+const NUMS = [
+  { v: 'f2', t: 'الدور ثم رقم الوحدة (خانتان)', ex: '101، 102 … 201، 202' },
+  { v: 'f3', t: 'الدور ثم رقم الوحدة (ثلاث خانات)', ex: '1001، 1002 … 2001، 2002' },
+  { v: 'seq', t: 'تسلسلي متصل عبر الأدوار', ex: '1 … 5 ثم 6 … 10' },
+  { v: 'dash', t: 'الدور - رقم الوحدة', ex: '1-1، 1-2 … 2-1، 2-2' },
+  { v: 'fl', t: 'الدور ثم حرف', ex: '1أ، 1ب … 2أ، 2ب' },
+  { v: 'lf', t: 'حرف الدور ثم رقم الوحدة', ex: 'أ1، أ2 … ب1، ب2' },
+  { v: 'let', t: 'حروف متصلة', ex: 'أ، ب، ج، د …' },
+  { v: 'oe', t: 'فردي لجهة وزوجي للجهة الأخرى', ex: '101، 103، 105 و102، 104، 106' },
+  { v: 'seqoe', t: 'تسلسلي فردي وزوجي للجهتين', ex: '1، 3، 5 و2، 4، 6 ثم 7، 9…' }];
+// أمثلة الطريقة بعلامة اتجاه يمين حول الفواصل حتى لا تنقلب الأرقام في الصفحة العربية
+const numEx = t => String(t).replace(/(، |… | و| ثم )/g, '\u200F$1\u200F');
+const NUM0 = { s: 'f2', abc: 'ar', start: 1, pre: '', gnd: 'own' };
+const ABC = { ar: 'أ ب ج د هـ و ز ح ط ي ك ل م ن س ع ف ص ق ر ش ت ث خ ذ ض ظ غ'.split(' '), en: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('') };
+const numCfg = p => ({ ...NUM0, ...((p && p.num) || {}) });
+const numLetters = c => ['fl', 'lf', 'let'].includes(c.s);
+const numSeq = c => ['seq', 'let', 'seqoe'].includes(c.s);
+const numName = c => { const m = NUMS.find(x => x.v === c.s) || NUMS[0]; return m.t + (numLetters(c) ? (c.abc === 'en' ? ' (A B C)' : ' (أ ب ج)') : '') + (['seq', 'seqoe'].includes(c.s) && +c.start > 1 ? '، يبدأ من ' + c.start : '') + (c.pre ? '، بادئة ' + c.pre : '') + (c.gnd === 'in' ? '، والأرضي ضمنها' : ''); };
+// رقم الوحدة: f رقم الدور (0 = الأرضي)، j ترتيبها في الدور، k ترتيبها في التسلسل المتصل (للتسلسلي والحروف المتصلة)
+// n عدد وحدات الدور (لطريقة الفردي والزوجي: النصف الأول فردي والثاني زوجي)
+function unitNo(c, f, j, k, n = 0) {
+  const h = Math.ceil((n || j) / 2), oe = j <= h ? 2 * j - 1 : 2 * (j - h);
+  const L = ABC[c.abc] || ABC.ar, G = f === 0, fc = G ? 'G' : String(f); let r;
+  switch (c.s) {
+    case 'f3': r = fc + String(j).padStart(3, '0'); break;
+    case 'seq': r = String(Math.max(0, Math.floor(+c.start || 1)) - 1 + k); break;
+    case 'dash': r = fc + '-' + j; break;
+    case 'fl': r = fc + (L[j - 1] || ''); if (!L[j - 1]) return null; break;
+    case 'lf': r = (G ? 'G' : L[f - 1]) + j; if (!G && !L[f - 1]) return null; break;
+    case 'let': if (!L[k - 1]) return null; r = L[k - 1]; break;
+    case 'oe': r = fc + String(oe).padStart(2, '0'); break;
+    case 'seqoe': r = String(Math.max(0, Math.floor(+c.start || 1)) - 1 + (k - j) + oe); break;
+    default: r = fc + String(j).padStart(2, '0');
+  }
+  return (c.pre || '') + r;
+}
+// أول خطأ في الترقيم (الحروف لا تكفي)
+function numErr(c, floors, per, total) {
+  const n = (ABC[c.abc] || ABC.ar).length;
+  if (c.s === 'fl' && per > n) return 'الحروف تكفي ' + n + ' وحدة في الدور، اختر طريقة أخرى';
+  if (c.s === 'lf' && floors > n) return 'الحروف تكفي ' + n + ' دوراً، اختر طريقة أخرى';
+  if (c.s === 'let' && total > n) return 'الحروف المتصلة تكفي ' + n + ' وحدة فقط، اختر طريقة أخرى';
+  return '';
+}
+const isGnd = f => ['الأرضي', 'أرضي'].includes(String(f ?? '').trim());
+// الترقيم الجديد لوحدات عقار موجود: الأدوار المرقمة (والأرضي إن كان ضمن الطريقة)، والفرعية تتبع أمها، والباقي كما هو
+function renumPlan(pid, c) {
+  const pu = propUnits(pid), byNo = (a, b) => String(a.no).localeCompare(String(b.no), 'ar', { numeric: true });
+  const main = pu.filter(u => !u.parentId && (/^\d+$/.test(String(u.floor ?? '')) && +u.floor > 0 || c.gnd === 'in' && isGnd(u.floor)));
+  const fk = u => isGnd(u.floor) ? 0 : +u.floor, fs = [...new Set(main.map(fk))].sort((a, b) => a - b);
+  const map = new Map(); let k = 0, err = '';
+  const reg = fs.filter(f => f > 0), mx = Math.max(0, ...fs.map(f => main.filter(u => fk(u) === f).length));
+  err = numErr(c, reg.length ? Math.max(...reg) : 0, mx, main.length);
+  if (err) return { err };
+  fs.forEach(f => { const fu = main.filter(u => fk(u) === f).sort(byNo); fu.forEach((u, i) => { k++; map.set(u.id, unitNo(c, f, i + 1, k, fu.length)); }); });
+  pu.filter(u => u.parentId && map.has(u.parentId)).forEach(u => { const pa = S.units[u.parentId], o = String(u.no), po = String(pa.no); map.set(u.id, o.startsWith(po) ? map.get(pa.id) + o.slice(po.length) : o); });
+  const all = pu.map(u => map.has(u.id) ? map.get(u.id) : String(u.no)), seen = new Set();
+  for (const x of all) { if (seen.has(x)) return { err: 'يتكرر الرقم ' + x + ' مع وحدة أخرى في العقار (مثل الأرضي أو السرداب)، اختر بادئة أو طريقة أخرى' }; seen.add(x); }
+  return { map, err: '' };
+}
+// أرقام وحدات دور جديد في عقار موجود حسب طريقته؛ التسلسلي والحروف المتصلة يكملان بعد آخر وحدة
+function newFloorNos(pid, f, count, ex) {
+  const c = numCfg(prop(pid)), out = [];
+  const base = numSeq(c) ? propUnits(pid).filter(u => !u.parentId && (/^\d+$/.test(String(u.floor ?? '')) && +u.floor > 0 || c.gnd === 'in' && isGnd(u.floor))).length : 0;
+  let j = 1, k = base + 1;
+  while (out.length < count && j < 2000) { const no = unitNo(c, f, j, k, count); if (no == null) break; if (!ex.has(no)) { out.push(no); ex.add(no); } j++; k++; }
+  return out;
+}
+function renumberProp(pid) {
+  const p = prop(pid); if (!p) return; const c = numCfg(p);
+  const leased = propUnits(pid).filter(u => L('leases').some(l => l.unitId === u.id));
+  if (leased.length) { toast('على ' + leased.length + ' وحدة عقود مسجلة، فلا يُعاد ترقيم العقار. عدّل رقم أي وحدة يدوياً من «تعديل الوحدة»'); return; }
+  openForm({ title: 'طريقة ترقيم الوحدات', values: c, saveText: 'معاينة الأرقام الجديدة', fields: [
+    { k: 's', label: 'الطريقة', type: 'select', opts: NUMS.map(x => ({ v: x.v, t: x.t + ': ' + numEx(x.ex) })), req: 1, full: 1 },
+    { k: 'abc', label: 'الحروف (للطرق التي فيها حروف)', type: 'select', opts: [{ v: 'ar', t: 'عربية: أ ب ج' }, { v: 'en', t: 'إنجليزية: A B C' }] }, { k: 'start', label: 'بداية التسلسل (للتسلسلي)', type: 'number' },
+    { k: 'gnd', label: 'الدور الأرضي', type: 'select', opts: [{ v: 'own', t: 'ترقيمه الخاص (أ-01، أ-02)' }, { v: 'in', t: 'ضمن نفس الطريقة' }] }, { k: 'pre', label: 'بادئة قبل كل رقم (اختياري)' },
+    { k: '_n', type: 'sep', label: 'الميزانين والسراديب والسطح والمواقف تبقى بأرقامها. الوحدات الفرعية تتبع رقم وحدتها الأم.' }],
+    onSave: v => { const nc = { s: v.s, abc: v.abc || 'ar', start: Math.max(0, Math.floor(+v.start || 1)), pre: (v.pre || '').trim().slice(0, 6), gnd: v.gnd || 'own' };
+      const r = renumPlan(pid, nc); if (r.err) return r.err;
+      const pu = propUnits(pid), fl = [...new Set(pu.filter(u => r.map.has(u.id) && !u.parentId).map(u => String(u.floor)))].sort((a, b) => floorRank(a) - floorRank(b));
+      const ch = pu.filter(u => r.map.get(u.id) != null && r.map.get(u.id) !== String(u.no));
+      const rows = fl.slice(0, 6).map(f => { const us = floorUnits(pid, f).filter(u => r.map.has(u.id) && !u.parentId); return [floorName(f), us.slice(0, 6).map(u => r.map.get(u.id)).join('، ') + (us.length > 6 ? ' …' : '')]; });
+      if (fl.length > 6) rows.push(['…', 'و' + (fl.length - 6) + ' أدوار أخرى']);
+      closeForm();
+      confirmOp({ op: 'renum', title: 'إعادة ترقيم ' + p.name, rows: [['الطريقة', numName(nc)], ...rows, ['الوحدات التي يتغير رقمها', ch.length + ' من ' + pu.length]], okText: 'تأكيد الترقيم',
+        onOk: () => { saveMany('units', ch.map(u => ({ ...u, no: r.map.get(u.id) }))); save('props', { ...S.props[pid], num: nc }); toast('أُعيد ترقيم ' + ch.length + ' وحدة'); } });
+      return 'wait'; } });
+}
+
 /* ---------- إضافة عقار ---------- */
 // كل دور فيه قائمة أنواع: { type نوع، desc وصف (كبيرة/صغيرة)، n العدد، rent الإيجار، det التفاصيل }
 const T0 = (type, n, rent = '') => ({ type, desc: '', n, rent, det: {} });
 const addS = { name: '', ptype: 'inv', gov: '', area: '', block: '', street: '', avenue: '', plot: '', paci: '', floors: 5, types: [T0('شقة', 4)],
-  ground: [T0('محل', 0)], basements: [], mezz: [], roof: 'none', roofN: 1, roofTypes: [T0('ملحق', 1)], outPk: 'none', outN: 0, outRent: '' };
+  ground: [T0('محل', 0)], basements: [], mezz: [], roof: 'none', roofN: 1, roofTypes: [T0('ملحق', 1)], outPk: 'none', outN: 0, outRent: '', num: { ...NUM0 } };
 const utOpts = cur => [...new Set([cur, ...UTYPES.filter(t => !['موقف', 'غرفة حارس', 'سرداب'].includes(t))].filter(Boolean))];
 // تفاصيل الوحدة: تُكتب مرة واحدة للنوع وتُنسخ لكل وحداته
 const YN = ['نعم', 'لا'];
@@ -1673,9 +1766,11 @@ function planUnits() {
     us.push({ no: no(j), type: t.type || pt.unit, floor, rent: t.rent || '', ...(t.desc ? { desc: t.desc.trim() } : {}), ...d, ...(ti ? { alt: ti } : {}) }); } }); return us; };
   if (addS.roof === 'guard' && addS.roofN > 0) F.push(['R', mk('R', addS.roofN, j => 'ر-' + p2(j), 'غرفة حارس', { svc: true })]);
   if (addS.roof === 'annex') { const us = mkT('R', addS.roofTypes, j => 'ر-' + p2(j)); if (us.length) F.push(['R', us]); }
-  for (let f = addS.floors; f >= 1; f--) F.push([String(f), mkT(String(f), addS.types, j => String(f * 100 + j))]);
+  // الترقيم حسب الطريقة المختارة (addS.num)؛ التسلسل المتصل يبدأ من الأرضي إن كان ضمنها ثم الدور 1 صعوداً
+  const nc = { ...NUM0, ...addS.num }, gIn = nc.gnd === 'in', gN = addS.ground.reduce((a, t) => a + (+t.n || 0), 0), kb = f => (gIn ? gN : 0) + (f - 1) * addS.per;
+  for (let f = addS.floors; f >= 1; f--) F.push([String(f), mkT(String(f), addS.types, j => unitNo(nc, f, j, kb(f) + j, addS.per) ?? '؟')]);
   for (let k = addS.mezz.length; k >= 1; k--) { const us = mkT('M' + k, addS.mezz[k - 1].types, j => 'م' + k + '-' + p2(j)); if (us.length) F.push(['M' + k, us]); }
-  { const us = mkT('الأرضي', addS.ground, j => 'أ-' + p2(j)); if (us.length) F.push(['الأرضي', us]); }
+  { const us = mkT('الأرضي', addS.ground, j => gIn ? unitNo(nc, 0, j, j, gN) ?? '؟' : 'أ-' + p2(j)); if (us.length) F.push(['الأرضي', us]); }
   addS.basements.forEach((b, i) => { const k = i + 1, loc = 'B' + k;
     if (b.type !== 'park') { const us = mkT(loc, b.types, j => 'س' + k + '-' + p2(j)); if (us.length) F.push([loc, us]); return; }
     if (!(b.n > 0)) return;
@@ -1687,6 +1782,13 @@ function planUnits() {
   }
   return { F, shared };
 }
+// خطأ ترقيم نموذج الإضافة: الحروف لا تكفي أو رقم مكرر
+function addNumErr() {
+  const nc = { ...NUM0, ...addS.num }, gN = nc.gnd === 'in' ? addS.ground.reduce((a, t) => a + (+t.n || 0), 0) : 0;
+  const e = numErr(nc, addS.floors, Math.max(addS.per, gN), addS.floors * addS.per + gN); if (e) return e;
+  const seen = new Set(); for (const u of planUnits().F.flatMap(r => r[1])) { if (seen.has(u.no)) return 'يتكرر الرقم ' + u.no + '، غيّر الطريقة أو أضف بادئة'; seen.add(u.no); }
+  return '';
+}
 function addPreview() {
   const pt = PTYPES[addS.ptype], { F } = planUnits(), cols = addS.per || 4;
   const total = F.reduce((a, r) => a + r[1].length, 0);
@@ -1694,7 +1796,7 @@ function addPreview() {
   const rows = []; F.forEach(r => { if (/^\d+$/.test(r[0]) && !shownReg.has(r[0])) { if (!rows.some(x => x[0] === '…')) rows.push(['…', []]); return; } rows.push(r); });
   const addr = [addS.gov, addS.area, addS.block && 'قطعة ' + addS.block].filter(Boolean).join(' · ');
   return `<div class="pcard prev" style="--hc:${pt.color}"><div class="phead"><div style="display:flex;align-items:center;gap:10px">${svg(PI[pt.icon], 30)}<div><span class="pt">${esc(addS.name || 'اسم العقار')}</span><span class="ps">${esc(pt.t)}${addr ? ' · ' + esc(addr) : ''}</span></div></div><div class="pn"><b>${total}</b><small>وحدة</small></div></div>
-  <div class="pad"><div class="mute" style="font-size:var(--fs-label)">هكذا ستظهر الأدوار والوحدات بأرقامها تلقائياً:</div>
+  <div class="pad"><div class="mute" style="font-size:var(--fs-label)">هكذا ستظهر الأدوار والوحدات بأرقامها تلقائياً (${esc(numName({ ...NUM0, ...addS.num }))}):</div>${addNumErr() ? `<div class="err" style="margin-top:6px">${esc(addNumErr())}</div>` : ''}
   ${addS.floors > 0 && addS.types.length > 1 ? `<div class="plg">${addS.types.map((t, i) => `<span class="${i ? 'alt' + Math.min(i, 3) : ''}"><i></i>${esc(utName(t))} ${t.n}</span>`).join('')}</div>` : ''}
   ${rows.map(([f, us, note]) => `<div class="prow"><span class="pl">${esc(f === '…' ? '…' : floorName(f))}</span>${note ? `<span class="mute" style="font-size:var(--fs-hint)">${esc(note)}</span>` : `<div class="pu" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${us.map(u => `<span class="${u.pk ? 'pk' : ''}${u.alt ? ' alt' + Math.min(u.alt, 3) : ''}" title="${esc(utName(u))}">${esc(u.no)}</span>`).join('')}</div>`}</div>`).join('')}
   <p style="margin:10px 0 0;font-size:var(--fs-hint)">${st('vac', 'شاغرة')} <span class="mute">كل الوحدات تبدأ شاغرة حتى تسجيل عقد عليها. المواقف المخصصة تُربط بالوحدات بالترتيب ويمكن تعديل الربط لاحقاً.</span></p></div></div>`;
@@ -1741,9 +1843,18 @@ function vAdd() {
     ${stp('baseN', 'السراديب', 'من 0 إلى 3', 3)}
     <b class="sec">2. الوحدات في كل دور <span style="font-weight:400;font-size:var(--fs-label)">(النوع والعدد والإيجار، والتفاصيل مرة واحدة لكل نوع)</span></b>
     <div class="fgrid">${tRows}${mRows}${gRows}${bRows}${rRows}${oRow}</div>
+    <b class="sec">3. طريقة ترقيم الوحدات <span style="font-weight:400;font-size:var(--fs-label)">(كما هي مكتوبة على أبواب العقار، ويمكن تعديل رقم أي وحدة لاحقاً)</span></b>
+    ${numPicker()}
     <div class="err" id="addErr"></div>
     <div class="acts"><button type="submit" class="btn" style="height:48px">حفظ وإنشاء <span id="addTotal">${planUnits().F.reduce((a, r) => a + r[1].length, 0)}</span> وحدة</button></div>
   </form><section id="addPrev">${addPreview()}</section></div>`;
+}
+function numPicker() {
+  const c = addS.num;
+  return `<div class="numsel" role="radiogroup" aria-label="طريقة الترقيم">${NUMS.map(x => `<button type="button" role="radio" aria-checked="${c.s === x.v}" data-act="numS" data-id="${x.v}" class="${c.s === x.v ? 'on' : ''}"><b>${esc(x.t)}</b><small>${esc(numEx(c.abc === 'en' ? x.ex.replace(/[أبجد]/g, ch => ({ 'أ': 'A', 'ب': 'B', 'ج': 'C', 'د': 'D' })[ch]) : x.ex))}</small></button>`).join('')}</div>
+    <div class="two">${numLetters(c) ? `<label class="field">${lab('الحروف')}<select data-bind="num.abc">${opts([{ v: 'ar', t: 'عربية: أ ب ج' }, { v: 'en', t: 'إنجليزية: A B C' }], c.abc)}</select></label>` : ''}${['seq', 'seqoe'].includes(c.s) ? `<label class="field">${lab('يبدأ التسلسل من')}<input type="number" min="0" inputmode="numeric" data-bind="num.start" data-txt="1" value="${esc(c.start)}"></label>` : ''}
+    <label class="field">${lab('الدور الأرضي')}<select data-bind="num.gnd">${opts([{ v: 'own', t: 'ترقيمه الخاص (أ-01، أ-02)' }, { v: 'in', t: 'ضمن نفس الطريقة' }], c.gnd)}</select></label>
+    <label class="field">${lab('بادئة قبل كل رقم (اختياري)')}<input data-bind="num.pre" data-txt="1" maxlength="6" value="${esc(c.pre)}" placeholder="مثل: ش أو A-"></label></div>`;
 }
 function refreshAdd() { const p = $('#addPrev'); if (p) p.innerHTML = addPreview(); const t = $('#addTotal'); if (t) t.textContent = planUnits().F.reduce((a, r) => a + r[1].length, 0); }
 function setCount(k, v) {
@@ -1760,6 +1871,7 @@ function createProp() {
   if (addS.floors > 0 && addS.per < 1) return err('اكتب عدد الوحدات في كل دور');
   if (addS.types.some(t => !t.type)) return err('اختر نوع كل وحدة في الدور المتكرر');
   if (L('props').some(p => p.name === addS.name.trim())) return err('يوجد عقار بنفس الاسم');
+  { const ne = addNumErr(); if (ne) return err(ne); }
   const { F, shared } = planUnits(); const plan = F.flatMap(r => r[1]);
   if (!plan.length) return err('اكتب عدد الأدوار والوحدات');
   if (plan.length > 3000) return err('عدد الوحدات كبير جداً');
@@ -1770,7 +1882,8 @@ function createProp() {
   const assigned = us.filter(u => u.pk === 'assigned'); let extra = 0;
   assigned.forEach((u, i) => { if (homes[i]) u.link = homes[i].id; else { u.pk = 'rent'; extra++; } });
   const info = {}; ['ptype', 'gov', 'area', 'block', 'street', 'avenue', 'plot', 'paci'].forEach(k => info[k] = addS[k]);
-  S.props[pid] = { ...info, id: pid, name: addS.name.trim(), cat: pt.t, sharedParking: shared };
+  const nc = { ...NUM0, ...addS.num, start: Math.max(0, Math.floor(+addS.num.start || 1)), pre: String(addS.num.pre || '').trim().slice(0, 6) };
+  S.props[pid] = { ...info, id: pid, name: addS.name.trim(), cat: pt.t, sharedParking: shared, num: nc };
   us.forEach(u => S.units[u.id] = u); C = null; persist();
   Object.assign(addS, { name: '', block: '', street: '', avenue: '', plot: '', paci: '', outRent: '' }); detOpen.clear();
   toast('تم إنشاء العقار و' + us.length + ' وحدة' + (extra ? '، و' + extra + ' موقف زائد عن الوحدات صار للإيجار' : '')); go('p-' + pid);
@@ -1804,7 +1917,7 @@ function tabFloors(p, s) {
   if (flSel && !g[flSel]) flSel = '';
   const flPick = fl.length > 1 ? `<select id="flPick" class="fbtn fl-pick${flSel ? ' on' : ''}" aria-label="الدور"><option value="">الدور: الكل</option>${fl.map(f => `<option value="${esc(f)}"${flSel === f ? ' selected' : ''}>${esc(floorName(f))}</option>`).join('')}</select>` : '';
   const filters = `<div class="filters" role="group" aria-label="تصفية">${F.map(([k, t, c, n]) => `<button class="fbtn c-${c}${uFilter === k ? ' on' : ''}" data-act="uf" data-id="${k}">${st(c, t)} ${n}</button>`).join('')}</div>`;
-  const tools = `<div class="acts">${fEdit ? `<button class="btn alt" data-act="addFloor" data-id="${esc(p.id)}">إضافة دور</button><button class="btn alt" data-act="addUnit" data-id="${esc(p.id)}">إضافة وحدة</button>` : ''}<button class="btn ${fEdit ? '' : 'alt'}" data-act="fEdit">${fEdit ? 'إنهاء الإعدادات' : 'إعدادات الأدوار والوحدات'}</button></div>`;
+  const tools = `<div class="acts">${fEdit ? `<button class="btn alt" data-act="addFloor" data-id="${esc(p.id)}">إضافة دور</button><button class="btn alt" data-act="addUnit" data-id="${esc(p.id)}">إضافة وحدة</button><button class="btn alt" data-act="renum" data-id="${esc(p.id)}">طريقة الترقيم</button>` : ''}<button class="btn ${fEdit ? '' : 'alt'}" data-act="fEdit">${fEdit ? 'إنهاء الإعدادات' : 'إعدادات الأدوار والوحدات'}</button></div>`;
   const shared = (p.sharedParking || []).filter(x => x.n > 0), shOf = f => shared.filter(x => String(x.loc) === String(f)).reduce((a, x) => a + num(x.n), 0);
   const note = (fEdit ? '<p class="note">وضع الإعدادات: من أزرار كل دور تعدّل وحداته دفعة واحدة أو تنسخه لأدوار أخرى أو تضيف وحدة، ومن تفاصيل الوحدة تدمجها أو تحذفها.</p>' : '');
   if (!fl.length) return `<div class="bar fbar">${filters}<div class="frow2">${tools}</div></div>${emptyBox('لا توجد وحدات بعد. أضف دوراً وحدد عدد وحداته.')}`;
@@ -1843,7 +1956,7 @@ function tabAcc(p) {
   <h2>آخر الحركات</h2>${txTable(tx.sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50))}`;
 }
 function tabInfo(p) {
-  const rows = [['اسم العقار', p.name], ['النوع', ptype(p).t + ' (' + ptype(p).sub + ')'], ['المحافظة', p.gov], ['المنطقة', p.area], ['القطعة', p.block], ['الشارع', p.street], ['الجادة', p.avenue], ['رقم العقار', p.plot], ['الرقم الآلي (PACI)', p.paci], ['المالك', p.owner], ['المواقف المشتركة', (p.sharedParking || []).filter(x => x.n > 0).map(x => x.n + ' موقف بأسبقية الوصول في ' + floorName(x.loc)).join('، ')], ['ملاحظات', p.notes]].filter(r => r[1]);
+  const rows = [['اسم العقار', p.name], ['النوع', ptype(p).t + ' (' + ptype(p).sub + ')'], ['المحافظة', p.gov], ['المنطقة', p.area], ['القطعة', p.block], ['الشارع', p.street], ['الجادة', p.avenue], ['رقم العقار', p.plot], ['الرقم الآلي (PACI)', p.paci], ['المالك', p.owner], ['طريقة ترقيم الوحدات', numName(numCfg(p))], ['المواقف المشتركة', (p.sharedParking || []).filter(x => x.n > 0).map(x => x.n + ' موقف بأسبقية الوصول في ' + floorName(x.loc)).join('، ')], ['ملاحظات', p.notes]].filter(r => r[1]);
   return `<div class="bar"><span></span><button class="btn" data-act="editProp" data-id="${esc(p.id)}">تعديل بيانات العقار</button></div><dl class="facts card pad" style="margin:0">${rows.map(r => `<div><dt>${r[0]}</dt><dd>${esc(r[1])}</dd></div>`).join('')}</dl>`;
 }
 
@@ -2182,7 +2295,8 @@ const GUIDE = [
   ['العقارات والوحدات', [
     ['صفحة العقار', 'اضغط بطاقة العقار في الرئيسية. ترى الأدوار وفي كل دور بطاقات الوحدات بلون حالتها: أخضر مؤجرة، أحمر متأخرة، برتقالي شاغرة، أزرق صيانة.'],
     ['تفاصيل الوحدة', 'اضغط الوحدة لفتح تفاصيلها: المستأجر والعقد والرصيد، وأزرار التحصيل والتأجير والكشف. التفاصيل (غرف، حمامات، مطبخ...) تتغير حسب نوع الوحدة.'],
-    ['تعديل دور كامل', 'من «إعدادات الأدوار والوحدات» داخل صفحة العقار تعدّل دوراً كاملاً دفعة واحدة أو تنسخه أو تحذفه.']]],
+    ['تعديل دور كامل', 'من «إعدادات الأدوار والوحدات» داخل صفحة العقار تعدّل دوراً كاملاً دفعة واحدة أو تنسخه أو تحذفه.'],
+    ['طريقة ترقيم الوحدات', 'عند إضافة العقار تختار الطريقة كما هي على أبواب العقار: الدور ثم رقم الوحدة (101 أو 1001)، أو تسلسلي متصل عبر الأدوار (1-5 ثم 6-10)، أو الدور - الوحدة (1-1)، أو الدور ثم حرف (1أ)، أو حرف الدور ثم رقم (أ1)، أو حروف متصلة (أ، ب)، مع بادئة اختيارية والأرضي ضمنها أو بترقيمه. لإعادة ترقيم عقار بلا عقود: «إعدادات الأدوار والوحدات» ثم «طريقة الترقيم». ورقم أي وحدة يُعدَّل يدوياً من «تعديل الوحدة».']]],
   ['المستأجرون والعقود', [
     ['مستأجر جديد', 'زر «+ مستأجر جديد» يجمع كل شيء في شاشة واحدة: بياناته، الوحدة، شروط العقد، وتحصيل التأمين وأول إيجار إن أردت. لو أغلقت النموذج قبل الحفظ تبقى مسودتك وتعود عند فتحه.'],
     ['بطاقة المستأجر', 'فيها كل إجراءاته: تحصيل، تجديد، كشف، إخلاء، تعديل.'],
@@ -2370,6 +2484,7 @@ document.addEventListener('click', e => {
     addUnit: () => editUnit(null, id), addUnitFloor: () => editUnit(null, id, a.dataset.floor), editUnit: () => editUnit(id), mergeUnit: () => mergeUnit(id),
     unit: () => unitDrawer(id), dspEdit: () => editDispute(id), dspEnd: () => endDispute(id), dMore: () => { const b = $('.dacts'); if (b) b.classList.toggle('open'); }, closeD: () => closeDrawer(), editProp: () => editProp(id),
     step: () => { const k = id, v = Math.max(0, Math.min(+a.dataset.max || 80, addS[k] + (+a.dataset.d))); if (setCount(k, v)) { render(); return; } const inp = $('#add_' + k); if (inp) inp.value = v; refreshAdd(); },
+    numS: () => { addS.num.s = id; render(); }, renum: () => renumberProp(id),
     addType: () => { const old = PTYPES[addS.ptype].unit; addS.ptype = id; const nu = PTYPES[id].unit; [addS.types, ...addS.mezz.map(m => m.types)].forEach(l => l.forEach(t => { if (t.type === old) t.type = nu; })); if (PTYPES[id].ground && !(+addS.ground[0].n)) { addS.ground[0].type = 'محل'; addS.ground[0].n = Math.max(2, addS.per); } render(); },
     addT: () => { const l = getPath(id), last = l[l.length - 1] || {}; l.push({ ...T0(last.type || 'شقة', 1), det: { ...(last.det || {}) } }); render(); },
     delT: () => { const l = getPath(id), i = +a.dataset.i; l.splice(i, 1); detOpen.clear(); render(); },
