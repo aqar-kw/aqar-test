@@ -827,3 +827,48 @@ small.fils{color:inherit !important;font-size:.78em !important;font-weight:inher
 .numsel button b{font-size:var(--fs-label)}
 .numsel button small{font-size:var(--fs-hint);color:var(--muted);font-weight:400}
 .numsel button.on{border-color:var(--accent);background:var(--sel)}
+
+/* ---------- المجمع (0.8.5) ---------- */
+.ptypes{grid-template-columns:repeat(3,minmax(0,1fr))}
+.bsel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.bsel button{min-height:56px;border-radius:6px;border:2px solid var(--line);background:var(--card);color:var(--text);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:8px 12px;text-align:right;font:inherit;cursor:pointer}
+.bsel button b{font-size:var(--fs-label)}
+.bsel button small{font-size:var(--fs-hint);color:var(--muted);font-weight:400}
+.bsel button.on{border-color:var(--accent);background:var(--sel)}
+.bsel.bsel-n{grid-template-columns:repeat(auto-fill,minmax(52px,1fr))}
+.bsel.bsel-n button{min-height:40px;align-items:center;padding:4px}
+.bnames{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.bnames label{display:flex;align-items:center;gap:6px;margin:0}
+.bnames label span{flex:0 0 22px;height:22px;border-radius:4px;background:var(--line);color:var(--muted);font-size:var(--fs-xs);display:flex;align-items:center;justify-content:center;font-weight:700}
+.bnames input{flex:1;min-width:0;height:40px}
+.bpick{display:flex;flex-direction:column;gap:8px;padding:10px;border:2px dashed var(--accent);border-radius:8px;background:var(--sel)}
+.bpick>span{font-weight:700;font-size:var(--fs-label)}
+.bpick .btn{align-self:flex-start}
+.pblds{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:6px;margin-top:8px}
+.pblds button{border:2px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);padding:6px 8px;display:flex;flex-direction:column;align-items:flex-start;gap:1px;font:inherit;text-align:right;cursor:pointer}
+.pblds button b{font-size:var(--fs-label)}
+.pblds button small{font-size:var(--fs-xs);color:var(--muted)}
+.pblds button.on{border-color:var(--hc,var(--accent));background:var(--sel)}
+.bcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-bottom:12px}
+.bcard{border:2px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);padding:10px 12px;display:flex;flex-direction:column;align-items:stretch;gap:8px;font:inherit;text-align:right;cursor:pointer}
+.bcard.on{border-color:var(--accent);background:var(--sel)}
+.bcard .bt{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.bcard .bt b{font-size:var(--fs-h3)}
+.bcard .bt small{font-size:var(--fs-hint);color:var(--muted)}
+.bcard .sbar{margin:0;height:8px}
+.bcard .bs{display:flex;gap:12px;flex-wrap:wrap;font-size:var(--fs-hint)}
+.bcard .bs span{display:inline-flex;align-items:center;gap:4px;color:var(--c);font-weight:700}
+.bcard .bs i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.bld-h{display:flex;align-items:baseline;gap:10px;margin:8px 0 0;font-size:var(--fs-h2)}
+.bld-h small{font-size:var(--fs-label);color:var(--muted);font-weight:400}
+.bld-h:first-child{margin-top:0}
+@media (max-width:700px){
+  .bcards{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px;margin-inline:-2px}
+  .bcard{flex:0 0 46%;scroll-snap-align:start;padding:8px 10px;gap:6px}
+  .bcard .bt{flex-direction:column;gap:0}
+  .bnames{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pblds{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+.bhint{font-size:var(--fs-hint);font-weight:400;display:block;margin-top:4px}
+.bsel.bsel-n{display:flex;flex-wrap:wrap}
+.bsel.bsel-n button{min-width:56px;padding:4px 14px;white-space:nowrap}
