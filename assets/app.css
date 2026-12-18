@@ -967,3 +967,27 @@ body.r-login #aqarAssistant{display:none}
 .tt-h{flex:0 0 auto;font-size:var(--fs-h2);font-weight:700;color:var(--ink-text);white-space:nowrap;margin-left:6px}
 @media screen{.tt-h-src{display:none!important}}
 @media (max-width:640px){.tt-h{flex-basis:100%;margin:0}}
+/* 0.9.6: توفير المساحة الطولية في الإعدادات وكل مكان فيه أزرار رفع: تلميح السحب في نفس سطر الأزرار، وشرح الأزرار سطر واحد (النص الكامل عند الوقوف عليه) */
+.dz-h{flex-basis:auto;order:9;margin:0;align-self:center}
+.ofc{gap:12px;align-items:center}
+.ofc-logo{width:64px;height:64px}
+.ofc-f{flex-direction:row;flex-wrap:wrap;align-items:flex-end;gap:8px}
+.ofc-f>label{flex:1 1 260px}
+.ofc-f>b{flex:1 1 100%}
+.ofc-f .acts{margin:0;flex:0 1 auto}
+.ofc-f input{height:40px;border:1px solid var(--line);border-radius:6px;padding:0 10px;background:var(--card);color:var(--text);font:inherit}
+.lh-empty{padding:8px}
+.xl-acts{gap:8px 12px}
+.xl-acts>div{gap:4px}
+.xl-acts small:not(.dz-h){display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;line-height:1.5}
+.ofc-f{min-width:0}
+.ofc-f>label{min-width:0}
+.xl-acts .dz-h{display:none}
+@media (max-width:640px){
+  .ofc{flex-wrap:nowrap;align-items:flex-start}
+  .ofc-f{flex:1 1 0}
+  .ofc-f>label{flex-basis:100%}
+  .ofc-f .acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;flex-basis:100%}
+  .ofc-f .acts .btn{min-width:0;width:100%}
+  .ofc-f .acts .dz-h{grid-column:1/-1}
+}

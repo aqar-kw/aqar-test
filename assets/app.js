@@ -1536,7 +1536,7 @@ function setPageTitle() {
   const wide = !matchMedia('(max-width:900px)').matches;
   if (h) { const bar = h.closest('.bar'), hb = bar && [...bar.children].find(e => e.contains(h)); if (bar && hb && bar.parentElement === $('#main')) { const rest = [...bar.children].filter(e => e !== hb); if (rest.length) { const fa = wide ? $('#foot .f-acts') : $('#mActs'); rest.forEach(e => { (e.matches('.acts') ? [...e.children] : [e]).forEach(b => { if (b.matches('.btn,a.btn,label.btn')) fa && fa.appendChild(b); }); }); bar.remove(); $('#main').prepend(hb); hb.style.display = 'none'; } } }
   // أزرار الصفحة والتبويبات (عقد جديد، طلب صيانة، سند قبض/صرف، كشف حساب، تعديل بيانات العقار) تنتقل للشريط السفلي كذلك، ولا يبقى فوق المحتوى إلا السطر النصي إن وُجد
-  if (inApp) [...$('#main').children].filter(e => e.matches('.bar:not(.fbar)') && !(h && e.contains(h))).forEach(bar => {
+  if (inApp) [...$('#main').children, ...$('#main').querySelectorAll(':scope>section>.bar.to-foot')].filter(e => e.matches('.bar:not(.fbar)') && !(h && e.contains(h))).forEach(bar => {
     const bs = [...bar.querySelectorAll(':scope>.btn,:scope>.acts>.btn')], fa = wide ? $('#foot .f-acts') : $('#mActs');
     if (!bs.length || !fa) return;
     bs.forEach(b => fa.appendChild(b)); bar.querySelectorAll(':scope>.acts').forEach(x => { if (!x.children.length) x.remove(); });
@@ -1573,7 +1573,7 @@ function officeSection() {
 function lhSection() {
   const o = office() || {};
   return `<section class="card pad"><h2 style="margin:0 0 6px">ترويسة الطباعة</h2>
-    <p class="mute" style="margin:0 0 10px">صورة عرضية بشعار المكتب وبياناته (مثل الورق الرسمي)، تظهر أعلى الإيصالات والكشوف وطباعة الجداول. الأنسب صورة بعرض 2000 وارتفاع 300 تقريباً.</p>
+    <p class="mute" style="margin:0 0 10px">صورة عرضية كالورق الرسمي تظهر أعلى الإيصالات والكشوف والجداول المطبوعة، والأنسب بمقاس 2000×300 تقريباً.</p>
     ${o.lh ? `<div class="lh-prev"><img src="${esc(o.lh)}" alt="الترويسة"></div>` : '<div class="lh-prev lh-empty">لا توجد ترويسة. تُطبع المستندات باسم المكتب فقط.</div>'}
     <div class="acts"><label class="btn alt">${o.lh ? 'تغيير الترويسة' : 'رفع ترويسة'}<input type="file" id="lhFile" accept="image/png,image/jpeg,image/webp" hidden></label>${o.lh ? '<button class="btn no" data-act="lhDel">حذف الترويسة</button>' : ''}<small class="dz-h">أو اسحب الصورة وأفلتها هنا</small></div></section>`;
 }
@@ -2434,34 +2434,49 @@ function statement() {
   ${Object.keys(cats).length ? `<h2 style="margin-top:16px">المصروفات حسب البند</h2>${Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="rowbar"><span>${esc(k)}</span><div class="track"><span style="width:${v / cm * 100}%"></span></div><span class="mute n">${kd(v)}</span></div>`).join('')}` : ''}<br>
   ${tableBox(['التاريخ', 'السند', 'البيان', 'الطرف', 'وارد', 'منصرف', 'الرصيد'], `<tr><td></td><td></td><td>رصيد أول المدة</td><td></td><td></td><td></td><td class="n">${kd(open)}</td></tr>${body}`, `<tfoot><tr><td></td><td></td><td>الإجمالي</td><td></td><td class="n">${kd(inT)}</td><td class="n">${kd(outT)}</td><td class="n">${kd(bal)}</td></tr></tfoot>`)}<p class="tafq-l">الرصيد: ${bal < 0 ? 'سالب ' : ''}${esc(tafq(bal))}</p></div>`;
 }
+let sTab = 'props';
 function vSettings() {
   const counts = COLS.map(c => L(c).length);
   const ps = L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-  return `<h1>الإعدادات</h1>
+  // الإعدادات بتبويبات في الشريط الداكن (كصفحة العقار)، وزر كل قسم في الشريط السفلي
+  const T = [['props', 'العقارات وExcel'], ...(isOwner() ? [['office', 'المكتب والترويسة']] : []), ...(isOwner() ? [['users', 'المستخدمون']] : []), ...(CLOUD && isOwner() && AU.org ? [['support', 'إذن الدعم الفني']] : []), ['backup', 'النسخ الاحتياطي'], ['about', 'عن الموقع']];
+  if (!T.some(t => t[0] === sTab)) sTab = 'props';
+  const tf = h => String(h).replace(/<div class="bar"><h2/g, '<div class="bar to-foot"><h2');
+  const sec = {
+    props: () => tf(`
   <section class="card pad"><div class="bar"><h2 style="margin:0">العقارات</h2><a class="btn gold" href="#add">+ إضافة عقار</a></div>
     ${ps.length ? `<div class="slist">${ps.map(p => `<div class="lrow"><a href="#p-${esc(p.id)}"><b>${esc(p.name)}</b> <span>· ${esc(ptype(p).t)} · ${propUnits(p.id).filter(indep).length} وحدة</span></a><button class="btn sm alt" data-act="editProp" data-id="${esc(p.id)}">بيانات العقار</button></div>`).join('')}</div>` : '<p style="margin:8px 0 0">لا توجد عقارات بعد.</p>'}
     ${isOwner() ? `<h3 class="fsep">ملفات Excel</h3><div class="xl-acts">
       <div><button class="btn alt" data-act="impTpl">تنزيل نموذج الاستيراد</button><small>ملف Excel فارغ بأوراق العقارات والوحدات والمستأجرين والعقود، وفيه التعليمات.</small></div>
       <div><a class="btn alt" href="#imp">استيراد من Excel</a><small>ارفع النموذج بعد تعبئته، وراجع كل صف قبل الحفظ.</small></div>
       <div><button class="btn alt" data-act="expProps">تصدير العقارات Excel</button><small>كل عقاراتك ووحداتها والعقود السارية، بنفس شكل النموذج.</small></div></div>` : ''}</section>
-  ${isOwner() ? officeSection() + lhSection() : ''}
-  ${CLOUD && isOwner() ? cloudUsersSection() : ''}
-  ${CLOUD && isOwner() && AU.org ? supportSection() : ''}
+`),
+    office: () => `  ${isOwner() ? officeSection() + lhSection() : ''}
+`,
+    users: () => tf(`  ${CLOUD && isOwner() ? cloudUsersSection() : ''}
   ${!CLOUD && isOwner() ? `<section class="card pad"><div class="bar"><h2 style="margin:0">المستخدمون والصلاحيات</h2><button class="btn" data-act="addUser">+ مستخدم</button></div>
     <p class="mute" style="margin:6px 0 10px">مالك النظام يرى كل شيء. الموظف يرى كل شيء عدا المستخدمين وحذف البيانات. الحارس أو المندوب يرى شاشة التحصيل السريع فقط، ولعقاراته المخصصة له فقط.</p>
     ${tableBox(['الاسم', 'الدور', 'العقارات المخصصة', 'الهاتف', ''], U.list.map(u => `<tr><td><b>${esc(u.name)}</b>${u.id === U.cur ? ' ' + st('ok', 'أنت') : ''}</td><td>${esc(ROLES[u.role] || '')}</td><td>${u.role === 'guard' ? esc((u.propIds || []).map(id => prop(id)?.name).filter(Boolean).join('، ') || '-') : '<span class="mute">كل العقارات</span>'}</td><td class="n"><bdi dir="ltr">${esc(u.phone || '')}</bdi></td><td><div class="acts"><button class="btn sm alt" data-act="editUser" data-id="${esc(u.id)}">تعديل</button>${u.id !== U.cur ? `<button class="btn sm alt" data-act="loginAs" data-id="${esc(u.id)}">الدخول باسمه</button>` : ''}</div></td></tr>`).join(''))}</section>` : ''}
-  ${showHours() ? `<section class="card pad"><h2>ساعات العمل على النظام</h2><p class="mute" style="margin:0 0 8px">تظهر لك وحدك بجانب رقم الإصدار. ${esc(workTip())}</p>
-    <div class="acts"><label class="field" style="flex-direction:row;align-items:center;gap:8px">تعديل يدوي (ساعات)<input id="workBase" type="text" inputmode="numeric" value="${workAdj() || ''}" style="width:100px"></label><button class="btn" data-act="saveWork">حفظ</button></div></section>` : ''}
-  <section class="card pad"><h2>النسخ الاحتياطي</h2>
+`),
+    support: () => tf(`  ${CLOUD && isOwner() && AU.org ? supportSection() : ''}
+`),
+    backup: () => `  <section class="card pad"><h2>النسخ الاحتياطي</h2>
     <p style="margin-top:0">${CLOUD ? 'بيانات العقارات في هذا الإصدار محفوظة في هذا الجهاز لكل منشأة على حدة، وتنتقل إلى قاعدة البيانات في الإصدار 0.8.0. إلى ذلك الحين احفظ نسخة احتياطية بانتظام.' : 'وضع محلي: البيانات محفوظة في هذا المتصفح فقط. احفظ نسخة احتياطية بانتظام.'}</p>
     <p style="margin:0 0 10px;font-weight:700">العقارات ${counts[0]} · الوحدات ${counts[1]} · المستأجرون ${counts[2]} · العقود ${counts[3]} · الحركات ${counts[4]}</p>
     <div class="xl-acts">
       <div><button class="btn" data-act="export">حفظ نسخة احتياطية</button><small>ينزّل ملفاً فيه كل بياناتك (العقارات والوحدات والمستأجرين والعقود والحركات والصيانة). احفظه في مكان آمن.</small></div>
-      <div><label class="btn alt" style="cursor:pointer">استرجاع نسخة احتياطية<input type="file" id="importFile" accept="application/json" hidden></label><small class="dz-h">أو اسحب الملف وأفلته هنا</small><small>يستبدل كل البيانات الحالية بما في ملف نسخة احتياطية حفظته سابقاً.</small></div>
+      <div><label class="btn alt" style="cursor:pointer" title="أو اسحب الملف وأفلته هنا">استرجاع نسخة احتياطية<input type="file" id="importFile" accept="application/json" hidden></label><small class="dz-h">أو اسحب الملف وأفلته هنا</small><small>يستبدل كل البيانات الحالية بما في ملف نسخة احتياطية حفظته سابقاً.</small></div>
       ${isOwner() && demoOk() && !hasDemo() ? '<div><button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button><small>للتجربة فقط: عقاران بوحداتهما ومستأجرون وحركات وهمية، كلها معلَّمة كتجريبية فتُحذف وحدها لاحقاً.</small></div>' : ''}
       ${isOwner() && hasDemo() ? '<div><button class="btn del" data-act="purgeDemo">حذف البيانات التجريبية</button><small>يحذف البيانات التجريبية وحدها، وما سُجل عليها من عقود وسندات وصيانة. بياناتك الحقيقية تبقى كما هي.</small></div>' : ''}
       ${isOwner() ? '<div><button class="btn del" data-act="wipe">حذف كل البيانات</button><small>يحذف كل البيانات من هذا الجهاز نهائياً. احفظ نسخة احتياطية قبله.</small></div>' : ''}</div></section>
-  <section class="card pad"><h2>عن الموقع</h2><p style="margin:0">الإصدار <b>${esc(CFG.version)}</b> · البيئة ${CFG.env === 'production' ? st('ok', 'إنتاج') : st('vac', 'تجربة')}</p></section>`;
+`,
+    about: () => `  <section class="card pad"><h2>عن الموقع</h2><p style="margin:0">الإصدار <b>${esc(CFG.version)}</b> · البيئة ${CFG.env === 'production' ? st('ok', 'إنتاج') : st('vac', 'تجربة')}</p></section>  ${showHours() ? `<section class="card pad"><h2>ساعات العمل على النظام</h2><p class="mute" style="margin:0 0 8px">تظهر لك وحدك بجانب رقم الإصدار. ${esc(workTip())}</p>
+    <div class="acts"><label class="field" style="flex-direction:row;align-items:center;gap:8px">تعديل يدوي (ساعات)<input id="workBase" type="text" inputmode="numeric" value="${workAdj() || ''}" style="width:100px"></label><button class="btn" data-act="saveWork">حفظ</button></div></section>` : ''}
+`
+  };
+  return `<h1>الإعدادات</h1>
+  <div class="tabs pg-tabs" role="tablist">${T.map(([k, t]) => `<button role="tab" aria-selected="${sTab === k}" class="${sTab === k ? 'on' : ''}" data-act="stab" data-id="${k}">${t}</button>`).join('')}</div>
+  ${sec[sTab]()}`;
 }
 
 /* ---------- الاستيراد والتصدير بـ Excel: العقارات والوحدات والمستأجرون والعقود ---------- */
@@ -2834,7 +2849,7 @@ if (window.ResizeObserver) new ResizeObserver(() => fitCards()).observe(document
 function render() {
   C = null;
   renderBars();
-  const y = scrollY; $('#main').innerHTML = (VIEWS[view] || vHome)(); enhanceTables($('#main')); setPageTitle(); fitCards(); scrollTo(0, y);
+  const y = scrollY; $('#main').innerHTML = (VIEWS[view] || vHome)(); enhanceTables($('#main')); setPageTitle(); fitCards(); $('#main').querySelectorAll('.xl-acts small:not(.dz-h)').forEach(x => x.title = x.textContent); scrollTo(0, y);
   if (!$('#tbPanel').hidden && panelK) $('#tbPanel').innerHTML = panelHtml(panelK);
 }
 function route() {
@@ -2917,7 +2932,7 @@ document.addEventListener('click', e => {
     qcPay: () => qcPay(id), qcNew: () => { qc = { ...QC0, method: qc.method, prop: qc.prop }; render(); const i = $('#qcQ'); if (i) i.focus(); },
     qcPrint: () => { const x = S.txns[id]; if (x && !x.printed) { S.txns[id] = { ...x, printed: stamp() }; persist(); } document.body.classList.add('p-rcpt'); print(); setTimeout(() => document.body.classList.remove('p-rcpt'), 500); },
     view: () => { VIEW = id; document.documentElement.setAttribute('data-view', id); try { localStorage.setItem('aqar_view', id); } catch (x) {} render(); },
-    openProp: () => go('p-' + id), tab: () => { pTab = id; render(); }, uf: () => { uFilter = id; render(); }, lf: () => { lF = id; render(); },
+    openProp: () => go('p-' + id), tab: () => { pTab = id; render(); }, stab: () => { sTab = id; render(); scrollTo(0, 0); }, uf: () => { uFilter = id; render(); }, lf: () => { lF = id; render(); },
     fEdit: () => { fEdit = !fEdit; render(); }, editFloor: () => editFloor(id, a.dataset.floor), copyFloor: () => copyFloor(id, a.dataset.floor), addFloor: () => addFloor(id),
     bldSel: () => { bldSel[id] = a.dataset.b; flSel = ''; render(); const on = $('.bcard.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, bldNames: () => bldNames(id), bldAdd: () => bldAdd(id),
     splitUnit: () => splitUnit(id), unsplitUnit: () => unsplitUnit(id), distUtil: () => distUtil(id), mCharge: () => maintCharge(id), leaseDoc: () => { closeDrawer(); ldId = id; go('leasedoc'); },
