@@ -1161,24 +1161,31 @@ async function loadSecLogs(force) {
 const tsTxt = t => { const d = new Date(t); return isNaN(d) ? '' : dmy(d.toISOString().slice(0, 10)) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const logRes = ok => ok ? st('ok', 'ناجح') : st('late', 'خاطئ');
 const logDev = r => esc(uaName(r.ua)) + (r.device && r.device === devId() ? ' <b>(هذا الجهاز)</b>' : '');
+let aTab = 'me';
 function vSecurity() {
-  if (!CLOUD) return `<h1>الأمان</h1><section class="card pad"><p style="margin:0">صفحة الأمان تعمل مع قاعدة البيانات.</p></section>`;
+  const u = me() || {};
+  // حسابي (0.10.3): تبويبان في الشريط الداكن، «بياناتي» و«الأمان»، وأزرار كل تبويب في الشريط السفلي
+  const T = [['me', 'بياناتي'], ...(CLOUD ? [['sec', 'الأمان']] : [])]; if (!T.some(t => t[0] === aTab)) aTab = 'me';
+  const tabs = `<div class="tabs pg-tabs" role="tablist">${T.map(([k, t]) => `<button role="tab" aria-selected="${aTab === k}" class="${aTab === k ? 'on' : ''}" data-act="atab" data-id="${k}">${t}</button>`).join('')}</div>`;
+  const inst = standalone() ? '' : `<button class="btn alt" data-act="installApp">تثبيت التطبيق</button>`;
+  const who = `<section class="card pad"><div class="bar to-foot"><h2 style="margin:0">${esc(u.name || '')}</h2>${isGuard() || isSA() ? '' : '<a class="btn alt" href="#settings">الإعدادات</a>'}${inst}</div>
+    <div class="facts sec-f"><div><small>الدور</small><b>${esc((isSA() ? 'صاحب النظام' : ROLES[u.role]) || '')}</b></div>${CLOUD && AU.org ? `<div><small>المنشأة</small><b>${esc(AU.org.name)}</b></div><div><small>الاشتراك</small><b>${orgLine()}</b></div>` : ''}</div>
+    ${CLOUD && AU.orgs && AU.orgs.length > 1 ? '<div class="acts" style="margin-top:10px"><button class="btn alt" data-act="switchOrg">تبديل المنشأة</button></div>' : ''}</section>`;
+  if (!CLOUD) return `<h1>حسابي</h1>${tabs}${who}`;
   const p = AU.prof || {}, em = realEmail(p.email), mgr = AU.org && AU.org.role === 'manager';
   if (!SECLOG.mine) setTimeout(() => loadSecLogs(), 0);
   const wait = '<p style="margin:0">جارٍ التحميل…</p>';
-  return `<h1>الأمان</h1>
-  <section class="card pad"><h2>بيانات الدخول</h2>
+  const me1 = `<section class="card pad"><div class="bar to-foot"><h2 style="margin:0">بيانات الدخول</h2><button class="btn" data-act="secEmail">${em ? 'تغيير البريد' : 'إضافة بريد'}</button><button class="btn alt" data-act="secPw">تغيير كلمة السر</button></div>
     <div class="facts sec-f"><div><small>رقم الجوال</small><b dir="ltr">+${esc(p.phone || '')}</b></div><div><small>البريد الإلكتروني</small><b dir="ltr">${em ? esc(em) : '—'}</b></div></div>
-    <p style="margin:10px 0">${em ? 'تدخل بالجوال أو بهذا البريد، وتستعيد كلمة السر برمز يصلك عليه.' : 'لم تُضف بريداً بعد. أضفه لتدخل به أيضاً، ولتستعيد كلمة السر بنفسك برمز يصلك عليه.'}${CFG.auth && CFG.auth.google ? ' وإن كان بريد Gmail تدخل به بزر Google.' : ''}</p>
-    <div class="acts"><button class="btn" data-act="secEmail">${em ? 'تغيير البريد' : 'إضافة بريد'}</button><button class="btn alt" data-act="secPw">تغيير كلمة السر</button></div></section>
-  <section class="card pad"><h2>الأجهزة والجلسات</h2>
+    <p style="margin:10px 0">${em ? 'تدخل بالجوال أو بهذا البريد، وتستعيد كلمة السر برمز يصلك عليه.' : 'لم تُضف بريداً بعد. أضفه لتدخل به أيضاً، ولتستعيد كلمة السر بنفسك برمز يصلك عليه.'}${CFG.auth && CFG.auth.google ? ' وإن كان بريد Gmail تدخل به بزر Google.' : ''}</p></section>`;
+  const sec = `<section class="card pad"><div class="bar to-foot"><h2 style="margin:0">الأجهزة والجلسات</h2><button class="btn no" data-act="secOutAll">خروج من كل الأجهزة</button></div>
     <p style="margin:0 0 10px">إن فقدت جهازاً أو شككت أن أحداً يعرف كلمة سرك: غيّر كلمة السر، ثم اخرج من كل الأجهزة.${SEC.idle ? ' يخرج النظام تلقائياً بعد ' + SEC.idle + ' دقيقة بلا نشاط.' : ''}</p>
-    <div class="acts"><button class="btn no" data-act="secOutAll">خروج من كل الأجهزة</button></div>
     <h3 class="fsep">آخر عمليات دخولك</h3>
     ${!SECLOG.mine ? wait : SECLOG.mine.length ? tableBox(['الوقت', 'النتيجة', 'الجهاز', 'العنوان'], SECLOG.mine.map(r => `<tr><td>${esc(tsTxt(r.at))}</td><td>${logRes(r.ok)}</td><td>${logDev(r)}</td><td dir="ltr">${esc(r.ip || '')}</td></tr>`).join(''), '', 'mylog') : '<p style="margin:0">لا توجد عمليات دخول مسجلة بعد. يبدأ السجل من الإصدار 0.8.1.</p>'}</section>
   ${mgr ? `<section class="card pad"><h2>سجل دخول مستخدمي المنشأة</h2><p style="margin:0 0 10px">كل محاولة دخول لمستخدمي «${esc(AU.org.name)}»، الناجحة والخاطئة.</p>
     ${!SECLOG.org ? wait : SECLOG.org.length ? tableBox(['الوقت', 'المستخدم', 'النتيجة', 'الجهاز', 'العنوان'], SECLOG.org.map(r => `<tr><td>${esc(tsTxt(r.at))}</td><td><b>${esc(r.full_name || '')}</b></td><td>${logRes(r.ok)}</td><td>${logDev(r)}</td><td dir="ltr">${esc(r.ip || '')}</td></tr>`).join(''), '', 'orglog') : '<p style="margin:0">لا توجد عمليات دخول مسجلة بعد.</p>'}</section>` : ''}
   ${isSA() ? secModeSection() : ''}`;
+  return `<h1>حسابي</h1>${tabs}${aTab === 'sec' ? sec : who + me1}`;
 }
 function secModeSection() {
   const prod = SEC.mode === 'prod';
@@ -1527,7 +1534,7 @@ function renderBars() {
   syncAssistant();
   const sup = CFG.support || {}, nums = sup.numbers || [];
   $('#nav').innerHTML = u ? `<div class="nav-list">${navItems().map(([k, t, ic]) => `<a href="#${k}" class="${navKey === k ? 'on' : ''}">${svg(ic)}${t}</a>`).join('')}${AST.webhook ? `<button type="button" class="nav-ast" data-act="assistant" title="اسأل المساعد عن أي خطوة في النظام">${svg(TI.chat)}المساعد الذكي</button>` : ''}</div>
-    <div class="nav-foot"><button type="button" class="nav-user" data-act="panel" data-id="acc" title="حسابي"><span class="tb-av">${esc(initial(u.name))}</span><span class="nav-uinfo"><span class="nav-uname">${esc(u.name)}</span><span class="nav-urole">${esc(ROLES[u.role] || '')}</span></span></button>
+    <div class="nav-foot"><a href="#security" class="nav-user${navKey === 'security' ? ' on' : ''}" title="حسابي"><span class="tb-av">${esc(initial(u.name))}</span><span class="nav-uinfo"><span class="nav-uname">${esc(u.name)}</span><span class="nav-urole">${esc(ROLES[u.role] || '')}</span></span></a>
     <button type="button" class="nav-out" data-act="logout" title="خروج">${svg(TI.out)}خروج</button></div>
     <div class="nav-ver" title="${esc(showHours() ? workTip() : '')}">${verHtml()}${nums.length ? `<div class="nav-sup">${esc(sup.label || 'للدعم الفني')}: ${nums.map(n => `<a href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' ')}</div>` : ''}</div>` : '';
   const mt = (k, t, ic, cls = '') => `<button type="button" class="mtab ${cls}${navKey === k ? ' on' : ''}" data-act="${k === 'more' ? 'more' : 'go'}" data-id="${k}">${cls ? `<span class="c">${svg(ic, 24)}</span>` : svg(ic, 22)}${t}</button>`;
@@ -3077,7 +3084,7 @@ document.addEventListener('click', e => {
     qcPay: () => qcPay(id), qcNew: () => { qc = { ...QC0, method: qc.method, prop: qc.prop }; render(); const i = $('#qcQ'); if (i) i.focus(); },
     qcPrint: () => { const x = S.txns[id]; if (x && !x.printed) { S.txns[id] = { ...x, printed: stamp() }; persist(); } document.body.classList.add('p-rcpt'); print(); setTimeout(() => document.body.classList.remove('p-rcpt'), 500); },
     view: () => { VIEW = id; document.documentElement.setAttribute('data-view', id); try { localStorage.setItem('aqar_view', id); } catch (x) {} render(); },
-    openProp: () => go('p-' + id), tab: () => { pTab = id; render(); }, stab: () => { sTab = id; render(); scrollTo(0, 0); }, uf: () => { uFilter = id; render(); }, lf: () => { lF = id; render(); },
+    openProp: () => go('p-' + id), tab: () => { pTab = id; render(); }, stab: () => { sTab = id; render(); scrollTo(0, 0); }, atab: () => { aTab = id; render(); scrollTo(0, 0); }, uf: () => { uFilter = id; render(); }, lf: () => { lF = id; render(); },
     fEdit: () => { fEdit = !fEdit; render(); }, editFloor: () => editFloor(id, a.dataset.floor), copyFloor: () => copyFloor(id, a.dataset.floor), addFloor: () => addFloor(id),
     bldSel: () => { bldSel[id] = a.dataset.b; flSel = ''; render(); const on = $('.bcard.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, bldNames: () => bldNames(id), bldAdd: () => bldAdd(id),
     splitUnit: () => splitUnit(id), unsplitUnit: () => unsplitUnit(id), distUtil: () => distUtil(id), mCharge: () => maintCharge(id), leaseDoc: () => { closeDrawer(); ldId = id; go('leasedoc'); },
