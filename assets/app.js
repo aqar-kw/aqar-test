@@ -1649,6 +1649,9 @@ function enhanceTables(root) {
     bar.innerHTML = `<input type="search" class="tt-q" placeholder="بحث في الجدول" value="${esc(stt.q)}" aria-label="بحث في الجدول">`
       + filt.map(f => `<select class="tt-f" data-k="${f.k}" aria-label="${esc(f.h)}"><option value="">${esc(f.h)}: الكل</option>${f.vs.map(v => `<option${stt.f[f.k] === v ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`).join('')
       + `<span class="tt-n"></span><button type="button" class="btn sm alt tt-c" title="إظهار أو إخفاء أعمدة الجدول">${svg(TI.cols || TI.print, 16)}الأعمدة</button><button type="button" class="btn sm alt tt-x" title="تصدير Excel">${svg(TI.xls || TI.print, 16)}Excel</button><button type="button" class="btn sm alt tt-p" title="طباعة الجدول">${svg(TI.print, 16)}طباعة</button>`;
+    // عنوان الجدول (h2/h3 قبله مباشرة) ينتقل إلى سطر البحث نفسه في أقصى اليمين، ويبقى الأصلي للطباعة فقط
+    const hd = box.previousElementSibling;
+    if (hd && /^H[23]$/.test(hd.tagName) && !hd.querySelector('button,a,input,select')) { const t = document.createElement('span'); t.className = 'tt-h'; t.textContent = hd.textContent.trim(); bar.prepend(t); hd.classList.add('tt-h-src'); }
     box.parentNode.insertBefore(bar, box);
     const apply = () => {
       const q = nz(stt.q);

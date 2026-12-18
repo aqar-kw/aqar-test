@@ -963,3 +963,7 @@ body.r-login #aqarAssistant{display:none}
 .btn{flex-shrink:0;white-space:nowrap}
 /* 0.9.2: بطاقات الوحدات لا تضيق عن 132 بكسل؛ إن ضاق المكان (شاشة صغيرة أو تكبير المتصفح) تنزل لصفوف متساوية داخل إطار الدور (8 تصير 4+4) بدل أن تنضغط وتُقطع بياناتها. العدد --pc تحسبه fitCards في app.js */
 @media (min-width:701px){.ucards{grid-template-columns:repeat(var(--pc,var(--per,5)),minmax(0,1fr))}}
+/* 0.9.4: عنوان الجدول في سطر البحث والفلاتر (أقصى اليمين)، والبحث يصغر بقدره. على الجوال يبقى العنوان فوق في سطر وحده */
+.tt-h{flex:0 0 auto;font-size:var(--fs-h2);font-weight:700;color:var(--ink-text);white-space:nowrap;margin-left:6px}
+@media screen{.tt-h-src{display:none!important}}
+@media (max-width:640px){.tt-h{flex-basis:100%;margin:0}}
