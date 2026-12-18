@@ -1,0 +1,69 @@
+-- اختبار عزل جدول السجلات (006) على قاعدة تجريبية: psql -f supabase/test_records.sql
+-- المتوقع مكتوب في كل سطر === ، ولا يُشغَّل على القاعدة الفعلية.
+\set ON_ERROR_STOP 0
+insert into auth.users values
+ ('00000000-0000-0000-0000-0000000000a1','a@x'),('00000000-0000-0000-0000-0000000000b1','b@x'),
+ ('00000000-0000-0000-0000-0000000000c1','g@x'),('00000000-0000-0000-0000-0000000000d1','s@x'),
+ ('00000000-0000-0000-0000-0000000000e1','v@x');
+insert into public.profiles(id,is_super_admin) values ('00000000-0000-0000-0000-0000000000d1',true);
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false);
+select public.create_org('مكتب أ','office') as org1 \gset
+insert into public.records(org_id,col,id,prop_id,data) values
+ (:'org1','props','p1','p1','{"id":"p1","name":"عمارة 1"}'),(:'org1','props','p2','p2','{"id":"p2","name":"عمارة 2"}'),
+ (:'org1','units','u1','p1','{"id":"u1"}'),(:'org1','txns','t1','p1','{"id":"t1","photo":"data:x"}'),
+ (:'org1','txns','t2','p2','{"id":"t2"}'),(:'org1','tenants','n1',null,'{"id":"n1"}');
+reset role;
+insert into public.memberships(org_id,user_id,role,prop_ids) values (:'org1','00000000-0000-0000-0000-0000000000c1','guard','{}'),(:'org1','00000000-0000-0000-0000-0000000000e1','viewer','{}');
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000b1',false);
+select public.create_org('مالك ب') as org2 \gset
+\echo === B sees org1 records (expect 0)
+select count(*) from public.records where org_id=:'org1';
+\echo === B inserts into org1 (expect RLS error)
+insert into public.records(org_id,col,id,data) values (:'org1','props','x','{}');
+\echo === B updates/deletes org1 (expect UPDATE 0 / DELETE 0)
+update public.records set data='{}' where org_id=:'org1';
+delete from public.records where org_id=:'org1';
+\echo === B moves own record into org1 (expect error)
+insert into public.records(org_id,col,id,data) values (:'org2','props','b1','{}');
+update public.records set org_id=:'org1' where id='b1';
+\echo === super admin without grant sees (expect 0), counts work (expect 2 orgs rows)
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000d1',false);
+select count(*) from public.records;
+select count(*) from public.org_counts();
+\echo === super admin log_support_open without grant (expect error)
+select public.log_support_open(:'org1');
+\echo === A grants view
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false);
+insert into public.support_grants(org_id,level,ends_at) values (:'org1','view',now()+interval '1 day');
+\echo === SA with view: sees 6, log ok, update fails (UPDATE 0), delete 0
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000d1',false);
+select count(*) from public.records;
+select public.log_support_open(:'org1');
+update public.records set data='{"x":1}' where org_id=:'org1' and id='p1';
+delete from public.records where org_id=:'org1';
+\echo === A upgrades to edit: SA updates (UPDATE 1), delete (DELETE 0)
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false);
+update public.support_grants set level='edit' where org_id=:'org1';
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000d1',false);
+update public.records set data='{"id":"p1","name":"معدل"}' where org_id=:'org1' and id='p1';
+delete from public.records where org_id=:'org1' and id='t2';
+\echo === A revokes: SA sees 0
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false);
+update public.support_grants set revoked_at=now() where org_id=:'org1';
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000d1',false);
+select count(*) from public.records;
+\echo === guard with no props: sees tenants only (expect 1)
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000c1',false);
+select count(*) from public.records;
+reset role; update public.memberships set prop_ids='{}' where false; set role authenticated;
+\echo === viewer: sees 6, insert fails
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000e1',false);
+select count(*) from public.records;
+insert into public.records(org_id,col,id,data) values (:'org1','txns','v1','{}');
+\echo === manager A sees support_open log (expect 1) and audit has no photo (expect null)
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false);
+select count(*) from public.audit_log where action='support_open';
+select after->'photo' from public.audit_log where row_key='t1' and action='insert';
+reset role;

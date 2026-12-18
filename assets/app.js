@@ -108,12 +108,120 @@ const defUType = p => ptype(p).unit;
 
 function toast(t, kind) { const e = $('#toast'); e.textContent = t; e.className = 'tst-' + (kind || (/^(تعذ|لا يمكن|خطأ|نوع الملف غير)/.test(t) ? 'err' : /^(تم|حُفظ|سُجل|انتهى)/.test(t) ? 'ok' : 'info')); e.style.display = 'flex'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3500); }
 
-/* ---------- التخزين (محلي الآن، Supabase لاحقاً من config.js) ---------- */
-function persist() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { toast('تعذّر الحفظ: مساحة المتصفح ممتلئة'); } }
+/* ---------- التخزين: قاعدة البيانات مع نسخة على هذا الجهاز (0.10.0) ---------- */
+function persist() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { if (!SY.on) toast('تعذّر الحفظ: مساحة المتصفح ممتلئة'); } if (SY.on) syKick(); }
 function loadLocal() { try { const d = JSON.parse(localStorage.getItem(LS) || 'null'); if (d) COLS.forEach(c => S[c] = d[c] || {}); } catch (e) {} }
 function save(col, obj) { S[col][obj.id] = obj; C = null; persist(); render(); }
 function saveMany(col, arr) { arr.forEach(o => S[col][o.id] = o); C = null; persist(); render(); }
 function remove(col, id) { delete S[col][id]; C = null; persist(); render(); }
+
+/* المزامنة مع القاعدة: بيانات المنشأة في جدول records (منشأة + نوع السجل + رقمه + بياناته كما هي)، ونسخة منها في
+ * هذا الجهاز للعرض الفوري وللعمل عند انقطاع الإنترنت. كل حفظ يقارن البيانات ببصمة آخر نسخة مؤكدة من القاعدة
+ * (SY.snap) ويرسل الفرق وحده، فلا تحتاج أي شاشة تعديلاً: كل ما يمر عبر persist() يصل للقاعدة تلقائياً. */
+const SY0 = () => ({ on: false, org: '', snap: null, busy: false, ro: false, sup: false, at: 0, t: 0, rt: 0, netMsg: false, dirty: false });
+let SY = SY0();
+const SNK = () => LS + '-snap', PREK = () => LS + '-pre';
+const hsh = str => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); } h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); return (h2 >>> 0).toString(36) + (h1 >>> 0).toString(36) + ':' + str.length; };
+// عقار السجل: يحصر الحارس في عقاراته المخصصة على مستوى القاعدة
+const recProp = (c, o) => c === 'props' ? o.id : c === 'tenants' ? null : (o.propId || (o.unitId && S.units[o.unitId] ? S.units[o.unitId].propId : null) || null);
+function syDiff() {
+  const ops = [];
+  COLS.forEach(c => { const sn = SY.snap[c] || (SY.snap[c] = {}), cur = S[c];
+    for (const id in cur) { const h = hsh(JSON.stringify(cur[id])); if (sn[id] !== h) ops.push({ c, id, h, d: cur[id] }); }
+    for (const id in sn) if (!(id in cur)) ops.push({ c, id, del: 1 }); });
+  return ops;
+}
+const snapSave = () => { try { localStorage.setItem(SNK(), JSON.stringify(SY.snap)); } catch (e) {} };
+function syKick(ms) { clearTimeout(SY.t); SY.t = setTimeout(syFlush, ms || 350); }
+const formOpen = () => !!formState || !!($('#drawer') && !$('#drawer').hidden) || !!($('#dlg') && $('#dlg').open);
+async function syFlush() {
+  if (!SY.on || SY.busy) return;
+  const ops = syDiff(); if (!ops.length) return true;
+  if (SY.ro) { toast(SY.sup ? 'إذن الدعم «اطلاع فقط»: لا يُحفظ أي تعديل' : 'صلاحيتك «مشاهد»: لا يُحفظ أي تعديل', 'err'); await syPull(true).catch(() => {}); return false; }
+  SY.busy = true; const org = SY.org; let ok = false;
+  try {
+    const ups = ops.filter(o => !o.del), dels = ops.filter(o => o.del);
+    for (let i = 0; i < ups.length; i += 150) {
+      const part = ups.slice(i, i + 150);
+      const { error } = await SB.from('records').upsert(part.map(o => ({ org_id: org, col: o.c, id: o.id, prop_id: recProp(o.c, o.d), data: o.d })), { onConflict: 'org_id,col,id' });
+      if (error) throw error; if (SY.org !== org) return false;
+      part.forEach(o => SY.snap[o.c][o.id] = o.h); snapSave();
+    }
+    for (const c of COLS) { const ids = dels.filter(o => o.c === c).map(o => o.id);
+      for (let i = 0; i < ids.length; i += 150) { const part = ids.slice(i, i + 150);
+        const { data, error } = await SB.from('records').delete().eq('org_id', org).eq('col', c).in('id', part).select('id');
+        if (error) throw error; if (SY.org !== org) return false;
+        // الحذف المرفوض لا يعطي خطأ بل لا يحذف شيئاً، فيُعد صفاً صفاً
+        const got = new Set((data || []).map(r => r.id)); part.forEach(id => { if (got.has(id)) delete SY.snap[c][id]; }); snapSave();
+        if (got.size < part.length) { const e = new Error('perm'); e.code = '42501'; throw e; } } }
+    ok = true; SY.netMsg = false; if (!DB_OK) { DB_OK = true; if (me()) renderBars(); }
+  } catch (e) {
+    const net = !e || !e.code || /fetch|network|load failed/i.test(String(e.message || ''));
+    if (net) { if (DB_OK) { DB_OK = false; if (me()) renderBars(); } if (!SY.netMsg) { SY.netMsg = true; toast('انقطع الاتصال بقاعدة البيانات: التعديلات محفوظة في هذا الجهاز وتُرسل تلقائياً عند عودة الإنترنت', 'info'); } clearTimeout(SY.rt); SY.rt = setTimeout(syFlush, 15000); }
+    else { toast(e.code === '42501' ? 'لم يُحفظ التعديل: ليست لديك صلاحية له، أو الحساب في وضع القراءة فقط. أُعيدت البيانات كما في القاعدة' : 'تعذّر الحفظ في قاعدة البيانات، أُعيدت البيانات كما في القاعدة', 'err'); SY.busy = false; await syPull(true).catch(() => {}); return false; }
+  } finally { SY.busy = false; }
+  if (ok && syDiff().length) syKick();
+  return ok;
+}
+// تحميل بيانات المنشأة من القاعدة. التعديلات التي لم تُرسل بعد تبقى فوقها وتُرسل (إلا مع discard)
+async function syPull(discard) {
+  if (!SY.on) return false;
+  const org = SY.org, rows = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await SB.from('records').select('col,id,data').eq('org_id', org).order('col').order('id').range(from, from + 999);
+    if (error) throw error; rows.push(...data); if (data.length < 1000) break;
+  }
+  if (SY.org !== org || !SY.on) return false;
+  const pend = discard || SY.busy ? [] : syDiff(), N = {}, sn = {};
+  COLS.forEach(c => { N[c] = {}; sn[c] = {}; });
+  rows.forEach(r => { if (N[r.col]) { N[r.col][r.id] = r.data; sn[r.col][r.id] = hsh(JSON.stringify(r.data)); } });
+  pend.forEach(o => { if (o.del) delete N[o.c][o.id]; else N[o.c][o.id] = o.d; });
+  const before = SY.at ? JSON.stringify(S) : '';
+  COLS.forEach(c => S[c] = N[c]); SY.snap = sn; SY.at = Date.now(); C = null; snapSave();
+  try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {}
+  if (!DB_OK) { DB_OK = true; if (me()) renderBars(); }
+  if (JSON.stringify(S) !== before) { if (formOpen()) SY.dirty = true; else if (me() && view !== 'login') render(); }
+  if (pend.length) syKick();
+  return true;
+}
+// بدء المزامنة لمنشأة: البيانات المحفوظة في المتصفح قبل النقل لا تختلط بالقاعدة، بل تُحفظ جانباً حتى يرفعها المدير بزر
+async function syStart(o, opt = {}) {
+  clearTimeout(SY.t); clearTimeout(SY.rt);
+  SY = { ...SY0(), org: o.id, ro: !!opt.ro, sup: !!opt.sup };
+  try { SY.snap = JSON.parse(localStorage.getItem(SNK()) || 'null'); } catch (e) {}
+  if (!SY.snap) {
+    if (!opt.sup && COLS.some(c => Object.keys(S[c]).length)) { try { if (!localStorage.getItem(PREK())) localStorage.setItem(PREK(), JSON.stringify(S)); } catch (e) {} }
+    COLS.forEach(c => S[c] = {}); SY.snap = {}; C = null;
+  }
+  COLS.forEach(c => SY.snap[c] = SY.snap[c] || {});
+  SY.on = true;
+  try { await syPull(); return true; } catch (e) { if (DB_OK) { DB_OK = false; if (me()) renderBars(); } toast('تعذّر تحميل البيانات من القاعدة، تُعرض آخر نسخة على هذا الجهاز', 'info'); return false; }
+}
+function syStop() { clearTimeout(SY.t); clearTimeout(SY.rt); SY = SY0(); }
+// تحديث تلقائي عند الرجوع للصفحة وكل دقيقة: يرى كل جهاز ما سجله الآخرون
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && SY.on && !SY.busy && Date.now() - SY.at > 20000) syPull().catch(() => {}); });
+setInterval(() => { if (SY.on && !SY.busy && document.visibilityState === 'visible' && !formOpen() && Date.now() - SY.at > 60000) { netSilent = true; syPull().catch(() => {}).finally(() => { netSilent = false; }); } if (SY.dirty && !formOpen()) { SY.dirty = false; render(); } }, 15000);
+// بيانات المتصفح قبل النقل (الإصدارات حتى 0.9.x): عددها ورفعها
+const preData = () => { if (!SY.on || SY.sup) return null; try { return JSON.parse(localStorage.getItem(PREK()) || 'null'); } catch (e) { return null; } };
+const preCount = d => d ? COLS.reduce((n, c) => n + Object.keys(d[c] || {}).length, 0) : 0;
+function dlJson(obj, name) { const blob = new Blob([JSON.stringify(obj, null, 1)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+function preBox() {
+  const d = preData(), n = preCount(d); if (!n || !isOwner()) return '';
+  const k = c => Object.keys(d[c] || {}).length;
+  return `<section class="card pad pre-box"><div class="pre-row"><div><b>بيانات محفوظة في هذا المتصفح لم تُرفع إلى قاعدة البيانات</b><span class="itip" role="button" tabindex="0" aria-label="شرح" data-tip="قبل الإصدار 0.10.0 كانت البيانات تُحفظ في المتصفح وحده. ارفعها لتظهر من أي جهاز. ينزّل النظام نسخة احتياطية منها أولاً، ثم يضيف ما ليس في القاعدة دون أن يغيّر ما فيها.">ⓘ</span><small>العقارات ${k('props')} · الوحدات ${k('units')} · المستأجرون ${k('tenants')} · العقود ${k('leases')} · الحركات ${k('txns')} · الصيانة ${k('maint')}</small></div>
+    <div class="acts"><button class="btn gold" data-act="preUp">رفع إلى القاعدة</button><button class="btn alt" data-act="preDl">تنزيل نسخة فقط</button></div></div></section>`;
+}
+async function preUpload(a) {
+  const d = preData(); if (!d) return;
+  if (!a.dataset.armed) { a.dataset.armed = '1'; a.textContent = 'تأكيد الرفع'; dlJson({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), data: d }, 'نسخة-المتصفح-قبل-الرفع-' + today() + '.json'); toast('نُزّلت نسخة احتياطية من بيانات المتصفح. اضغط «تأكيد الرفع»', 'info'); return; }
+  a.disabled = true; a.textContent = 'لحظة…';
+  let n = 0; COLS.forEach(c => Object.entries(d[c] || {}).forEach(([id, o]) => { if (!S[c][id]) { S[c][id] = o; n++; } }));
+  C = null; try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {}
+  clearTimeout(SY.t); while (SY.busy) await new Promise(r => setTimeout(r, 200));
+  const ok = await syFlush();
+  if (ok && !syDiff().length) { try { localStorage.removeItem(PREK()); } catch (e) {} toast('تم رفع ' + n + ' سجل إلى قاعدة البيانات، وتظهر الآن من أي جهاز'); render(); }
+  else if (ok !== false) toast('لم يكتمل الرفع، سيُعاد تلقائياً عند عودة الاتصال', 'info');
+}
 
 /* ---------- حسابات مشتقة ---------- */
 const prop = id => S.props[id], unit = id => S.units[id], ten = id => S.tenants[id];
@@ -854,7 +962,7 @@ async function afterLogin(user) {
   acctFn('status').then(x => { setSec(x); idleCheck(); }).catch(() => {});
   AU.orgs = (m.data || []).filter(x => x.organizations).map(x => ({ ...x.organizations, role: x.role, propIds: x.prop_ids || [] })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   // صاحب النظام حساب مستقل: يفتح على لوحته، لا على منشأة
-  if (AU.prof.is_super_admin) { U = { list: [{ id: user.id, name: AU.prof.full_name || 'صاحب النظام', role: 'sa', phone: AU.prof.phone || '' }], cur: user.id }; AU.step = 'in'; AU.org = null; AU.clients = null; LS = LS0; UK = LS + '-users'; COLS.forEach(c => S[c] = {}); C = null; closePanels(); route(); dbWatch(); return; }
+  if (AU.prof.is_super_admin) { supForget(); syStop(); AU.sup = null; U = { list: [{ id: user.id, name: AU.prof.full_name || 'صاحب النظام', role: 'sa', phone: AU.prof.phone || '' }], cur: user.id }; AU.step = 'in'; AU.org = null; AU.clients = null; LS = LS0; UK = LS + '-users'; COLS.forEach(c => S[c] = {}); C = null; closePanels(); route(); dbWatch(); return; }
   // المنشأة الموقوفة تحجبها قاعدة البيانات عن مستخدميها، فعضوية بلا منشأة ظاهرة = حساب موقوف
   if (!AU.orgs.length) { AU.step = (m.data || []).length ? 'suspended' : 'noorg'; AU.org = null; route(); return; }
   let last = ''; try { last = localStorage.getItem(LS0 + '-org') || ''; } catch (e) {}
@@ -865,12 +973,13 @@ async function pickOrg(id) {
   const o = AU.orgs.find(x => x.id === id); if (!o) return;
   if (o.status === 'suspended') { AU.step = 'suspended'; AU.org = o; route(); return; }
   AU.org = o; AU.clients = null; try { localStorage.setItem(LS0 + '-org', id); } catch (e) {}
-  // بيانات كل منشأة في مخزن منفصل على هذا الجهاز حتى تنتقل إلى القاعدة
-  LS = LS0 + '-' + id; UK = LS + '-users';
+  // بيانات المنشأة في القاعدة (0.10.0)، ونسختها على هذا الجهاز في مخزن منفصل لكل منشأة للعرض الفوري
+  AU.sup = null; LS = LS0 + '-' + id; UK = LS + '-users';
   COLS.forEach(c => S[c] = {}); C = null; loadLocal();
-  if (!o.demo && hasDemo()) { const n = purgeDemo(); if (n) setTimeout(() => toast('حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية'), 800); }
   await loadMembers();
+  const started = syStart(o, { ro: o.role === 'viewer' });
   AU.step = 'in'; qc = { ...QC0 }; closePanels(); route(); dbWatch();
+  if (await started && !o.demo && hasDemo()) { const n = purgeDemo(); if (n) setTimeout(() => toast('حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية'), 800); }
 }
 async function loadMembers() {
   const o = AU.org, myId = AU.user.id;
@@ -899,7 +1008,7 @@ async function doBoot() {
 }
 async function cloudLogout() {
   try { await SB.auth.signOut(); } catch (e) {}
-  clearInterval(dbTimer); DB_OK = true;
+  clearInterval(dbTimer); DB_OK = true; supForget(); syStop();
   AU = { ...AU0, step: 'login', lt: AU.lt }; U = { list: [], cur: '' }; SECLOG = { mine: null, org: null, k: '' }; LS = LS0; UK = LS + '-users';
   COLS.forEach(c => S[c] = {}); C = null; closePanels();
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -1173,7 +1282,8 @@ function loadClients() {
     const { data: ps } = ids.length ? await SB.from('profiles').select('id,full_name,phone').in('id', ids) : { data: [] };
     const pm = {}; (ps || []).forEach(p => pm[p.id] = p);
     const { data: gs } = await SB.from('support_grants').select('org_id,level,ends_at,revoked_at');
-    AU.clients = (os || []).map(o => { const g = (gs || []).filter(x => x.org_id === o.id && supLive(x)).sort((a, b) => (b.ends_at ? 0 : 1) - (a.ends_at ? 0 : 1))[0]; const mm = (ms || []).filter(m => m.org_id === o.id && m.active); const mg = mm.find(m => m.role === 'manager'); return { ...o, sup: g || null, users: mm.length, mgrId: mg ? mg.user_id : '', mgr: mg ? pm[mg.user_id] || {} : null }; });
+    const { data: cn } = await SB.rpc('org_counts'); const cm = {}; (cn || []).forEach(x => cm[x.org_id] = x);
+    AU.clients = (os || []).map(o => { const g = (gs || []).filter(x => x.org_id === o.id && supLive(x)).sort((a, b) => (b.ends_at ? 0 : 1) - (a.ends_at ? 0 : 1))[0]; const mm = (ms || []).filter(m => m.org_id === o.id && m.active); const mg = mm.find(m => m.role === 'manager'); return { ...o, sup: g || null, nProps: (cm[o.id] || {}).props || 0, nUnits: (cm[o.id] || {}).units || 0, users: mm.length, mgrId: mg ? mg.user_id : '', mgr: mg ? pm[mg.user_id] || {} : null }; });
     AU.clientsAt = Date.now(); render();
   })().catch(() => { AU.clients = []; AU.clientsAt = Date.now(); toast('تعذّر تحميل العملاء'); render(); });
 }
@@ -1195,7 +1305,7 @@ function vAdmin() {
 function vClients() {
   const ready = clientsReady(), cs = AU.clients || [];
   return `<div class="bar"><h1>العملاء</h1><button class="btn gold" data-act="addClient">+ عميل جديد</button></div>
-    ${!ready ? '<p>جارٍ التحميل…</p>' : cs.length ? tableBox(['العميل', 'النوع', 'المدير', 'جوال المدير', 'المستخدمون', 'فُتح', 'نهاية التجربة', 'الحالة', 'إذن الدعم', ''], cs.map(c => { const s = ORG_ST[c.status] || ['info', c.status]; return `<tr><td><b>${esc(c.name)}</b>${c.demo ? '<small class="sub2">منشأة تجريبية</small>' : ''}</td><td>${kindT(c)}</td><td>${esc(c.mgr ? c.mgr.full_name || '' : '-')}</td><td class="n"><bdi dir="ltr">${esc(c.mgr ? showPhone(c.mgr.phone) : '')}</bdi></td><td class="n">${c.users}</td><td class="n">${esc(dmy(String(c.created_at).slice(0, 10)))}</td><td class="n">${c.trial_ends_at ? esc(dmy(String(c.trial_ends_at).slice(0, 10))) : '-'}</td><td>${st(s[0], s[1])}</td><td>${c.sup ? st('ok', SUP_LV[c.sup.level || 'view'][0]) + `<small class="sub2">${c.sup.ends_at ? 'حتى ' + esc(dtTxt(c.sup.ends_at)) : 'دائم'}</small>` : st('info', 'لا يوجد')}</td><td><button class="btn sm alt" data-act="editClient" data-id="${esc(c.id)}">تعديل</button></td></tr>`; }).join(''), '', 'clients')
+    ${!ready ? '<p>جارٍ التحميل…</p>' : cs.length ? tableBox(['العميل', 'النوع', 'المدير', 'الحجم', 'المستخدمون', 'فُتح', 'الحالة', 'إذن الدعم', ''], cs.map(c => { const s = ORG_ST[c.status] || ['info', c.status]; return `<tr><td><b>${esc(c.name)}</b>${c.demo ? '<small class="sub2">منشأة تجريبية</small>' : ''}</td><td>${kindT(c)}</td><td><b>${esc(c.mgr ? c.mgr.full_name || '' : '-')}</b>${c.mgr ? `<small class="sub2"><bdi dir="ltr">${esc(showPhone(c.mgr.phone))}</bdi></small>` : ''}</td><td>${c.nProps} عقار<small class="sub2">${c.nUnits} وحدة</small></td><td class="n">${c.users}</td><td class="n">${esc(dmy(String(c.created_at).slice(0, 10)))}</td><td>${st(s[0], s[1])}${c.trial_ends_at ? `<small class="sub2" style="white-space:nowrap">التجربة حتى ${esc(dmy(String(c.trial_ends_at).slice(0, 10)))}</small>` : ''}</td><td>${c.sup ? st('ok', SUP_LV[c.sup.level || 'view'][0]) + `<small class="sub2">${c.sup.ends_at ? 'حتى ' + esc(dtTxt(c.sup.ends_at)) : 'دائم'}</small>` : st('info', 'لا يوجد')}</td><td><div class="acts">${c.sup ? `<button class="btn sm" data-act="openClient" data-id="${esc(c.id)}" title="يفتح بيانات العميل بمستوى الإذن الذي منحه، ويُسجَّل الاطلاع في سجل يراه العميل">فتح البيانات</button>` : ''}<button class="btn sm alt" data-act="editClient" data-id="${esc(c.id)}">تعديل</button></div></td></tr>`; }).join(''), '', 'clients')
       : emptyBox('لا يوجد عملاء بعد.', '<button class="btn gold" data-act="addClient">+ افتح أول عميل</button>')}`;
 }
 function editClient(id) {
@@ -1420,7 +1530,8 @@ function renderBars() {
   // الجوال كنظام الصرف: «القائمة» أول عنصر (أقصى اليمين) لأن القائمة تنفتح من اليمين، والرجوع بزر رجوع الهاتف نفسه
   $('#mtabs').innerHTML = !u ? '' : mt('more', 'القائمة', TI.menu) + (isSA() ? mt('admin', 'لوحتي', ICON.chart) + mt('clients', 'العملاء', ICON.users) : isGuard() ? mt('collect', 'تحصيل سريع', TI.cash, 'main-t') : mt('home', 'الرئيسية', ICON.home) + mt('collect', 'تحصيل سريع', TI.cash, 'main-t') + mt('tenants', 'المستأجرون', ICON.users) + mt('leases', 'العقود', ICON.file));
   const back = u ? `<button type="button" class="btn f-back" data-act="back">${svg(TI.back, 18)}رجوع</button>` : '';
-  const ctx = !u || isGuard() || isSA() ? '' : view === 'home' ? '<button type="button" class="btn" data-act="addIn">+ سند قبض</button><button type="button" class="btn" data-act="addOut">+ سند صرف</button><button type="button" class="btn alt" data-act="addTenant">+ مستأجر جديد</button>' : '';
+  const supB = u && AU.sup ? `<button type="button" class="btn gold" data-act="closeClient" title="${esc('يغلق بيانات «' + AU.sup.name + '» ويرجع إلى لوحتك')}">إغلاق بيانات العميل</button>` : '';
+  const ctx = supB + (!u || isGuard() || isSA() ? '' : view === 'home' && !SY.ro ? '<button type="button" class="btn" data-act="addIn">+ سند قبض</button><button type="button" class="btn" data-act="addOut">+ سند صرف</button><button type="button" class="btn alt" data-act="addTenant">+ مستأجر جديد</button>' : '');
   // الجوال كنظام الصرف: أزرار الصفحة في سطر فوق أيقونات التنقل
   let ma = $('#mActs'); if (!ma) { ma = document.createElement('div'); ma.id = 'mActs'; ma.className = 'macts no-print'; document.body.appendChild(ma); }
   ma.innerHTML = ctx;
@@ -1540,6 +1651,7 @@ function setPageTitle() {
   let note = '';
   if (h) { const box = h.parentElement, sub = [...box.children].find(e => e !== h && e.classList.contains('mute') && !e.matches('a')); if (sub) { note = sub.textContent.trim(); sub.remove(); } }
   if (!note && inApp) note = VNOTE[view] || '';
+  if (inApp && AU.sup) note = 'أنت تطّلع على بيانات «' + AU.sup.name + '» بإذن الدعم الفني (' + SUP_LV[AU.sup.level][0] + ')، وكل فتح مسجل ويراه العميل.';
   // لا أزرار في الصف الفاتح: أزرار رأس الصفحة تنزل إلى الشريط السفلي على الكمبيوتر، وتبقى في الصفحة على الجوال
   const wide = !matchMedia('(max-width:900px)').matches;
   if (h) { const bar = h.closest('.bar'), hb = bar && [...bar.children].find(e => e.contains(h)); if (bar && hb && bar.parentElement === $('#main')) { const rest = [...bar.children].filter(e => e !== hb); if (rest.length) { const fa = wide ? $('#foot .f-acts') : $('#mActs'); rest.forEach(e => { (e.matches('.acts') ? [...e.children] : [e]).forEach(b => { if (b.matches('.btn,a.btn,label.btn')) fa && fa.appendChild(b); }); }); bar.remove(); $('#main').prepend(hb); hb.style.display = 'none'; } } }
@@ -1799,7 +1911,7 @@ new MutationObserver(() => { if (filsQ) return; filsQ = true; queueMicrotask(() 
 function vHome() {
   const ps = L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   if (!ps.length) return `<h1>ابدأ بإضافة أول عقار</h1><p class="mute">اكتب اسم العقار ونوعه وعدد أدواره ووحدات كل دور، وينشئ النظام الوحدات تلقائياً.</p>
-    ${emptyBox('لا توجد بيانات بعد.', `<div class="acts" style="justify-content:center"><a class="btn" href="#add">إضافة عقار</a>${isOwner() ? '<a class="btn alt" href="#imp">استيراد من Excel</a>' : ''}${isOwner() && demoOk() ? '<button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button>' : ''}</div>`)}`;
+    ${preBox()}${SY.on && !SY.at ? '<p>جارٍ تحميل البيانات من قاعدة البيانات…</p>' : emptyBox('لا توجد بيانات بعد.', `<div class="acts" style="justify-content:center"><a class="btn" href="#add">إضافة عقار</a>${isOwner() ? '<a class="btn alt" href="#imp">استيراد من Excel</a>' : ''}${isOwner() && demoOk() ? '<button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button>' : ''}</div>`)}`;
   const stats = ps.map(p => ({ p, s: propStats(p) }));
   const T = k => stats.reduce((a, x) => a + x.s[k], 0);
   const n = T('n'), rented = T('rt'), due = T('due'), col = T('col'), arr = T('arr');
@@ -1827,7 +1939,7 @@ function vHome() {
   const ending = L('leases').filter(l => l.end && l.end >= t && l.end <= addD(t, 60)).sort((a, b) => a.end.localeCompare(b.end)).slice(0, 8);
   const lastTx = L('txns').sort((a, b) => b.date.localeCompare(a.date) || String(b.no).localeCompare(String(a.no))).slice(0, 6);
   const panel = (title, body) => `<section class="card pad"><h2>${title}</h2>${body}</section>`;
-  return `<div class="bar"><h1>حالة عقاراتك اليوم</h1><span class="mute">${monthName(monthKey(t))} · المبالغ ب${CUR === 'د.ك' ? 'الدينار الكويتي' : CUR}</span></div>${kpis}${cards}
+  return `<div class="bar"><h1>حالة عقاراتك اليوم</h1><span class="mute">${monthName(monthKey(t))} · المبالغ ب${CUR === 'د.ك' ? 'الدينار الكويتي' : CUR}</span></div>${preBox()}${kpis}${cards}
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px">
   ${panel('متأخرون بالإيجار', late.length ? late.map(x => `<div class="irow">${whoHtml(ten(x.l.tenantId)?.name, unit(x.l.unitId))}<span class="iv c-late">${kd(x.a)}</span><button class="btn sm" data-act="collect" data-id="${esc(x.l.id)}">تحصيل</button></div>`).join('') : '<p class="mute">لا توجد متأخرات.</p>')}
   ${panel('عقود تنتهي خلال 60 يوماً', ending.length ? ending.map(l => `<div class="irow">${whoHtml(ten(l.tenantId)?.name, unit(l.unitId))}<span class="iv c-vac">${esc(dmy(l.end))}</span><button class="btn sm alt" data-act="renew" data-id="${esc(l.id)}">تجديد</button></div>`).join('') : '<p class="mute">لا توجد عقود تنتهي قريباً.</p>')}
@@ -2447,7 +2559,7 @@ function vSettings() {
   const counts = COLS.map(c => L(c).length);
   const ps = L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   // الإعدادات بتبويبات في الشريط الداكن (كصفحة العقار)، وزر كل قسم في الشريط السفلي
-  const T = [['props', 'العقارات وExcel'], ...(isOwner() ? [['office', 'المكتب والترويسة']] : []), ...(isOwner() ? [['users', 'المستخدمون']] : []), ...(CLOUD && isOwner() && AU.org ? [['support', 'إذن الدعم الفني']] : []), ['backup', 'النسخ الاحتياطي'], ['about', 'عن الموقع']];
+  const T = [['props', 'العقارات وExcel'], ...(isOwner() ? [['office', 'المكتب والترويسة']] : []), ...(isOwner() && !AU.sup ? [['users', 'المستخدمون']] : []), ...(CLOUD && isOwner() && AU.org && !AU.sup ? [['support', 'إذن الدعم الفني']] : []), ['backup', 'النسخ الاحتياطي'], ['about', 'عن الموقع']];
   if (!T.some(t => t[0] === sTab)) sTab = 'props';
   const tf = h => String(h).replace(/<div class="bar"><h2/g, '<div class="bar to-foot"><h2');
   const sec = {
@@ -2468,15 +2580,15 @@ function vSettings() {
 `),
     support: () => tf(`  ${CLOUD && isOwner() && AU.org ? supportSection() : ''}
 `),
-    backup: () => `  <section class="card pad"><h2>النسخ الاحتياطي</h2>
-    <p style="margin-top:0">${CLOUD ? 'بيانات العقارات في هذا الإصدار محفوظة في هذا الجهاز لكل منشأة على حدة، وتنتقل إلى قاعدة البيانات في إصدار قادم. إلى ذلك الحين احفظ نسخة احتياطية بانتظام.' : 'وضع محلي: البيانات محفوظة في هذا المتصفح فقط. احفظ نسخة احتياطية بانتظام.'}</p>
+    backup: () => `${preBox()}  <section class="card pad"><h2>النسخ الاحتياطي</h2>
+    <p style="margin-top:0">${CLOUD ? 'بياناتك محفوظة في قاعدة البيانات وتظهر من أي جهاز تدخل منه، ومعها نسخة على هذا الجهاز تُعرض فوراً وتُرسل تعديلاتها تلقائياً إن انقطع الإنترنت. النسخة الاحتياطية ملف إضافي للاحتياط.' : 'وضع محلي: البيانات محفوظة في هذا المتصفح فقط. احفظ نسخة احتياطية بانتظام.'}</p>
     <p style="margin:0 0 10px;font-weight:700">العقارات ${counts[0]} · الوحدات ${counts[1]} · المستأجرون ${counts[2]} · العقود ${counts[3]} · الحركات ${counts[4]}</p>
     <div class="xl-acts">
       <div><button class="btn" data-act="export">حفظ نسخة احتياطية</button><small>ينزّل ملفاً فيه كل بياناتك (العقارات والوحدات والمستأجرين والعقود والحركات والصيانة). احفظه في مكان آمن.</small></div>
       <div><label class="btn alt" style="cursor:pointer" title="أو اسحب الملف وأفلته هنا">استرجاع نسخة احتياطية<input type="file" id="importFile" accept="application/json" hidden></label><small class="dz-h">أو اسحب الملف وأفلته هنا</small><small>يستبدل كل البيانات الحالية بما في ملف نسخة احتياطية حفظته سابقاً.</small></div>
       ${isOwner() && demoOk() && !hasDemo() ? '<div><button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button><small>للتجربة فقط: عقاران بوحداتهما ومستأجرون وحركات وهمية، كلها معلَّمة كتجريبية فتُحذف وحدها لاحقاً.</small></div>' : ''}
       ${isOwner() && hasDemo() ? '<div><button class="btn del" data-act="purgeDemo">حذف البيانات التجريبية</button><small>يحذف البيانات التجريبية وحدها، وما سُجل عليها من عقود وسندات وصيانة. بياناتك الحقيقية تبقى كما هي.</small></div>' : ''}
-      ${isOwner() ? '<div><button class="btn del" data-act="wipe">حذف كل البيانات</button><small>يحذف كل البيانات من هذا الجهاز نهائياً. احفظ نسخة احتياطية قبله.</small></div>' : ''}</div></section>
+      ${isOwner() && !AU.sup ? `<div><button class="btn del" data-act="wipe">حذف كل البيانات</button><small>${CLOUD ? 'يحذف كل بيانات المنشأة من قاعدة البيانات ومن كل الأجهزة نهائياً.' : 'يحذف كل البيانات من هذا الجهاز نهائياً.'} احفظ نسخة احتياطية قبله.</small></div>` : ''}</div></section>
 `,
     about: () => `  <section class="card pad"><h2>عن الموقع</h2><p style="margin:0">الإصدار <b>${esc(CFG.version)}</b> · البيئة ${CFG.env === 'production' ? st('ok', 'إنتاج') : st('vac', 'تجربة')}</p></section>  ${showHours() ? `<section class="card pad"><h2>ساعات العمل على النظام</h2><p class="mute" style="margin:0 0 8px">تظهر لك وحدك بجانب رقم الإصدار. ${esc(workTip())}</p>
     <div class="acts"><label class="field" style="flex-direction:row;align-items:center;gap:8px">تعديل يدوي (ساعات)<input id="workBase" type="text" inputmode="numeric" value="${workAdj() || ''}" style="width:100px"></label><button class="btn" data-act="saveWork">حفظ</button></div></section>` : ''}
@@ -2805,7 +2917,8 @@ let SUPG = null;
 async function loadSupport() {
   SUPG = SUPG || { list: [], at: 0 };
   const { data, error } = await SB.from('support_grants').select('id,level,starts_at,ends_at,revoked_at,created_at,granted_by').eq('org_id', AU.org.id).order('created_at', { ascending: false }).limit(20);
-  SUPG = { list: error ? [] : data || [], at: Date.now(), err: !!error }; render();
+  const { data: lg } = await SB.from('audit_log').select('at,after').eq('org_id', AU.org.id).eq('action', 'support_open').order('at', { ascending: false }).limit(50);
+  SUPG = { list: error ? [] : data || [], log: lg || [], at: Date.now(), err: !!error }; render();
 }
 const supLive = g => !g.revoked_at && (!g.ends_at || new Date(g.ends_at) > new Date());
 const dtTxt = s => { const d = new Date(s); return dmy(ds(d)) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
@@ -2813,9 +2926,10 @@ function supportSection() {
   if (!SUPG) { loadSupport(); return `<section class="card pad"><h2>إذن الدعم الفني</h2><p>جارٍ التحميل…</p></section>`; }
   const live = SUPG.list.filter(supLive), who = n => (U.list.find(u => u.id === n) || {}).name || '';
   return `<section class="card pad"><div class="bar"><h2 style="margin:0">إذن الدعم الفني</h2><button class="btn" data-act="supGrant">+ منح إذن</button></div>
-    <p class="mute">صاحب النظام لا يرى بياناتك التفصيلية إلا بإذن منك، بالمستوى والمدة التي تختارها. الإذن يُقفل تلقائياً عند انتهاء مدته، وتلغيه متى شئت بضغطة، وكل إذن مسجل هنا. اطلاع صاحب النظام الفعلي يبدأ بعد نقل بيانات العقارات إلى قاعدة البيانات في إصدار قادم، وكل اطلاع يُسجَّل ويظهر لك هنا.</p>
+    <p class="mute">صاحب النظام لا يرى بياناتك التفصيلية إلا بإذن منك، بالمستوى والمدة التي تختارها. الإذن يُقفل تلقائياً عند انتهاء مدته، وتلغيه متى شئت بضغطة. كل إذن وكل مرة فتح فيها صاحب النظام بياناتك مسجلة هنا.</p>
     ${live.length ? live.map(g => `<div class="lrow sup-live"><span>${st('ok', 'ساري')} <b>${esc(SUP_LV[g.level || 'view'][0])}</b> · ${g.ends_at ? 'حتى ' + esc(dtTxt(g.ends_at)) : 'دائم حتى تلغيه'}</span><button class="btn sm del" data-act="supRevoke" data-id="${esc(g.id)}">إلغاء الإذن</button></div>`).join('') : `<p>${st('info', 'لا يوجد إذن ساري')} صاحب النظام يرى الأرقام العامة فقط (عدد الوحدات والمستخدمين).</p>`}
-    ${SUPG.list.length ? `<h3 class="fsep">سجل الأذونات</h3>${tableBox(['المنح', 'المستوى', 'الانتهاء', 'الحالة', 'بواسطة'], SUPG.list.map(g => `<tr><td class="n">${esc(dtTxt(g.created_at))}</td><td>${esc(SUP_LV[g.level || 'view'][0])}</td><td class="n">${g.ends_at ? esc(dtTxt(g.ends_at)) : 'دائم'}</td><td>${g.revoked_at ? st('late', 'أُلغي ' + dtTxt(g.revoked_at)) : supLive(g) ? st('ok', 'ساري') : st('info', 'انتهى')}</td><td>${esc(who(g.granted_by))}</td></tr>`).join(''), '', 'support')}` : ''}</section>`;
+    ${SUPG.list.length ? `<h3 class="fsep">سجل الأذونات</h3>${tableBox(['المنح', 'المستوى', 'الانتهاء', 'الحالة', 'بواسطة'], SUPG.list.map(g => `<tr><td class="n">${esc(dtTxt(g.created_at))}</td><td>${esc(SUP_LV[g.level || 'view'][0])}</td><td class="n">${g.ends_at ? esc(dtTxt(g.ends_at)) : 'دائم'}</td><td>${g.revoked_at ? st('late', 'أُلغي ' + dtTxt(g.revoked_at)) : supLive(g) ? st('ok', 'ساري') : st('info', 'انتهى')}</td><td>${esc(who(g.granted_by))}</td></tr>`).join(''), '', 'support')}` : ''}
+    ${SUPG.log && SUPG.log.length ? `<h3 class="fsep">سجل اطلاع الدعم الفني</h3>${tableBox(['وقت الفتح', 'المستوى'], SUPG.log.map(r => `<tr><td class="n">${esc(dtTxt(r.at))}</td><td>${esc((SUP_LV[(r.after || {}).level] || SUP_LV.view)[0])}</td></tr>`).join(''), '', 'suplog')}` : ''}</section>`;
 }
 function supGrant() {
   openForm({ title: 'منح إذن الدعم الفني', values: { level: 'view', dur: '1', days: '' }, saveText: 'منح الإذن', fields: [
@@ -2838,6 +2952,30 @@ async function supRevoke(id, a) {
   if (error) { toast('تعذّر إلغاء الإذن'); return; } toast('أُلغي الإذن فوراً'); loadSupport();
 }
 
+// صاحب النظام يفتح بيانات عميل منحه إذن دعم ساري: يُسجَّل الفتح في القاعدة ويراه العميل، وصلاحيته بمستوى الإذن
+async function openClient(id) {
+  const c = (AU.clients || []).find(x => x.id === id); if (!c) return;
+  const { data: lv, error } = await SB.rpc('log_support_open', { p_org: id });
+  if (error || !lv) { toast('تعذّر فتح بيانات العميل: لا يوجد إذن دعم ساري'); AU.clients = null; render(); return; }
+  const role = lv === 'view' ? 'viewer' : 'manager';
+  AU.sup = { id, name: c.name, level: lv };
+  AU.org = { id, name: c.name, kind: c.kind, status: c.status, trial_ends_at: c.trial_ends_at, demo: c.demo, role, propIds: [], logo_url: '', letterhead: '' };
+  SB.from('organizations').select('logo_url,letterhead').eq('id', id).maybeSingle().then(({ data }) => { if (data && AU.sup && AU.sup.id === id) { Object.assign(AU.org, data); render(); } });
+  LS = LS0 + '-sup-' + id; UK = LS + '-users';
+  U = { list: [{ id: AU.user.id, name: AU.prof.full_name || 'صاحب النظام', role, phone: AU.prof.phone || '' }], cur: AU.user.id };
+  COLS.forEach(k => S[k] = {}); C = null; try { localStorage.removeItem(LS); localStorage.removeItem(SNK()); } catch (e) {}
+  syStart(AU.org, { ro: lv === 'view', sup: true });
+  qc = { ...QC0 }; closePanels(); toast('فُتحت بيانات «' + c.name + '» بإذن ' + SUP_LV[lv][0] + '، وسُجّل الاطلاع', 'info');
+  if (location.hash === '#home') route(); else location.hash = 'home';
+}
+// لا تبقى بيانات العميل على جهاز صاحب النظام بعد الإغلاق
+function supForget() { if (!AU || !AU.sup) return; try { localStorage.removeItem(LS0 + '-sup-' + AU.sup.id); localStorage.removeItem(LS0 + '-sup-' + AU.sup.id + '-snap'); } catch (e) {} }
+async function closeClient() {
+  for (let i = 0; SY.busy && i < 20; i++) await new Promise(r => setTimeout(r, 250));
+  supForget(); syStop(); AU.sup = null; COLS.forEach(k => S[k] = {}); C = null;
+  if (location.hash !== '#clients') history.replaceState(null, '', '#clients');
+  await afterLogin(AU.user);
+}
 /* ---------- العرض والتنقل ---------- */
 // سطر التعريف بكل صفحة (الصف الفاتح) حين لا تكتب الصفحة سطرها
 const VNOTE = { guide: 'شرح مختصر لكل أجزاء النظام وإجابات الأسئلة الشائعة.', security: 'بريدك وكلمة السر والأجهزة وسجل الدخول.', home: '', tenants: 'كل مستأجريك. اضغط أي مستأجر لفتح بطاقته وكل إجراءاته.', leases: 'عقود الإيجار وحالة سدادها. اختر من الأقسام أعلاه.', money: 'كل دينار داخل أو خارج، مربوط بالعقار والوحدة والمستأجر.', maint: 'طلبات الصيانة وحالتها. عند إنجاز الطلب بتكلفة يُسجَّل سند صرف تلقائياً.', statements: 'كشوف حساب المستأجر والوحدة والعقار لأي فترة، جاهزة للطباعة.', settings: 'عقاراتك ومكتبك والمستخدمون وإذن الدعم الفني والنسخ الاحتياطي.', collect: 'ابحث عن المستأجر أو الوحدة، ثم سجّل التحصيل واطبع الإيصال أو أرسله.', add: 'اكتب بيانات العقار وعدد أدواره ووحدات كل دور، وينشئ النظام الوحدات تلقائياً.', imp: 'استيراد العقارات والوحدات والمستأجرين والعقود من ملف Excel، بمراجعة كل صف قبل الحفظ.', admin: 'عملاؤك وتجاربهم واشتراكاتهم.', clients: 'كل العملاء. اضغط «تعديل» لتغيير بيانات العميل أو حالته.' };
@@ -2967,7 +3105,7 @@ document.addEventListener('click', e => {
     installApp: () => installApp(),
     ofcSave: () => saveOffice({ name: ($('#ofcName') || {}).value || '' }), ofcDel: () => saveOffice({ logo: '' }), lhDel: () => saveOffice({ lh: '' }),
     impTpl: () => impTemplate(), impSave: () => impSave(), impCancel: () => { IMP = null; go('settings'); }, impGenDl: () => impGenDl(), expProps: () => exportProps(),
-    supGrant: () => supGrant(), supRevoke: () => supRevoke(id, a),
+    supGrant: () => supGrant(), supRevoke: () => supRevoke(id, a), openClient: () => openClient(id), closeClient: () => closeClient(), preUp: () => preUpload(a), preDl: () => { const d = preData(); if (d) dlJson({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), data: d }, 'نسخة-المتصفح-' + today() + '.json'); },
     purgeDemo: () => { if (!a.dataset.armed) { a.dataset.armed = '1'; a.textContent = 'اضغط مرة أخرى للتأكيد'; return; } const n = purgeDemo(); toast(n ? 'حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية' : 'لا توجد بيانات تجريبية'); go('settings'); },
     print: () => print(), seed: () => seed(), export: () => exportData(),
     wipe: () => { if (!a.dataset.armed) { a.dataset.armed = '1'; a.textContent = 'اضغط مرة أخرى لحذف كل البيانات نهائياً'; return; } COLS.forEach(c => S[c] = {}); C = null; persist(); toast('تم حذف كل البيانات'); go('home'); }

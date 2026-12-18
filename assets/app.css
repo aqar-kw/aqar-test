@@ -997,3 +997,11 @@ body.r-login #aqarAssistant{display:none}
 h2 .itip{vertical-align:middle}
 /* 0.9.8: تسميات الشريط السفلي في الجوال سطر واحد (استثناء مقاس 12 لضيق المكان) */
 @media (max-width:900px){.mtab{white-space:nowrap;font-size:12px}}
+
+/* 0.10.0 بيانات المتصفح قبل النقل إلى القاعدة: سطر واحد، والأزرار بجانب النص */
+.pre-box{border-inline-start:4px solid var(--accent)}
+.pre-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pre-row>div:first-child{display:flex;flex-direction:column;gap:4px;min-width:0}
+.pre-row>div:first-child small{font-size:var(--fs-hint);font-weight:600}
+.pre-row .acts{flex-wrap:nowrap}
+@media (max-width:700px){.pre-row .acts{width:100%}.pre-row .acts .btn{flex:1 1 0}}
