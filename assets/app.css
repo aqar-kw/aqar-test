@@ -224,6 +224,20 @@ tfoot td{font-weight:700;background:var(--paper2)}
 .ucard .rent{font-size:var(--fs-hint);color:var(--muted);white-space:nowrap}
 .ucard .st{font-size:var(--fs-hint)}
 .ucard .who{font-size:var(--fs-hint);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* الشقة الأم المقسمة (0.9.0): مربع ملون لكل وحدة فرعية */
+.ucard .subsq{display:flex;flex-wrap:wrap;gap:3px;margin:3px 0 1px}
+.ucard .subsq i{width:12px;height:12px;border-radius:2px;flex:0 0 12px}
+.subrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);background:none;border-left:0;border-right:0;border-top:0;width:100%;text-align:right;color:var(--text);cursor:pointer;font:inherit}
+.subrow:last-child{border-bottom:0}
+.subrow b{display:block}
+.subrow .sr2{display:block;color:var(--muted);font-size:var(--fs-hint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.split-box{border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+/* طباعة العقد */
+.ldoc h3{margin:16px 0 6px;font-size:var(--fs-h2)}
+.ldoc p{margin:4px 0;line-height:1.8}
+.ldoc .sig{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:28px}
+.ldoc .sig div{border-top:1px solid #999;padding-top:6px;text-align:center}
+
 
 /* ===== لوحة التفاصيل الجانبية (تفتح من اليسار) ===== */
 .drawer-bg{position:fixed;inset:0;background:rgba(15,23,32,.45);z-index:40}
