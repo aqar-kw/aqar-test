@@ -991,3 +991,7 @@ body.r-login #aqarAssistant{display:none}
   .ofc-f .acts .btn{min-width:0;width:100%}
   .ofc-f .acts .dz-h{grid-column:1/-1}
 }
+/* 0.9.7: شرح الأزرار والأقسام في علامة ⓘ بجانبها بدل سطور النص */
+.xl-b{display:flex;align-items:center;gap:6px}
+.xl-b>.btn{flex:1 1 auto;min-width:0}
+h2 .itip{vertical-align:middle}

@@ -248,6 +248,14 @@ const TIPS = {
   'منشأة تجريبية': 'تظهر لها «بيانات تجريبية» وحدها، وتُحذف هذه البيانات عند إلغاء العلامة.'
 };
 const lab = (label, extra = '') => { const t = tipL(label); return t ? `<span class="lt">${label}${extra}${t}</span>` : label + extra; };
+// سطور الشرح تتحول إلى علامة ⓘ (قاعدة توفير المساحة): شرح أزرار الأقسام، وفقرة الشرح تحت عنوان القسم. الضغط عليها يُظهر الشرح (كمبيوتر وجوال)
+const itip = t => { const i = document.createElement('span'); i.className = 'itip'; i.setAttribute('role', 'button'); i.tabIndex = 0; i.dataset.tip = t; i.title = t; i.setAttribute('aria-label', 'شرح'); i.textContent = 'ⓘ'; return i; };
+function tipify(root) {
+  root.querySelectorAll('.xl-acts>div').forEach(d => { const ss = [...d.querySelectorAll(':scope>small:not(.dz-h)')]; if (!ss.length) return; const b = d.querySelector(':scope>.btn'); if (!b) return;
+    const w = document.createElement('div'); w.className = 'xl-b'; b.before(w); w.append(b, itip(ss.map(x => x.textContent.trim()).join(' '))); ss.forEach(x => x.remove()); });
+  root.querySelectorAll('section.card h2').forEach(h => { const host = h.parentElement.matches('.bar') ? h.parentElement : h, p = host.nextElementSibling;
+    if (!p || !p.matches('p.mute') || p.children.length || !p.textContent.trim()) return; h.appendChild(itip(p.textContent.trim())); p.remove(); });
+}
 const tipL = label => { const k = String(label || '').replace(/\s*\*$/, ''); return TIPS[k] ? `<span class="itip" role="button" tabindex="0" data-tip="${esc(TIPS[k])}" aria-label="شرح">ⓘ</span>` : ''; };
 document.addEventListener('click', e => {
   const t = e.target.closest('.itip'), box = document.getElementById('tipBox');
@@ -2849,7 +2857,7 @@ if (window.ResizeObserver) new ResizeObserver(() => fitCards()).observe(document
 function render() {
   C = null;
   renderBars();
-  const y = scrollY; $('#main').innerHTML = (VIEWS[view] || vHome)(); enhanceTables($('#main')); setPageTitle(); fitCards(); $('#main').querySelectorAll('.xl-acts small:not(.dz-h)').forEach(x => x.title = x.textContent); scrollTo(0, y);
+  const y = scrollY; $('#main').innerHTML = (VIEWS[view] || vHome)(); enhanceTables($('#main')); setPageTitle(); fitCards(); tipify($('#main')); scrollTo(0, y);
   if (!$('#tbPanel').hidden && panelK) $('#tbPanel').innerHTML = panelHtml(panelK);
 }
 function route() {
