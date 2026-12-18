@@ -666,7 +666,11 @@ async function acctFn(action, body = {}) {
 }
 async function cloudBoot() {
   SB = window.supabase.createClient(CFG.supabase.url, CFG.supabase.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: LS0 + '-auth', flowType: 'pkce', detectSessionInUrl: true } });
-  U = { list: [], cur: '' }; AU = { ...AU0 }; route();
+  // خانات الدخول تظهر فوراً، وفحص الجلسة وجاهزية النظام يكملان في الخلفية.
+  // من له جلسة محفوظة (أو عائد من Google) يرى صفحة فارغة لحظة ثم يدخل مباشرة، بلا نص «تحميل» ولا قفزة في الشكل
+  let stored = false; try { stored = !!localStorage.getItem(LS0 + '-auth'); } catch (e) {}
+  if (/[?&](code|error_description)=/.test(location.search)) stored = true;
+  U = { list: [], cur: '' }; AU = { ...AU0, step: stored ? 'loading' : 'login' }; route();
   try {
     const { data } = await SB.auth.getSession();
     // العودة من الدخول بحساب Google: تنظيف الرابط وإظهار أي خطأ
@@ -678,9 +682,15 @@ async function cloudBoot() {
     // «تذكرني» غير مختار: الجلسة تنتهي بإغلاق المتصفح
     if (data && data.session && !remOn()) { let live = false; try { live = sessionStorage.getItem(REMK()) === '1'; } catch (x) {} if (!live) { await SB.auth.signOut(); data.session = null; } }
     if (data && data.session) { await afterLogin(data.session.user); return; }
-    const s = await acctFn('status'); setSec(s); AU.step = s.ready ? 'login' : 'boot';
-  } catch (e) { AU.step = 'login'; AU.err = 'تعذّر الاتصال بقاعدة البيانات. تحقق من الإنترنت ثم أعد تحميل الصفحة.'; }
-  route();
+    const was = AU.step, s = await acctFn('status'); setSec(s);
+    if (AU.user || AU.step !== was) return; // دخل المستخدم أو انتقل لشاشة أخرى أثناء الفحص
+    AU.step = s.ready ? 'login' : 'boot';
+    // لا إعادة رسم إن بقيت شاشة الدخول نفسها، حتى لا يضيع ما بدأ المستخدم كتابته
+    if (AU.step !== was) route();
+  } catch (e) {
+    const msg = 'تعذّر الاتصال بقاعدة البيانات. تحقق من الإنترنت ثم أعد تحميل الصفحة.';
+    if (AU.user) return; if (AU.step === 'login') authErr(msg); else { AU.step = 'login'; AU.err = msg; route(); }
+  }
 }
 async function afterLogin(user) {
   AU.user = user;
@@ -960,7 +970,7 @@ const G_LOGO = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="tru
 function vAuth() {
   const s = AU.step, err = `<div class="err" id="aerr" role="alert">${esc(AU.err)}</div>`, brand = esc(CFG.brandName || '');
   const wrap = h => loginSplit(h);
-  if (s === 'loading') return wrap('<p class="mute" style="margin:0">جارٍ التحميل…</p>');
+  if (s === 'loading') return '';
   if (s === 'boot') return wrap(`<h1>تجهيز النظام لأول مرة</h1><p class="mute">هذا الحساب يكون حساب صاحب النظام، ومنه تفتح حسابات العملاء وتتابعها. هذه الشاشة تظهر مرة واحدة فقط، وبعدها يدخل الجميع بالجوال وكلمة السر.</p>
     <form class="form flat" id="bootForm" novalidate><label for="b_name">اسمك<input id="b_name" autocomplete="name" required></label>${phoneField('b_phone')}
     ${pwField('b_pass', 'كلمة السر (8 أحرف على الأقل)', 'new-password')}${pwField('b_pass2', 'تأكيد كلمة السر', 'new-password')}
