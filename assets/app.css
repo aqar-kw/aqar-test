@@ -958,3 +958,6 @@ body.r-login #aqarAssistant{display:none}
 /* شريط العنوان المخفي (للطباعة فقط) كان يترك فراغاً فوق الفلتر في كل صفحة */
 .main>.bar.bar-ttl{display:none}
 @media print{.main>.bar.bar-ttl{display:flex}}
+
+/* قاعدة الأزرار الثابتة (مقاسات الصرف): ارتفاع الزر لا ينضغط أبداً داخل أي صف أو عمود مرن، والنص لا ينزل لسطر ثانٍ */
+.btn{flex-shrink:0;white-space:nowrap}
