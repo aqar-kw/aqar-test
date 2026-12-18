@@ -1151,6 +1151,7 @@ function addClient() {
 
 /* ---------- أيقونات الشريط العلوي (نفس رسوم نظام الصرف) ---------- */
 const TI = {
+  chat: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12zM8.5 12h.01M12 12h.01M15.5 12h.01',
   dl: 'M12 3v12M7 10l5 5 5-5M5 21h14',
   xls: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13l4 5M12 13l-4 5',
   cols: 'M4 4h16v16H4zM9.5 4v16M14.5 4v16',
@@ -1249,8 +1250,9 @@ function renderBars() {
   document.body.classList.toggle('r-sa', !!u && isSA());
   document.body.classList.toggle('r-login', !u);
   renderTools();
+  syncAssistant();
   const sup = CFG.support || {}, nums = sup.numbers || [];
-  $('#nav').innerHTML = u ? `<div class="nav-list">${navItems().map(([k, t, ic]) => `<a href="#${k}" class="${navKey === k ? 'on' : ''}">${svg(ic)}${t}</a>`).join('')}</div>
+  $('#nav').innerHTML = u ? `<div class="nav-list">${navItems().map(([k, t, ic]) => `<a href="#${k}" class="${navKey === k ? 'on' : ''}">${svg(ic)}${t}</a>`).join('')}${AST.webhook ? `<button type="button" class="nav-ast" data-act="assistant" title="اسأل المساعد عن أي خطوة في النظام">${svg(TI.chat)}المساعد الذكي</button>` : ''}</div>
     <div class="nav-foot"><button type="button" class="nav-user" data-act="panel" data-id="acc" title="حسابي"><span class="tb-av">${esc(initial(u.name))}</span><span class="nav-uinfo"><span class="nav-uname">${esc(u.name)}</span><span class="nav-urole">${esc(ROLES[u.role] || '')}</span></span></button>
     <button type="button" class="nav-out" data-act="logout" title="خروج">${svg(TI.out)}خروج</button></div>
     <div class="nav-ver" title="${esc(showHours() ? workTip() : '')}">${verHtml()}${nums.length ? `<div class="nav-sup">${esc(sup.label || 'للدعم الفني')}: ${nums.map(n => `<a href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' ')}</div>` : ''}</div>` : '';
@@ -2082,6 +2084,77 @@ function unitDrawer(id) {
     return `<div class="dacts">${A.length > 4 ? A.slice(0, 3).join('') + `<button class="btn alt d-more" data-act="dMore">المزيد</button><div class="d-rest">${A.slice(3).join('')}</div>` : A.join('')}</div>`; })()}</div>`);
 }
 
+
+/* ---------- المساعد الذكي (0.8.7، كما في نظام الصرف) ----------
+   الصفحة لا تحمل مفتاح الذكاء الاصطناعي: ترسل السؤال إلى مسار n8n على خادم الشركة (CFG.assistant.webhook)،
+   وهو يحمل المفتاح ويقرأ ملف المعرفة «دليل-المساعد.md» ويعيد الجواب. المكتبة محلية في assets/vendor/n8n-chat
+   حتى تبقى ترويسة الحماية تمنع أي سكربت من خارج الموقع. */
+const AST = CFG.assistant || {}, AST_DIR = 'assets/vendor/n8n-chat/', AST_IDLE = 120000;
+let astKey = '', astMounted = false, astChat = null, astAct = Date.now();
+const astOn = () => !!(AST.webhook && me());
+// هوية السائل: تبدّل المستخدم أو المنشأة يمسح المحادثة حتى لا تظهر لغير صاحبها
+const astWho = () => me() ? (AU.user?.id || U.cur) + '|' + (AU.org?.id || '') + '|' + U.cur : '';
+function astReset() {
+  try { Object.keys(localStorage).filter(k => k.indexOf('n8n-chat') >= 0).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  try { Object.keys(sessionStorage).filter(k => k.indexOf('n8n-chat') >= 0).forEach(k => sessionStorage.removeItem(k)); } catch (e) {}
+  try { if (astChat && astChat.unmount) astChat.unmount(); } catch (e) {}
+  astChat = null; astMounted = false;
+  const r = $('#aqarAssistant'); if (r && r.parentNode) { const f = r.cloneNode(false); r.parentNode.replaceChild(f, r); }
+}
+// يُستدعى مع كل رسم للأشرطة: يركّب الفقاعة بعد الدخول ويمسحها عند الخروج أو تبديل الحساب
+function syncAssistant() {
+  if (!AST.webhook) return;
+  const k = astWho(); if (k === astKey) return;
+  if (astKey) astReset(); astKey = k;
+  if (k) mountAssistant();
+}
+const astDraftKey = () => LS0 + '-chat-draft-' + (U.cur || '');
+function astDraftRestore() {
+  const ta = document.querySelector('#aqarAssistant textarea'); if (!ta || ta.dataset.dr) return; ta.dataset.dr = '1';
+  let v = ''; try { v = localStorage.getItem(astDraftKey()) || ''; } catch (e) {}
+  if (v && !ta.value) { ta.value = v; ta.dispatchEvent(new Event('input', { bubbles: true })); }
+}
+async function mountAssistant() {
+  if (astMounted || !astOn()) return; astMounted = true;
+  try {
+    if (!$('#n8nChatCss')) { const l = document.createElement('link'); l.id = 'n8nChatCss'; l.rel = 'stylesheet'; l.href = AST_DIR + 'style.css?v=1.36.4'; document.head.appendChild(l); }
+    const { createChat } = await import('./vendor/n8n-chat/chat.bundle.es.js');
+    if (!astOn() || astWho() !== astKey) { astMounted = false; return; }
+    const u = me();
+    astChat = createChat({
+      webhookUrl: AST.webhook,
+      webhookConfig: { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-qayam-token': AST.token || '' } },
+      target: '#aqarAssistant', mode: 'window', loadPreviousSession: true, showWelcomeScreen: false,
+      // هوية السائل مع كل رسالة: يسجّلها المسار، ويقيّد بها البحث في البيانات حين يأتي دور أسئلة البيانات
+      metadata: { app: 'aqar', version: CFG.version, userId: AU.user?.id || U.cur, userName: u.name || '', phone: u.phone || AU.prof?.phone || '', role: u.role, roleName: ROLES[u.role] || '', orgId: AU.org?.id || '', orgName: AU.org?.name || '' },
+      initialMessages: ['مرحباً 👋', 'أنا مساعد النظام الذكي. اسألني عن أي خطوة لا تعرف كيف تتمّها.', 'لإرسال ملاحظة أو اقتراح عن النظام، ابدأ رسالتك بكلمة «ملاحظة» وسأسجّلها لصاحب النظام.'],
+      i18n: { en: { title: 'مساعد النظام الذكي', subtitle: 'اسأل عن أي شيء في النظام.', footer: '', getStarted: 'محادثة جديدة', inputPlaceholder: 'اكتب سؤالك…', closeButtonTooltip: 'إغلاق' } }
+    });
+    const root = $('#aqarAssistant');
+    if (root) { astDraftRestore(); new MutationObserver(astDraftRestore).observe(root, { childList: true, subtree: true }); }
+  } catch (e) { astMounted = false; console.error('تعذّر تحميل المساعد:', e); }
+}
+// حفظ ما كُتب ولم يُرسل باسم المستخدم على هذا الجهاز، ومسحه عند الإرسال
+document.addEventListener('input', e => { const t = e.target; if (!t || t.tagName !== 'TEXTAREA' || !t.closest('#aqarAssistant')) return; try { if (t.value) localStorage.setItem(astDraftKey(), t.value); else localStorage.removeItem(astDraftKey()); } catch (x) {} }, true);
+document.addEventListener('keydown', e => { const t = e.target; if (t && t.tagName === 'TEXTAREA' && t.closest('#aqarAssistant') && e.key === 'Enter' && !e.shiftKey) try { localStorage.removeItem(astDraftKey()); } catch (x) {} }, true);
+['input', 'keydown', 'click', 'pointerdown'].forEach(ev => document.addEventListener(ev, e => { if (e.target && e.target.closest && e.target.closest('#aqarAssistant')) { astAct = Date.now(); if (ev === 'click' && e.target.closest('button') && e.target.closest('[class*="input"],[class*="footer"]')) try { localStorage.removeItem(astDraftKey()); } catch (x) {} } }, true));
+function astParts() {
+  const root = $('#aqarAssistant'); if (!root) return {};
+  const tgl = root.querySelector('[class*="chat-window-toggle"]'), win = root.querySelector('[class*="chat-window"]:not([class*="wrapper"]):not([class*="toggle"])');
+  return { root, tgl, open: !!(win && win.getBoundingClientRect().height > 60) };
+}
+const astUsed = () => { const { root } = astParts(); const ta = root && root.querySelector('textarea'); return !!(root && (root.querySelector('[class*="from-user"]') || (ta && ta.value.trim()))); };
+// بند «المساعد الذكي» في القائمة مفتاح: يفتح ثم يغلق. ويُغلق تلقائياً إن لم يُكتب فيه شيء بعد دقيقتين أو عند الانتقال لصفحة أخرى
+async function openAssistant() {
+  if (!astOn()) return; if (!astMounted) await mountAssistant();
+  let p = astParts(); for (let i = 0; i < 30 && !p.tgl; i++) { await new Promise(r => setTimeout(r, 100)); p = astParts(); }
+  if (!p.tgl) { toast('المساعد غير متاح الآن، حاول بعد قليل'); return; }
+  astAct = Date.now(); p.tgl.click();
+}
+function astAutoClose() { const p = astParts(); if (p.open && p.tgl && !astUsed()) p.tgl.click(); }
+setInterval(() => { if (Date.now() - astAct > AST_IDLE) astAutoClose(); }, 10000);
+addEventListener('hashchange', astAutoClose);
+
 /* ---------- الصفحات العامة ---------- */
 function vTenants() {
   const tIn = pid => L('tenants').filter(t => !pid || tenantLeases(t.id).some(l => inProp(l, pid)));
@@ -2440,7 +2513,8 @@ const GUIDE = [
     ['النسخ الاحتياطي', 'من «الإعدادات» ثم «النسخ الاحتياطي» اضغط «حفظ نسخة احتياطية» لتنزيل كل بياناتك في ملف، واسترجعها عند الحاجة بـ«استرجاع نسخة احتياطية».']]]
 ];
 const FAQ = [
-  ['كيف أطبع إيصالاً لمستأجر دفع سابقاً؟', 'افتح «المقبوضات والمصروفات»، اضغط السند، ثم «طباعة». أو من بطاقة المستأجر ثم «كشف».'],
+  ['كيف أطبع إيصالاً لمستأجر دفع سابقاً؟', 'افتح «المستأجرون»، اضغط المستأجر، ثم «الإيصال» بجانب الدفعة في «آخر الدفعات»، ثم «طباعة الإيصال». للدفعات الأقدم اطبع «كشف حساب».'],
+  ['هل يوجد من يساعدني داخل النظام؟', 'نعم، «المساعد الذكي» في القائمة الجانبية أو الفقاعة الداكنة أسفل يسار الشاشة. اسأله عن أي خطوة، ولإرسال اقتراح ابدأ رسالتك بكلمة «ملاحظة».'],
   ['سجلت مبلغاً خطأ، كيف أصححه؟', 'ألغِ السند واكتب السبب، ثم سجّل سنداً صحيحاً. الإلغاء يبقى ظاهراً في السجل حفاظاً على الشفافية.'],
   ['لماذا لا أرى زر «تحصيل» عند بعض المستأجرين؟', 'لأن رصيدهم مسدد أو لا يوجد لهم عقد ساري.'],
   ['هل يعمل النظام على الجوال؟', 'نعم، وصُمم للجوال أولاً. يمكنك تثبيته كتطبيق من «حسابي» ثم «تثبيت التطبيق».'],
@@ -2590,6 +2664,7 @@ document.addEventListener('click', e => {
     tbSearch: () => { const o = $('#searchFloat').hidden; closePanels(); if (o) { $('#searchFloat').hidden = false; $('#gResults').innerHTML = searchHtml($('#gSearch').value); $('#gSearch').focus(); renderTools(); } },
     go: () => { closePanels(); if (id === 'collect') qc = { ...QC0 }; go(id); },
     logout: () => { if (CLOUD) { cloudLogout(); return; } U.cur = ''; saveUsers(); closePanels(); route(); },
+    assistant: () => { closeNav(); openAssistant(); },
     pickOrg: () => pickOrg(id), copyRef: () => { const r = dbRef(), done = () => toast('نُسخ معرّف المشروع: ' + r); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(r).then(done).catch(done); else done(); }, switchOrg: () => { closePanels(); U = { list: [], cur: '' }; AU.step = 'orgs'; route(); },
     addMember: () => addMember(), editMember: () => editMember(id), addClient: () => addClient(), editClient: () => editClient(id),
     forgotPw: () => { if (!CLOUD) { toast('اطلب من مالك النظام تغيير كلمة السر'); return; } AU.fEmail = AU.lt === 'email' && $('#a_email') ? $('#a_email').value.trim() : AU.fEmail || ''; AU.step = 'forgot'; AU.err = ''; route(); },

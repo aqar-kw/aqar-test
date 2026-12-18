@@ -74,6 +74,8 @@ body{padding-top:var(--top-h);padding-right:var(--side-w);padding-bottom:calc(va
 .nav-list{flex:1;overflow-y:auto;padding:10px 8px;display:flex;flex-direction:column;gap:2px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
 .side a{height:44px;padding:0 12px;border-radius:6px;display:flex;align-items:center;gap:10px;font-weight:600;color:#E8ECF1;border-right:3px solid transparent}
 .side a:hover{background:rgba(255,255,255,.07)}
+.side .nav-ast{height:44px;padding:0 12px;border-radius:6px;display:flex;align-items:center;gap:10px;font:inherit;font-weight:600;color:#E8ECF1;background:none;border:0;border-right:3px solid transparent;cursor:pointer;text-align:right;width:100%}
+.side .nav-ast:hover{background:rgba(255,255,255,.07)}
 .side a.on{background:rgba(255,255,255,.12);color:#fff;border-right-color:var(--accent)}
 .side svg{flex:0 0 18px}
 .nav-foot{padding:6px 8px;border-top:1px solid rgba(255,255,255,.1);display:flex;align-items:center;gap:4px}
@@ -872,3 +874,52 @@ small.fils{color:inherit !important;font-size:.78em !important;font-weight:inher
 .bhint{font-size:var(--fs-hint);font-weight:400;display:block;margin-top:4px}
 .bsel.bsel-n{display:flex;flex-wrap:wrap}
 .bsel.bsel-n button{min-width:56px;padding:4px 14px;white-space:nowrap}
+
+/* ── فقاعة المساعد الذكي (0.8.7، كما في نظام الصرف) ──────────────────
+   القائمة الجانبية يمين الشاشة، فالفقاعة يسارها، وفوق الشريط السفلي لا عليه. والألوان ألوان النظام والثيم. */
+#aqarAssistant{
+  direction:rtl;
+  --chat--color--primary:var(--ink); --chat--color--primary-shade-50:var(--ink); --chat--color--primary--shade-100:var(--ink);
+  --chat--color--secondary:var(--ok); --chat--color-secondary-shade-50:var(--ok);
+  --chat--color-white:#fff; --chat--color-light:var(--paper); --chat--color-light-shade-50:var(--paper2); --chat--color-light-shade-100:var(--line);
+  --chat--color-medium:var(--muted); --chat--color-dark:var(--text); --chat--color-disabled:var(--muted); --chat--color-typing:var(--muted);
+  --chat--font-family:'IBM Plex Sans Arabic',sans-serif; --chat--border-radius:8px; --chat--spacing:12px; --chat--transition-duration:.18s;
+  --chat--window--width:360px; --chat--window--height:min(540px, calc(100vh - 170px)); --chat--window--border:1px solid var(--line); --chat--window--border-radius:10px; --chat--window--z-index:60;
+  --chat--header--background:var(--ink); --chat--header--color:#fff; --chat--header--padding:12px 14px; --chat--header--border-bottom:none;
+  --chat--heading--font-size:var(--fs-h2); --chat--subtitle--font-size:var(--fs-hint); --chat--subtitle--line-height:1.5;
+  --chat--body--background:var(--paper); --chat--messages-list--padding:14px;
+  --chat--message--font-size:var(--fs-body); --chat--message-line-height:1.75; --chat--message--padding:10px 12px; --chat--message--border-radius:8px; --chat--message--margin-bottom:10px;
+  --chat--message--bot--background:var(--card); --chat--message--bot--color:var(--text); --chat--message--bot--border:1px solid var(--line);
+  --chat--message--user--background:var(--btn); --chat--message--user--color:#fff; --chat--message--user--border:none; --chat--message--pre--background:var(--sel);
+  --chat--toggle--size:52px; --chat--toggle--width:52px; --chat--toggle--height:52px; --chat--toggle--border-radius:50%;
+  --chat--toggle--background:var(--ink); --chat--toggle--hover--background:var(--ink); --chat--toggle--active--background:var(--ink); --chat--toggle--color:#fff;
+  --chat--input--background:var(--card); --chat--input--text-color:var(--text); --chat--input--font-size:var(--fs-body); --chat--input--padding:10px 12px;
+  --chat--input--border:1px solid var(--line); --chat--input--border-active:1px solid var(--accent); --chat--input--border-radius:6px; --chat--input--placeholder--font-size:var(--fs-label);
+  --chat--textarea--height:46px; --chat--textarea--max-height:140px;
+  --chat--input--send--button--background:var(--ink); --chat--input--send--button--color:#fff; --chat--input--send--button--background-hover:var(--ink); --chat--input--send--button--color-hover:#fff;
+  --chat--button--padding:8px 16px; --chat--button--border-radius:6px; --chat--button--font-size:var(--fs-label); --chat--button--color--primary:#fff;
+  --chat--button--background--primary:var(--ink); --chat--button--background--primary--hover:var(--ink); --chat--close--button--color-hover:var(--sel);
+  --chat--footer--background:var(--paper); --chat--footer--color:var(--muted);
+}
+#aqarAssistant > *{right:auto!important;left:18px!important;bottom:calc(var(--foot-h) + 14px)!important}
+#aqarAssistant .chat-message,#aqarAssistant .chat-message-markdown,#aqarAssistant textarea{text-align:right;direction:rtl}
+#aqarAssistant .chat-heading,#aqarAssistant .chat-header{text-align:right}
+/* زر الإغلاق أقصى يسار الترويسة والعنوان أقصى يمينها: الصف يُثبَّت ltr فيكون order:-1 أقصى اليسار دائماً */
+#aqarAssistant .chat-header{padding:8px 14px 10px!important;gap:0!important}
+#aqarAssistant .chat-heading{direction:ltr!important;flex-direction:row!important;justify-content:space-between!important;margin:0!important;padding:0!important}
+#aqarAssistant .chat-heading .chat-close-button{order:-1!important;margin:0!important;left:auto!important;right:auto!important}
+#aqarAssistant .chat-heading h1{order:1!important;direction:rtl;text-align:right;flex:1 1 auto;font-size:var(--fs-h2)!important;line-height:1.3!important;margin:0!important;color:#fff}
+#aqarAssistant .chat-header p{margin:2px 0 0!important;font-size:var(--fs-hint)!important;line-height:1.35!important;color:#fff}
+/* الفقاعة تحت النافذة عند طرفها الأيسر: الغلاف ltr فيكون flex-start يساراً، والنافذة ومحتواها rtl */
+#aqarAssistant [class*="chat-window-wrapper"]{direction:ltr!important;align-items:flex-start!important}
+#aqarAssistant [class*="chat-window-toggle"]{align-self:flex-start!important;margin-left:0!important;margin-right:auto!important;background:var(--ink)!important;color:#fff!important;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+#aqarAssistant [class*="chat-window"]:not([class*="wrapper"]):not([class*="toggle"]){direction:rtl}
+/* زر الإرسال داكن، فسهمه أبيض وباهت حين لا يوجد نص */
+#aqarAssistant .chat-input-send-button{color:#fff!important}
+#aqarAssistant .chat-input-send-button[disabled]{color:rgba(255,255,255,.45)!important}
+body.r-login #aqarAssistant{display:none}
+@media (max-width:900px){
+  #aqarAssistant > *{bottom:calc(var(--foot-h) + 12px)!important;left:12px!important}
+  #aqarAssistant{--chat--toggle--size:44px;--chat--toggle--width:44px;--chat--toggle--height:44px;--chat--window--width:calc(100vw - 24px);--chat--window--height:calc(100dvh - var(--top-h) - var(--foot-h) - 84px)}
+}
+@media print{#aqarAssistant{display:none!important}}
