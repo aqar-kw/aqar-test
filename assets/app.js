@@ -1552,6 +1552,8 @@ function setPageTitle() {
   let bp = $('#brandPg'); if (!bp) { bp = document.createElement('span'); bp.id = 'brandPg'; bp.className = 'brand-pg'; $('#brandSub').after(bp); } bp.textContent = t;
   document.body.classList.toggle('has-org', !og.hidden);
   document.title = (t ? t + ' · ' : '') + (CFG.brandName || '');
+  // شريط العنوان الذي لم يبقَ فيه إلا العنوان المخفي (للطباعة) يُخفى على الشاشة حتى لا يترك فراغاً فوق المحتوى
+  if (h) { const bar = h.closest('.bar'); if (bar && bar.parentElement === $('#main')) { bar.classList.remove('bar-ttl'); bar.classList.toggle('bar-ttl', !bar.offsetHeight); } }
 }
 function officeSection() {
   const o = office() || { name: '', logo: '' };

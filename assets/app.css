@@ -956,5 +956,5 @@ body.r-login #aqarAssistant{display:none}
 .floors>.floor.floor.floor[class*="fk-"]{background:color-mix(in srgb,var(--fk) 13%,var(--card));border-color:color-mix(in srgb,var(--fk) 45%,var(--line))}
 .floor[class*="fk-"] .fl b{color:var(--fk)}
 /* شريط العنوان المخفي (للطباعة فقط) كان يترك فراغاً فوق الفلتر في كل صفحة */
-.main>.bar:has(>div:only-child>h1.pg-h:only-child){display:none}
-@media print{.main>.bar:has(>div:only-child>h1.pg-h:only-child){display:flex}}
+.main>.bar.bar-ttl{display:none}
+@media print{.main>.bar.bar-ttl{display:flex}}
