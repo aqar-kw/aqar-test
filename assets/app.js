@@ -1913,7 +1913,7 @@ new MutationObserver(() => { if (filsQ) return; filsQ = true; queueMicrotask(() 
 function vHome() {
   const ps = L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   if (!ps.length) return `<h1>ابدأ بإضافة أول عقار</h1><p class="mute">اكتب اسم العقار ونوعه وعدد أدواره ووحدات كل دور، وينشئ النظام الوحدات تلقائياً.</p>
-    ${preBox()}${SY.on && !SY.at ? '<p>جارٍ تحميل البيانات من قاعدة البيانات…</p>' : emptyBox('لا توجد بيانات بعد.', `<div class="acts" style="justify-content:center"><a class="btn" href="#add">إضافة عقار</a>${isOwner() ? '<a class="btn alt" href="#imp">استيراد من Excel</a>' : ''}${isOwner() && demoOk() ? '<button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button>' : ''}</div>`)}`;
+    ${preBox()}${SY.on && !SY.at ? '<p>جارٍ تحميل البيانات من قاعدة البيانات…</p>' : emptyBox('لا توجد بيانات بعد.', `<div class="acts" style="justify-content:center"><a class="btn" href="#add">إضافة عقار</a>${isOwner() ? '<label class="btn alt" style="cursor:pointer" title="اختر ملف Excel المعبأ، ثم راجع كل صف قبل الحفظ">استيراد من Excel<input type="file" class="impPick" accept=".xlsx,.xls" hidden></label>' : ''}${isOwner() && demoOk() ? '<button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button>' : ''}</div>`)}`;
   const stats = ps.map(p => ({ p, s: propStats(p) }));
   const T = k => stats.reduce((a, x) => a + x.s[k], 0);
   const n = T('n'), rented = T('rt'), due = T('due'), col = T('col'), arr = T('arr');
@@ -2152,7 +2152,7 @@ function vAdd() {
     + (addS.roof === 'annex' ? tlist('roofTypes', addS.roofTypes, '') : '');
   const oRow = row('مواقف خارج العقار', sel('outPk', [{ v: 'none', t: 'لا يوجد' }, ...PKS], addS.outPk, 'النظام') + (addS.outPk !== 'none' ? nin('outN', addS.outN, 'عدد المواقف') : blank) + (addS.outPk === 'rent' ? amt('outRent', addS.outRent) : blank));
   return `<div class="bar"><h1>إضافة عقار جديد</h1><a class="btn alt" href="#home">إلغاء</a></div>
-  ${isOwner() ? `<section class="card pad xl-hint"><div><b>عندك عقارات كثيرة؟</b><span>أدخلها كلها مرة واحدة من ملف Excel: العقارات والوحدات والمستأجرون والعقود.</span></div><div class="acts"><button class="btn alt" data-act="impTpl">تنزيل نموذج الاستيراد</button><a class="btn alt" href="#imp">استيراد من Excel</a></div></section>` : ''}
+  ${isOwner() ? `<section class="card pad xl-hint"><div><b>عندك عقارات كثيرة؟</b><span>أدخلها كلها مرة واحدة من ملف Excel: العقارات والوحدات والمستأجرون والعقود.</span></div><div class="acts"><button class="btn alt" data-act="impTpl">تنزيل نموذج الاستيراد</button><label class="btn alt" style="cursor:pointer" title="اختر ملف Excel المعبأ، ثم راجع كل صف قبل الحفظ">استيراد من Excel<input type="file" class="impPick" accept=".xlsx,.xls" hidden></label></div></section>` : ''}
   <div class="addwrap"><form class="card pad" id="addForm" style="display:flex;flex-direction:column;gap:14px" novalidate>
     <div><b style="font-size:var(--fs-h2)">بيانات قليلة، والوحدات تُنشأ تلقائياً</b><div class="mute" style="font-size:var(--fs-label)">نوع الوحدة يؤخذ من نوع العقار، ويمكن تغييره لوحدة بعينها لاحقاً.</div></div>
     ${txt('name', 'اسم العقار *', 'مثال: عمارة السالمية')}
@@ -2570,7 +2570,7 @@ function vSettings() {
     ${ps.length ? `<div class="slist">${ps.map(p => `<div class="lrow"><a href="#p-${esc(p.id)}"><b>${esc(p.name)}</b> <span>· ${esc(ptype(p).t)} · ${propUnits(p.id).filter(indep).length} وحدة</span></a><button class="btn sm alt" data-act="editProp" data-id="${esc(p.id)}">بيانات العقار</button></div>`).join('')}</div>` : '<p style="margin:8px 0 0">لا توجد عقارات بعد.</p>'}
     ${isOwner() ? `<h3 class="fsep">ملفات Excel</h3><div class="xl-acts">
       <div><button class="btn alt" data-act="impTpl">تنزيل نموذج الاستيراد</button><small>ملف Excel فارغ بأوراق العقارات والوحدات والمستأجرين والعقود، وفيه التعليمات.</small></div>
-      <div><a class="btn alt" href="#imp">استيراد من Excel</a><small>ارفع النموذج بعد تعبئته، وراجع كل صف قبل الحفظ.</small></div>
+      <div><label class="btn alt" style="cursor:pointer" title="اختر ملف Excel المعبأ، ثم راجع كل صف قبل الحفظ">استيراد من Excel<input type="file" class="impPick" accept=".xlsx,.xls" hidden></label><small>نزّل النموذج واقرأ ورقة «تعليمات» فيه، وعبّئ أوراقه الثلاث (العقارات، الوحدات، المستأجرون والعقود)، ثم اختره هنا. تظهر مراجعة لكل صف قبل الحفظ، ولا يُحفظ شيء قبل التأكيد.</small></div>
       <div><button class="btn alt" data-act="expProps">تصدير العقارات Excel</button><small>كل عقاراتك ووحداتها والعقود السارية، بنفس شكل النموذج.</small></div></div>` : ''}</section>
 `),
     office: () => `  ${isOwner() ? officeSection() + lhSection() : ''}
@@ -2896,10 +2896,8 @@ function vGuide() {
 }
 function vImp() {
   const pick = `<label class="btn" style="cursor:pointer">اختيار ملف Excel<input type="file" id="impFile" accept=".xlsx,.xls" hidden></label><small class="dz-h">أو اسحب الملف وأفلته هنا</small>`;
-  if (!IMP) return `<div class="bar"><h1>استيراد من Excel</h1></div>
-    <section class="card pad"><h2>استيراد العقارات والوحدات والمستأجرين والعقود</h2>
-    <ol class="steps-l"><li>نزّل نموذج الاستيراد واقرأ ورقة «تعليمات» فيه.</li><li>عبّئ بياناتك في أوراقه الثلاث: العقارات، الوحدات، المستأجرون والعقود.</li><li>ارفع الملف هنا، وراجع كل صف قبل الحفظ. لا يُحفظ شيء حتى تضغط «تأكيد الاستيراد».</li></ol>
-    <div class="acts"><button class="btn alt" data-act="impTpl">تنزيل نموذج الاستيراد</button>${pick}</div></section>`;
+  // صفحة الاستيراد المنفصلة أُلغيت (0.10.2): الاستيراد من زر الإعدادات مباشرة، وهذه الصفحة للمراجعة فقط
+  if (!IMP) { sTab = 'props'; view = 'settings'; history.replaceState(null, '', '#settings'); return vSettings(); }
   const sec = (k, title, heads) => { const rs = IMP[k]; if (!rs.length) return '';
     const e = rs.filter(x => x.errs.length).length;
     return `<section class="card pad imp-sec"><h2>${title} <small>${rs.length} صف${e ? ' · ' + st('late', e + ' فيها خطأ') : ''}</small></h2>
@@ -3029,7 +3027,7 @@ document.addEventListener('change', e => {
   const id = e.target.id, v = e.target.value;
   if (e.target.classList.contains('ph-cc')) { const l = e.target.previousElementSibling; if (l) l.textContent = ccLab(v); const inp = e.target.closest('.ph-row').querySelector('input'); if (inp) { if (inp.placeholder) inp.placeholder = 'X'.repeat((CCS.find(c => c[0] === v) || CCS[0])[3]); inp.focus(); } return; }
   if (id === 'importFile') { importData(e.target.files[0]); return; }
-  if (id === 'impFile') { impRead(e.target.files[0]); e.target.value = ''; return; }
+  if (id === 'impFile' || e.target.classList.contains('impPick')) { impRead(e.target.files[0]); e.target.value = ''; return; }
   if (id === 'rcptPhoto') { const f = e.target.files[0], x = S.txns[e.target.dataset.id]; if (!f || !x) return; compressImg(f).then(d => { save('txns', { ...x, photo: d, manualNo: ($('#rcptManNo') || {}).value || x.manualNo || '', photoAt: stamp() }); toast('حُفظت صورة الإيصال مع السند ' + x.no); }).catch(() => toast('تعذّر قراءة الصورة')); return; }
   if (id === 'rcptManNo') { const x = S.txns[qc.rcpt]; if (x) { S.txns[x.id] = { ...x, manualNo: v }; persist(); } return; }
   if (id === 'add_gov') { addS.gov = v; addS.area = ''; render(); return; }
@@ -3106,7 +3104,7 @@ document.addEventListener('click', e => {
     stmtUnit: () => { stK = 'unit'; stId = id; go('statements'); }, stmtProp: () => { stK = 'prop'; stId = id; go('statements'); }, stmtTen: () => { stK = 'tenant'; stId = id; go('statements'); },
     installApp: () => installApp(),
     ofcSave: () => saveOffice({ name: ($('#ofcName') || {}).value || '' }), ofcDel: () => saveOffice({ logo: '' }), lhDel: () => saveOffice({ lh: '' }),
-    impTpl: () => impTemplate(), impSave: () => impSave(), impCancel: () => { IMP = null; go('settings'); }, impGenDl: () => impGenDl(), expProps: () => exportProps(),
+    impTpl: () => impTemplate(), impSave: () => impSave(), impCancel: () => { IMP = null; sTab = 'props'; go('settings'); }, impGenDl: () => impGenDl(), expProps: () => exportProps(),
     supGrant: () => supGrant(), supRevoke: () => supRevoke(id, a), openClient: () => openClient(id), closeClient: () => closeClient(), preUp: () => preUpload(a), preDl: () => { const d = preData(); if (d) dlJson({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), data: d }, 'نسخة-المتصفح-' + today() + '.json'); },
     purgeDemo: () => { if (!a.dataset.armed) { a.dataset.armed = '1'; a.textContent = 'اضغط مرة أخرى للتأكيد'; return; } const n = purgeDemo(); toast(n ? 'حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية' : 'لا توجد بيانات تجريبية'); go('settings'); },
     print: () => print(), seed: () => seed(), export: () => exportData(),
