@@ -1535,6 +1535,13 @@ function setPageTitle() {
   // لا أزرار في الصف الفاتح: أزرار رأس الصفحة تنزل إلى الشريط السفلي على الكمبيوتر، وتبقى في الصفحة على الجوال
   const wide = !matchMedia('(max-width:900px)').matches;
   if (h) { const bar = h.closest('.bar'), hb = bar && [...bar.children].find(e => e.contains(h)); if (bar && hb && bar.parentElement === $('#main')) { const rest = [...bar.children].filter(e => e !== hb); if (rest.length) { const fa = wide ? $('#foot .f-acts') : $('#mActs'); rest.forEach(e => { (e.matches('.acts') ? [...e.children] : [e]).forEach(b => { if (b.matches('.btn,a.btn,label.btn')) fa && fa.appendChild(b); }); }); bar.remove(); $('#main').prepend(hb); hb.style.display = 'none'; } } }
+  // أزرار الصفحة والتبويبات (عقد جديد، طلب صيانة، سند قبض/صرف، كشف حساب، تعديل بيانات العقار) تنتقل للشريط السفلي كذلك، ولا يبقى فوق المحتوى إلا السطر النصي إن وُجد
+  if (inApp) [...$('#main').children].filter(e => e.matches('.bar:not(.fbar)') && !(h && e.contains(h))).forEach(bar => {
+    const bs = [...bar.querySelectorAll(':scope>.btn,:scope>.acts>.btn')], fa = wide ? $('#foot .f-acts') : $('#mActs');
+    if (!bs.length || !fa) return;
+    bs.forEach(b => fa.appendChild(b)); bar.querySelectorAll(':scope>.acts').forEach(x => { if (!x.children.length) x.remove(); });
+    if (!bar.textContent.trim()) bar.remove();
+  });
   { const ma = $('#mActs'), n = ma && !wide && me() && view !== 'login' ? ma.children.length : 0; document.body.classList.toggle('m-acts', n > 0);
     if (n) { const cols = Math.min(3, n); ma.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`; document.body.style.setProperty('--macts-h', (Math.ceil(n / cols) * 48 + 10) + 'px'); } }
   // الصفّان ثابتان في كل الصفحات: الداكن لأقسام الصفحة (أو اسمها)، والفاتح لسطر التعريف
@@ -1650,7 +1657,16 @@ function enhanceTables(root) {
       + filt.map(f => `<select class="tt-f" data-k="${f.k}" aria-label="${esc(f.h)}"><option value="">${esc(f.h)}: الكل</option>${f.vs.map(v => `<option${stt.f[f.k] === v ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`).join('')
       + `<span class="tt-n"></span><button type="button" class="btn sm alt tt-c" title="إظهار أو إخفاء أعمدة الجدول">${svg(TI.cols || TI.print, 16)}الأعمدة</button><button type="button" class="btn sm alt tt-x" title="تصدير Excel">${svg(TI.xls || TI.print, 16)}Excel</button><button type="button" class="btn sm alt tt-p" title="طباعة الجدول">${svg(TI.print, 16)}طباعة</button>`;
     // عنوان الجدول (h2/h3 قبله مباشرة) ينتقل إلى سطر البحث نفسه في أقصى اليمين، ويبقى الأصلي للطباعة فقط
-    const hd = box.previousElementSibling;
+    let hd = box.previousElementSibling;
+    // قوائم الفلترة فوق الجدول (.fsel بقوائم فقط) تنتقل إلى سطر البحث نفسه باسمها داخل القائمة، ويُحذف فلتر العمود المكرر لها
+    if (hd && hd.matches('.fsel') && [...hd.children].every(l => l.matches('label') && l.querySelector('select') && !l.querySelector('input'))) {
+      const q = bar.querySelector('.tt-q'); let at = q;
+      [...hd.children].forEach(l => { const sel = l.querySelector('select'), name = [...l.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
+        [...sel.options].forEach(o => o.textContent = name + ': ' + o.textContent); sel.classList.add('tt-f', 'tt-own'); sel.setAttribute('aria-label', name);
+        bar.querySelectorAll('select.tt-f:not(.tt-own)').forEach(x => { if (x.getAttribute('aria-label') === name) { x.remove(); } });
+        at.after(sel); at = sel; });
+      const prev = hd.previousElementSibling; hd.remove(); hd = prev;
+    }
     if (hd && /^H[23]$/.test(hd.tagName) && !hd.querySelector('button,a,input,select')) { const t = document.createElement('span'); t.className = 'tt-h'; t.textContent = hd.textContent.trim(); bar.prepend(t); hd.classList.add('tt-h-src'); }
     box.parentNode.insertBefore(bar, box);
     const apply = () => {
@@ -1663,7 +1679,7 @@ function enhanceTables(root) {
       ths.forEach((th, k) => { th.classList.toggle('s-up', stt.sort === k && stt.dir === 1); th.classList.toggle('s-dn', stt.sort === k && stt.dir === -1); });
     };
     bar.querySelector('.tt-q').addEventListener('input', e => { stt.q = e.target.value; apply(); });
-    bar.querySelectorAll('.tt-f').forEach(sel => sel.addEventListener('change', () => { stt.f[sel.dataset.k] = sel.value; apply(); }));
+    bar.querySelectorAll('.tt-f:not(.tt-own)').forEach(sel => sel.addEventListener('change', () => { stt.f[sel.dataset.k] = sel.value; apply(); }));
     if (!ledger) ths.forEach((th, k) => { if (!heads[k]) return; th.classList.add('sortable'); th.title = 'ترتيب'; th.addEventListener('click', () => { if (stt.sort === k) stt.dir = -stt.dir; else { stt.sort = k; stt.dir = 1; } apply(); }); });
     // الأعمدة: المخفية بالاسم، والعرض بالبكسل
     const ck = colKey(box, heads), cp = colPrefs()[ck] || { h: [], w: {} }; box.dataset.ck = ck;
