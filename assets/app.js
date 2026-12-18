@@ -2469,7 +2469,7 @@ function vSettings() {
     support: () => tf(`  ${CLOUD && isOwner() && AU.org ? supportSection() : ''}
 `),
     backup: () => `  <section class="card pad"><h2>النسخ الاحتياطي</h2>
-    <p style="margin-top:0">${CLOUD ? 'بيانات العقارات في هذا الإصدار محفوظة في هذا الجهاز لكل منشأة على حدة، وتنتقل إلى قاعدة البيانات في الإصدار 0.8.0. إلى ذلك الحين احفظ نسخة احتياطية بانتظام.' : 'وضع محلي: البيانات محفوظة في هذا المتصفح فقط. احفظ نسخة احتياطية بانتظام.'}</p>
+    <p style="margin-top:0">${CLOUD ? 'بيانات العقارات في هذا الإصدار محفوظة في هذا الجهاز لكل منشأة على حدة، وتنتقل إلى قاعدة البيانات في إصدار قادم. إلى ذلك الحين احفظ نسخة احتياطية بانتظام.' : 'وضع محلي: البيانات محفوظة في هذا المتصفح فقط. احفظ نسخة احتياطية بانتظام.'}</p>
     <p style="margin:0 0 10px;font-weight:700">العقارات ${counts[0]} · الوحدات ${counts[1]} · المستأجرون ${counts[2]} · العقود ${counts[3]} · الحركات ${counts[4]}</p>
     <div class="xl-acts">
       <div><button class="btn" data-act="export">حفظ نسخة احتياطية</button><small>ينزّل ملفاً فيه كل بياناتك (العقارات والوحدات والمستأجرين والعقود والحركات والصيانة). احفظه في مكان آمن.</small></div>
@@ -2813,10 +2813,9 @@ function supportSection() {
   if (!SUPG) { loadSupport(); return `<section class="card pad"><h2>إذن الدعم الفني</h2><p>جارٍ التحميل…</p></section>`; }
   const live = SUPG.list.filter(supLive), who = n => (U.list.find(u => u.id === n) || {}).name || '';
   return `<section class="card pad"><div class="bar"><h2 style="margin:0">إذن الدعم الفني</h2><button class="btn" data-act="supGrant">+ منح إذن</button></div>
-    <p style="margin:6px 0 10px">صاحب النظام لا يرى بياناتك التفصيلية إلا بإذن منك، بالمستوى والمدة التي تختارها. الإذن يُقفل تلقائياً عند انتهاء مدته، وتلغيه متى شئت بضغطة، وكل إذن مسجل هنا.</p>
+    <p class="mute">صاحب النظام لا يرى بياناتك التفصيلية إلا بإذن منك، بالمستوى والمدة التي تختارها. الإذن يُقفل تلقائياً عند انتهاء مدته، وتلغيه متى شئت بضغطة، وكل إذن مسجل هنا. اطلاع صاحب النظام الفعلي يبدأ بعد نقل بيانات العقارات إلى قاعدة البيانات في إصدار قادم، وكل اطلاع يُسجَّل ويظهر لك هنا.</p>
     ${live.length ? live.map(g => `<div class="lrow sup-live"><span>${st('ok', 'ساري')} <b>${esc(SUP_LV[g.level || 'view'][0])}</b> · ${g.ends_at ? 'حتى ' + esc(dtTxt(g.ends_at)) : 'دائم حتى تلغيه'}</span><button class="btn sm del" data-act="supRevoke" data-id="${esc(g.id)}">إلغاء الإذن</button></div>`).join('') : `<p>${st('info', 'لا يوجد إذن ساري')} صاحب النظام يرى الأرقام العامة فقط (عدد الوحدات والمستخدمين).</p>`}
-    ${SUPG.list.length ? `<h3 class="fsep">سجل الأذونات</h3>${tableBox(['المنح', 'المستوى', 'الانتهاء', 'الحالة', 'بواسطة'], SUPG.list.map(g => `<tr><td class="n">${esc(dtTxt(g.created_at))}</td><td>${esc(SUP_LV[g.level || 'view'][0])}</td><td class="n">${g.ends_at ? esc(dtTxt(g.ends_at)) : 'دائم'}</td><td>${g.revoked_at ? st('late', 'أُلغي ' + dtTxt(g.revoked_at)) : supLive(g) ? st('ok', 'ساري') : st('info', 'انتهى')}</td><td>${esc(who(g.granted_by))}</td></tr>`).join(''), '', 'support')}` : ''}
-    <p style="margin:10px 0 0;font-size:var(--fs-label)">ملاحظة: اطلاع صاحب النظام الفعلي على بياناتك يبدأ بعد انتقالها إلى قاعدة البيانات في الإصدار 0.8.0، وكل اطلاع سيُسجل ويظهر لك هنا.</p></section>`;
+    ${SUPG.list.length ? `<h3 class="fsep">سجل الأذونات</h3>${tableBox(['المنح', 'المستوى', 'الانتهاء', 'الحالة', 'بواسطة'], SUPG.list.map(g => `<tr><td class="n">${esc(dtTxt(g.created_at))}</td><td>${esc(SUP_LV[g.level || 'view'][0])}</td><td class="n">${g.ends_at ? esc(dtTxt(g.ends_at)) : 'دائم'}</td><td>${g.revoked_at ? st('late', 'أُلغي ' + dtTxt(g.revoked_at)) : supLive(g) ? st('ok', 'ساري') : st('info', 'انتهى')}</td><td>${esc(who(g.granted_by))}</td></tr>`).join(''), '', 'support')}` : ''}</section>`;
 }
 function supGrant() {
   openForm({ title: 'منح إذن الدعم الفني', values: { level: 'view', dur: '1', days: '' }, saveText: 'منح الإذن', fields: [
