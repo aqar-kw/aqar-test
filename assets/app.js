@@ -1345,7 +1345,7 @@ function qcReceipt(x) {
     ${t?.phone ? '' : '<p class="mute" style="margin:6px 0 0">لا يوجد هاتف للمستأجر، سيطلب منك واتساب اختيار جهة الاتصال.</p>'}${x.printed ? `<p style="margin:6px 0 0">${st('ok', 'طُبع إيصال النظام')}</p>` : ''}</section>
     <section class="card pad"><h2>إيصال يدوي</h2><p class="mute">صوّر الإيصال المكتوب باليد بكاميرا الجوال، واكتب رقمه.</p>
     <div class="qc-part"><input id="rcptManNo" type="text" inputmode="numeric" placeholder="رقم الإيصال اليدوي" value="${esc(x.manualNo || '')}" aria-label="رقم الإيصال اليدوي"><label class="btn" for="rcptPhoto">${x.photo ? 'تغيير الصورة' : 'تصوير الإيصال'}</label><input id="rcptPhoto" type="file" accept="image/*" capture="environment" hidden data-id="${esc(x.id)}"></div>
-    ${x.photo ? `<div class="rphoto"><img src="${x.photo}" alt="صورة الإيصال اليدوي">${st('ok', 'حُفظت صورة الإيصال' + (x.manualNo ? ' رقم ' + x.manualNo : ''))}</div>` : ''}</section>
+    ${safeImg(x.photo) ? `<div class="rphoto"><img src="${esc(x.photo)}" alt="صورة الإيصال اليدوي">${st('ok', 'حُفظت صورة الإيصال' + (x.manualNo ? ' رقم ' + x.manualNo : ''))}</div>` : ''}</section>
   </div>
   <div class="rcpt-wrap"><div class="stmt rcpt">${lhImg()}<div class="head"><div><h2>إيصال استلام إيجار</h2><div class="mute">رقم السند <b>${esc(x.no)}</b> · التاريخ ${esc(x.date)}</div></div><div class="mute">${esc(orgName())}</div></div>
   <div class="rcpt-amt">${kdc(x.amount)}${tafqHtml(x.amount)}</div>
@@ -1353,9 +1353,12 @@ function qcReceipt(x) {
   <div class="rcpt-sign"><span>توقيع المستلم: ............................</span><span>الختم</span></div></div></div>
   <div class="qc-acts no-print"><button type="button" class="btn alt" data-act="qcNew">تحصيل جديد</button></div></div>`;
 }
-function compressImg(file, max = 1100, q = 0.6) {
-  return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', q)); }; im.onerror = rej; im.src = fr.result; }; fr.onerror = rej; fr.readAsDataURL(file); });
+// تصغير الصورة قبل حفظها (دالة واحدة لكل الصور: إيصال، ترويسة، شعار). type: 'image/jpeg' أو 'image/png' للشفافية
+function compressImg(file, max = 1100, q = 0.6, type = 'image/jpeg') {
+  return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); res(c.toDataURL(type, q)); }; im.onerror = rej; im.src = fr.result; }; fr.onerror = rej; fr.readAsDataURL(file); });
 }
+// الصورة المحفوظة تُعرض فقط إن كانت صورة مضمّنة صحيحة (لا رابط ولا نص غريب)
+const safeImg = v => typeof v === 'string' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
 
 function emptyBox(t, btn) { return `<div class="empty"><p>${esc(t)}</p>${btn || ''}</div>`; }
 function tableBox(head, rows, foot, key) { return `<div class="tbl"${key ? ` data-key="${key}"` : ''}><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody>${foot || ''}</table></div>`; }
@@ -1398,11 +1401,6 @@ function setPageTitle() {
   document.body.classList.toggle('has-org', !og.hidden);
   document.title = (t ? t + ' · ' : '') + (CFG.brandName || '');
 }
-function shrinkImg(file, max) {
-  return new Promise((ok, ko) => { const r = new FileReader(); r.onerror = ko; r.onload = () => { const im = new Image(); im.onerror = ko; im.onload = () => {
-    const k = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
-    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/png')); }; im.src = r.result; }; r.readAsDataURL(file); });
-}
 function officeSection() {
   const o = office() || { name: '', logo: '' };
   return `<section class="card pad"><h2 style="margin:0 0 6px">شعار المكتب واسمه</h2>
@@ -1444,7 +1442,7 @@ document.addEventListener('change', e => { if (e.target.id === 'flPick') { flSel
 document.addEventListener('change', async e => {
   if (e.target.id === 'lhFile' && e.target.files[0]) { try { const d = await compressImg(e.target.files[0], 2000, 0.85); if (d.length > 700000) { toast('الصورة كبيرة، اختر صورة أصغر'); return; } saveOffice({ lh: d }); } catch (x) { toast('تعذر قراءة الصورة'); } return; }
   if (e.target.id !== 'ofcLogo' || !e.target.files[0]) return;
-  try { const d = await shrinkImg(e.target.files[0], 256); if (d.length > 200000) { toast('الصورة كبيرة، اختر صورة أصغر'); return; } saveOffice({ logo: d }); } catch (x) { toast('تعذر قراءة الصورة'); }
+  try { const d = await compressImg(e.target.files[0], 256, undefined, 'image/png'); if (d.length > 200000) { toast('الصورة كبيرة، اختر صورة أصغر'); return; } saveOffice({ logo: d }); } catch (x) { toast('تعذر قراءة الصورة'); }
 });
 /* ---------- تثبيت النظام كتطبيق (كنظام الصرف) ---------- */
 let instEvt = null;
