@@ -1106,3 +1106,17 @@ h2 .itip{vertical-align:middle}
   body.p-th .lh-img{display:none}
 }
 .rcpt.s-th{margin-inline:auto}
+/* 0.11.1 الإيصال: المبلغ يسار سطر العنوان، والتفاصيل بثلاثة أعمدة */
+.rcpt{max-width:660px}
+.rcpt .rcpt-hd{flex-wrap:nowrap;align-items:flex-start;gap:14px}
+.rcpt .rcpt-hd h2{margin:0 0 2px}
+.rcpt-hd .rcpt-amt{margin:0;text-align:left;flex:0 1 auto;max-width:60%;line-height:1.15}
+.rcpt-hd .rcpt-amt .tafq{margin-top:4px;line-height:1.5}
+@media (min-width:600px){.rcpt:not(.s-th) .facts{grid-template-columns:repeat(3,minmax(0,1fr))}.rcpt:not(.s-th) .facts>div:last-child:nth-child(odd){grid-column:auto}}
+@media (max-width:420px){.rcpt:not(.s-th) .rcpt-hd{gap:8px}.rcpt:not(.s-th) .rcpt-hd h2{font-size:16px}.rcpt:not(.s-th) .rcpt-hd .rcpt-amt{font-size:22px;max-width:55%}.rcpt-hd .rcpt-amt .tafq{font-size:14px}}
+.rcpt.s-th .rcpt-hd{flex-wrap:wrap}.rcpt.s-th .rcpt-hd .rcpt-amt{max-width:none;flex-basis:100%;text-align:center}
+@media print{
+  .rcpt:not(.s-th) .rcpt-hd{flex-wrap:nowrap!important}.rcpt:not(.s-th) .rcpt-hd .rcpt-amt{max-width:60%!important;flex-basis:auto!important;text-align:left!important}
+  body.p-a4 .rcpt .facts,body.p-a5l .rcpt .facts{grid-template-columns:repeat(3,minmax(0,1fr))}
+  body.p-a4 .rcpt .facts>div:last-child:nth-child(odd){grid-column:auto}
+}

@@ -1669,8 +1669,8 @@ function qcReceipt(x) {
     <div class="qc-part"><input id="rcptManNo" type="text" inputmode="numeric" placeholder="رقم الإيصال اليدوي" value="${esc(x.manualNo || '')}" aria-label="رقم الإيصال اليدوي"><label class="btn" for="rcptPhoto">${x.photo ? 'تغيير الصورة' : 'تصوير الإيصال'}</label><input id="rcptPhoto" type="file" accept="image/*" capture="environment" hidden data-id="${esc(x.id)}"></div>
     ${safeImg(x.photo) ? `<div class="rphoto"><img src="${esc(x.photo)}" alt="صورة الإيصال اليدوي">${st('ok', 'حُفظت صورة الإيصال' + (x.manualNo ? ' رقم ' + x.manualNo : ''))}</div>` : ''}</section>
   </div>
-  <div class="rcpt-wrap"><div class="stmt rcpt s-${prSize('rcpt').toLowerCase()}${isT(prSize('rcpt')) ? ' s-th' : ''}">${docHead('rcpt')}<div class="head"><div><h2>إيصال استلام إيجار</h2><div class="mute">رقم السند <b>${esc(x.no)}</b> · التاريخ ${esc(x.date)}</div></div><div class="mute">${headOrg('rcpt')}</div></div>
-  <div class="rcpt-amt">${kdc(x.amount)}${tafqHtml(x.amount)}</div>
+  <div class="rcpt-wrap"><div class="stmt rcpt s-${prSize('rcpt').toLowerCase()}${isT(prSize('rcpt')) ? ' s-th' : ''}">${docHead('rcpt')}<div class="head rcpt-hd"><div><h2>إيصال استلام إيجار</h2><div class="mute">رقم السند <b>${esc(x.no)}</b> · التاريخ ${esc(x.date)}</div>${headOrg('rcpt') ? `<div class="mute">${headOrg('rcpt')}</div>` : ''}</div>
+  <div class="rcpt-amt">${kdc(x.amount)}${tafqHtml(x.amount)}</div></div>
   <dl class="facts">${f('استلمنا من', esc(t?.name))}${f('العقار / الوحدة', esc(unitLabel(u)))}${f('طريقة الدفع', esc(x.method))}${f('عن', esc(x.cat || 'إيجار') + (l ? ' · الإيجار الشهري ' + kd(l.rent) : ''))}${f('المتبقي بعد الدفع', rest > 0.0005 ? kdc(rest) : rest < -0.0005 ? 'رصيد مقدّم ' + kdc(-rest) : 'لا يوجد', rest > 0.0005 ? 'late' : 'ok')}${f('المستلم', esc(x.by || ''))}</dl>
   <div class="rcpt-sign"><span>توقيع المستلم: ............................</span><span>الختم</span></div>${docFoot('rcpt')}</div></div>
   <div class="qc-acts no-print"><button type="button" class="btn alt" data-act="qcNew">تحصيل جديد</button></div></div>`;
@@ -1703,7 +1703,7 @@ const PR_PAGE = { A4: 'A4 portrait', A4L: 'A4 landscape', A5L: 'A5 landscape', A
 function prCfg(o) {
   o = o || office() || {}; const c = o.pr && typeof o.pr === 'object' ? o.pr : {};
   const t = v => typeof v === 'string' ? v.slice(0, 400) : '', three = x => ({ r: t((x || {}).r), c: t((x || {}).c), l: t((x || {}).l) });
-  return { mode: ['img', 'text', 'none'].includes(c.mode) ? c.mode : (o.lh ? 'img' : 'none'), hd: three(c.hd), ft: three(c.ft), logo: ['r', 'c', 'l', ''].includes(c.logo) ? c.logo : 'l', pg: c.pg !== 0, sz: c.sz && typeof c.sz === 'object' ? c.sz : {} };
+  return { mode: ['img', 'text', 'none'].includes(c.mode) ? c.mode : (o.lh ? 'img' : 'none'), hd: three(c.hd), ft: three(c.ft), logo: ['r', 'c', 'l', ''].includes(c.logo) ? c.logo : 'l', lsz: ['s', 'm', 'l'].includes(c.lsz) ? c.lsz : 'm', pg: c.pg !== 0, sz: c.sz && typeof c.sz === 'object' ? c.sz : {} };
 }
 const prSize = (k, c) => { const s = (c || prCfg()).sz[k]; return PR_PAGE[s] && (k === 'rcpt' || !isT(s)) ? s : ((PR_DOCS.find(d => d[0] === k) || [])[2] || 'A4'); };
 const prLines = v => esc(v).split('\n').map(x => x.trim()).filter(Boolean).map((x, i) => i ? `<span>${x}</span>` : `<b>${x}</b>`).join('');
@@ -1712,12 +1712,13 @@ function docHead(k, c, o) {
   o = o || office() || {}; c = c || prCfg(o); const sz = prSize(k, c), a5 = /^A5/.test(sz);
   // الرول الحراري ضيق: الشعار في الوسط ثم الاسم وسطور الرأس فوق بعض (صورة الترويسة العرضية لا تُقرأ عليه)
   if (isT(sz)) { const ls = c.mode === 'text' ? ['r', 'c', 'l'].map(p => c.hd[p]).filter(Boolean).join('\n') : orgName();
-    return `<div class="pr-th">${safeImg(o.logo) && (c.mode !== 'text' || c.logo) ? `<img class="pr-logo" src="${esc(o.logo)}" alt="">` : ''}${prLines(ls)}</div>`; }
+    return `<div class="pr-th lz-${c.lsz}">${safeImg(o.logo) && (c.mode !== 'text' || c.logo) ? `<img class="pr-logo" src="${esc(o.logo)}" alt="">` : ''}${prLines(ls)}</div>`; }
   if (c.mode === 'img') { const src = a5 ? (o.lh5 || o.lh) : o.lh; return safeImg(src) ? `<img class="lh-img${a5 ? ' lh5' : ''}" src="${esc(src)}" alt="ترويسة المكتب">` : ''; }
   if (c.mode !== 'text') return '';
   const logo = safeImg(o.logo) && c.logo ? `<img class="pr-logo" src="${esc(o.logo)}" alt="">` : '';
-  const cell = p => `<div class="pr-${p}">${c.logo === p ? logo : ''}${prLines(c.hd[p])}</div>`;
-  return (c.hd.r || c.hd.c || c.hd.l || logo) ? `<div class="pr-hd${a5 ? ' a5' : ''}">${cell('r')}${cell('c')}${cell('l')}</div>` : '';
+  // الشعار بجانب نص خانته (لا فوقه) فيبقى الرأس سطراً واحداً متوسطاً، وحجمه من الإعدادات
+  const cell = p => { const tx = prLines(c.hd[p]), lg = c.logo === p ? logo : ''; const tb = tx ? `<div class="pr-tx">${tx}</div>` : ''; return `<div class="pr-${p}${lg ? ' has-logo' : ''}">${p === 'l' ? tb + lg : lg + tb}</div>`; };
+  return (c.hd.r || c.hd.c || c.hd.l || logo) ? `<div class="pr-hd lz-${c.lsz}${a5 ? ' a5' : ''}">${cell('r')}${cell('c')}${cell('l')}</div>` : '';
 }
 function docFoot(k, c) {
   c = c || prCfg(); if (c.mode !== 'text' || !(c.ft.r || c.ft.c || c.ft.l)) return '';
@@ -1745,15 +1746,21 @@ function docPrint(k) {
   addEventListener('afterprint', done); print(); setTimeout(() => { if (!matchMedia('print').matches) done(); }, 1500);
 }
 // تنسيق الرأس والتذييل: نص واحد يُستعمل في الصفحة وفي إطار طباعة الجداول
-const PR_CSS = `.pr-hd,.pr-ft{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:center;direction:rtl}
-.pr-hd{border-bottom:2px solid #1B2733;padding:0 0 8px;margin:0 0 12px}.pr-hd.a5{padding-bottom:5px;margin-bottom:8px}
-.pr-ft{border-top:1px solid #8A8678;padding:6px 0 0;margin:14px 0 0;font-size:12px;color:#222}
-.pr-hd>div,.pr-ft>div{display:flex;flex-direction:column;gap:1px;min-width:0;overflow-wrap:anywhere;line-height:1.45}
-.pr-r{text-align:right;align-items:flex-start}.pr-c{text-align:center;align-items:center}.pr-l{text-align:left;align-items:flex-end}
-.pr-hd b{font-size:16px;color:#1B2733}.pr-hd span{font-size:12.5px;color:#222}.pr-hd.a5 b{font-size:14px}.pr-hd.a5 span{font-size:11.5px}
-.pr-logo{display:block;max-height:64px;max-width:100%;object-fit:contain;margin:0 0 3px}.pr-hd.a5 .pr-logo{max-height:46px}
+const PR_CSS = `.pr-hd,.pr-ft{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;direction:rtl}
+.pr-hd{align-items:center;border-bottom:2px solid #1B2733;padding:0 0 8px;margin:0 0 12px}.pr-hd.a5{padding-bottom:6px;margin-bottom:8px}
+.pr-ft{align-items:end;border-top:1px solid #1B2733;padding:5px 0 0;margin:14px 0 0;font-size:12px;color:#222}
+.pr-hd>div{display:flex;align-items:center;gap:10px;min-width:0}
+.pr-tx,.pr-ft>div{display:flex;flex-direction:column;gap:1px;min-width:0;overflow-wrap:anywhere;line-height:1.45}
+.pr-r{justify-content:flex-start;text-align:right}.pr-c{justify-content:center;text-align:center}.pr-l{justify-content:flex-end;text-align:left}
+.pr-ft .pr-r{align-items:flex-start}.pr-ft .pr-c{align-items:center}.pr-ft .pr-l{align-items:flex-end}
+.pr-c.has-logo{flex-direction:column;gap:3px}.pr-l .pr-tx{align-items:flex-end}
+.pr-hd b{font-size:17px;color:#1B2733}.pr-hd span{font-size:12.5px;color:#222}.pr-hd.a5 b{font-size:15px}.pr-hd.a5 span{font-size:11.5px}
+.pr-logo{display:block;flex:0 0 auto;max-width:100%;object-fit:contain}.pr-r .pr-logo:not(:only-child),.pr-l .pr-logo:not(:only-child){max-width:45%}.pr-r .pr-logo{object-position:right center}.pr-l .pr-logo{object-position:left center}
+.lz-s .pr-logo{height:44px}.lz-m .pr-logo{height:64px}.lz-l .pr-logo{height:88px}
+.pr-hd.a5.lz-s .pr-logo{height:36px}.pr-hd.a5.lz-m .pr-logo{height:50px}.pr-hd.a5.lz-l .pr-logo{height:68px}
 .pr-th{display:flex;flex-direction:column;align-items:center;text-align:center;gap:1px;border-bottom:1px dashed #111;padding:0 0 6px;margin:0 0 8px;line-height:1.4;overflow-wrap:anywhere}
-.pr-th b{font-size:15px;color:#000}.pr-th span{font-size:12px;color:#000}.pr-th .pr-logo{max-height:48px;margin:0 auto 4px}
+.pr-th b{font-size:15px;color:#000}.pr-th span{font-size:12px;color:#000}.pr-th .pr-logo{max-width:80%;margin:0 auto 4px}
+.pr-th.lz-s .pr-logo{height:36px}.pr-th.lz-m .pr-logo{height:48px}.pr-th.lz-l .pr-logo{height:64px}
 .pr-th.pr-thf{border-bottom:0;border-top:1px dashed #111;padding:6px 0 0;margin:10px 0 0}`;
 (() => { const s = document.createElement('style'); s.id = 'prCss'; s.textContent = PR_CSS; document.head.appendChild(s); })();
 function setPageTitle() {
@@ -1822,7 +1829,7 @@ function lhSection() {
     ${PR_DOCS.map(([k, t]) => sel('prSz-' + k, prSizesFor(k), prSize(k, c), t)).join('')}</div>
     ${c.mode === 'img' ? `<div class="pr-imgs">${img('lh', 'ترويسة A4', 'لا توجد. الأنسب صورة 2000×300 تقريباً.')}${img('lh5', 'ترويسة A5', 'لا توجد. تُستعمل ترويسة A4 مصغّرة. الأنسب 1400×250.')}</div><small class="dz-h">أو اسحب الصورة وأفلتها على البطاقة (تُحفظ ترويسة A4)</small>` : ''}
     ${c.mode === 'text' ? `<div id="prForm"><h3 class="fsep">رأس الصفحة</h3><div class="pr-3">${ta('hd', 'r', 'يمين الرأس', 'اسم المكتب&#10;العنوان')}${ta('hd', 'c', 'وسط الرأس', 'مثال: إدارة وتأجير العقارات')}${ta('hd', 'l', 'يسار الرأس', 'Office name')}</div>
-      <div class="pr-row">${sel('prLogo', [['r', 'يمين الرأس'], ['c', 'وسط الرأس'], ['l', 'يسار الرأس'], ['', 'بدون شعار']], c.logo, 'مكان الشعار')}<label class="chk"><input type="checkbox" id="prPg"${c.pg ? ' checked' : ''}> رقم الصفحة أسفل مستندات A4 «صفحة 1 من 2»</label>${o.logo ? '' : '<span class="pr-note">لم يُرفع شعار بعد، ارفعه من بطاقة «شعار المكتب واسمه».</span>'}</div>
+      <div class="pr-row">${sel('prLogo', [['r', 'يمين الرأس'], ['c', 'وسط الرأس'], ['l', 'يسار الرأس'], ['', 'بدون شعار']], c.logo, 'مكان الشعار')}${sel('prLsz', [['s', 'صغير'], ['m', 'متوسط'], ['l', 'كبير']], c.lsz, 'حجم الشعار')}<label class="chk"><input type="checkbox" id="prPg"${c.pg ? ' checked' : ''}> رقم الصفحة أسفل مستندات A4 «صفحة 1 من 2»</label>${o.logo ? '' : '<span class="pr-note">لم يُرفع شعار بعد، ارفعه من بطاقة «شعار المكتب واسمه».</span>'}</div>
       <h3 class="fsep">تذييل الصفحة</h3><div class="pr-3">${ta('ft', 'r', 'يمين التذييل', 'هاتف: 2222 0000&#10;واتساب: 9999 0000')}${ta('ft', 'c', 'وسط التذييل', 'الكويت - حولي - شارع تونس')}${ta('ft', 'l', 'يسار التذييل', 'info@office.com&#10;سجل تجاري: 00000')}</div>
       <div class="foot-acts"><button class="btn" data-act="prSave">حفظ الرأس والتذييل</button></div></div>` : ''}
     ${c.mode !== 'none' ? `<h3 class="fsep">معاينة</h3><div class="pr-prevs" id="prPrev">${prPreview(c)}</div>` : ''}</section>`;
@@ -1838,15 +1845,15 @@ function prPreview(c) {
 function prRead() {
   const c = prCfg(), f = $('#prForm'); if (!f) return c;
   f.querySelectorAll('textarea[data-g]').forEach(x => { c[x.dataset.g][x.dataset.p] = x.value.slice(0, 400); });
-  c.logo = ($('#prLogo') || {}).value ?? c.logo; c.pg = $('#prPg') && $('#prPg').checked ? 1 : 0; return c;
+  c.logo = ($('#prLogo') || {}).value ?? c.logo; c.lsz = ($('#prLsz') || {}).value || c.lsz; c.pg = $('#prPg') && $('#prPg').checked ? 1 : 0; return c;
 }
-const prSaveCfg = c => saveOffice({ pr: { mode: c.mode, hd: c.hd, ft: c.ft, logo: c.logo, pg: c.pg ? 1 : 0, sz: c.sz } });
+const prSaveCfg = c => saveOffice({ pr: { mode: c.mode, hd: c.hd, ft: c.ft, logo: c.logo, lsz: c.lsz, pg: c.pg ? 1 : 0, sz: c.sz } });
 document.addEventListener('input', e => { if (e.target.closest && e.target.closest('#prForm') && $('#prPrev')) $('#prPrev').innerHTML = prPreview(prRead()); });
 document.addEventListener('change', e => {
   const id = e.target.id || '';
   if (id === 'prMode') { const c = prRead(); c.mode = e.target.value; if (c.mode === 'text' && !c.hd.r && !c.hd.c && !c.hd.l) c.hd.r = orgName(); prSaveCfg(c); }
   else if (id.startsWith('prSz-')) { const c = prRead(); c.sz = { ...c.sz, [id.slice(5)]: e.target.value }; prSaveCfg(c); }
-  else if (id === 'prLogo' || id === 'prPg') { if ($('#prPrev')) $('#prPrev').innerHTML = prPreview(prRead()); }
+  else if (id === 'prLogo' || id === 'prLsz' || id === 'prPg') { if ($('#prPrev')) $('#prPrev').innerHTML = prPreview(prRead()); }
 });
 async function saveOffice(patch) {
   const qerr = (t, error) => toast(t + (/function|schema|column/.test(error.message) ? 'القاعدة تحتاج تحديثاً' : error.message));
