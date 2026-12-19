@@ -1120,3 +1120,5 @@ h2 .itip{vertical-align:middle}
   body.p-a4 .rcpt .facts,body.p-a5l .rcpt .facts{grid-template-columns:repeat(3,minmax(0,1fr))}
   body.p-a4 .rcpt .facts>div:last-child:nth-child(odd){grid-column:auto}
 }
+/* 0.11.3 رأس الصفحة وتذييلها للطباعة فقط في صفحات الكشوف والعقد (يبقيان في معاينة الإيصال قبل طباعته) */
+@media screen{.stmt:not(.rcpt)>.pr-hd,.stmt:not(.rcpt)>.pr-ft,.stmt:not(.rcpt)>.lh-img,.stmt:not(.rcpt)>.pr-th{display:none}}
