@@ -403,7 +403,7 @@ function field(f, val) {
   else if (f.type === 'checks') return `<div class="field"><span>${esc(f.label)}</span><div class="checks">${f.opts.length ? f.opts.map(o => `<label class="chk"><input type="checkbox" name="${f.k}" value="${esc(o.v)}"${(val || []).includes(o.v) ? ' checked' : ''}>${esc(o.t)}</label>`).join('') : '<span class="mute">لا توجد عقارات بعد.</span>'}</div></div>`;
   else if (f.type === 'tel') { const x = telSplit(val); inp = `<span class="ph-row" dir="ltr">${ccSel(`name="${f.k}__cc"`, x.cc)}<input id="${id}" name="${f.k}" type="tel" inputmode="tel" dir="ltr" value="${esc(x.loc)}"${req}></span>`; }
   else if (f.type === 'textarea') inp = `<textarea id="${id}" name="${f.k}" rows="2">${esc(val)}</textarea>`;
-  else inp = `<input id="${id}" name="${f.k}" type="${f.type || 'text'}"${f.type === 'number' ? ' inputmode="decimal" step="0.001" min="0"' : ''} value="${esc(val)}"${req}>`;
+  else inp = `<input id="${id}" name="${f.k}" type="${f.type || 'text'}"${f.type === 'number' ? (f.dec || (f.label || '').includes(CUR) || /م²|مساحة|مبلغ|الإيجار|التكلفة|التأمين/.test(f.label || '') ? ' inputmode="decimal" step="0.001" min="0"' : ' inputmode="numeric" step="1" min="0"') : ''} value="${esc(val)}"${req}>`;
   return `<label for="${id}">${lab(esc(f.label), f.req ? ' *' : '')}${inp}</label>`;
 }
 // draft: مفتاح المسودة؛ ما يُكتب ولم يُحفظ يعود عند فتح النموذج نفسه (كالصرف)
@@ -678,10 +678,10 @@ function editFloor(pid, f) {
 }
 function copyFloor(pid, f) {
   const src = floorUnits(pid, f), bd = curBld(pid), nums = scopeU(pid).map(u => floorRank(u.floor)).filter(n => n > 0 && n < 99), mx = Math.max(1, ...nums);
-  openForm({ title: 'نسخ إعداد ' + floorName(f), values: { from: /^\d+$/.test(f) ? String(+f + 1) : '1', to: String(Math.floor(mx)) }, saveText: 'نسخ', fields: [
+  openForm({ title: 'نسخ إعداد ' + floorName(f), values: (() => { const c = /^\d+$/.test(f) ? +f : 0, top = Math.floor(mx); return c && c >= top ? { from: '1', to: String(Math.max(1, c - 1)) } : { from: String(c + 1), to: String(Math.max(c + 1, top)) }; })(), saveText: 'نسخ', fields: [
     { k: 'from', label: 'من الدور رقم', type: 'number', req: 1 }, { k: 'to', label: 'إلى الدور رقم', type: 'number', req: 1 }],
     onSave: v => {
-      const a = Math.floor(num(v.from)), b = Math.floor(num(v.to)); if (a < 1 || b < a) return 'اكتب مدى صحيحاً للأدوار'; if (b - a > 59) return 'الحد 60 دوراً في المرة';
+      let a = Math.floor(num(v.from)), b = Math.floor(num(v.to)); if (b < a) [a, b] = [b, a]; if (a < 1) return 'اكتب مدى صحيحاً للأدوار'; if (b - a > 59) return 'الحد 60 دوراً في المرة';
       const out = []; let made = 0, upd = 0;
       for (let n = a; n <= b; n++) {
         if (String(n) === String(f)) continue;
