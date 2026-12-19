@@ -1121,4 +1121,6 @@ h2 .itip{vertical-align:middle}
   body.p-a4 .rcpt .facts>div:last-child:nth-child(odd){grid-column:auto}
 }
 /* 0.11.3 رأس الصفحة وتذييلها للطباعة فقط في صفحات الكشوف والعقد (يبقيان في معاينة الإيصال قبل طباعته) */
-@media screen{.stmt:not(.rcpt)>.pr-hd,.stmt:not(.rcpt)>.pr-ft,.stmt:not(.rcpt)>.lh-img,.stmt:not(.rcpt)>.pr-th{display:none}}
+@media screen{.stmt:not(.rcpt)>.pr-hd,.stmt:not(.rcpt)>.pr-ft,.stmt:not(.rcpt)>.lh-img,.stmt:not(.rcpt)>.pr-th,.stmt:not(.rcpt) table.pr-wrap>thead{display:none}}
+@media print{tfoot{display:table-row-group}}
+@media print{.stmt .tbl{overflow:visible;border-radius:0}.stmt th,.stmt td{padding:4px 6px;font-size:11.5px;line-height:1.45}.stmt td.n{white-space:nowrap}.stmt thead th{background:#1B2733!important;color:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.stmt tbody tr:nth-child(even) td{background:#F4F2EC;-webkit-print-color-adjust:exact;print-color-adjust:exact}.stmt td{border:1px solid #BFBBAF}}

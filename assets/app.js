@@ -1728,6 +1728,8 @@ function docFoot(k, c) {
 }
 // اسم المكتب في رأس المستند يظهر فقط إذا لم تكن هناك ترويسة تحمله
 const headOrg = k => docHead(k) ? '' : esc(orgName());
+// الرأس يتكرر أعلى كل صفحة في مستندات A4 (قرار المستخدم 19-12): يوضع في thead جدول يلف المستند، والمتصفح يكرر thead في كل صفحة
+const docWrap = (k, inner) => { const h = docHead(k); return h ? `<table class="pr-wrap"><thead><tr><td>${h}</td></tr></thead><tbody><tr><td>${inner}</td></tr></tbody></table>` : inner; };
 // مقاس الصفحة وهوامشها ورقم الصفحة (Chrome وEdge) قبل الطباعة
 // تذييل Word الحقيقي في مستندات A4: يُطبع أسفل كل صفحة في الهامش (لا بعد آخر المكتوب)، ومعه رقم الصفحة.
 // يعمل بخانات هامش الصفحة في Chrome وEdge 131 فأحدث؛ غيرهما يبقى التذييل بعد آخر المحتوى كما كان.
@@ -1770,7 +1772,10 @@ const PR_CSS = `.pr-hd,.pr-ft{display:grid;grid-template-columns:repeat(3,minmax
 .pr-th{display:flex;flex-direction:column;align-items:center;text-align:center;gap:1px;border-bottom:1px dashed #111;padding:0 0 6px;margin:0 0 8px;line-height:1.4;overflow-wrap:anywhere}
 .pr-th b{font-size:15px;color:#000}.pr-th span{font-size:12px;color:#000}.pr-th .pr-logo{max-width:80%;margin:0 auto 4px}
 .pr-th.lz-s .pr-logo{height:36px}.pr-th.lz-m .pr-logo{height:48px}.pr-th.lz-l .pr-logo{height:64px}
-.pr-th.pr-thf{border-bottom:0;border-top:1px dashed #111;padding:6px 0 0;margin:10px 0 0}`;
+.pr-th.pr-thf{border-bottom:0;border-top:1px dashed #111;padding:6px 0 0;margin:10px 0 0}
+table.pr-wrap{width:100%;border-collapse:collapse;border:0;margin:0}table.pr-wrap>thead{display:table-header-group}
+table.pr-wrap>thead>tr>td,table.pr-wrap>tbody>tr>td{padding:0!important;border:0!important;background:none!important;vertical-align:top}
+@media screen{table.pr-wrap,table.pr-wrap>thead,table.pr-wrap>tbody,table.pr-wrap>*>tr,table.pr-wrap>*>tr>td{display:block}}`;
 (() => { const s = document.createElement('style'); s.id = 'prCss'; s.textContent = PR_CSS; document.head.appendChild(s); })();
 function setPageTitle() {
   const h = me() && view !== 'login' ? $('#main h1') : null, t = h ? h.textContent.trim() : '';
@@ -1935,6 +1940,8 @@ const sortVal = t => {
 };
 function tblKey(box, i) { return box.dataset.key || (view + ':' + i + ':' + [...box.querySelectorAll('thead th')].map(th => th.textContent).join('|').slice(0, 60)); }
 function tblTitle(box) {
+  // جدول داخل كشف: عنوانه عنوان الكشف نفسه (لا أقرب عنوان قسم قبله مثل «المصروفات حسب البند»)
+  const sd = box.closest('.stmt'), sh = sd && sd.querySelector('.head h2'); if (sh) return sh.textContent.trim();
   let e = box; while (e && e !== document.body) { let p = e.previousElementSibling; while (p) { const h = p.matches('h1,h2,h3') ? p : p.querySelector && p.querySelector('h1,h2,h3'); if (h) return h.textContent.trim(); p = p.previousElementSibling; } e = e.parentElement; }
   return ($('#tbPage') && $('#tbPage').textContent) || document.title;
 }
@@ -2040,12 +2047,12 @@ function tblPrint(box, heads, rows) {
   .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #1B2733;padding-bottom:8px;margin-bottom:10px}.hd h1{font-size:18px;margin:0 0 2px}.hd .o{font-weight:700;font-size:14px}.hd .m{font-size:11px}
   table{width:100%;border-collapse:collapse;direction:rtl}th{background:#1B2733;color:#fff;font-weight:700;padding:6px;text-align:right;border:1px solid #1B2733;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   td{padding:4px 6px;border:1px solid #BFBBAF;text-align:right;vertical-align:top;line-height:1.45}tbody tr:nth-child(even) td{background:#F4F2EC;-webkit-print-color-adjust:exact;print-color-adjust:exact}tfoot td{font-weight:700;background:#E9E6DD;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  thead{display:table-header-group}tr{page-break-inside:avoid}td.n{white-space:nowrap;font-variant-numeric:tabular-nums}small.fils{font-size:.78em}.ft{margin-top:10px;font-size:10px;display:flex;justify-content:space-between;border-top:1px solid #BFBBAF;padding-top:6px}`;
+  thead{display:table-header-group}tfoot{display:table-row-group}tr{page-break-inside:avoid}td.n{white-space:nowrap;font-variant-numeric:tabular-nums}small.fils{font-size:.78em}.ft{margin-top:10px;font-size:10px;display:flex;justify-content:space-between;border-top:1px solid #BFBBAF;padding-top:6px}`;
   const fil = v => esc(v).replace(/(?<![\d.])([\d,]*\d)(\.\d{3})(?![\d.])/g, '$1<small class="fils">$2</small>');
   const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(d.title)}</title><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap" rel="stylesheet"><style>${css}</style></head><body>
-  ${docHead('tbl').replace('class="lh-img', 'style="display:block;width:100%;max-height:40mm;object-fit:contain;margin:0 0 8px" class="lh-img')}<div class="hd"><div>${headOrg('tbl') ? `<div class="o">${esc(org)}</div>` : ''}<h1>${esc(d.title)}</h1></div><div class="m">التاريخ: ${dmy(today())}<br>عدد السجلات: ${d.B.length}</div></div>
+  <table class="pr-wrap"><thead><tr><td>${docHead('tbl').replace('class="lh-img', 'style="display:block;width:100%;max-height:40mm;object-fit:contain;margin:0 0 8px" class="lh-img')}</td></tr></thead><tbody><tr><td><div class="hd"><div>${headOrg('tbl') ? `<div class="o">${esc(org)}</div>` : ''}<h1>${esc(d.title)}</h1></div><div class="m">التاريخ: ${dmy(today())}<br>عدد السجلات: ${d.B.length}</div></div>
   <table><thead><tr>${d.H.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${d.B.map(r => `<tr>${r.map(v => `<td${/^[\d\s\-\/.,:]+$/.test(String(v)) ? ' class="n"' : ''}>${fil(v)}</td>`).join('')}</tr>`).join('')}</tbody>${d.F.length ? `<tfoot>${d.F.map(r => `<tr>${r.map(v => `<td>${fil(v)}</td>`).join('')}</tr>`).join('')}</tfoot>` : ''}</table>
-  ${docFoot('tbl')}<div class="ft"><span>${esc(CFG.brandName || '')} · الإصدار ${esc(CFG.version || '')}</span><span>طُبع بواسطة: ${esc(me()?.name || '')}</span></div></body></html>`;
+  </td></tr></tbody></table>${docFoot('tbl')}<div class="ft"><span>${esc(CFG.brandName || '')} · الإصدار ${esc(CFG.version || '')}</span><span>طُبع بواسطة: ${esc(me()?.name || '')}</span></div></body></html>`;
   let f = $('#printFrame'); if (f) f.remove();
   f = document.createElement('iframe'); f.id = 'printFrame'; f.style.cssText = 'position:fixed;width:0;height:0;border:0;left:0;bottom:0';
   document.body.appendChild(f); const w = f.contentWindow; w.document.open(); w.document.write(html); w.document.close();
@@ -2674,7 +2681,7 @@ function vLeaseDoc() {
   const months = l.end ? Math.max(1, Math.round((pd(l.end) - pd(l.start)) / (30.44 * 864e5))) : 0;
   const rows = COST_KEYS.map(([k, full]) => { const w = costWho(l, k); return `<div><dt>${esc(full)}</dt><dd>${st(w === 'tenant' ? 'vac' : w === 'owner' ? 'ink' : 'ok', COST_WHO[w])}</dd></div>`; }).join('');
   return `<div class="bar no-print"><div><h1>عقد إيجار ${esc(l.no || '')}</h1><span class="mute">${esc(t.name || '')} · ${esc(unitLabel(u))}</span></div><div class="acts"><button class="btn" data-act="print">طباعة</button><button class="btn alt" data-act="back">رجوع</button></div></div>
-  <div class="stmt ldoc">${docHead('lease')}<div class="head"><div><h2>عقد إيجار</h2><div class="mute">رقم العقد <b>${esc(l.no || '')}</b> · تاريخ التحرير ${esc(dmy(String((l.created || {}).at || l.start).slice(0, 10)))}</div></div><div class="mute">${headOrg('lease')}</div></div>
+  <div class="stmt ldoc">${docWrap('lease', `<div class="head"><div><h2>عقد إيجار</h2><div class="mute">رقم العقد <b>${esc(l.no || '')}</b> · تاريخ التحرير ${esc(dmy(String((l.created || {}).at || l.start).slice(0, 10)))}</div></div><div class="mute">${headOrg('lease')}</div></div>
   <h3>الطرف الأول (المؤجر)</h3><dl class="facts">${f('الاسم', esc(p?.owner || orgName()))}${p?.owner && orgName() ? f('ويمثله', esc(orgName())) : ''}</dl>
   <h3>الطرف الثاني (المستأجر)</h3><dl class="facts">${f('الاسم', '<b>' + esc(t.name || '') + '</b>')}${f(t.kind === 'شركة' ? 'النوع' : 'الرقم المدني', esc(t.kind === 'شركة' ? 'شركة' : (t.civil || '')))}${f('الجنسية', esc(t.nat || ''))}${f('الهاتف', t.phone ? `<bdi dir="ltr">${esc(t.phone)}</bdi>` : '')}</dl>
   <h3>العين المؤجرة</h3><dl class="facts">${f('العقار / الوحدة', esc(unitLabel(u)))}${f('النوع', esc(utName(u || {}) || ''))}${f('الدور', esc(floorName(u?.floor)))}${f('العنوان', esc(addrLine(p || {})))}${f('الرقم الآلي للعنوان', esc(p?.paci || ''))}${pa ? f('جزء من', 'الشقة ' + esc(pa.no) + ' (رقم آلي وعداد واحد)') : ''}${subs.length ? f('تشمل', 'الشقة كاملة بوحداتها: ' + esc(subs.map(x => x.no).join('، '))) : ''}${f('عداد الكهرباء', esc((pa || u || {}).elec || ''))}</dl>
@@ -2683,7 +2690,7 @@ function vLeaseDoc() {
   <h3>على من التكاليف</h3><dl class="facts">${rows}</dl>
   <p class="mute" style="font-size:var(--fs-hint)">«شامل في الإيجار» يعني أن المؤجر يتحمّلها. ما على المستأجر يُضاف إلى كشف حسابه عند استحقاقه.</p>
   ${l.notes ? `<h3>شروط وملاحظات</h3><p>${esc(l.notes)}</p>` : ''}
-  <div class="sig"><div>الطرف الأول (المؤجر)</div><div>الطرف الثاني (المستأجر)</div></div>${docFoot('lease')}</div>`;
+  <div class="sig"><div>الطرف الأول (المؤجر)</div><div>الطرف الثاني (المستأجر)</div></div>`)}${docFoot('lease')}</div>`;
 }
 function vLeases() {
   let ls = L('leases').filter(l => inProp(l, pSel)); const t = today();
@@ -2730,10 +2737,10 @@ function statement() {
     rows.forEach(r => { const eff = r.cat && !PAYC.includes(r.cat) ? 0 : 1; if (r.date < stFrom) open += eff * (r.dr - r.cr); else shown.push({ ...r, eff }); });
     let bal = open; const body = shown.map(r => { bal += r.eff * (r.dr - r.cr); return `<tr><td class="n">${esc(r.date)}</td><td>${esc(r.desc)}</td><td class="n">${r.dr ? kd(r.dr) : ''}</td><td class="n">${r.cr ? kd(r.cr) : ''}</td><td class="n">${kd(bal)}</td></tr>`; }).join('');
     const dr = sum(shown, r => r.dr), cr = sum(shown.filter(r => r.eff), r => r.cr);
-    return `<div class="stmt">${docHead('stmt')}<div class="head"><div><h2>كشف حساب مستأجر: ${esc(t?.name)}</h2><div class="mute">${t?.civil ? 'الرقم المدني ' + esc(t.civil) + ' · ' : ''}الفترة من ${esc(stFrom)} إلى ${esc(stTo)}</div></div>${brand}</div>
+    return `<div class="stmt">${docWrap('stmt', `<div class="head"><div><h2>كشف حساب مستأجر: ${esc(t?.name)}</h2><div class="mute">${t?.civil ? 'الرقم المدني ' + esc(t.civil) + ' · ' : ''}الفترة من ${esc(stFrom)} إلى ${esc(stTo)}</div></div>${brand}</div>
     <div class="kpis">${kp('رصيد أول المدة', open)}${kp(shown.some(r => r.ex) ? 'المستحق (إيجار وإضافي)' : 'إيجارات مستحقة', dr)}${kp('المدفوع', cr)}${kp('الرصيد المستحق', bal)}</div><br>
     ${tableBox(['التاريخ', 'البيان', 'مستحق', 'مدفوع', 'الرصيد'], `<tr><td></td><td>رصيد أول المدة</td><td></td><td></td><td class="n">${kd(open)}</td></tr>${body}`, `<tfoot><tr><td></td><td>الإجمالي</td><td class="n">${kd(dr)}</td><td class="n">${kd(cr)}</td><td class="n">${kd(bal)}</td></tr></tfoot>`)}<p class="tafq-l">الرصيد: ${esc(tafq(bal))}${bal < 0 ? ' (لصالح المستأجر)' : ''}</p>
-    <p class="mute" style="font-size:var(--fs-hint)">الرصيد الموجب مبلغ مستحق على المستأجر. مبالغ التأمين والرسوم تظهر في الكشف ولا تُخصم من الإيجار. المستحقات الإضافية (كهرباء وماء موزعة، صيانة أو مشتركات عليه في عقده) تُضاف للمستحق.</p>${docFoot('stmt')}</div>`;
+    <p class="mute" style="font-size:var(--fs-hint)">الرصيد الموجب مبلغ مستحق على المستأجر. مبالغ التأمين والرسوم تظهر في الكشف ولا تُخصم من الإيجار. المستحقات الإضافية (كهرباء وماء موزعة، صيانة أو مشتركات عليه في عقده) تُضاف للمستحق.</p>`)}${docFoot('stmt')}</div>`;
   }
   const isU = stK === 'unit', U0 = isU ? unit(stId) : null, subs = U0 ? allSubs(U0) : [], grp = subs.length > 0, ids = new Set([stId, ...subs.map(x => x.id)]), name = isU ? unitLabel(U0) : prop(stId)?.name;
   const tx = L('txns').filter(x => (isU ? ids.has(x.unitId) : x.propId === stId) && x.date <= stTo).sort((a, b) => a.date.localeCompare(b.date));
@@ -2744,10 +2751,10 @@ function statement() {
   let bal = open; const body = shown.map(x => { const v = num(x.amount); bal += x.kind === 'in' ? v : -v; return `<tr><td class="n">${esc(x.date)}</td><td>${esc(x.no)}</td><td>${esc(x.cat)}${x.note ? ' - ' + esc(x.note) : ''}</td><td>${esc(x.tenantId ? ten(x.tenantId)?.name : (x.payee || (isU ? '' : (x.unitId ? unitLabel(unit(x.unitId)) : ''))))}${grp && x.unitId ? ' · ' + esc(unit(x.unitId)?.no || '') : ''}</td><td class="n">${x.kind === 'in' ? kd(v) : ''}</td><td class="n">${x.kind === 'out' ? kd(v) : ''}</td><td class="n">${kd(bal)}</td></tr>`; }).join('');
   const inT = sum(shown.filter(x => x.kind === 'in'), x => x.amount), outT = sum(shown.filter(x => x.kind === 'out'), x => x.amount);
   const cats = {}; shown.filter(x => x.kind === 'out').forEach(x => cats[x.cat] = (cats[x.cat] || 0) + num(x.amount)); const cm = Math.max(1, ...Object.values(cats));
-  return `<div class="stmt">${docHead('stmt')}<div class="head"><div><h2>${grp ? 'كشف مجمّع للشقة المقسمة' : 'كشف حساب ' + (isU ? 'وحدة' : 'عقار')}: ${esc(name)}</h2><div class="mute">الفترة من ${esc(stFrom)} إلى ${esc(stTo)}</div></div>${brand}</div>
+  return `<div class="stmt">${docWrap('stmt', `<div class="head"><div><h2>${grp ? 'كشف مجمّع للشقة المقسمة' : 'كشف حساب ' + (isU ? 'وحدة' : 'عقار')}: ${esc(name)}</h2><div class="mute">الفترة من ${esc(stFrom)} إلى ${esc(stTo)}</div></div>${brand}</div>
   <div class="kpis">${kp('رصيد أول المدة', open)}${kp('الوارد', inT)}${kp('المنصرف', outT)}${kp('صافي الفترة', inT - outT)}</div>${subTbl}
   ${Object.keys(cats).length ? `<h2 style="margin-top:16px">المصروفات حسب البند</h2>${Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="rowbar"><span>${esc(k)}</span><div class="track"><span style="width:${v / cm * 100}%"></span></div><span class="mute n">${kd(v)}</span></div>`).join('')}` : ''}<br>
-  ${tableBox(['التاريخ', 'السند', 'البيان', 'الطرف', 'وارد', 'منصرف', 'الرصيد'], `<tr><td></td><td></td><td>رصيد أول المدة</td><td></td><td></td><td></td><td class="n">${kd(open)}</td></tr>${body}`, `<tfoot><tr><td></td><td></td><td>الإجمالي</td><td></td><td class="n">${kd(inT)}</td><td class="n">${kd(outT)}</td><td class="n">${kd(bal)}</td></tr></tfoot>`)}<p class="tafq-l">الرصيد: ${bal < 0 ? 'سالب ' : ''}${esc(tafq(bal))}</p>${docFoot('stmt')}</div>`;
+  ${tableBox(['التاريخ', 'السند', 'البيان', 'الطرف', 'وارد', 'منصرف', 'الرصيد'], `<tr><td></td><td></td><td>رصيد أول المدة</td><td></td><td></td><td></td><td class="n">${kd(open)}</td></tr>${body}`, `<tfoot><tr><td></td><td></td><td>الإجمالي</td><td></td><td class="n">${kd(inT)}</td><td class="n">${kd(outT)}</td><td class="n">${kd(bal)}</td></tr></tfoot>`)}<p class="tafq-l">الرصيد: ${bal < 0 ? 'سالب ' : ''}${esc(tafq(bal))}</p>`)}${docFoot('stmt')}</div>`;
 }
 let sTab = 'props';
 function vSettings() {
