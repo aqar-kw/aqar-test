@@ -1729,11 +1729,20 @@ function docFoot(k, c) {
 // اسم المكتب في رأس المستند يظهر فقط إذا لم تكن هناك ترويسة تحمله
 const headOrg = k => docHead(k) ? '' : esc(orgName());
 // مقاس الصفحة وهوامشها ورقم الصفحة (Chrome وEdge) قبل الطباعة
+// تذييل Word الحقيقي في مستندات A4: يُطبع أسفل كل صفحة في الهامش (لا بعد آخر المكتوب)، ومعه رقم الصفحة.
+// يعمل بخانات هامش الصفحة في Chrome وEdge 131 فأحدث؛ غيرهما يبقى التذييل بعد آخر المحتوى كما كان.
+const PR_MB = (() => { const m = navigator.userAgent.match(/Chrom(?:e|ium)\/(\d+)/); return !!m && +m[1] >= 131; })();
 function prPageCss(k, hmm) {
   const s = prSize(k), a5 = /^A5/.test(s), c = prCfg();
   if (isT(s)) return `@page{size:${s.slice(1)}mm ${Math.ceil(hmm || 200)}mm;margin:0}`;
-  const pn = c.mode === 'text' && c.pg && !a5 ? `@bottom-left{content:"صفحة " counter(page) " من " counter(pages);font:11px 'IBM Plex Sans Arabic',Tahoma,sans-serif;color:#333}` : '';
-  return `@page{size:${PR_PAGE[s]};margin:${a5 ? '7mm 8mm' : '12mm 12mm 14mm'};${pn}}`;
+  if (a5) return `@page{size:${PR_PAGE[s]};margin:7mm 8mm}`;
+  const ls = v => String(v || '').split('\n').map(x => x.trim()).filter(Boolean), q = a => '"' + a.map(x => x.replace(/\\/g, '\\\\').replace(/"/g, '\\"')).join('\\A ') + '"';
+  const pgTxt = c.mode === 'text' && c.pg ? `"صفحة " counter(page) " من " counter(pages)` : '';
+  const ft = c.mode === 'text' ? { r: ls(c.ft.r), c: ls(c.ft.c), l: ls(c.ft.l) } : { r: [], c: [], l: [] };
+  if (!PR_MB || !(ft.r.length || ft.c.length || ft.l.length)) return `@page{size:${PR_PAGE[s]};margin:12mm 12mm 14mm;${pgTxt ? `@bottom-left{content:${pgTxt};font:11px 'IBM Plex Sans Arabic',Tahoma,sans-serif;color:#333}` : ''}}`;
+  const n = Math.max(ft.r.length, ft.l.length, ft.c.length + (pgTxt ? 1 : 0)), bx = `font:9pt 'IBM Plex Sans Arabic',Tahoma,sans-serif;color:#222;white-space:pre;vertical-align:top;border-top:1px solid #1B2733;padding-top:2mm;line-height:1.45;direction:rtl`;
+  const cc = ft.c.length ? q(ft.c) + (pgTxt ? ' "\\A " ' + pgTxt : '') : pgTxt;
+  return `@page{size:${PR_PAGE[s]};margin:12mm 12mm ${(9 + n * 4.6).toFixed(1)}mm;@bottom-right{content:${ft.r.length ? q(ft.r) : '""'};text-align:right;${bx}}@bottom-center{content:${cc || '""'};text-align:center;${bx}}@bottom-left{content:${ft.l.length ? q(ft.l) : '""'};text-align:left;${bx}}}@media print{.pr-ft{display:none!important}}`;
 }
 function docPrint(k) {
   let st = $('#prPage'); if (!st) { st = document.createElement('style'); st.id = 'prPage'; document.head.appendChild(st); }
