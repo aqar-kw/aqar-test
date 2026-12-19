@@ -1125,3 +1125,12 @@ h2 .itip{vertical-align:middle}
 @media print{tfoot{display:table-row-group}}
 @media print{.stmt .tbl{overflow:visible;border-radius:0}.stmt th,.stmt td{padding:4px 6px;font-size:11.5px;line-height:1.45}.stmt td.n{white-space:nowrap}.stmt thead th{background:#1B2733!important;color:#fff!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}.stmt tbody tr:nth-child(even) td{background:#F4F2EC;-webkit-print-color-adjust:exact;print-color-adjust:exact}.stmt td{border:1px solid #BFBBAF}}
 .frow .fdesc .f-lv{flex:0 0 130px}
+/* 0.11.6: الجوال بلا تحرك أفقي. خانة بحث التحصيل لا تتجاوز الشاشة، وفلاتر الحالة كلها في سطر واحد (الاسم فوق والعدد تحته) */
+.qc-search input,.qc-search select{min-width:0;max-width:100%}
+@media (max-width:700px){
+  html,body{overflow-x:clip}
+  .fbar .filters{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px;overflow:visible;margin:0;padding:0;width:100%}
+  .fbar .filters .fbtn{flex-direction:column;gap:1px;height:50px;padding:2px 3px;min-width:0;line-height:1.15}
+  .fbar .filters .fbtn .st{font-size:var(--fs-hint);white-space:nowrap}
+  .fbar .filters .fbtn .fn{font-size:16px;font-weight:800}
+}
