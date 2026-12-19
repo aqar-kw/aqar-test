@@ -1055,3 +1055,54 @@ h2 .itip{vertical-align:middle}
 .f-rows .rw select,.f-rows .rw input{width:100%;min-width:0}
 .f-rows .rw-x{width:40px;min-width:40px;height:40px;padding:0;font-size:20px}
 .f-rows .rw-add{align-self:flex-start;width:auto;min-width:150px}
+/* 0.11.0 رأس الصفحة وتذييلها ومقاس الورق لكل مستند */
+.pr-top{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;margin:0 0 10px}
+.pr-sel{display:flex;flex-direction:column;gap:4px;font-weight:600;min-width:0}
+.pr-sel select{height:40px;width:100%}
+.pr-imgs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pr-img-h{display:flex;align-items:center;gap:8px;margin:0 0 6px}
+.pr-img-a{margin-inline-start:auto;display:flex;gap:6px}
+.pr-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pr-3 label{display:flex;flex-direction:column;gap:4px;font-weight:600;min-width:0}
+.pr-3 textarea{width:100%;min-height:76px;resize:vertical;font:inherit;font-size:var(--fs-body);line-height:1.5}
+.pr-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin:8px 0 0}
+.pr-row .pr-sel{flex:0 1 200px}
+.pr-row .chk{height:40px}
+.pr-note{font-size:var(--fs-hint);color:var(--text);align-self:center}
+.pr-prevs{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+.pr-sheet{margin:0}
+.pr-sheet figcaption{font-size:var(--fs-hint);font-weight:700;color:var(--text);margin-top:4px;text-align:center}
+.pr-fit{position:relative;overflow:hidden;border:1px solid #BFBBAF;border-radius:4px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.pr-paper{position:absolute;top:0;right:0;transform-origin:top right;background:#fff;color:#111;display:flex;flex-direction:column;box-sizing:border-box;direction:rtl;text-align:right;font-family:'IBM Plex Sans Arabic',Tahoma,sans-serif}
+.pr-paper .lh-img{width:100%;min-width:0;max-height:151px}
+.pr-paper .pr-org{font-size:18px;color:#1B2733;border-bottom:2px solid #1B2733;padding-bottom:8px;margin-bottom:12px}
+.pr-body i{display:block;height:14px;background:#E3E0D6;margin:0 0 14px;border-radius:3px}
+.pr-body i:nth-child(3n){width:62%}
+.pr-paper .pr-ft,.pr-paper .pr-thf{margin-top:auto}
+@media (max-width:700px){.pr-3 textarea{min-height:58px}.pr-prevs{gap:10px}.pr-imgs,.pr-3{grid-template-columns:1fr}.pr-top{grid-template-columns:repeat(2,minmax(0,1fr))}.pr-top>.pr-sel:first-child{grid-column:1/-1}}
+/* الإيصال على الرول الحراري: عمود واحد ضيق بخط أسود واضح */
+.rcpt.s-th{max-width:80mm;padding:3mm;font-size:12px;color:#000}
+.rcpt.s-t58{max-width:58mm;padding:2mm}
+.rcpt.th-measure{width:80mm!important}.rcpt.s-t58.th-measure{width:58mm!important}
+.rcpt.s-th .head{flex-direction:column;align-items:center;text-align:center;gap:2px;margin-bottom:6px}
+.rcpt.s-th .head h2{font-size:15px;margin:0}.rcpt.s-th .head .mute{font-size:12px;color:#000}
+.rcpt.s-th .rcpt-amt{text-align:center;font-size:22px;margin:4px 0 8px;color:#000}
+.rcpt.s-th .rcpt-amt .tafq{display:block;font-size:12px}
+.rcpt.s-th .facts{grid-template-columns:1fr;gap:0}
+.rcpt.s-th .facts div{background:none;border:0;border-bottom:1px dashed #555;border-radius:0;padding:3px 0;display:flex;justify-content:space-between;gap:8px}
+.rcpt.s-th .facts>div:last-child:nth-child(odd){grid-column:auto}
+.rcpt.s-th .facts dt{font-size:12px;color:#000}.rcpt.s-th .facts dd{font-size:12px;text-align:left}
+.rcpt.s-th .rcpt-sign{flex-direction:column;gap:10px;margin-top:12px;font-size:12px;color:#000}
+@media print{
+  body.p-a5 .rcpt{display:flex;flex-direction:column;padding:0;min-height:calc(148mm - 18mm)}
+  body.p-a5:not(.p-a5l) .rcpt{min-height:calc(210mm - 18mm)}
+  body.p-a5 .rcpt .pr-ft{margin-top:auto}
+  body.p-a5 .rcpt .head{margin-bottom:6px}
+  body.p-a5 .rcpt .rcpt-amt{margin:2px 0 8px}
+  body.p-a5l .rcpt .facts{grid-template-columns:repeat(3,minmax(0,1fr))}
+  body.p-a5l .rcpt .facts>div:last-child:nth-child(odd){grid-column:auto}
+  body.p-a5 .rcpt .rcpt-sign{margin-top:14px}
+  body.p-th .rcpt{max-width:none;width:auto}
+  body.p-th .lh-img{display:none}
+}
+.rcpt.s-th{margin-inline:auto}

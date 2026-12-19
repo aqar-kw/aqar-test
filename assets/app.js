@@ -991,10 +991,13 @@ async function cloudBoot() {
 }
 async function afterLogin(user) {
   AU.user = user;
-  const [p, m] = await Promise.all([
+  // أعمدة الطباعة الجديدة (0.11.0) تُطلب إن وُجدت، وإلا يكمل الدخول بدونها حتى يُطبَّق ملف القاعدة 008
+  const mq = cols => SB.from('memberships').select('org_id,role,prop_ids,active,organizations(id,name,kind,status,trial_ends_at,logo_url,demo,letterhead' + cols + ')').eq('user_id', user.id).eq('active', true);
+  let [p, m] = await Promise.all([
     SB.from('profiles').select('id,full_name,phone,email,is_super_admin').eq('id', user.id).maybeSingle(),
-    SB.from('memberships').select('org_id,role,prop_ids,active,organizations(id,name,kind,status,trial_ends_at,logo_url,demo,letterhead)').eq('user_id', user.id).eq('active', true)
+    mq(',letterhead_a5,print_cfg')
   ]);
+  if (m.error && /letterhead_a5|print_cfg|column/i.test(m.error.message || '')) m = await mq('');
   if (p.error || m.error) { AU.step = 'login'; AU.err = 'تعذّر تحميل حسابك، حاول مرة أخرى'; await SB.auth.signOut(); route(); return; }
   if (!p.data) { await SB.auth.signOut(); AU.step = 'login'; AU.err = 'هذا الحساب غير مسجّل في النظام. ادخل بالجوال أولاً، ثم أضف بريدك من صفحة «الأمان»'; route(); return; }
   AU.prof = p.data || {};
@@ -1666,10 +1669,10 @@ function qcReceipt(x) {
     <div class="qc-part"><input id="rcptManNo" type="text" inputmode="numeric" placeholder="رقم الإيصال اليدوي" value="${esc(x.manualNo || '')}" aria-label="رقم الإيصال اليدوي"><label class="btn" for="rcptPhoto">${x.photo ? 'تغيير الصورة' : 'تصوير الإيصال'}</label><input id="rcptPhoto" type="file" accept="image/*" capture="environment" hidden data-id="${esc(x.id)}"></div>
     ${safeImg(x.photo) ? `<div class="rphoto"><img src="${esc(x.photo)}" alt="صورة الإيصال اليدوي">${st('ok', 'حُفظت صورة الإيصال' + (x.manualNo ? ' رقم ' + x.manualNo : ''))}</div>` : ''}</section>
   </div>
-  <div class="rcpt-wrap"><div class="stmt rcpt">${lhImg()}<div class="head"><div><h2>إيصال استلام إيجار</h2><div class="mute">رقم السند <b>${esc(x.no)}</b> · التاريخ ${esc(x.date)}</div></div><div class="mute">${esc(orgName())}</div></div>
+  <div class="rcpt-wrap"><div class="stmt rcpt s-${prSize('rcpt').toLowerCase()}${isT(prSize('rcpt')) ? ' s-th' : ''}">${docHead('rcpt')}<div class="head"><div><h2>إيصال استلام إيجار</h2><div class="mute">رقم السند <b>${esc(x.no)}</b> · التاريخ ${esc(x.date)}</div></div><div class="mute">${headOrg('rcpt')}</div></div>
   <div class="rcpt-amt">${kdc(x.amount)}${tafqHtml(x.amount)}</div>
   <dl class="facts">${f('استلمنا من', esc(t?.name))}${f('العقار / الوحدة', esc(unitLabel(u)))}${f('طريقة الدفع', esc(x.method))}${f('عن', esc(x.cat || 'إيجار') + (l ? ' · الإيجار الشهري ' + kd(l.rent) : ''))}${f('المتبقي بعد الدفع', rest > 0.0005 ? kdc(rest) : rest < -0.0005 ? 'رصيد مقدّم ' + kdc(-rest) : 'لا يوجد', rest > 0.0005 ? 'late' : 'ok')}${f('المستلم', esc(x.by || ''))}</dl>
-  <div class="rcpt-sign"><span>توقيع المستلم: ............................</span><span>الختم</span></div></div></div>
+  <div class="rcpt-sign"><span>توقيع المستلم: ............................</span><span>الختم</span></div>${docFoot('rcpt')}</div></div>
   <div class="qc-acts no-print"><button type="button" class="btn alt" data-act="qcNew">تحصيل جديد</button></div></div>`;
 }
 // تصغير الصورة قبل حفظها (دالة واحدة لكل الصور: إيصال، ترويسة، شعار). type: 'image/jpeg' أو 'image/png' للشفافية
@@ -1685,11 +1688,74 @@ function tableBox(head, rows, foot, key) { return `<div class="tbl"${key ? ` dat
 /* ---------- الشريط العلوي: النظام | المكتب | عنوان الصفحة ---------- */
 const OFK = () => LS + '-office';
 function office() {
-  if (CLOUD) return AU.org ? { name: AU.org.name || '', logo: AU.org.logo_url || '', lh: AU.org.letterhead || '' } : null;
+  if (CLOUD) return AU.org ? { name: AU.org.name || '', logo: AU.org.logo_url || '', lh: AU.org.letterhead || '', lh5: AU.org.letterhead_a5 || '', pr: AU.org.print_cfg || null } : null;
   try { return JSON.parse(localStorage.getItem(OFK()) || 'null') || { name: '', logo: '' }; } catch (e) { return { name: '', logo: '' }; }
 }
 const orgName = () => (office() || {}).name || CFG.brandName || '';
-const lhImg = () => { const l = (office() || {}).lh; return l ? `<img class="lh-img" src="${esc(l)}" alt="ترويسة المكتب">` : ''; };
+/* ---------- رأس الصفحة وتذييلها ومقاس الورق لكل مستند (0.11.0) ----------
+   الطريقة: img صورة ترويسة (A4 وA5 كلٌّ بصورته) · text رأس وتذييل مكتوبان بثلاث خانات كما في Word · none اسم المكتب فقط */
+const PR_SIZES = [['A4', 'A4 طولي'], ['A4L', 'A4 عرضي'], ['A5L', 'A5 عرضي'], ['A5', 'A5 طولي'], ['T80', 'حراري 80 مم'], ['T58', 'حراري 58 مم']];
+const isT = s => /^T/.test(s);
+// المقاسات الحرارية للإيصالات فقط، فالعقود والكشوف والجداول لا تُطبع على رول الكاشير
+const prSizesFor = k => k === 'rcpt' ? PR_SIZES : PR_SIZES.filter(x => !isT(x[0]));
+const PR_DOCS = [['rcpt', 'الإيصالات والسندات', 'A5L'], ['lease', 'العقود', 'A4'], ['stmt', 'كشوف الحساب', 'A4'], ['tbl', 'طباعة الجداول', 'A4']];
+const PR_PAGE = { A4: 'A4 portrait', A4L: 'A4 landscape', A5L: 'A5 landscape', A5: 'A5 portrait', T80: '80mm', T58: '58mm' };
+function prCfg(o) {
+  o = o || office() || {}; const c = o.pr && typeof o.pr === 'object' ? o.pr : {};
+  const t = v => typeof v === 'string' ? v.slice(0, 400) : '', three = x => ({ r: t((x || {}).r), c: t((x || {}).c), l: t((x || {}).l) });
+  return { mode: ['img', 'text', 'none'].includes(c.mode) ? c.mode : (o.lh ? 'img' : 'none'), hd: three(c.hd), ft: three(c.ft), logo: ['r', 'c', 'l', ''].includes(c.logo) ? c.logo : 'l', pg: c.pg !== 0, sz: c.sz && typeof c.sz === 'object' ? c.sz : {} };
+}
+const prSize = (k, c) => { const s = (c || prCfg()).sz[k]; return PR_PAGE[s] && (k === 'rcpt' || !isT(s)) ? s : ((PR_DOCS.find(d => d[0] === k) || [])[2] || 'A4'); };
+const prLines = v => esc(v).split('\n').map(x => x.trim()).filter(Boolean).map((x, i) => i ? `<span>${x}</span>` : `<b>${x}</b>`).join('');
+// رأس المستند: k نوع المستند (لمقاس الورق)، c إعدادات بديلة للمعاينة
+function docHead(k, c, o) {
+  o = o || office() || {}; c = c || prCfg(o); const sz = prSize(k, c), a5 = /^A5/.test(sz);
+  // الرول الحراري ضيق: الشعار في الوسط ثم الاسم وسطور الرأس فوق بعض (صورة الترويسة العرضية لا تُقرأ عليه)
+  if (isT(sz)) { const ls = c.mode === 'text' ? ['r', 'c', 'l'].map(p => c.hd[p]).filter(Boolean).join('\n') : orgName();
+    return `<div class="pr-th">${safeImg(o.logo) && (c.mode !== 'text' || c.logo) ? `<img class="pr-logo" src="${esc(o.logo)}" alt="">` : ''}${prLines(ls)}</div>`; }
+  if (c.mode === 'img') { const src = a5 ? (o.lh5 || o.lh) : o.lh; return safeImg(src) ? `<img class="lh-img${a5 ? ' lh5' : ''}" src="${esc(src)}" alt="ترويسة المكتب">` : ''; }
+  if (c.mode !== 'text') return '';
+  const logo = safeImg(o.logo) && c.logo ? `<img class="pr-logo" src="${esc(o.logo)}" alt="">` : '';
+  const cell = p => `<div class="pr-${p}">${c.logo === p ? logo : ''}${prLines(c.hd[p])}</div>`;
+  return (c.hd.r || c.hd.c || c.hd.l || logo) ? `<div class="pr-hd${a5 ? ' a5' : ''}">${cell('r')}${cell('c')}${cell('l')}</div>` : '';
+}
+function docFoot(k, c) {
+  c = c || prCfg(); if (c.mode !== 'text' || !(c.ft.r || c.ft.c || c.ft.l)) return '';
+  if (isT(prSize(k, c))) return `<div class="pr-th pr-thf">${esc(['r', 'c', 'l'].map(p => c.ft[p]).filter(Boolean).join('\n')).split('\n').map(x => x.trim()).filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>`;
+  const cell = p => `<div class="pr-${p}">${esc(c.ft[p]).split('\n').map(x => x.trim()).filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>`;
+  return `<div class="pr-ft">${cell('r')}${cell('c')}${cell('l')}</div>`;
+}
+// اسم المكتب في رأس المستند يظهر فقط إذا لم تكن هناك ترويسة تحمله
+const headOrg = k => docHead(k) ? '' : esc(orgName());
+// مقاس الصفحة وهوامشها ورقم الصفحة (Chrome وEdge) قبل الطباعة
+function prPageCss(k, hmm) {
+  const s = prSize(k), a5 = /^A5/.test(s), c = prCfg();
+  if (isT(s)) return `@page{size:${s.slice(1)}mm ${Math.ceil(hmm || 200)}mm;margin:0}`;
+  const pn = c.mode === 'text' && c.pg && !a5 ? `@bottom-left{content:"صفحة " counter(page) " من " counter(pages);font:11px 'IBM Plex Sans Arabic',Tahoma,sans-serif;color:#333}` : '';
+  return `@page{size:${PR_PAGE[s]};margin:${a5 ? '7mm 8mm' : '12mm 12mm 14mm'};${pn}}`;
+}
+function docPrint(k) {
+  let st = $('#prPage'); if (!st) { st = document.createElement('style'); st.id = 'prPage'; document.head.appendChild(st); }
+  const sz = k ? prSize(k) : '', cls = k ? ['p-' + sz.toLowerCase(), isT(sz) ? 'p-th' : /^A5/.test(sz) ? 'p-a5' : 'p-a4'] : [];
+  document.body.classList.add(...cls);
+  // طول الرول = طول الإيصال نفسه، فلا تُسحب ورقة فارغة بعده: يُقاس الإيصال بعرض الطباعة ثم يُضبط طول الصفحة
+  let hmm = 0; if (isT(sz)) { const r = $('.rcpt'); if (r) { r.classList.add('th-measure'); hmm = r.getBoundingClientRect().height * 25.4 / 96 + 8; r.classList.remove('th-measure'); } }
+  st.textContent = k ? prPageCss(k, hmm) : '';
+  const done = () => { document.body.classList.remove(...cls); st.textContent = ''; removeEventListener('afterprint', done); };
+  addEventListener('afterprint', done); print(); setTimeout(() => { if (!matchMedia('print').matches) done(); }, 1500);
+}
+// تنسيق الرأس والتذييل: نص واحد يُستعمل في الصفحة وفي إطار طباعة الجداول
+const PR_CSS = `.pr-hd,.pr-ft{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:center;direction:rtl}
+.pr-hd{border-bottom:2px solid #1B2733;padding:0 0 8px;margin:0 0 12px}.pr-hd.a5{padding-bottom:5px;margin-bottom:8px}
+.pr-ft{border-top:1px solid #8A8678;padding:6px 0 0;margin:14px 0 0;font-size:12px;color:#222}
+.pr-hd>div,.pr-ft>div{display:flex;flex-direction:column;gap:1px;min-width:0;overflow-wrap:anywhere;line-height:1.45}
+.pr-r{text-align:right;align-items:flex-start}.pr-c{text-align:center;align-items:center}.pr-l{text-align:left;align-items:flex-end}
+.pr-hd b{font-size:16px;color:#1B2733}.pr-hd span{font-size:12.5px;color:#222}.pr-hd.a5 b{font-size:14px}.pr-hd.a5 span{font-size:11.5px}
+.pr-logo{display:block;max-height:64px;max-width:100%;object-fit:contain;margin:0 0 3px}.pr-hd.a5 .pr-logo{max-height:46px}
+.pr-th{display:flex;flex-direction:column;align-items:center;text-align:center;gap:1px;border-bottom:1px dashed #111;padding:0 0 6px;margin:0 0 8px;line-height:1.4;overflow-wrap:anywhere}
+.pr-th b{font-size:15px;color:#000}.pr-th span{font-size:12px;color:#000}.pr-th .pr-logo{max-height:48px;margin:0 auto 4px}
+.pr-th.pr-thf{border-bottom:0;border-top:1px dashed #111;padding:6px 0 0;margin:10px 0 0}`;
+(() => { const s = document.createElement('style'); s.id = 'prCss'; s.textContent = PR_CSS; document.head.appendChild(s); })();
 function setPageTitle() {
   const h = me() && view !== 'login' ? $('#main h1') : null, t = h ? h.textContent.trim() : '';
   if (h) h.classList.add('pg-h');
@@ -1747,17 +1813,56 @@ function officeSection() {
     <div class="acts"><label class="btn alt">رفع شعار<input type="file" id="ofcLogo" accept="image/png,image/jpeg,image/webp" hidden></label><small class="dz-h">أو اسحب الملف وأفلته هنا</small>${o.logo ? '<button class="btn no" data-act="ofcDel">حذف الشعار</button>' : ''}${CLOUD ? '' : '<button class="btn" data-act="ofcSave">حفظ الاسم</button>'}</div></div></div></section>`;
 }
 function lhSection() {
-  const o = office() || {};
-  return `<section class="card pad"><h2 style="margin:0 0 6px">ترويسة الطباعة</h2>
-    <p class="mute" style="margin:0 0 10px">صورة عرضية كالورق الرسمي تظهر أعلى الإيصالات والكشوف والجداول المطبوعة، والأنسب بمقاس 2000×300 تقريباً.</p>
-    ${o.lh ? `<div class="lh-prev"><img src="${esc(o.lh)}" alt="الترويسة"></div>` : '<div class="lh-prev lh-empty">لا توجد ترويسة. تُطبع المستندات باسم المكتب فقط.</div>'}
-    <div class="acts"><label class="btn alt">${o.lh ? 'تغيير الترويسة' : 'رفع ترويسة'}<input type="file" id="lhFile" accept="image/png,image/jpeg,image/webp" hidden></label>${o.lh ? '<button class="btn no" data-act="lhDel">حذف الترويسة</button>' : ''}<small class="dz-h">أو اسحب الصورة وأفلتها هنا</small></div></section>`;
+  const o = office() || {}, c = prCfg(o), sel = (id, opts, v, lb) => `<label class="pr-sel">${lb}<select id="${id}">${opts.map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
+  const img = (k, t, tip) => { const v = o[k]; return `<div class="pr-img"><div class="pr-img-h"><b>${t}</b><span class="pr-img-a">${v ? `<button class="btn sm no" data-act="lhDel" data-id="${k}">حذف</button>` : ''}<label class="btn sm alt">${v ? 'تغيير' : 'رفع صورة'}<input type="file" class="lhFile" data-k="${k}" accept="image/png,image/jpeg,image/webp" hidden></label></span></div>
+    ${safeImg(v) ? `<div class="lh-prev"><img src="${esc(v)}" alt="${t}"></div>` : `<div class="lh-prev lh-empty">${tip}</div>`}</div>`; };
+  const ta = (g, p, t, ph) => `<label>${t}<textarea data-g="${g}" data-p="${p}" rows="3" placeholder="${ph}">${esc(c[g][p])}</textarea></label>`;
+  return `<section class="card pad" id="prSec"><h2 style="margin:0 0 8px">رأس الصفحة وتذييلها ومقاس الورق<span class="itip" role="button" tabindex="0" aria-label="شرح" data-tip="صورة الترويسة: صورة عرضية جاهزة كالورق الرسمي. الرأس والتذييل: تكتب الاسم والعنوان أعلى الصفحة ووسائل الاتصال أسفلها كما في Word، وتختار مكان الشعار. ولكل نوع مستند مقاس ورق يُضبط تلقائياً عند الطباعة.">ⓘ</span></h2>
+    <div class="pr-top">${sel('prMode', [['img', 'صورة ترويسة مرفوعة'], ['text', 'رأس وتذييل مكتوبان'], ['none', 'بدون (اسم المكتب فقط)']], c.mode, 'طريقة رأس الصفحة')}
+    ${PR_DOCS.map(([k, t]) => sel('prSz-' + k, prSizesFor(k), prSize(k, c), t)).join('')}</div>
+    ${c.mode === 'img' ? `<div class="pr-imgs">${img('lh', 'ترويسة A4', 'لا توجد. الأنسب صورة 2000×300 تقريباً.')}${img('lh5', 'ترويسة A5', 'لا توجد. تُستعمل ترويسة A4 مصغّرة. الأنسب 1400×250.')}</div><small class="dz-h">أو اسحب الصورة وأفلتها على البطاقة (تُحفظ ترويسة A4)</small>` : ''}
+    ${c.mode === 'text' ? `<div id="prForm"><h3 class="fsep">رأس الصفحة</h3><div class="pr-3">${ta('hd', 'r', 'يمين الرأس', 'اسم المكتب&#10;العنوان')}${ta('hd', 'c', 'وسط الرأس', 'مثال: إدارة وتأجير العقارات')}${ta('hd', 'l', 'يسار الرأس', 'Office name')}</div>
+      <div class="pr-row">${sel('prLogo', [['r', 'يمين الرأس'], ['c', 'وسط الرأس'], ['l', 'يسار الرأس'], ['', 'بدون شعار']], c.logo, 'مكان الشعار')}<label class="chk"><input type="checkbox" id="prPg"${c.pg ? ' checked' : ''}> رقم الصفحة أسفل مستندات A4 «صفحة 1 من 2»</label>${o.logo ? '' : '<span class="pr-note">لم يُرفع شعار بعد، ارفعه من بطاقة «شعار المكتب واسمه».</span>'}</div>
+      <h3 class="fsep">تذييل الصفحة</h3><div class="pr-3">${ta('ft', 'r', 'يمين التذييل', 'هاتف: 2222 0000&#10;واتساب: 9999 0000')}${ta('ft', 'c', 'وسط التذييل', 'الكويت - حولي - شارع تونس')}${ta('ft', 'l', 'يسار التذييل', 'info@office.com&#10;سجل تجاري: 00000')}</div>
+      <div class="foot-acts"><button class="btn" data-act="prSave">حفظ الرأس والتذييل</button></div></div>` : ''}
+    ${c.mode !== 'none' ? `<h3 class="fsep">معاينة</h3><div class="pr-prevs" id="prPrev">${prPreview(c)}</div>` : ''}</section>`;
 }
+// معاينة مصغّرة: إيصال على مقاسه، وأول صفحة A4
+function prPreview(c) {
+  const o = office() || {}, lines = n => '<i></i>'.repeat(n);
+  // الورقة تُرسم بمقاسها الحقيقي (96 نقطة للبوصة) ثم تُصغّر، فتظهر الخطوط والمسافات كما ستُطبع
+  const PX = { A4: [794, 1123, 45], A4L: [1123, 794, 45], A5L: [794, 559, 28], A5: [559, 794, 28], T80: [302, 470, 11], T58: [219, 470, 8] }, TW = { A4: 230, A4L: 330, A5L: 330, A5: 230, T80: 190, T58: 150 };
+  const sheet = (k, t) => { const s = prSize(k, c), [w, h, m] = PX[s], z = TW[s] / w; return `<figure class="pr-sheet" style="width:${TW[s]}px"><div class="pr-fit" style="height:${Math.round(h * z)}px"><div class="pr-paper${isT(s) ? ' th' : ''}" style="width:${w}px;height:${h}px;padding:${m}px;transform:scale(${z.toFixed(4)})">${docHead(k, c, o) || `<b class="pr-org">${esc(orgName())}</b>`}<div class="pr-body">${lines(isT(s) ? 6 : /^A5/.test(s) ? 4 : 8)}</div>${docFoot(k, c)}</div></div><figcaption>${t} · ${PR_SIZES.find(x => x[0] === s)[1]}</figcaption></figure>`; };
+  return sheet('rcpt', 'الإيصال') + sheet('lease', 'العقد');
+}
+function prRead() {
+  const c = prCfg(), f = $('#prForm'); if (!f) return c;
+  f.querySelectorAll('textarea[data-g]').forEach(x => { c[x.dataset.g][x.dataset.p] = x.value.slice(0, 400); });
+  c.logo = ($('#prLogo') || {}).value ?? c.logo; c.pg = $('#prPg') && $('#prPg').checked ? 1 : 0; return c;
+}
+const prSaveCfg = c => saveOffice({ pr: { mode: c.mode, hd: c.hd, ft: c.ft, logo: c.logo, pg: c.pg ? 1 : 0, sz: c.sz } });
+document.addEventListener('input', e => { if (e.target.closest && e.target.closest('#prForm') && $('#prPrev')) $('#prPrev').innerHTML = prPreview(prRead()); });
+document.addEventListener('change', e => {
+  const id = e.target.id || '';
+  if (id === 'prMode') { const c = prRead(); c.mode = e.target.value; if (c.mode === 'text' && !c.hd.r && !c.hd.c && !c.hd.l) c.hd.r = orgName(); prSaveCfg(c); }
+  else if (id.startsWith('prSz-')) { const c = prRead(); c.sz = { ...c.sz, [id.slice(5)]: e.target.value }; prSaveCfg(c); }
+  else if (id === 'prLogo' || id === 'prPg') { if ($('#prPrev')) $('#prPrev').innerHTML = prPreview(prRead()); }
+});
 async function saveOffice(patch) {
+  const qerr = (t, error) => toast(t + (/function|schema|column/.test(error.message) ? 'القاعدة تحتاج تحديثاً' : error.message));
+  const keep = (k, v) => { AU.org[k] = v; const x = AU.orgs.find(o => o.id === AU.org.id); if (x) x[k] = v; };
   if (CLOUD && 'lh' in patch) {
     const { error } = await SB.rpc('set_org_letterhead', { p_org: AU.org.id, p_img: patch.lh || null });
-    if (error) { toast('تعذر حفظ الترويسة: ' + (/function|schema/.test(error.message) ? 'القاعدة تحتاج تحديثاً' : error.message)); return; }
-    AU.org.letterhead = patch.lh || null; const x = AU.orgs.find(o => o.id === AU.org.id); if (x) x.letterhead = AU.org.letterhead;
+    if (error) { qerr('تعذر حفظ الترويسة: ', error); return; }
+    keep('letterhead', patch.lh || null);
+  } else if (CLOUD && 'lh5' in patch) {
+    const { error } = await SB.rpc('set_org_letterhead_a5', { p_org: AU.org.id, p_img: patch.lh5 || null });
+    if (error) { qerr('تعذر حفظ ترويسة A5: ', error); return; }
+    keep('letterhead_a5', patch.lh5 || null);
+  } else if (CLOUD && 'pr' in patch) {
+    const { error } = await SB.rpc('set_org_print', { p_org: AU.org.id, p_cfg: patch.pr });
+    if (error) { qerr('تعذر حفظ إعدادات الطباعة: ', error); return; }
+    keep('print_cfg', patch.pr);
   } else if (CLOUD) {
     const { error } = await SB.rpc('set_org_logo', { p_org: AU.org.id, p_logo: patch.logo || null });
     if (error) { toast('تعذر حفظ الشعار: ' + (/function|schema/.test(error.message) ? 'القاعدة تحتاج تحديثاً' : error.message)); return; }
@@ -1778,7 +1883,7 @@ document.addEventListener('drop', e => { if (![...(e.dataTransfer?.types || [])]
   const dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); });
 document.addEventListener('change', e => { if (e.target.id === 'flPick') { flSel = e.target.value; render(); } const ca = e.target.dataset && e.target.dataset.chkall; if (ca) e.target.closest('.checks').querySelectorAll(`input[name="${ca}"]`).forEach(x => { x.checked = e.target.checked; }); });
 document.addEventListener('change', async e => {
-  if (e.target.id === 'lhFile' && e.target.files[0]) { try { const d = await compressImg(e.target.files[0], 2000, 0.85); if (d.length > 700000) { toast('الصورة كبيرة، اختر صورة أصغر'); return; } saveOffice({ lh: d }); } catch (x) { toast('تعذر قراءة الصورة'); } return; }
+  if (e.target.matches('.lhFile') && e.target.files[0]) { const k = e.target.dataset.k === 'lh5' ? 'lh5' : 'lh'; try { const d = await compressImg(e.target.files[0], k === 'lh5' ? 1600 : 2000, 0.85); if (d.length > 700000) { toast('الصورة كبيرة، اختر صورة أصغر'); return; } saveOffice({ [k]: d }); } catch (x) { toast('تعذر قراءة الصورة'); } return; }
   if (e.target.id !== 'ofcLogo' || !e.target.files[0]) return;
   try { const d = await compressImg(e.target.files[0], 256, undefined, 'image/png'); if (d.length > 200000) { toast('الصورة كبيرة، اختر صورة أصغر'); return; } saveOffice({ logo: d }); } catch (x) { toast('تعذر قراءة الصورة'); }
 });
@@ -1915,20 +2020,22 @@ async function tblExport(box, heads, rows) {
 }
 function tblPrint(box, heads, rows) {
   const d = tblData(box, heads, rows), org = orgName();
-  const css = `@page{size:A4;margin:14mm 12mm}*{box-sizing:border-box}body{font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,sans-serif;color:#111;direction:rtl;text-align:right;margin:0;font-size:12px}
+  const css = `${prPageCss('tbl')}${PR_CSS}*{box-sizing:border-box}body{font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,sans-serif;color:#111;direction:rtl;text-align:right;margin:0;font-size:12px}
   .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #1B2733;padding-bottom:8px;margin-bottom:10px}.hd h1{font-size:18px;margin:0 0 2px}.hd .o{font-weight:700;font-size:14px}.hd .m{font-size:11px}
-  table{width:100%;border-collapse:collapse;direction:rtl}th{background:#1B2733;color:#fff;font-weight:700;padding:6px 8px;text-align:right;border:1px solid #1B2733;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  td{padding:5px 8px;border:1px solid #BFBBAF;text-align:right;vertical-align:top}tbody tr:nth-child(even) td{background:#F4F2EC;-webkit-print-color-adjust:exact;print-color-adjust:exact}tfoot td{font-weight:700;background:#E9E6DD;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  thead{display:table-header-group}tr{page-break-inside:avoid}small.fils{font-size:.78em}.ft{margin-top:10px;font-size:10px;display:flex;justify-content:space-between;border-top:1px solid #BFBBAF;padding-top:6px}`;
+  table{width:100%;border-collapse:collapse;direction:rtl}th{background:#1B2733;color:#fff;font-weight:700;padding:6px;text-align:right;border:1px solid #1B2733;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  td{padding:4px 6px;border:1px solid #BFBBAF;text-align:right;vertical-align:top;line-height:1.45}tbody tr:nth-child(even) td{background:#F4F2EC;-webkit-print-color-adjust:exact;print-color-adjust:exact}tfoot td{font-weight:700;background:#E9E6DD;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  thead{display:table-header-group}tr{page-break-inside:avoid}td.n{white-space:nowrap;font-variant-numeric:tabular-nums}small.fils{font-size:.78em}.ft{margin-top:10px;font-size:10px;display:flex;justify-content:space-between;border-top:1px solid #BFBBAF;padding-top:6px}`;
   const fil = v => esc(v).replace(/(?<![\d.])([\d,]*\d)(\.\d{3})(?![\d.])/g, '$1<small class="fils">$2</small>');
-  const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(d.title)}</title><style>${css}</style></head><body>
-  ${(office() || {}).lh ? `<img src="${esc(office().lh)}" style="display:block;width:100%;max-height:40mm;object-fit:contain;margin:0 0 8px">` : ''}<div class="hd"><div><div class="o">${esc(org)}</div><h1>${esc(d.title)}</h1></div><div class="m">التاريخ: ${dmy(today())}<br>عدد السجلات: ${d.B.length}</div></div>
-  <table><thead><tr>${d.H.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${d.B.map(r => `<tr>${r.map(v => `<td>${fil(v)}</td>`).join('')}</tr>`).join('')}</tbody>${d.F.length ? `<tfoot>${d.F.map(r => `<tr>${r.map(v => `<td>${fil(v)}</td>`).join('')}</tr>`).join('')}</tfoot>` : ''}</table>
-  <div class="ft"><span>${esc(CFG.brandName || '')} · الإصدار ${esc(CFG.version || '')}</span><span>طُبع بواسطة: ${esc(me()?.name || '')}</span></div></body></html>`;
+  const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(d.title)}</title><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap" rel="stylesheet"><style>${css}</style></head><body>
+  ${docHead('tbl').replace('class="lh-img', 'style="display:block;width:100%;max-height:40mm;object-fit:contain;margin:0 0 8px" class="lh-img')}<div class="hd"><div>${headOrg('tbl') ? `<div class="o">${esc(org)}</div>` : ''}<h1>${esc(d.title)}</h1></div><div class="m">التاريخ: ${dmy(today())}<br>عدد السجلات: ${d.B.length}</div></div>
+  <table><thead><tr>${d.H.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${d.B.map(r => `<tr>${r.map(v => `<td${/^[\d\s\-\/.,:]+$/.test(String(v)) ? ' class="n"' : ''}>${fil(v)}</td>`).join('')}</tr>`).join('')}</tbody>${d.F.length ? `<tfoot>${d.F.map(r => `<tr>${r.map(v => `<td>${fil(v)}</td>`).join('')}</tr>`).join('')}</tfoot>` : ''}</table>
+  ${docFoot('tbl')}<div class="ft"><span>${esc(CFG.brandName || '')} · الإصدار ${esc(CFG.version || '')}</span><span>طُبع بواسطة: ${esc(me()?.name || '')}</span></div></body></html>`;
   let f = $('#printFrame'); if (f) f.remove();
   f = document.createElement('iframe'); f.id = 'printFrame'; f.style.cssText = 'position:fixed;width:0;height:0;border:0;left:0;bottom:0';
   document.body.appendChild(f); const w = f.contentWindow; w.document.open(); w.document.write(html); w.document.close();
-  setTimeout(() => { w.focus(); w.print(); }, 250);
+  // خط النظام نفسه في الطباعة: يُنتظر تحميله (حتى ثانيتين) ثم تُفتح نافذة الطباعة
+  let pr = false; const go2 = () => { if (pr) return; pr = true; w.focus(); w.print(); };
+  setTimeout(() => { try { w.document.fonts.ready.then(() => setTimeout(go2, 50)); } catch (e) { go2(); } setTimeout(go2, 2000); }, 250);
 }
 /* التفقيط: المبلغ بالحروف (منقول من نظام الصرف) */
 function numWords(n) {
@@ -2551,7 +2658,7 @@ function vLeaseDoc() {
   const months = l.end ? Math.max(1, Math.round((pd(l.end) - pd(l.start)) / (30.44 * 864e5))) : 0;
   const rows = COST_KEYS.map(([k, full]) => { const w = costWho(l, k); return `<div><dt>${esc(full)}</dt><dd>${st(w === 'tenant' ? 'vac' : w === 'owner' ? 'ink' : 'ok', COST_WHO[w])}</dd></div>`; }).join('');
   return `<div class="bar no-print"><div><h1>عقد إيجار ${esc(l.no || '')}</h1><span class="mute">${esc(t.name || '')} · ${esc(unitLabel(u))}</span></div><div class="acts"><button class="btn" data-act="print">طباعة</button><button class="btn alt" data-act="back">رجوع</button></div></div>
-  <div class="stmt ldoc">${lhImg()}<div class="head"><div><h2>عقد إيجار</h2><div class="mute">رقم العقد <b>${esc(l.no || '')}</b> · تاريخ التحرير ${esc(dmy(String((l.created || {}).at || l.start).slice(0, 10)))}</div></div><div class="mute">${esc(orgName())}</div></div>
+  <div class="stmt ldoc">${docHead('lease')}<div class="head"><div><h2>عقد إيجار</h2><div class="mute">رقم العقد <b>${esc(l.no || '')}</b> · تاريخ التحرير ${esc(dmy(String((l.created || {}).at || l.start).slice(0, 10)))}</div></div><div class="mute">${headOrg('lease')}</div></div>
   <h3>الطرف الأول (المؤجر)</h3><dl class="facts">${f('الاسم', esc(p?.owner || orgName()))}${p?.owner && orgName() ? f('ويمثله', esc(orgName())) : ''}</dl>
   <h3>الطرف الثاني (المستأجر)</h3><dl class="facts">${f('الاسم', '<b>' + esc(t.name || '') + '</b>')}${f(t.kind === 'شركة' ? 'النوع' : 'الرقم المدني', esc(t.kind === 'شركة' ? 'شركة' : (t.civil || '')))}${f('الجنسية', esc(t.nat || ''))}${f('الهاتف', t.phone ? `<bdi dir="ltr">${esc(t.phone)}</bdi>` : '')}</dl>
   <h3>العين المؤجرة</h3><dl class="facts">${f('العقار / الوحدة', esc(unitLabel(u)))}${f('النوع', esc(utName(u || {}) || ''))}${f('الدور', esc(floorName(u?.floor)))}${f('العنوان', esc(addrLine(p || {})))}${f('الرقم الآلي للعنوان', esc(p?.paci || ''))}${pa ? f('جزء من', 'الشقة ' + esc(pa.no) + ' (رقم آلي وعداد واحد)') : ''}${subs.length ? f('تشمل', 'الشقة كاملة بوحداتها: ' + esc(subs.map(x => x.no).join('، '))) : ''}${f('عداد الكهرباء', esc((pa || u || {}).elec || ''))}</dl>
@@ -2560,7 +2667,7 @@ function vLeaseDoc() {
   <h3>على من التكاليف</h3><dl class="facts">${rows}</dl>
   <p class="mute" style="font-size:var(--fs-hint)">«شامل في الإيجار» يعني أن المؤجر يتحمّلها. ما على المستأجر يُضاف إلى كشف حسابه عند استحقاقه.</p>
   ${l.notes ? `<h3>شروط وملاحظات</h3><p>${esc(l.notes)}</p>` : ''}
-  <div class="sig"><div>الطرف الأول (المؤجر)</div><div>الطرف الثاني (المستأجر)</div></div></div>`;
+  <div class="sig"><div>الطرف الأول (المؤجر)</div><div>الطرف الثاني (المستأجر)</div></div>${docFoot('lease')}</div>`;
 }
 function vLeases() {
   let ls = L('leases').filter(l => inProp(l, pSel)); const t = today();
@@ -2595,7 +2702,7 @@ function vStatements() {
   ${stId ? statement() : emptyBox('لا توجد بيانات لإصدار كشف.')}`;
 }
 function statement() {
-  const brand = `<div class="mute">${esc(orgName())} · تاريخ الإصدار ${today()}</div>`;
+  const ho = headOrg('stmt'), brand = `<div class="mute">${ho ? ho + ' · ' : ''}تاريخ الإصدار ${dmy(today())}</div>`;
   const kp = (k, v) => `<div class="kpi">${st('ink', k)}<b style="font-size:var(--fs-h1)">${kdc(v)}</b></div>`;
   if (stK === 'tenant') {
     const t = ten(stId), ls = tenantLeases(stId), rows = [];
@@ -2607,10 +2714,10 @@ function statement() {
     rows.forEach(r => { const eff = r.cat && !PAYC.includes(r.cat) ? 0 : 1; if (r.date < stFrom) open += eff * (r.dr - r.cr); else shown.push({ ...r, eff }); });
     let bal = open; const body = shown.map(r => { bal += r.eff * (r.dr - r.cr); return `<tr><td class="n">${esc(r.date)}</td><td>${esc(r.desc)}</td><td class="n">${r.dr ? kd(r.dr) : ''}</td><td class="n">${r.cr ? kd(r.cr) : ''}</td><td class="n">${kd(bal)}</td></tr>`; }).join('');
     const dr = sum(shown, r => r.dr), cr = sum(shown.filter(r => r.eff), r => r.cr);
-    return `<div class="stmt">${lhImg()}<div class="head"><div><h2>كشف حساب مستأجر: ${esc(t?.name)}</h2><div class="mute">${t?.civil ? 'الرقم المدني ' + esc(t.civil) + ' · ' : ''}الفترة من ${esc(stFrom)} إلى ${esc(stTo)}</div></div>${brand}</div>
+    return `<div class="stmt">${docHead('stmt')}<div class="head"><div><h2>كشف حساب مستأجر: ${esc(t?.name)}</h2><div class="mute">${t?.civil ? 'الرقم المدني ' + esc(t.civil) + ' · ' : ''}الفترة من ${esc(stFrom)} إلى ${esc(stTo)}</div></div>${brand}</div>
     <div class="kpis">${kp('رصيد أول المدة', open)}${kp(shown.some(r => r.ex) ? 'المستحق (إيجار وإضافي)' : 'إيجارات مستحقة', dr)}${kp('المدفوع', cr)}${kp('الرصيد المستحق', bal)}</div><br>
     ${tableBox(['التاريخ', 'البيان', 'مستحق', 'مدفوع', 'الرصيد'], `<tr><td></td><td>رصيد أول المدة</td><td></td><td></td><td class="n">${kd(open)}</td></tr>${body}`, `<tfoot><tr><td></td><td>الإجمالي</td><td class="n">${kd(dr)}</td><td class="n">${kd(cr)}</td><td class="n">${kd(bal)}</td></tr></tfoot>`)}<p class="tafq-l">الرصيد: ${esc(tafq(bal))}${bal < 0 ? ' (لصالح المستأجر)' : ''}</p>
-    <p class="mute" style="font-size:var(--fs-hint)">الرصيد الموجب مبلغ مستحق على المستأجر. مبالغ التأمين والرسوم تظهر في الكشف ولا تُخصم من الإيجار. المستحقات الإضافية (كهرباء وماء موزعة، صيانة أو مشتركات عليه في عقده) تُضاف للمستحق.</p></div>`;
+    <p class="mute" style="font-size:var(--fs-hint)">الرصيد الموجب مبلغ مستحق على المستأجر. مبالغ التأمين والرسوم تظهر في الكشف ولا تُخصم من الإيجار. المستحقات الإضافية (كهرباء وماء موزعة، صيانة أو مشتركات عليه في عقده) تُضاف للمستحق.</p>${docFoot('stmt')}</div>`;
   }
   const isU = stK === 'unit', U0 = isU ? unit(stId) : null, subs = U0 ? allSubs(U0) : [], grp = subs.length > 0, ids = new Set([stId, ...subs.map(x => x.id)]), name = isU ? unitLabel(U0) : prop(stId)?.name;
   const tx = L('txns').filter(x => (isU ? ids.has(x.unitId) : x.propId === stId) && x.date <= stTo).sort((a, b) => a.date.localeCompare(b.date));
@@ -2621,10 +2728,10 @@ function statement() {
   let bal = open; const body = shown.map(x => { const v = num(x.amount); bal += x.kind === 'in' ? v : -v; return `<tr><td class="n">${esc(x.date)}</td><td>${esc(x.no)}</td><td>${esc(x.cat)}${x.note ? ' - ' + esc(x.note) : ''}</td><td>${esc(x.tenantId ? ten(x.tenantId)?.name : (x.payee || (isU ? '' : (x.unitId ? unitLabel(unit(x.unitId)) : ''))))}${grp && x.unitId ? ' · ' + esc(unit(x.unitId)?.no || '') : ''}</td><td class="n">${x.kind === 'in' ? kd(v) : ''}</td><td class="n">${x.kind === 'out' ? kd(v) : ''}</td><td class="n">${kd(bal)}</td></tr>`; }).join('');
   const inT = sum(shown.filter(x => x.kind === 'in'), x => x.amount), outT = sum(shown.filter(x => x.kind === 'out'), x => x.amount);
   const cats = {}; shown.filter(x => x.kind === 'out').forEach(x => cats[x.cat] = (cats[x.cat] || 0) + num(x.amount)); const cm = Math.max(1, ...Object.values(cats));
-  return `<div class="stmt">${lhImg()}<div class="head"><div><h2>${grp ? 'كشف مجمّع للشقة المقسمة' : 'كشف حساب ' + (isU ? 'وحدة' : 'عقار')}: ${esc(name)}</h2><div class="mute">الفترة من ${esc(stFrom)} إلى ${esc(stTo)}</div></div>${brand}</div>
+  return `<div class="stmt">${docHead('stmt')}<div class="head"><div><h2>${grp ? 'كشف مجمّع للشقة المقسمة' : 'كشف حساب ' + (isU ? 'وحدة' : 'عقار')}: ${esc(name)}</h2><div class="mute">الفترة من ${esc(stFrom)} إلى ${esc(stTo)}</div></div>${brand}</div>
   <div class="kpis">${kp('رصيد أول المدة', open)}${kp('الوارد', inT)}${kp('المنصرف', outT)}${kp('صافي الفترة', inT - outT)}</div>${subTbl}
   ${Object.keys(cats).length ? `<h2 style="margin-top:16px">المصروفات حسب البند</h2>${Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="rowbar"><span>${esc(k)}</span><div class="track"><span style="width:${v / cm * 100}%"></span></div><span class="mute n">${kd(v)}</span></div>`).join('')}` : ''}<br>
-  ${tableBox(['التاريخ', 'السند', 'البيان', 'الطرف', 'وارد', 'منصرف', 'الرصيد'], `<tr><td></td><td></td><td>رصيد أول المدة</td><td></td><td></td><td></td><td class="n">${kd(open)}</td></tr>${body}`, `<tfoot><tr><td></td><td></td><td>الإجمالي</td><td></td><td class="n">${kd(inT)}</td><td class="n">${kd(outT)}</td><td class="n">${kd(bal)}</td></tr></tfoot>`)}<p class="tafq-l">الرصيد: ${bal < 0 ? 'سالب ' : ''}${esc(tafq(bal))}</p></div>`;
+  ${tableBox(['التاريخ', 'السند', 'البيان', 'الطرف', 'وارد', 'منصرف', 'الرصيد'], `<tr><td></td><td></td><td>رصيد أول المدة</td><td></td><td></td><td></td><td class="n">${kd(open)}</td></tr>${body}`, `<tfoot><tr><td></td><td></td><td>الإجمالي</td><td></td><td class="n">${kd(inT)}</td><td class="n">${kd(outT)}</td><td class="n">${kd(bal)}</td></tr></tfoot>`)}<p class="tafq-l">الرصيد: ${bal < 0 ? 'سالب ' : ''}${esc(tafq(bal))}</p>${docFoot('stmt')}</div>`;
 }
 let sTab = 'props';
 function vSettings() {
@@ -2919,7 +3026,8 @@ const GUIDE = [
   ['البداية', [
     ['أول خطوة', 'من «الإعدادات» أضف عقارك بزر «إضافة عقار»: اكتب الاسم والنوع والعنوان، ثم عدد الأدوار ووحدات كل دور وأنواعها وإيجارها. تُنشأ الوحدات وأرقامها تلقائياً.'],
     ['عندك بيانات كثيرة؟', 'من «الإعدادات» ثم «الاستيراد من Excel» نزّل النموذج، وعبّئ العقارات والوحدات والمستأجرين والعقود، ثم ارفعه وراجع كل صف قبل الحفظ. الخانات فيها قوائم منسدلة حتى لا يُكتب نوع خطأ.'],
-    ['شعار المكتب والترويسة', 'من «الإعدادات» ارفع شعار المكتب (يظهر في الشريط العلوي)، وصورة الترويسة (تظهر أعلى الإيصالات والكشوف وطباعة الجداول). يمكنك سحب الصورة وإفلاتها على البطاقة من الكمبيوتر.']]],
+    ['شعار المكتب والترويسة', 'من «الإعدادات ← المكتب والترويسة» ارفع شعار المكتب (يظهر في الشريط العلوي). وفي «رأس الصفحة وتذييلها» اختر: صورة ترويسة (صورة A4 وصورة A5)، أو رأس وتذييل تكتبهما كما في Word (الاسم والعنوان أعلى الصفحة ووسائل الاتصال أسفلها، ومكان الشعار).'],
+    ['مقاس الورق والطباعة الحرارية', 'لكل نوع مستند مقاس ورق: A4 أو A5 بالطول أو بالعرض، وللإيصالات أيضاً رول حراري 80 أو 58 مم لطابعة الكاشير. يُضبط المقاس تلقائياً عند الضغط على «طباعة».']]],
   ['العقارات والوحدات', [
     ['صفحة العقار', 'اضغط بطاقة العقار في الرئيسية. ترى الأدوار وفي كل دور بطاقات الوحدات بلون حالتها: أخضر مؤجرة، أحمر متأخرة، برتقالي شاغرة، أزرق صيانة.'],
     ['تفاصيل الوحدة', 'اضغط الوحدة لفتح تفاصيلها: المستأجر والعقد والرصيد، وأزرار التحصيل والتأجير والكشف. التفاصيل (غرف، حمامات، مطبخ...) تتغير حسب نوع الوحدة.'],
@@ -3029,8 +3137,8 @@ async function openClient(id) {
   if (error || !lv) { toast('تعذّر فتح بيانات العميل: لا يوجد إذن دعم ساري'); AU.clients = null; render(); return; }
   const role = lv === 'view' ? 'viewer' : 'manager';
   AU.sup = { id, name: c.name, level: lv };
-  AU.org = { id, name: c.name, kind: c.kind, status: c.status, trial_ends_at: c.trial_ends_at, demo: c.demo, role, propIds: [], logo_url: '', letterhead: '' };
-  SB.from('organizations').select('logo_url,letterhead').eq('id', id).maybeSingle().then(({ data }) => { if (data && AU.sup && AU.sup.id === id) { Object.assign(AU.org, data); render(); } });
+  AU.org = { id, name: c.name, kind: c.kind, status: c.status, trial_ends_at: c.trial_ends_at, demo: c.demo, role, propIds: [], logo_url: '', letterhead: '', letterhead_a5: '', print_cfg: null };
+  SB.from('organizations').select('logo_url,letterhead,letterhead_a5,print_cfg').eq('id', id).maybeSingle().then(r => r.error ? SB.from('organizations').select('logo_url,letterhead').eq('id', id).maybeSingle() : r).then(({ data }) => { if (data && AU.sup && AU.sup.id === id) { Object.assign(AU.org, data); render(); } });
   LS = LS0 + '-sup-' + id; UK = LS + '-users';
   U = { list: [{ id: AU.user.id, name: AU.prof.full_name || 'صاحب النظام', role, phone: AU.prof.phone || '' }], cur: AU.user.id };
   COLS.forEach(k => S[k] = {}); C = null; try { localStorage.removeItem(LS); localStorage.removeItem(SNK()); } catch (e) {}
@@ -3147,7 +3255,7 @@ document.addEventListener('click', e => {
     qcOpen: () => { closePanels(); qc = { ...QC0, sel: id, keep: true }; if (location.hash === '#collect') render(); else location.hash = 'collect'; },
     qcSel: () => { qc.sel = id; qc.rcpt = ''; render(); scrollTo(0, 0); }, qcBack: () => { qc.sel = ''; render(); }, qcMethod: () => { qc.method = id; const v = ($('#qcAmt') || {}).value; render(); if (v && $('#qcAmt')) $('#qcAmt').value = v; },
     qcPay: () => qcPay(id), qcNew: () => { qc = { ...QC0, method: qc.method, prop: qc.prop }; render(); const i = $('#qcQ'); if (i) i.focus(); },
-    qcPrint: () => { const x = S.txns[id]; if (x && !x.printed) { S.txns[id] = { ...x, printed: stamp() }; persist(); } document.body.classList.add('p-rcpt'); print(); setTimeout(() => document.body.classList.remove('p-rcpt'), 500); },
+    qcPrint: () => { const x = S.txns[id]; if (x && !x.printed) { S.txns[id] = { ...x, printed: stamp() }; persist(); } document.body.classList.add('p-rcpt'); docPrint('rcpt'); setTimeout(() => document.body.classList.remove('p-rcpt'), 1500); },
     view: () => { VIEW = id; document.documentElement.setAttribute('data-view', id); try { localStorage.setItem('aqar_view', id); } catch (x) {} render(); },
     openProp: () => go('p-' + id), tab: () => { pTab = id; render(); }, stab: () => { sTab = id; render(); scrollTo(0, 0); }, atab: () => { aTab = id; render(); scrollTo(0, 0); }, uf: () => { uFilter = id; render(); }, lf: () => { lF = id; render(); },
     fEdit: () => { fEdit = !fEdit; render(); }, editFloor: () => editFloor(id, a.dataset.floor), copyFloor: () => copyFloor(id, a.dataset.floor), addFloor: () => addFloor(id),
@@ -3175,11 +3283,11 @@ document.addEventListener('click', e => {
     leaseTen: () => { closeDrawer(); editLease(null, { tenantId: id }); }, rcpt: () => { closeDrawer(); showReceipt(id); },
     stmtUnit: () => { stK = 'unit'; stId = id; go('statements'); }, stmtProp: () => { stK = 'prop'; stId = id; go('statements'); }, stmtTen: () => { stK = 'tenant'; stId = id; go('statements'); },
     installApp: () => installApp(),
-    ofcSave: () => saveOffice({ name: ($('#ofcName') || {}).value || '' }), ofcDel: () => saveOffice({ logo: '' }), lhDel: () => saveOffice({ lh: '' }),
+    ofcSave: () => saveOffice({ name: ($('#ofcName') || {}).value || '' }), ofcDel: () => saveOffice({ logo: '' }), lhDel: () => saveOffice({ [id === 'lh5' ? 'lh5' : 'lh']: '' }), prSave: () => prSaveCfg(prRead()),
     impTpl: () => impTemplate(), impSave: () => impSave(), impCancel: () => { IMP = null; sTab = 'props'; go('settings'); }, impGenDl: () => impGenDl(), expProps: () => exportProps(),
     supGrant: () => supGrant(), supRevoke: () => supRevoke(id, a), openClient: () => openClient(id), closeClient: () => closeClient(), preUp: () => preUpload(a), preDl: () => { const d = preData(); if (d) dlJson({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), data: d }, 'نسخة-المتصفح-' + today() + '.json'); },
     purgeDemo: () => { if (!a.dataset.armed) { a.dataset.armed = '1'; a.textContent = 'اضغط مرة أخرى للتأكيد'; return; } const n = purgeDemo(); toast(n ? 'حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية' : 'لا توجد بيانات تجريبية'); go('settings'); },
-    print: () => print(), seed: () => seed(), export: () => exportData(),
+    print: () => docPrint($('#main .ldoc') ? 'lease' : $('#main .stmt') ? 'stmt' : ''), seed: () => seed(), export: () => exportData(),
     wipe: () => { if (!a.dataset.armed) { a.dataset.armed = '1'; a.textContent = 'اضغط مرة أخرى لحذف كل البيانات نهائياً'; return; } COLS.forEach(c => S[c] = {}); C = null; persist(); toast('تم حذف كل البيانات'); go('home'); }
   };
   if (A[a.dataset.act]) A[a.dataset.act]();
@@ -3270,7 +3378,11 @@ function seed() {
   M.push({ id: uid(), propId: P[1].id, unitId: U.find(u => u.propId === P[1].id && !u.maint).id, title: 'تسريب مياه في المطبخ', cat: 'سباكة', status: 'open', block: 'لا', date: t });
   [['props', P], ['units', U], ['tenants', T], ['leases', LS2], ['txns', X.filter(x => x.date <= t)], ['maint', M]].forEach(([c, arr]) => arr.forEach(o => { o.demo = 1; S[c][o.id] = o; }));
   if (!CLOUD) seedUsers(P); C = null; persist(); toast('تمت إضافة بيانات تجريبية: ' + U.length + ' وحدة'); go('home');
+  // مثال رأس وتذييل للطباعة (0.11.0): لا يُكتب فوق إعدادات وضعها المستخدم
+  const of = office(); if (of && !of.pr && !of.lh && (!CLOUD || isOwner())) saveOffice({ pr: PR_DEMO(of.name || orgName()) });
 }
+const PR_DEMO = n => ({ mode: 'text', logo: 'l', pg: 1, sz: { rcpt: 'A5L' }, hd: { r: (n || 'مكتب إدارة العقارات') + '\nالكويت - حولي - شارع تونس، برج النخيل، الدور 4', c: 'إدارة وتأجير العقارات', l: '' },
+  ft: { r: 'هاتف: 2222 0000\nواتساب: 9999 0000', c: 'نشكر لكم حسن تعاملكم', l: 'info@example.com\nسجل تجاري: 000000' } });
 
 /* ---------- التشغيل ---------- */
 function applyConfig() {
