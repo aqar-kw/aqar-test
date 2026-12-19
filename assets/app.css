@@ -1015,3 +1015,9 @@ h2 .itip{vertical-align:middle}
 .tb-supx{height:40px;padding:0 12px;border:1.5px solid var(--accent);border-radius:6px;background:transparent;color:#fff;font-size:var(--fs-body);font-weight:700;display:flex;align-items:center;gap:6px;white-space:nowrap;flex-shrink:0;cursor:pointer}
 .tb-supx svg{color:var(--accent)}
 @media (max-width:900px){.tb-supx .t{display:none}.tb-supx{width:40px;padding:0;justify-content:center}}
+.chk-all{border-color:var(--ink,#1B2733);font-weight:700}
+/* 0.10.6: أزرار الدور أيقونتان في سطر واحد بجانب اسم الدور */
+.fl .fl-acts{display:flex;gap:6px}
+.fl .fl-acts .btn.sm{min-width:40px;width:40px;padding:0;height:40px;display:inline-flex;align-items:center;justify-content:center}
+.fl .fl-acts .btn svg{width:18px;height:18px}
+@media (max-width:900px){.floor .fl .fl-acts{order:2}.floor .fl .fl-acts .btn{flex:0 0 40px;height:34px}}

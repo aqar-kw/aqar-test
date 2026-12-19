@@ -400,7 +400,7 @@ function field(f, val) {
   let inp;
   if (f.type === 'sep') return `<h4 class="fsep">${esc(f.label)}</h4>`;
   if (f.type === 'select') inp = `<select id="${id}" name="${f.k}"${req}>${opts(f.opts, val, f.blank)}</select>`;
-  else if (f.type === 'checks') return `<div class="field"><span>${esc(f.label)}</span><div class="checks">${f.opts.length ? f.opts.map(o => `<label class="chk"><input type="checkbox" name="${f.k}" value="${esc(o.v)}"${(val || []).includes(o.v) ? ' checked' : ''}>${esc(o.t)}</label>`).join('') : '<span class="mute">لا توجد عقارات بعد.</span>'}</div></div>`;
+  else if (f.type === 'checks') return `<div class="field"><span>${esc(f.label)}</span><div class="checks">${f.all && f.opts.length > 1 ? `<label class="chk chk-all"><input type="checkbox" data-chkall="${f.k}">تحديد الكل</label>` : ''}${f.opts.length ? f.opts.map(o => `<label class="chk"><input type="checkbox" name="${f.k}" value="${esc(o.v)}"${(val || []).includes(o.v) ? ' checked' : ''}>${esc(o.t)}</label>`).join('') : '<span class="mute">لا توجد عقارات بعد.</span>'}</div></div>`;
   else if (f.type === 'tel') { const x = telSplit(val); inp = `<span class="ph-row" dir="ltr">${ccSel(`name="${f.k}__cc"`, x.cc)}<input id="${id}" name="${f.k}" type="tel" inputmode="tel" dir="ltr" value="${esc(x.loc)}"${req}></span>`; }
   else if (f.type === 'textarea') inp = `<textarea id="${id}" name="${f.k}" rows="2">${esc(val)}</textarea>`;
   else inp = `<input id="${id}" name="${f.k}" type="${f.type || 'text'}"${f.type === 'number' ? (f.dec || (f.label || '').includes(CUR) || /م²|مساحة|مبلغ|الإيجار|التكلفة|التأمين/.test(f.label || '') ? ' inputmode="decimal" step="0.001" min="0"' : ' inputmode="numeric" step="1" min="0"') : ''} value="${esc(val)}"${req}>`;
@@ -676,20 +676,34 @@ function editFloor(pid, f) {
     onSave: v => { const ch = {}; if (v.floor !== f) ch.floor = v.floor; ['type', 'desc', 'rent', ...DETS.map(d => d.k)].forEach(k => { if (v[k] !== '' && v[k] != null) ch[k] = v[k]; }); if (!Object.keys(ch).length) return 'لم تغيّر شيئاً'; saveMany('units', us.map(u => ({ ...u, ...ch }))); toast('تم تعديل ' + us.length + ' وحدة'); },
     onDelete: () => { if (us.some(u => unitUsed(u.id))) return 'في هذا الدور وحدات عليها عقود أو حركات مالية، فلا يمكن حذفه'; us.forEach(u => delete S.units[u.id]); C = null; persist(); render(); toast('تم حذف الدور ووحداته'); } });
 }
-function copyFloor(pid, f) {
-  const src = floorUnits(pid, f), bd = curBld(pid), nums = scopeU(pid).map(u => floorRank(u.floor)).filter(n => n > 0 && n < 99), mx = Math.max(1, ...nums);
-  openForm({ title: 'نسخ إعداد ' + floorName(f), values: (() => { const c = /^\d+$/.test(f) ? +f : 0, top = Math.floor(mx); return c && c >= top ? { from: '1', to: String(Math.max(1, c - 1)) } : { from: String(c + 1), to: String(Math.max(c + 1, top)) }; })(), saveText: 'نسخ', fields: [
-    { k: 'from', label: 'من الدور رقم', type: 'number', req: 1 }, { k: 'to', label: 'إلى الدور رقم', type: 'number', req: 1 }],
+// أرقام وحدات جديدة لأي دور: المرقّم بطريقة ترقيم العقار، والدور الخاص (سرداب، سطح...) بحرف وتسلسل
+function floorNos(pid, f, c, ex, type) {
+  const n = /^\d+$/.test(f) ? +f : null;
+  if (n !== null && n > 0 || isGnd(f) && numCfg(prop(pid)).gnd === 'in') return newFloorNos(pid, n || 0, c, ex);
+  const out = []; let j = 1; while (out.length < c && j < 2000) { const no = (type === 'محل' ? 'م' : String(f).replace(/^ال/, '').slice(0, 1)) + j; if (!ex.has(no)) { out.push(no); ex.add(no); } j++; } return out;
+}
+// نسخ دور (0.10.6): زر واحد في الشريط السفلي، الدور المصدر من قائمة، والأدوار الهدف بمربعات اختيار
+function copyFloor(pid, f0) {
+  const bd = curBld(pid), pu = scopeU(pid), fl = [...new Set(pu.map(u => String(u.floor ?? '')))].sort((a, b) => floorRank(b) - floorRank(a));
+  if (fl.length < 1) return toast('لا توجد أدوار بعد. أضف دوراً أولاً');
+  const mx = Math.floor(Math.max(0, ...pu.map(u => floorRank(u.floor)).filter(n => n < 99)));
+  openForm({ title: 'نسخ دور', values: { src: f0 || fl.find(f => /^\d+$/.test(f)) || fl[0], to: [] }, saveText: 'نسخ', fields: [
+    { k: 'src', label: 'الدور المصدر', type: 'select', opts: fl.map(f => ({ v: f, t: floorName(f) })), req: 1, full: 1 },
+    { k: 'to', label: 'انسخ إلى الأدوار', type: 'checks', all: 1, opts: fl.map(f => ({ v: f, t: floorName(f) })), full: 1 },
+    { k: 'upto', label: 'وإنشاء أدوار جديدة حتى الدور رقم (اختياري)', type: 'number', full: 1 }],
     onSave: v => {
-      let a = Math.floor(num(v.from)), b = Math.floor(num(v.to)); if (b < a) [a, b] = [b, a]; if (a < 1) return 'اكتب مدى صحيحاً للأدوار'; if (b - a > 59) return 'الحد 60 دوراً في المرة';
-      const out = []; let made = 0, upd = 0;
-      for (let n = a; n <= b; n++) {
-        if (String(n) === String(f)) continue;
-        const tg = floorUnits(pid, String(n)), ex = new Set(scopeU(pid).map(u => String(u.no)).concat(out.map(u => String(u.no))));
-        const need = src.length - Math.min(tg.length, src.length), nos = need > 0 ? newFloorNos(pid, n, need, ex) : []; let q = 0;
-        src.forEach((s2, k) => { const base = { type: s2.type, rent: s2.rent ?? '', rooms: s2.rooms ?? '', area: s2.area ?? '' }; if (tg[k]) { out.push({ ...tg[k], ...base }); upd++; } else { const no = nos[q++]; if (no == null) return; const nu = { id: uid(), propId: pid, ...(bd ? { bld: bd } : {}), no, floor: String(n), ...base }; out.push(nu); S.units[nu.id] = nu; made++; } });
-      }
-      saveMany('units', out); toast('أُنشئت ' + made + ' وحدة وعُدّلت ' + upd);
+      const src = floorUnits(pid, v.src), up = v.upto === '' ? 0 : Math.floor(num(v.upto));
+      if (up && up <= mx) return 'الأدوار حتى ' + mx + ' موجودة. اكتب رقماً أكبر من ' + mx + ' أو اختر الأدوار من القائمة';
+      if (up - mx > 60) return 'الحد 60 دوراً جديداً في المرة';
+      const tgs = [...new Set([...(v.to || []), ...(up ? Array.from({ length: up - mx }, (_, k) => String(mx + 1 + k)) : [])])].filter(t => t !== String(v.src));
+      if (!tgs.length) return 'اختر دوراً واحداً على الأقل غير الدور المصدر';
+      const out = [], ex = new Set(pu.map(u => String(u.no))); let made = 0, upd = 0;
+      tgs.forEach(t => {
+        const tg = floorUnits(pid, t), need = Math.max(0, src.length - tg.length), nos = need ? floorNos(pid, t, need, ex, src[0]?.type) : []; let q = 0;
+        src.forEach((s2, k) => { const base = { type: s2.type, rent: s2.rent ?? '', rooms: s2.rooms ?? '', area: s2.area ?? '' }; DETS.forEach(d => { if (s2[d.k] != null) base[d.k] = s2[d.k]; });
+          if (tg[k]) { out.push({ ...tg[k], ...base }); upd++; } else { const no = nos[q++]; if (no == null) return; const nu = { id: uid(), propId: pid, ...(bd ? { bld: bd } : {}), no, floor: t, ...base }; out.push(nu); S.units[nu.id] = nu; made++; } });
+      });
+      saveMany('units', out); toast('نُسخ ' + floorName(v.src) + ' إلى ' + tgs.length + ' دور: أُنشئت ' + made + ' وحدة وعُدّلت ' + upd);
     } });
 }
 function addFloor(pid) {
@@ -846,7 +860,7 @@ const ICON = {
   home: 'M3 11l9-8 9 8M5 10v10h14V10', help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01', bld: 'M4 21V3h11v18M15 8h5v13M8 7h3M8 11h3M8 15h3M3 21h18', house: 'M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10',
   users: 'M16 20v-2a4 4 0 0 0-8 0v2M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M20 20v-2a3 3 0 0 0-2-3M4 20v-2a3 3 0 0 1 2-3', file: 'M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6',
   wallet: 'M3 7h18v12H3zM3 7l3-3h12M16 13h2', tool: 'M14 7a4 4 0 0 0 5 5l-8 8-3-3 8-8a4 4 0 0 0-2-2zM4 20l3-3', chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
-  gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1', plus: 'M12 5v14M5 12h14'
+  gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1', plus: 'M12 5v14M5 12h14', pen: 'M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'
 };
 const svg = (d, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 /* ---------- المستخدمون والأدوار (محلياً الآن، وتسجيل دخول حقيقي مع قاعدة البيانات) ---------- */
@@ -1676,8 +1690,17 @@ function setPageTitle() {
     bs.forEach(b => fa.appendChild(b)); bar.querySelectorAll(':scope>.acts').forEach(x => { if (!x.children.length) x.remove(); });
     if (!bar.textContent.trim()) bar.remove();
   });
+  // أي مجموعة أزرار معلَّمة foot-acts داخل الصفحة (مثل أدوات الأدوار تحت الفلاتر) تنتقل للشريط السفلي كذلك (0.10.6)
+  // ومجموعات .xl-acts (زر وتحته شرح): الزر ينزل، والشرح يصير title على الزر وعلامة ⓘ واحدة بجانب عنوان المجموعة
+  if (inApp) $('#main').querySelectorAll('.foot-acts').forEach(g => { const fa = wide ? $('#foot .f-acts') : $('#mActs'); if (!fa) return;
+    const sec = g.closest('section'), tips = [];
+    [...g.children].forEach(c => { const b = c.matches('.btn,a.btn,label.btn') ? c : c.querySelector(':scope>.btn,:scope>label.btn'); if (!b) return;
+      const ex = [...c.querySelectorAll(':scope>small:not(.dz-h)')].map(x => x.textContent.trim()).join(' '); if (ex) { b.title = ex; tips.push('«' + b.textContent.trim() + '»: ' + ex); }
+      const fi = b.querySelector('input[type=file]'); if (fi && sec) sec._dzIn = fi;
+      fa.appendChild(b); if (c !== b) c.remove(); });
+    if (!g.children.length) { const pv = g.previousElementSibling, hd = sec?.querySelector('h2'); if (pv && pv.matches('h3') && !g.nextElementSibling) pv.remove(); if (hd && tips.length) hd.appendChild(itip(tips.join(' · '))); g.remove(); } });
   { const ma = $('#mActs'), n = ma && !wide && me() && view !== 'login' ? ma.children.length : 0; document.body.classList.toggle('m-acts', n > 0);
-    if (n) { const cols = Math.min(3, n); ma.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`; document.body.style.setProperty('--macts-h', (Math.ceil(n / cols) * 48 + 10) + 'px'); } }
+    if (n) { const lng = [...ma.children].some(b => b.textContent.trim().length > 13), cols = Math.min(lng ? 2 : 3, n); ma.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`; document.body.style.setProperty('--macts-h', (Math.ceil(n / cols) * 48 + 10) + 'px'); } }
   // الصفّان ثابتان في كل الصفحات: الداكن لأقسام الصفحة (أو اسمها)، والفاتح لسطر التعريف
   $('#sbTabs').innerHTML = '';
   if (tabs) $('#sbTabs').appendChild(tabs); else if (inApp && t) $('#sbTabs').innerHTML = `<div class="tabs"><button class="on" type="button" tabindex="-1">${esc(t)}</button></div>`;
@@ -1724,16 +1747,17 @@ async function saveOffice(patch) {
   toast('تم الحفظ'); render();
 }
 // سحب الملفات وإفلاتها على أي بطاقة فيها حقل ملف (مثل نظام الصرف)
-const dzOf = el => { const z = el && el.closest && el.closest('section.card, .card, .modal, .sheet'); return z && z.querySelector('input[type=file]') ? z : null; };
+const dzIn = z => z.querySelector('input[type=file]') || z._dzIn || null;
+const dzOf = el => { const z = el && el.closest && el.closest('section.card, .card, .modal, .sheet'); return z && dzIn(z) ? z : null; };
 const dzOk = (inp, f) => { const a = (inp.accept || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean); if (!a.length) return true; const n = f.name.toLowerCase(), t = (f.type || '').toLowerCase(); return a.some(x => x.startsWith('.') ? n.endsWith(x) : x.endsWith('/*') ? t.startsWith(x.slice(0, -1)) : t === x); };
 let dzCur = null; const dzSet = z => { if (dzCur && dzCur !== z) dzCur.classList.remove('dz-on'); dzCur = z; if (z) z.classList.add('dz-on'); };
 document.addEventListener('dragover', e => { if (![...(e.dataTransfer?.types || [])].includes('Files')) return; e.preventDefault(); const z = dzOf(e.target); e.dataTransfer.dropEffect = z ? 'copy' : 'none'; dzSet(z); });
 document.addEventListener('dragleave', e => { if (!e.relatedTarget || !document.documentElement.contains(e.relatedTarget)) dzSet(null); });
 document.addEventListener('drop', e => { if (![...(e.dataTransfer?.types || [])].includes('Files')) return; e.preventDefault(); const z = dzOf(e.target); dzSet(null); if (!z) return;
-  const inp = z.querySelector('input[type=file]'), f = e.dataTransfer.files[0]; if (!f) return;
+  const inp = dzIn(z), f = e.dataTransfer.files[0]; if (!f) return;
   if (!dzOk(inp, f)) { toast('نوع الملف غير مناسب هنا: ' + (inp.accept || '')); return; }
   const dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); });
-document.addEventListener('change', e => { if (e.target.id === 'flPick') { flSel = e.target.value; render(); } });
+document.addEventListener('change', e => { if (e.target.id === 'flPick') { flSel = e.target.value; render(); } const ca = e.target.dataset && e.target.dataset.chkall; if (ca) e.target.closest('.checks').querySelectorAll(`input[name="${ca}"]`).forEach(x => { x.checked = e.target.checked; }); });
 document.addEventListener('change', async e => {
   if (e.target.id === 'lhFile' && e.target.files[0]) { try { const d = await compressImg(e.target.files[0], 2000, 0.85); if (d.length > 700000) { toast('الصورة كبيرة، اختر صورة أصغر'); return; } saveOffice({ lh: d }); } catch (x) { toast('تعذر قراءة الصورة'); } return; }
   if (e.target.id !== 'ofcLogo' || !e.target.files[0]) return;
@@ -2310,9 +2334,9 @@ function tabFloors(p, s) {
   if (flSel && !g[flSel]) flSel = '';
   const flPick = fl.length > 1 ? `<select id="flPick" class="fbtn fl-pick${flSel ? ' on' : ''}" aria-label="الدور"><option value="">الدور: الكل</option>${fl.map(f => `<option value="${esc(f)}"${flSel === f ? ' selected' : ''}>${esc(floorName(f))}</option>`).join('')}</select>` : '';
   const filters = `<div class="filters" role="group" aria-label="تصفية">${F.map(([k, t, c, n]) => `<button class="fbtn c-${c}${uFilter === k ? ' on' : ''}" data-act="uf" data-id="${k}">${st(c, t)} ${n}</button>`).join('')}</div>`;
-  const tools = `<div class="acts">${fEdit ? `<button class="btn alt" data-act="addFloor" data-id="${esc(p.id)}">إضافة دور</button><button class="btn alt" data-act="addUnit" data-id="${esc(p.id)}">إضافة وحدة</button><button class="btn alt" data-act="renum" data-id="${esc(p.id)}">طريقة الترقيم</button>${cmp ? `<button class="btn alt" data-act="bldNames" data-id="${esc(p.id)}">أسماء العمارات</button><button class="btn alt" data-act="bldAdd" data-id="${esc(p.id)}">إضافة عمارة</button>` : ''}` : ''}<button class="btn ${fEdit ? '' : 'alt'}" data-act="fEdit">${fEdit ? 'إنهاء الإعدادات' : 'إعدادات الأدوار والوحدات'}</button></div>`;
+  const tools = `<div class="acts foot-acts">${fEdit ? `<button class="btn alt" data-act="addFloor" data-id="${esc(p.id)}">إضافة دور</button><button class="btn alt" data-act="addUnit" data-id="${esc(p.id)}">إضافة وحدة</button><button class="btn alt" data-act="copyFloor" data-id="${esc(p.id)}">نسخ دور</button><button class="btn alt" data-act="renum" data-id="${esc(p.id)}">طريقة الترقيم</button>${cmp ? `<button class="btn alt" data-act="bldNames" data-id="${esc(p.id)}">أسماء العمارات</button><button class="btn alt" data-act="bldAdd" data-id="${esc(p.id)}">إضافة عمارة</button>` : ''}` : ''}<button class="btn ${fEdit ? '' : 'alt'}" data-act="fEdit">${fEdit ? 'إنهاء الإعدادات' : 'إعدادات الأدوار والوحدات'}</button></div>`;
   const shared = (p.sharedParking || []).filter(x => x.n > 0 && (!bd || !x.bld || x.bld === bd)), shOf = f => shared.filter(x => String(x.loc) === String(f)).reduce((a, x) => a + num(x.n), 0);
-  const note = (fEdit ? '<p class="note">وضع الإعدادات' + (bd ? ' لـ' + esc(bName(bd)) : '') + ': من أزرار كل دور تعدّل وحداته دفعة واحدة أو تنسخه لأدوار أخرى أو تضيف وحدة، ومن تفاصيل الوحدة تدمجها أو تحذفها.</p>' : '');
+  const note = (fEdit ? '<p class="note">وضع الإعدادات' + (bd ? ' لـ' + esc(bName(bd)) : '') + ': من أزرار كل دور تعدّل وحداته دفعة واحدة أو تضيف وحدة، ومن «نسخ دور» في الشريط السفلي تنسخ دوراً لأدوار أخرى، ومن تفاصيل الوحدة تدمجها أو تحذفها.</p>' : '');
   const strip = cmp ? bldStrip(p, bd, ssAll) : '';
   if (!fl.length) return `${strip}<div class="bar fbar">${filters}<div class="frow2">${tools}</div></div>${emptyBox('لا توجد وحدات بعد. أضف دوراً وحدد عدد وحداته.')}`;
   const sortU = a => a.sort((x, y) => String(x.no).localeCompare(String(y.no), 'ar', { numeric: true }));
@@ -2330,7 +2354,7 @@ function tabFloors(p, s) {
     if (cmp && !bd) body = `<div class="floors">${p.blds.map(b => { const bu = pu.filter(u => u.bld === b.id), gb = {}; bu.filter(u => !inPar(u)).forEach(u => { const k = String(u.floor ?? ''); (gb[k] = gb[k] || []).push(u); });
       const fs = flv.filter(f => gb[f] && pick(gb[f]).length); return fs.length ? `<h2 class="bld-h">${esc(bldTitle(b.name))}<small>${bu.filter(indep).length} وحدة</small></h2>${fs.map(f => sec(b.id, f, gb[f])).join('')}` : ''; }).join('')}</div>`;
     else body = `<div class="floors">${flv.map(f => { const all = sortU(g[f]), us = pick(all), [ni, occ] = cnt(all); if (!us.length) return '';
-      return `<section class="floor${flCls(f)}"><div class="fl"><b>${esc(floorName(f))}</b><small>${flLbl(all, us, ni, occ)}</small>${shOf(f) ? `<small class="fl-sh">${shOf(f)} موقف مشترك بأسبقية الوصول</small>` : ''}${fEdit ? `<button class="btn sm alt" data-act="editFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">تعديل الدور</button><button class="btn sm alt" data-act="copyFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">نسخ لأدوار</button><button class="btn sm alt" data-act="addUnitFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}">+ وحدة</button>` : ''}</div>
+      return `<section class="floor${flCls(f)}"><div class="fl"><b>${esc(floorName(f))}</b><small>${flLbl(all, us, ni, occ)}</small>${shOf(f) ? `<small class="fl-sh">${shOf(f)} موقف مشترك بأسبقية الوصول</small>` : ''}${fEdit ? `<span class="fl-acts"><button class="btn sm alt" data-act="editFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}" title="تعديل الدور" aria-label="تعديل الدور">${svg(ICON.pen)}</button><button class="btn sm alt" data-act="addUnitFloor" data-id="${esc(p.id)}" data-floor="${esc(f)}" title="إضافة وحدة لهذا الدور" aria-label="إضافة وحدة لهذا الدور">${svg(ICON.plus)}</button></span>` : ''}</div>
       <div class="ucards" style="--per:${per};--perm:${perM}">${us.map(u => ucard(u, ss.get(u.id))).join('')}</div></section>`; }).join('')}${flSel || fOn ? '' : shared.filter(x => !g[String(x.loc)]).map(x => `<section class="floor${flCls(x.loc)}"><div class="fl"><b>${esc(floorName(x.loc))}</b><small class="fl-sh">${x.n} موقف مشترك بأسبقية الوصول</small></div></section>`).join('')}</div>`;
     if (fOn && !body.includes('<section')) body = emptyBox('لا توجد وحدات بحالة «' + fT + '»' + (flSel ? ' في ' + floorName(flSel) : '') + '.');
   } else {
@@ -2580,7 +2604,7 @@ function vSettings() {
     props: () => tf(`
   <section class="card pad"><div class="bar"><h2 style="margin:0">العقارات</h2><a class="btn gold" href="#add">+ إضافة عقار</a></div>
     ${ps.length ? `<div class="slist">${ps.map(p => `<div class="lrow"><a href="#p-${esc(p.id)}"><b>${esc(p.name)}</b> <span>· ${esc(ptype(p).t)} · ${propUnits(p.id).filter(indep).length} وحدة</span></a><button class="btn sm alt" data-act="editProp" data-id="${esc(p.id)}">بيانات العقار</button></div>`).join('')}</div>` : '<p style="margin:8px 0 0">لا توجد عقارات بعد.</p>'}
-    ${isOwner() ? `<h3 class="fsep">ملفات Excel</h3><div class="xl-acts">
+    ${isOwner() ? `<h3 class="fsep">ملفات Excel</h3><div class="xl-acts foot-acts">
       <div><button class="btn alt" data-act="impTpl">تنزيل نموذج الاستيراد</button><small>ملف Excel فارغ بأوراق العقارات والوحدات والمستأجرين والعقود، وفيه التعليمات.</small></div>
       <div><label class="btn alt" style="cursor:pointer" title="اختر ملف Excel المعبأ، ثم راجع كل صف قبل الحفظ">استيراد من Excel<input type="file" class="impPick" accept=".xlsx,.xls" hidden></label><small>نزّل النموذج واقرأ ورقة «تعليمات» فيه، وعبّئ أوراقه الثلاث (العقارات، الوحدات، المستأجرون والعقود)، ثم اختره هنا. تظهر مراجعة لكل صف قبل الحفظ، ولا يُحفظ شيء قبل التأكيد.</small></div>
       <div><button class="btn alt" data-act="expProps">تصدير العقارات Excel</button><small>كل عقاراتك ووحداتها والعقود السارية، بنفس شكل النموذج.</small></div></div>` : ''}</section>
@@ -2597,7 +2621,7 @@ function vSettings() {
     backup: () => `${preBox()}  <section class="card pad"><h2>النسخ الاحتياطي</h2>
     <p style="margin-top:0">${CLOUD ? 'بياناتك محفوظة في قاعدة البيانات وتظهر من أي جهاز تدخل منه، ومعها نسخة على هذا الجهاز تُعرض فوراً وتُرسل تعديلاتها تلقائياً إن انقطع الإنترنت. النسخة الاحتياطية ملف إضافي للاحتياط.' : 'وضع محلي: البيانات محفوظة في هذا المتصفح فقط. احفظ نسخة احتياطية بانتظام.'}</p>
     <p style="margin:0 0 10px;font-weight:700">العقارات ${counts[0]} · الوحدات ${counts[1]} · المستأجرون ${counts[2]} · العقود ${counts[3]} · الحركات ${counts[4]}</p>
-    <div class="xl-acts">
+    <div class="xl-acts foot-acts">
       <div><button class="btn" data-act="export">حفظ نسخة احتياطية</button><small>ينزّل ملفاً فيه كل بياناتك (العقارات والوحدات والمستأجرين والعقود والحركات والصيانة). احفظه في مكان آمن.</small></div>
       <div><label class="btn alt" style="cursor:pointer" title="أو اسحب الملف وأفلته هنا">استرجاع نسخة احتياطية<input type="file" id="importFile" accept="application/json" hidden></label><small class="dz-h">أو اسحب الملف وأفلته هنا</small><small>يستبدل كل البيانات الحالية بما في ملف نسخة احتياطية حفظته سابقاً.</small></div>
       ${isOwner() && demoOk() && !hasDemo() ? '<div><button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button><small>للتجربة فقط: عقاران بوحداتهما ومستأجرون وحركات وهمية، كلها معلَّمة كتجريبية فتُحذف وحدها لاحقاً.</small></div>' : ''}
