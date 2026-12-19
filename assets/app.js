@@ -399,6 +399,10 @@ function field(f, val) {
   const id = 'f_' + f.k, req = f.req ? ' required' : '';
   let inp;
   if (f.type === 'sep') return `<h4 class="fsep">${esc(f.label)}</h4>`;
+  // أسطر غير محدودة (0.10.8): كل سطر أعمدة f.cols {k,t,type,opts}، وزر «+» يضيف سطراً
+  if (f.type === 'rows') { const rw = r => `<div class="rw">${f.cols.map(c => c.type === 'select' ? `<select name="${f.k}__${c.k}" aria-label="${esc(c.t)}">${opts(c.opts, r[c.k])}</select>` : `<input name="${f.k}__${c.k}" type="number" ${c.dec ? 'inputmode="decimal" step="0.001"' : 'inputmode="numeric" step="1"'} min="0" placeholder="${esc(c.t)}" aria-label="${esc(c.t)}" value="${esc(r[c.k] ?? '')}">`).join('')}<button type="button" class="btn alt sm rw-x" data-fact="delrow" title="حذف السطر" aria-label="حذف السطر">×</button></div>`;
+    const rs = Array.isArray(val) && val.length ? val : [{}];
+    return `<div class="field f-rows" data-rows="${f.k}"><span>${esc(f.label)}</span><div class="rw rw-h">${f.cols.map(c => `<b>${esc(c.t)}</b>`).join('')}<i></i></div><div class="rws">${rs.map(rw).join('')}</div><template>${rw({})}</template><button type="button" class="btn alt rw-add" data-fact="addrow">${esc(f.add || '+ سطر آخر')}</button></div>`; }
   if (f.type === 'select') inp = `<select id="${id}" name="${f.k}"${req}>${opts(f.opts, val, f.blank)}</select>`;
   else if (f.type === 'checks') return `<div class="field"><span>${esc(f.label)}</span><div class="checks">${f.all && f.opts.length > 1 ? `<label class="chk chk-all"><input type="checkbox" data-chkall="${f.k}">تحديد الكل</label>` : ''}${f.opts.length ? f.opts.map(o => `<label class="chk"><input type="checkbox" name="${f.k}" value="${esc(o.v)}"${(val || []).includes(o.v) ? ' checked' : ''}>${esc(o.t)}</label>`).join('') : '<span class="mute">لا توجد عقارات بعد.</span>'}</div></div>`;
   else if (f.type === 'tel') { const x = telSplit(val); inp = `<span class="ph-row" dir="ltr">${ccSel(`name="${f.k}__cc"`, x.cc)}<input id="${id}" name="${f.k}" type="tel" inputmode="tel" dir="ltr" value="${esc(x.loc)}"${req}></span>`; }
@@ -415,7 +419,7 @@ function openForm({ title, fields, values = {}, onSave, onDelete, saveText = 'ح
   for (let i = 0; i < fields.length; i++) {
     const f = fields[i];
     // النافذة العريضة (0.10.7): أكثر من 6 خانات تُعرض على ثلاثة أعمدة، والخانة الكاملة تأخذ السطر
-    if (wide) { g.push(f.full || f.type === 'textarea' || f.type === 'sep' || f.type === 'checks' ? `<div class="f-full">${field(f, values[f.k])}</div>` : field(f, values[f.k])); continue; }
+    if (wide) { g.push(f.full || f.type === 'textarea' || f.type === 'sep' || f.type === 'checks' || f.type === 'rows' ? `<div class="f-full">${field(f, values[f.k])}</div>` : field(f, values[f.k])); continue; }
     if (f.full || f.type === 'textarea' || f.type === 'sep') g.push(field(f, values[f.k]));
     else { const nx = fields[i + 1]; if (nx && !nx.full && nx.type !== 'textarea' && nx.type !== 'sep') { g.push(`<div class="two">${field(f, values[f.k])}${field(nx, values[nx.k])}</div>`); i++; } else g.push(field(f, values[f.k])); }
   }
@@ -427,11 +431,12 @@ function openForm({ title, fields, values = {}, onSave, onDelete, saveText = 'ح
 // خطأ الحقل كنظام الصرف: إطار أحمر ورسالة تحت الحقل نفسه، ويزول عند الكتابة فيه
 function fieldErr(k, msg) { $('#frm').querySelectorAll('.f-bad').forEach(x => x.classList.remove('f-bad')); $('#frm').querySelectorAll('.f-msg').forEach(x => x.remove());
   const i = $('#frm').querySelector(`[name="${k}"]`); if (!i) return; const lb = i.closest('label') || i.parentElement; lb.classList.add('f-bad'); lb.insertAdjacentHTML('beforeend', `<small class="f-msg">${esc(msg)}</small>`); i.focus(); }
+const rowsVal = (fd, f) => { const cs = f.cols.map(c => fd.getAll(f.k + '__' + c.k)); return (cs[0] || []).map((_, i) => Object.fromEntries(f.cols.map((c, j) => [c.k, c.type === 'select' ? String(cs[j][i]) : (String(cs[j][i]).trim() === '' ? '' : num(cs[j][i]))]))); };
 $('#frm').addEventListener('input', e => { const lb = e.target.closest('.f-bad'); if (lb) { lb.classList.remove('f-bad'); const m = lb.querySelector('.f-msg'); if (m) m.remove(); } });
 $('#frm').addEventListener('submit', e => {
   e.preventDefault(); if (!formState) return;
   const fd = new FormData($('#frm')), v = {};
-  for (const f of formState.fields) { if (f.type === 'sep') continue; if (f.type === 'checks') { v[f.k] = fd.getAll(f.k).map(String); continue; } let x = (fd.get(f.k) ?? '').toString().trim(); if (f.type === 'number') x = x === '' ? '' : num(x);
+  for (const f of formState.fields) { if (f.type === 'sep') continue; if (f.type === 'checks') { v[f.k] = fd.getAll(f.k).map(String); continue; } if (f.type === 'rows') { v[f.k] = rowsVal(fd, f); continue; } let x = (fd.get(f.k) ?? '').toString().trim(); if (f.type === 'number') x = x === '' ? '' : num(x);
     if (f.type === 'tel' && x !== '') { const cc = String(fd.get(f.k + '__cc') || defCC()), ph = parsePhone(cc, x); if (!ph) { fieldErr(f.k, 'الرقم ' + ccLen(cc) + ' بعد المفتاح'); $('#ferr').textContent = 'رقم «' + f.label + '» غير صحيح: ' + ccLen(cc) + ' بعد مفتاح الدولة'; return; } x = telStore(ph); try { localStorage.setItem(LS0 + '-cc', ph.cc); } catch (e) {} }
     v[f.k] = x; if (f.req && (x === '' || x === null)) { fieldErr(f.k, 'هذا الحقل مطلوب'); $('#ferr').textContent = 'أكمل الحقل: ' + f.label; return; } }
   const msg = formState.onSave(v); if (msg === 'wait') return; if (typeof msg === 'string') { $('#ferr').textContent = msg; return; }
@@ -439,11 +444,13 @@ $('#frm').addEventListener('submit', e => {
   $('#dlg').close(); formState = null;
 });
 $('#frm').addEventListener('input', () => { if (!formState || !formState.draft) return; const fd = new FormData($('#frm')), v = {};
-  formState.fields.forEach(f => { if (f.type === 'sep' || f.k[0] === '_') return; v[f.k] = f.type === 'checks' ? fd.getAll(f.k) : fd.get(f.k); });
+  formState.fields.forEach(f => { if (f.type === 'sep' || f.k[0] === '_') return; v[f.k] = f.type === 'checks' ? fd.getAll(f.k) : f.type === 'rows' ? rowsVal(fd, f) : fd.get(f.k); });
   try { localStorage.setItem(DRK(formState.draft), JSON.stringify(v)); } catch (x) {} });
 $('#frm').addEventListener('click', e => {
   const a = e.target.closest('[data-fact]'); if (!a) return;
   if (a.dataset.fact === 'close') { $('#dlg').close(); formState = null; }
+  if (a.dataset.fact === 'addrow') { const w = a.closest('.f-rows'), n = w.querySelector('template').content.cloneNode(true); w.querySelector('.rws').appendChild(n); const r = w.querySelector('.rws').lastElementChild; r.querySelector('select,input')?.focus(); $('#frm').dispatchEvent(new Event('input')); }
+  if (a.dataset.fact === 'delrow') { const ws = a.closest('.rws'); if (ws.children.length > 1) a.closest('.rw').remove(); else a.closest('.rw').querySelectorAll('input').forEach(x => x.value = ''); $('#frm').dispatchEvent(new Event('input')); }
   if (a.dataset.fact === 'nodraft') { const d = formState && formState.draft; if (d) try { localStorage.removeItem(DRK(d)); } catch (x) {} a.closest('.drft').textContent = 'مُسحت المسودة، وتبقى الخانات كما هي حتى تغلق النموذج.'; }
   if (a.dataset.fact === 'del') { if (!formState.armed) { formState.armed = true; a.textContent = 'اضغط مرة أخرى لتأكيد الحذف'; return; } const r = formState.onDelete(); if (typeof r === 'string') { $('#ferr').textContent = r; return; } $('#dlg').close(); formState = null; }
 });
@@ -741,22 +748,27 @@ const SPLIT_T = ['شقة', 'استديو', 'ملحق', 'غرفة'];
 const SPLIT_N = [{ v: 'abc', t: 'رقم الشقة ثم حرف: 5أ، 5ب' }, { v: 'dash', t: 'رقم الشقة - تسلسل: 5-1، 5-2' }, { v: 'type', t: 'النوع ثم تسلسل: استديو 1، استديو 2' }];
 const liveLease = uId => L('leases').some(l => l.unitId === uId && (!l.end || l.end >= today()));
 function splitNames(u, n, mode, type) {
-  const abc = numCfg(prop(u.propId)).abc === 'en' ? ABC.en : ABC.ar;
-  return Array.from({ length: n }, (_, i) => mode === 'abc' ? u.no + abc[i] : mode === 'dash' ? u.no + '-' + (i + 1) : type + ' ' + (i + 1));
+  const abc = numCfg(prop(u.propId)).abc === 'en' ? ABC.en : ABC.ar, types = Array.isArray(type) ? type : Array(n).fill(type), seen = {};
+  // «النوع ثم تسلسل» يرقّم كل نوع وحده: شقة 1، استديو 1، استديو 2
+  return Array.from({ length: n }, (_, i) => mode === 'abc' ? u.no + abc[i] : mode === 'dash' ? u.no + '-' + (i + 1) : types[i] + ' ' + (seen[types[i]] = (seen[types[i]] || 0) + 1));
 }
 function splitUnit(id) {
   const u = unit(id); if (!u || u.split || u.parentId || !indep(u)) return;
   if (liveLease(id)) { toast('لا يمكن تقسيم وحدة مؤجرة. سجّل الإخلاء أولاً ثم قسّمها'); return; }
-  openForm({ title: 'تقسيم الوحدة ' + u.no, values: { n: 2, type: u.type === 'شقة' ? 'استديو' : 'شقة', naming: 'abc', rent: '' }, saveText: 'متابعة للتأكيد', fields: [
-    { k: 'n', label: 'عدد الوحدات الفرعية', type: 'number', req: 1 }, { k: 'type', label: 'نوعها', type: 'select', opts: SPLIT_T },
-    { k: 'naming', label: 'أسماؤها', type: 'select', opts: SPLIT_N, full: 1 }, { k: 'rent', label: 'إيجار كل وحدة (' + CUR + ')', type: 'number' },
+  // أنواع مختلفة في تقسيم واحد (0.10.8، طلب المستخدم): سطر لكل نوع بعدده وإيجاره، وزر «+ نوع آخر»
+  const t0 = u.type === 'شقة' ? 'استديو' : 'شقة';
+  openForm({ title: 'تقسيم الوحدة ' + u.no, values: { parts: [{ type: t0, count: 2, rent: '' }], naming: 'abc' }, saveText: 'متابعة للتأكيد', fields: [
+    { k: 'parts', label: 'الوحدات الفرعية', type: 'rows', add: '+ نوع آخر', cols: [{ k: 'type', t: 'النوع', type: 'select', opts: SPLIT_T }, { k: 'count', t: 'العدد' }, { k: 'rent', t: 'إيجار الوحدة (' + CUR + ')', dec: 1 }] },
+    { k: 'naming', label: 'أسماؤها', type: 'select', opts: SPLIT_N, full: 1 },
     { k: '_n', type: 'sep', label: 'الشقة الأم تبقى برقمها الآلي وعدادها ولا تُحسب في عدد الوحدات. يمكن تأجير كل وحدة فرعية وحدها، أو الشقة كاملة لمستأجر واحد.' }],
     onSave: v => {
-      const n = Math.floor(num(v.n)); if (n < 2 || n > 12) return 'عدد الوحدات من 2 إلى 12';
-      const names = splitNames(u, n, v.naming, v.type), taken = new Set(L('units').filter(x => x.propId === u.propId && (x.bld || '') === (u.bld || '')).map(x => String(x.no)));
+      const ps = (v.parts || []).map(r => ({ type: r.type, count: Math.floor(num(r.count)) || 0, rent: r.rent })).filter(r => r.count > 0);
+      const list = ps.flatMap(r => Array.from({ length: r.count }, () => r)), n = list.length;
+      if (n < 2 || n > 12) return 'مجموع الوحدات الفرعية من 2 إلى 12 (الآن ' + n + ')';
+      const names = splitNames(u, n, v.naming, list.map(r => r.type)), taken = new Set(L('units').filter(x => x.propId === u.propId && (x.bld || '') === (u.bld || '')).map(x => String(x.no)));
       const dup = names.find(x => taken.has(x)); if (dup) return 'الرقم ' + dup + ' مستخدم في ' + (u.bld ? 'هذه العمارة' : 'هذا العقار') + '. اختر طريقة أسماء أخرى';
-      confirmOp({ op: 'split', rows: [['الشقة الأم', unitLabel(u)], ['الوحدات الفرعية', names.join('، ')], ['النوع', v.type], ['إيجار كل وحدة', v.rent ? kdc(v.rent) : 'غير محدد'], ['بعد التقسيم', 'تُحسب ' + n + ' وحدات بدل الشقة الأم']], okText: 'تأكيد التقسيم',
-        onOk: () => { closeForm(); closeDrawer(); const subs = names.map(no => ({ id: uid(), propId: u.propId, ...(u.bld ? { bld: u.bld } : {}), floor: u.floor, no, type: v.type, rent: v.rent || '', parentId: u.id }));
+      confirmOp({ op: 'split', rows: [['الشقة الأم', unitLabel(u)], ...list.map((r, i) => [names[i], r.type + (r.rent ? ' · ' + kdc(r.rent) : ' · الإيجار غير محدد')]), ['بعد التقسيم', 'تُحسب ' + n + ' وحدات بدل الشقة الأم']], okText: 'تأكيد التقسيم',
+        onOk: () => { closeForm(); closeDrawer(); const subs = list.map((r, i) => ({ id: uid(), propId: u.propId, ...(u.bld ? { bld: u.bld } : {}), floor: u.floor, no: names[i], type: r.type, rent: r.rent || '', parentId: u.id }));
           subs.forEach(x => S.units[x.id] = x); save('units', { ...u, split: { at: today(), by: me()?.name || '' } }); toast('قُسّمت الوحدة ' + u.no + ' إلى ' + n + ' وحدات'); unitDrawer(u.id); } });
       return 'wait';
     } });
@@ -3224,7 +3236,7 @@ function seed() {
   flats.forEach((f, j) => U.push({ id: uid(), propId: P[1].id, no: 'س1-' + p2(j + 1), type: 'موقف', floor: 'B1', pk: 'assigned', link: f.id }));
   for (let j = 1; j <= 2; j++) U.push({ id: uid(), propId: P[1].id, no: 'ر-' + p2(j), type: 'غرفة حارس', floor: 'R', svc: true });
   // شقة مقسمة: 305 قُسّمت إلى ثلاثة استديوهات خلف باب واحد، والكهرباء والماء عليهم بالتساوي
-  const sp = flats.find(u => u.no === '305'); if (sp) { sp.split = { at: m1 }; sp.util = { mode: 'equal', pct: {} }; ['أ', 'ب', 'ج'].forEach(ch => U.push({ id: uid(), propId: P[1].id, no: '305' + ch, type: 'استديو', floor: '3', rent: 130, parentId: sp.id })); }
+  const sp = flats.find(u => u.no === '305'); if (sp) { sp.split = { at: m1 }; sp.util = { mode: 'equal', pct: {} }; [['أ', 'شقة', 220], ['ب', 'استديو', 130], ['ج', 'استديو', 130]].forEach(([ch, ty, rt]) => U.push({ id: uid(), propId: P[1].id, no: '305' + ch, type: ty, floor: '3', rent: rt, parentId: sp.id })); }
   P[1].costs = { elec: 'incl', water: 'incl', ac: 'tenant', maint: 'owner', common: 'owner' };
   const FN = ['أحمد', 'محمد', 'خالد', 'فهد', 'يوسف', 'سالم', 'عبدالله', 'ناصر', 'مشعل', 'بدر', 'سارة', 'نورة', 'مريم', 'حسين', 'علي'], LN = ['العنزي', 'الشمري', 'المطيري', 'الرشيدي', 'الكندري', 'العجمي', 'الهاجري', 'الدوسري', 'الصباح', 'القحطاني'];
   const CO = ['شركة الريادة', 'مؤسسة النخبة', 'مكتب السلام للمحاماة', 'شركة الأفق', 'مكتب الخليج للاستشارات', 'شركة الإتقان', 'مجموعة البيان', 'شركة المدار', 'مكتب الدقة للمحاسبة', 'شركة الواحة'];

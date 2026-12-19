@@ -1049,3 +1049,9 @@ h2 .itip{vertical-align:middle}
   .tpage .dacts .btn{flex:0 0 auto;min-width:105px;width:auto;padding:0 16px}
 }
 .tpage .dacts{position:static;margin:0;padding:10px 0 0;box-shadow:none;border-top:0;background:none}
+/* 0.10.8: أسطر غير محدودة (تقسيم الوحدة بأنواع مختلفة) */
+.f-rows .rw{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr) minmax(0,1fr) 40px;gap:8px;align-items:center;margin-bottom:6px}
+.f-rows .rw-h{margin-bottom:2px}.f-rows .rw-h b{font-size:var(--fs-label)}
+.f-rows .rw select,.f-rows .rw input{width:100%;min-width:0}
+.f-rows .rw-x{width:40px;min-width:40px;height:40px;padding:0;font-size:20px}
+.f-rows .rw-add{align-self:flex-start;width:auto;min-width:150px}
