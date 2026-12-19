@@ -32,6 +32,9 @@ update public.records set org_id=:'org1' where id='b1';
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000d1',false);
 select count(*) from public.records;
 select count(*) from public.org_counts();
+\echo === (007) super admin without grant: records audit rows of org1 (expect 0), admin rows like create_org still visible (expect >0)
+select count(*) from public.audit_log where org_id=:'org1' and table_name like 'records.%';
+select count(*) > 0 from public.audit_log where org_id=:'org1' and table_name not like 'records.%';
 \echo === super admin log_support_open without grant (expect error)
 select public.log_support_open(:'org1');
 \echo === A grants view
@@ -41,6 +44,8 @@ insert into public.support_grants(org_id,level,ends_at) values (:'org1','view',n
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000d1',false);
 select count(*) from public.records;
 select public.log_support_open(:'org1');
+\echo === (007) SA with grant reads records audit of org1 (expect > 0 = t)
+select count(*) > 0 from public.audit_log where org_id=:'org1' and table_name like 'records.%';
 update public.records set data='{"x":1}' where org_id=:'org1' and id='p1';
 delete from public.records where org_id=:'org1';
 \echo === A upgrades to edit: SA updates (UPDATE 1), delete (DELETE 0)
@@ -54,6 +59,8 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1'
 update public.support_grants set revoked_at=now() where org_id=:'org1';
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000d1',false);
 select count(*) from public.records;
+\echo === (007) after revoke SA records audit of org1 (expect 0); manager A still reads it (checked below)
+select count(*) from public.audit_log where org_id=:'org1' and table_name like 'records.%';
 \echo === guard with no props: sees tenants only (expect 1)
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000c1',false);
 select count(*) from public.records;
@@ -66,4 +73,6 @@ insert into public.records(org_id,col,id,data) values (:'org1','txns','v1','{}')
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false);
 select count(*) from public.audit_log where action='support_open';
 select after->'photo' from public.audit_log where row_key='t1' and action='insert';
+\echo === (007) manager A reads records audit of own org (expect t)
+select count(*) > 0 from public.audit_log where org_id=:'org1' and table_name like 'records.%';
 reset role;

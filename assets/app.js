@@ -28,6 +28,11 @@ if (CLOUD) {
 /* ---------- أدوات ---------- */
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// سطر «عنوان: قيمة» في قوائم التفاصيل (dl.facts): factH للقيمة الجاهزة بـHTML، وfactT للنص الخام (يُهرَّب)
+const factH = (k, v, c) => v === '' || v == null ? '' : `<div><dt>${k}</dt><dd${c ? ` class="st c-${c}"` : ''}>${v}</dd></div>`;
+const factT = (k, v, c) => factH(k, v === '' || v == null ? v : esc(v), c);
+// خانة «عدد الأيام» تظهر فقط عند اختيار «مدة أخرى» في القائمة sel
+const daysTgl = (sel, on) => { const l = $('#f_days') && $('#f_days').closest('label'), x = $(sel).value === on; if (l) l.style.visibility = x ? '' : 'hidden'; if (x) $('#f_days').focus(); };
 const num = v => Math.round((+v || 0) * 1000) / 1000;
 const kd = v => num(v).toLocaleString('en-US', { minimumFractionDigits: DEC, maximumFractionDigits: DEC });
 const kd0 = v => Math.round(num(v)).toLocaleString('en-US');
@@ -523,7 +528,7 @@ function tenantDrawer(id) {
   const t = ten(id); if (!t) return;
   const ls = tenantLeases(id).sort((a, b) => b.start.localeCompare(a.start)), on = ls.filter(l => leaseOn(l) || l.start > today()), old = ls.filter(l => !on.includes(l));
   const ar = tenantArrears(id), k = ar > 0.0005 ? 'late' : on.length ? 'ok' : 'vac';
-  const fact = (a, b, c) => b === '' || b == null ? '' : `<div><dt>${a}</dt><dd${c ? ` class="st c-${c}"` : ''}>${b}</dd></div>`;
+  const fact = factH;
   const pays = allTx().filter(x => x.tenantId === id && x.kind === 'in' && !x.void).sort((a, b) => (b.date + b.no).localeCompare(a.date + a.no)).slice(0, 5);
   const tel = String(t.phone || '').replace(/[^\d+]/g, '');
   openDrawer(`<div class="dh c-${k}"><div><div style="font-size:var(--fs-label)">${t.kind === 'شركة' ? 'شركة' : 'مستأجر'}${t.nat ? ' · ' + esc(t.nat) : ''}</div><big>${esc(t.name)}</big><b>${ar > 0.0005 ? 'متأخر ' + kdc(ar) : ar < -0.0005 ? 'رصيد مقدّم ' + kdc(-ar) : on.length ? 'مسدد' : 'بلا عقد ساري'}</b></div><button class="x" data-act="closeD" aria-label="إغلاق">×</button></div>
@@ -1423,7 +1428,7 @@ function addClient() {
         .catch(e => { formWait(false); $('#ferr').textContent = e.message; });
       return 'wait';
     } });
-  const tg = () => { const l = $('#f_days') && $('#f_days').closest('label'); if (l) l.style.visibility = $('#f_trial').value === 'custom' ? '' : 'hidden'; if ($('#f_trial').value === 'custom') $('#f_days').focus(); };
+  const tg = () => daysTgl('#f_trial', 'custom');
   tg(); $('#f_trial').addEventListener('change', tg);
 }
 
@@ -2366,7 +2371,7 @@ function openDrawer(html) { $('#drawer').innerHTML = html; $('#drawer').hidden =
 function closeDrawer() { $('#drawer').hidden = true; $('#drawerBg').hidden = true; }
 function unitDrawer(id) {
   const u = unit(id); if (!u) return; const s = uStatus(u), l = s.l, t = l && ten(l.tenantId), p = prop(u.propId), om = openMaint(u.id);
-  const fact = (k, v, c) => v === '' || v == null ? '' : `<div><dt>${k}</dt><dd${c ? ` class="st c-${c}"` : ''}>${esc(v)}</dd></div>`;
+  const fact = factT;
   const parks = L('units').filter(x => x.link === u.id), linkU = u.link && unit(u.link);
   const parkInfo = (parks.length ? fact('المواقف', parks.map(x => x.no + (x.pk === 'assigned' ? ' (ضمن العقد)' : ' (للإيجار)')).join('، ')) : '') + (linkU ? fact(u.pk === 'assigned' ? 'مخصص للوحدة' : 'مربوط بالوحدة', linkU.no) : '');
   const pays = l ? L('txns').filter(x => x.leaseId === l.id && x.kind === 'in').sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4) : [];
@@ -2484,7 +2489,7 @@ let ldId = '';
 function vLeaseDoc() {
   const l = S.leases[ldId]; if (!l) return emptyBox('اختر العقد من بطاقة المستأجر أو الوحدة ثم «طباعة العقد».', '<a class="btn" href="#leases">العقود</a>');
   const u = unit(l.unitId), p = prop(u?.propId), t = ten(l.tenantId) || {}, pa = parentOf(u), subs = u && u.split ? subUnits(u) : [];
-  const f = (k, v) => v === '' || v == null ? '' : `<div><dt>${k}</dt><dd>${v}</dd></div>`;
+  const f = factH;
   const months = l.end ? Math.max(1, Math.round((pd(l.end) - pd(l.start)) / (30.44 * 864e5))) : 0;
   const rows = COST_KEYS.map(([k, full]) => { const w = costWho(l, k); return `<div><dt>${esc(full)}</dt><dd>${st(w === 'tenant' ? 'vac' : w === 'owner' ? 'ink' : 'ok', COST_WHO[w])}</dd></div>`; }).join('');
   return `<div class="bar no-print"><div><h1>عقد إيجار ${esc(l.no || '')}</h1><span class="mute">${esc(t.name || '')} · ${esc(unitLabel(u))}</span></div><div class="acts"><button class="btn" data-act="print">طباعة</button><button class="btn alt" data-act="back">رجوع</button></div></div>
@@ -2950,7 +2955,7 @@ function supGrant() {
         .then(({ error }) => { if (error) { formWait(false); $('#ferr').textContent = 'تعذّر منح الإذن'; return; } closeForm(); toast('تم منح الإذن'); loadSupport(); });
       return 'wait';
     } });
-  const tg = () => { const l = $('#f_days') && $('#f_days').closest('label'); if (l) l.style.visibility = $('#f_dur').value === 'x' ? '' : 'hidden'; if ($('#f_dur').value === 'x') $('#f_days').focus(); };
+  const tg = () => daysTgl('#f_dur', 'x');
   tg(); $('#f_dur').addEventListener('change', tg);
 }
 async function supRevoke(id, a) {
