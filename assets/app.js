@@ -327,8 +327,8 @@ function propStats(p) {
 
 /* ---------- الأدوار ---------- */
 // رموز الأدوار الخاصة: R السطح، M1/M2 ميزانين، الأرضي، B1-B3 سراديب، P مواقف خارج العقار
-const FLN = { R: 999, 'السطح': 999, M2: 0.6, M1: 0.5, 'الميزانين': 0.5, 'الأرضي': 0, 'أرضي': 0, B1: -1, 'سرداب': -1, 'السرداب': -1, B2: -2, B3: -3, P: -10 };
-const FLNAME = { R: 'السطح', M1: 'ميزانين 1', M2: 'ميزانين 2', B1: 'سرداب 1', B2: 'سرداب 2', B3: 'سرداب 3', P: 'مواقف خارج العقار' };
+const FLN = { C: 0.1, R: 999, 'السطح': 999, M2: 0.6, M1: 0.5, 'الميزانين': 0.5, 'الأرضي': 0, 'أرضي': 0, B1: -1, 'سرداب': -1, 'السرداب': -1, B2: -2, B3: -3, P: -10 };
+const FLNAME = { C: 'الشاليهات', R: 'السطح', M1: 'ميزانين 1', M2: 'ميزانين 2', B1: 'سرداب 1', B2: 'سرداب 2', B3: 'سرداب 3', P: 'مواقف خارج العقار' };
 const floorRank = f => { const s = String(f ?? '').trim(); if (s in FLN) return FLN[s]; const n = parseFloat(s); return isNaN(n) ? 500 : n; };
 // لون مميز للأدوار الخاصة في صفحة العقار (السطح، الأرضي، الميزانين، السراديب، المواقف)
 const flCls = f => { const v = FLN[String(f ?? '').trim()]; return v === undefined ? '' : v === 999 ? ' fk-roof' : v === 0 ? ' fk-gnd' : v > 0 ? ' fk-mez' : v === -10 ? ' fk-pk' : ' fk-base'; };
@@ -2253,11 +2253,11 @@ const DETS = [{ k: 'area', t: 'المساحة م²', amt: 1 }, { k: 'rooms', t: 
   { k: 'kitchen', t: 'المطبخ', opts: ['عادي', 'أمريكي (مفتوح)', 'بدون'] }, { k: 'kitchenette', t: 'مطبخ صغير', opts: YN }, { k: 'maid', t: 'غرفة خادمة', opts: YN }, { k: 'balcony', t: 'بلكونة', opts: YN },
   { k: 'front', t: 'عرض الواجهة م', amt: 1 }, { k: 'mezzIn', t: 'ميزانين داخلي', opts: YN }, { k: 'loc', t: 'الموقع', opts: ['على الشارع', 'داخلي'] },
   { k: 'height', t: 'الارتفاع م', amt: 1 }, { k: 'truck', t: 'باب للشاحنات', opts: YN }, { k: 'power', t: 'الكهرباء', opts: ['عادي', 'صناعي'] }, { k: 'wc', t: 'حمام', opts: YN }, { k: 'labor', t: 'سكن عمال', opts: YN },
-  { k: 'ac', t: 'التكييف', opts: ['مركزي', 'وحدات (سبليت)', 'شباك', 'بدون'] }, { k: 'furn', t: 'الأثاث', opts: ['غير مفروشة', 'مفروشة', 'مفروشة جزئياً'] }];
+  { k: 'ac', t: 'التكييف', opts: ['مركزي', 'وحدات (سبليت)', 'شباك', 'بدون'] }, { k: 'furn', t: 'الأثاث', opts: ['غير مفروشة', 'مفروشة', 'مفروشة جزئياً'] }, { k: 'levels', t: 'عدد الأدوار', num: 1 }];
 // التفاصيل التي تخص كل فئة وحدة
 const DGRP = { res: ['area', 'rooms', 'master', 'halls', 'baths', 'kitchen', 'maid', 'balcony', 'ac', 'furn'], office: ['area', 'rooms', 'baths', 'kitchenette', 'ac', 'furn'],
-  shop: ['area', 'front', 'mezzIn', 'wc', 'ac', 'loc'], store: ['area', 'height', 'truck', 'power', 'wc'], farm: ['area', 'rooms', 'baths', 'labor'], none: [] };
-const ucat = t => ({ 'مكتب': 'office', 'محل': 'shop', 'معرض': 'shop', 'مخزن': 'store', 'ورشة': 'store', 'جاخور': 'farm', 'مزرعة': 'farm', 'موقف': 'none', 'غرفة حارس': 'none', 'سرداب': 'none' })[t] || 'res';
+  shop: ['area', 'front', 'mezzIn', 'wc', 'ac', 'loc'], store: ['area', 'height', 'truck', 'power', 'wc'], farm: ['area', 'rooms', 'baths', 'labor'], chalet: ['levels', 'area', 'rooms', 'master', 'halls', 'baths', 'kitchen', 'maid', 'ac', 'furn'], none: [] };
+const ucat = t => ({ 'مكتب': 'office', 'محل': 'shop', 'معرض': 'shop', 'مخزن': 'store', 'ورشة': 'store', 'جاخور': 'farm', 'مزرعة': 'farm', 'شاليه': 'chalet', 'موقف': 'none', 'غرفة حارس': 'none', 'سرداب': 'none' })[t] || 'res';
 const detsFor = t => DGRP[ucat(t)].map(k => DETS.find(d => d.k === k));
 const pruneDet = (det, t) => { const ok = DGRP[ucat(t)]; Object.keys(det || {}).forEach(k => { if (!ok.includes(k)) delete det[k]; }); };
 const utName = u => [u.type, u.desc].filter(Boolean).join(' ');
@@ -2268,12 +2268,14 @@ const detOpen = new Set();
 const getPath = path => path.split('.').reduce((o, k) => o[k], addS);
 // يبني قائمة الأدوار والوحدات من بيانات النموذج، من الأعلى إلى الأسفل
 function planUnits() {
-  const pt = PTYPES[addS.ptype], F = [], shared = [];
+  const pt = PTYPES[addS.ptype], F = [], shared = [], chl = addS.ptype === 'chalet';
   const mk = (floor, n, no, type, extra = {}) => { const us = []; for (let j = 1; j <= n; j++) us.push({ no: no(j), type, floor, ...extra }); return us; };
   // قائمة أنواع في دور: الترقيم متسلسل عبر الأنواع (101-104 شقق ثم 105 استديو)
   const mkT = (floor, list, no) => { const us = []; let j = 0; list.forEach((t, ti) => { for (let i = 0; i < (+t.n || 0); i++) { j++;
     const d = {}, ok = DGRP[ucat(t.type || pt.unit)]; Object.entries(t.det || {}).forEach(([k, v]) => { if (v !== '' && v != null && ok.includes(k)) d[k] = v; });
     us.push({ no: no(j), type: t.type || pt.unit, floor, rent: t.rent || '', ...(t.desc ? { desc: t.desc.trim() } : {}), ...d, ...(ti ? { alt: ti } : {}) }); } }); return us; };
+  // الشاليهات (0.11.5): كل شاليه وحدة واحدة مهما كانت أدواره، وكلها في صف واحد «الشاليهات» بترقيم متسلسل 1، 2، 3
+  if (chl) { const pre = String(addS.num.pre || '').trim().slice(0, 6), us = mkT('C', addS.types, j => pre + j); if (us.length) F.push(['C', us]); return { F, shared }; }
   if (addS.roof === 'guard' && addS.roofN > 0) F.push(['R', mk('R', addS.roofN, j => 'ر-' + p2(j), 'غرفة حارس', { svc: true })]);
   if (addS.roof === 'annex') { const us = mkT('R', addS.roofTypes, j => 'ر-' + p2(j)); if (us.length) F.push(['R', us]); }
   // الترقيم حسب الطريقة المختارة (addS.num)؛ التسلسل المتصل يبدأ من الأرضي إن كان ضمنها ثم الدور 1 صعوداً
@@ -2294,6 +2296,7 @@ function planUnits() {
 }
 // خطأ ترقيم نموذج الإضافة: الحروف لا تكفي أو رقم مكرر
 function addNumErr() {
+  if (addS.ptype === 'chalet') return '';
   const nc = { ...NUM0, ...addS.num }, gN = nc.gnd === 'in' ? addS.ground.reduce((a, t) => a + (+t.n || 0), 0) : 0;
   const e = numErr(nc, addS.floors, Math.max(addS.per, gN), addS.floors * addS.per + gN); if (e) return e;
   const seen = new Set(); for (const u of planUnits().F.flatMap(r => r[1])) { if (seen.has(u.no)) return 'يتكرر الرقم ' + u.no + '، غيّر الطريقة أو أضف بادئة'; seen.add(u.no); }
@@ -2307,7 +2310,7 @@ function addPreview() {
   const rows = []; F.forEach(r => { if (/^\d+$/.test(r[0]) && !shownReg.has(r[0])) { if (!rows.some(x => x[0] === '…')) rows.push(['…', []]); return; } rows.push(r); });
   const addr = [addS.gov, addS.area, addS.block && 'قطعة ' + addS.block].filter(Boolean).join(' · ');
   return `<div class="pcard prev" style="--hc:${pt.color}"><div class="phead"><div style="display:flex;align-items:center;gap:10px">${svg(PI[pt.icon], 30)}<div><span class="pt">${esc(addS.name || 'اسم العقار')}</span><span class="ps">${esc(pt.t)}${cmp ? ' · ' + addS.blds.length + ' عمارات' : ''}${addr ? ' · ' + esc(addr) : ''}</span></div></div><div class="pn"><b>${total}</b><small>وحدة</small></div></div>
-  <div class="pad"><div class="mute" style="font-size:var(--fs-label)">هكذا ستظهر ${cmp ? 'العمارات و' : ''}الأدوار والوحدات بأرقامها تلقائياً (${esc(numName({ ...NUM0, ...addS.num }))}):</div>${bSum}${addNumErr() ? `<div class="err" style="margin-top:6px">${esc(addNumErr())}</div>` : bErr ? `<div class="err" style="margin-top:6px">${esc(bldTitle(bErr.name) + ': ' + bErr.err)}</div>` : ''}
+  <div class="pad"><div class="mute" style="font-size:var(--fs-label)">${addS.ptype === 'chalet' ? 'هكذا ستظهر الشاليهات بأرقامها تلقائياً، كل شاليه وحدة واحدة:' : `هكذا ستظهر ${cmp ? 'العمارات و' : ''}الأدوار والوحدات بأرقامها تلقائياً (${esc(numName({ ...NUM0, ...addS.num }))}):`}</div>${bSum}${addNumErr() ? `<div class="err" style="margin-top:6px">${esc(addNumErr())}</div>` : bErr ? `<div class="err" style="margin-top:6px">${esc(bldTitle(bErr.name) + ': ' + bErr.err)}</div>` : ''}
   ${addS.floors > 0 && addS.types.length > 1 ? `<div class="plg">${addS.types.map((t, i) => `<span class="${i ? 'alt' + Math.min(i, 3) : ''}"><i></i>${esc(utName(t))} ${t.n}</span>`).join('')}</div>` : ''}
   ${rows.map(([f, us, note]) => `<div class="prow"><span class="pl">${esc(f === '…' ? '…' : floorName(f))}</span>${note ? `<span class="mute" style="font-size:var(--fs-hint)">${esc(note)}</span>` : `<div class="pu" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${us.map(u => `<span class="${u.pk ? 'pk' : ''}${u.alt ? ' alt' + Math.min(u.alt, 3) : ''}" title="${esc(utName(u))}">${esc(u.no)}</span>`).join('')}</div>`}</div>`).join('')}
   <p style="margin:10px 0 0;font-size:var(--fs-hint)">${st('vac', 'شاغرة')} <span class="mute">كل الوحدات تبدأ شاغرة حتى تسجيل عقد عليها. المواقف المخصصة تُربط بالوحدات بالترتيب ويمكن تعديل الربط لاحقاً.</span></p></div></div>`;
@@ -2322,13 +2325,14 @@ function vAdd() {
   const blank = '<span class="field fx"></span>';
   const row = (lbl, cells, x = '<span class="fdel0"></span>', more = '') => `<div class="frow"><b class="fl">${lbl}</b><div class="fc">${cells}</div>${x}${more}</div>`;
   // قائمة أنواع دور: سطر لكل نوع (النوع | العدد | الإيجار) ثم الوصف وزر التفاصيل، وزر «+ نوع آخر»
-  const tlist = (path, list, label, cntLbl = 'العدد') => list.map((t, i) => { const P = path + '.' + i, op = detOpen.has(P), nd = detsFor(t.type).filter(d => t.det && t.det[d.k] !== '' && t.det[d.k] != null).length;
+  const tlist = (path, list, label, cntLbl = 'العدد') => list.map((t, i) => { const P = path + '.' + i, op = detOpen.has(P), dts = detsFor(t.type).filter(d => d.k !== 'levels'), nd = dts.filter(d => t.det && t.det[d.k] !== '' && t.det[d.k] != null).length;
     return row(i ? '' : label, sel(P + '.type', utOpts(t.type), t.type, i ? 'نوع آخر' : 'نوع الوحدة') + nin(P + '.n', t.n, cntLbl) + amt(P + '.rent', t.rent),
       list.length > 1 ? `<button type="button" class="fdel" data-act="delT" data-id="${path}" data-i="${i}" aria-label="حذف هذا النوع">×</button>` : undefined,
-      `<div class="fsub fdesc"><label class="field">${lab('الوصف (اختياري)')}<input data-bind="${P}.desc" data-txt="1" value="${esc(t.desc || '')}" placeholder="مثل: كبيرة، صغيرة، بإطلالة"></label><button type="button" class="btn alt sm${op ? ' on' : ''}" data-act="detT" data-id="${P}">${op ? 'إخفاء التفاصيل' : 'التفاصيل' + (nd ? ' (' + nd + ')' : '')}</button></div>`
-      + (op ? `<div class="fsub fdet">${detsFor(t.type).length ? '' : '<span>لا توجد تفاصيل لهذا النوع.</span>'}${detsFor(t.type).map(d => d.opts ? sel(P + '.det.' + d.k, [{ v: '', t: '-' }, ...d.opts], (t.det || {})[d.k] || '', d.t) : d.amt ? amt(P + '.det.' + d.k, (t.det || {})[d.k], d.t) : `<label class="field">${lab(d.t)}<input type="number" min="0" inputmode="numeric" data-bind="${P}.det.${d.k}" data-txt="1" value="${esc((t.det || {})[d.k] ?? '')}"></label>`).join('')}</div>` : '')); }).join('')
+      `<div class="fsub fdesc">${ucat(t.type) === 'chalet' ? `<label class="field f-lv">${lab('أدوار الشاليه')}<input type="number" min="1" inputmode="numeric" data-bind="${P}.det.levels" value="${esc((t.det || {}).levels || 1)}"></label>` : ''}<label class="field">${lab('الوصف (اختياري)')}<input data-bind="${P}.desc" data-txt="1" value="${esc(t.desc || '')}" placeholder="مثل: كبيرة، صغيرة، بإطلالة"></label><button type="button" class="btn alt sm${op ? ' on' : ''}" data-act="detT" data-id="${P}">${op ? 'إخفاء التفاصيل' : 'التفاصيل' + (nd ? ' (' + nd + ')' : '')}</button></div>`
+      + (op ? `<div class="fsub fdet">${dts.length ? '' : '<span>لا توجد تفاصيل لهذا النوع.</span>'}${dts.map(d => d.opts ? sel(P + '.det.' + d.k, [{ v: '', t: '-' }, ...d.opts], (t.det || {})[d.k] || '', d.t) : d.amt ? amt(P + '.det.' + d.k, (t.det || {})[d.k], d.t) : `<label class="field">${lab(d.t)}<input type="number" min="0" inputmode="numeric" data-bind="${P}.det.${d.k}" data-txt="1" value="${esc((t.det || {})[d.k] ?? '')}"></label>`).join('')}</div>` : '')); }).join('')
     + `<div class="frow add"><button type="button" class="btn alt sm" data-act="addT" data-id="${path}">+ نوع آخر${label ? ' في ' + label.replace(/^كل /, '') : ''}</button></div>`;
-  const tRows = addS.floors > 0 ? tlist('types', addS.types, 'كل دور متكرر') : '';
+  const chl = addS.ptype === 'chalet';
+  const tRows = chl ? tlist('types', addS.types, 'الشاليهات', 'عدد الشاليهات') : addS.floors > 0 ? tlist('types', addS.types, 'كل دور متكرر') : '';
   const mRows = addS.mezz.map((m, i) => tlist('mezz.' + i + '.types', m.types, 'ميزانين ' + (i + 1))).join('');
   const gRows = tlist('ground', addS.ground, 'الدور الأرضي');
   const bRows = addS.basements.map((b, i) => row('سرداب ' + (i + 1), sel('basements.' + i + '.type', BTYPES, b.type, 'الاستخدام') + (b.type === 'park' ? nin('basements.' + i + '.n', b.n, 'عدد المواقف') + (b.pk === 'rent' ? amt('basements.' + i + '.rent', b.rent || '') : blank) + `<div class="fsub">${sel('basements.' + i + '.pk', PKS, b.pk, 'نظام المواقف')}</div>` : blank + blank))
@@ -2336,7 +2340,7 @@ function vAdd() {
   const rRows = row('السطح', sel('roof', [{ v: 'none', t: 'لا يوجد' }, { v: 'annex', t: 'وحدات للإيجار (ملاحق)' }, { v: 'guard', t: 'غرف حارس' }], addS.roof, 'الاستخدام') + (addS.roof === 'guard' ? nin('roofN', addS.roofN, 'العدد') : blank) + blank)
     + (addS.roof === 'annex' ? tlist('roofTypes', addS.roofTypes, '') : '');
   const oRow = row('مواقف خارج العقار', sel('outPk', [{ v: 'none', t: 'لا يوجد' }, ...PKS], addS.outPk, 'النظام') + (addS.outPk !== 'none' ? nin('outN', addS.outN, 'عدد المواقف') : blank) + (addS.outPk === 'rent' ? amt('outRent', addS.outRent) : blank));
-  return `<div class="bar"><h1>إضافة عقار جديد</h1><a class="btn alt" href="#home">إلغاء</a></div>
+  return `<div class="bar"><h1>إضافة عقار جديد</h1><a class="btn alt" href="#home">إلغاء</a><button type="submit" form="addForm" class="btn">حفظ وإنشاء <span id="addTotal">${planTotal()}</span> ${chl ? 'شاليه' : 'وحدة'}</button></div>
   ${isOwner() ? `<section class="card pad xl-hint"><div><b>عندك عقارات كثيرة؟</b><span>أدخلها كلها مرة واحدة من ملف Excel: العقارات والوحدات والمستأجرون والعقود.</span></div><div class="acts"><button class="btn alt" data-act="impTpl">تنزيل نموذج الاستيراد</button><label class="btn alt" style="cursor:pointer" title="اختر ملف Excel المعبأ، ثم راجع كل صف قبل الحفظ">استيراد من Excel<input type="file" class="impPick" accept=".xlsx,.xls" hidden></label></div></section>` : ''}
   <div class="addwrap"><form class="card pad" id="addForm" style="display:flex;flex-direction:column;gap:14px" novalidate>
     <div><b style="font-size:var(--fs-h2)">بيانات قليلة، والوحدات تُنشأ تلقائياً</b><div class="mute" style="font-size:var(--fs-label)">نوع الوحدة يؤخذ من نوع العقار، ويمكن تغييره لوحدة بعينها لاحقاً.</div></div>
@@ -2349,16 +2353,16 @@ function vAdd() {
     <div class="two">${txt('avenue', 'الجادة (اختياري)')}${txt('plot', 'رقم العقار')}</div>
     ${txt('paci', 'الرقم الآلي للعنوان (PACI)')}
     ${pt.blds ? bldSection(stp) : ''}
-    <b class="sec">1. عدد الأدوار${pt.blds && !addS.bldSame ? ' في ' + esc(bldTitle(addS.blds[addS.bldCur]?.name)) : ''}</b>
+    ${chl ? `<b class="sec">الشاليهات <span class="itip" role="button" tabindex="0" data-tip="كل شاليه وحدة واحدة تُؤجَّر كاملة مهما كان عدد أدواره، وعدد الأدوار يُحفظ ضمن تفاصيله. الشاليهات تُرقَّم 1، 2، 3 وتظهر في صف واحد بصفحة العقار." aria-label="شرح">ⓘ</span></b>
+    <div class="fgrid">${tRows}</div>` : `    <b class="sec">1. عدد الأدوار${pt.blds && !addS.bldSame ? ' في ' + esc(bldTitle(addS.blds[addS.bldCur]?.name)) : ''}</b>
     ${stp('floors', 'الأدوار المتكررة', 'الأدوار العادية فوق الأرضي والميزانين')}
     ${stp('mezzN', 'الميزانين', 'من 0 إلى 2', 2)}
     ${stp('baseN', 'السراديب', 'من 0 إلى 3', 3)}
     <b class="sec">2. الوحدات في كل دور <span style="font-weight:400;font-size:var(--fs-label)">(النوع والعدد والإيجار، والتفاصيل مرة واحدة لكل نوع)</span></b>
     <div class="fgrid">${tRows}${mRows}${gRows}${bRows}${rRows}${oRow}</div>
     <b class="sec">3. طريقة ترقيم الوحدات <span style="font-weight:400;font-size:var(--fs-label)">(كما هي مكتوبة على أبواب العقار، ويمكن تعديل رقم أي وحدة لاحقاً)</span></b>
-    ${numPicker()}
+    ${numPicker()}`}
     <div class="err" id="addErr"></div>
-    <div class="acts"><button type="submit" class="btn" style="height:48px">حفظ وإنشاء <span id="addTotal">${planTotal()}</span> وحدة</button></div>
   </form><section id="addPrev">${addPreview()}</section></div>`;
 }
 // قسم العمارات في إضافة مجمع: العدد، التسمية (حروف أو أرقام)، الأسماء قابلة للتعديل، ومتشابهة أو لكل عمارة تصميمها
@@ -2392,7 +2396,7 @@ Object.defineProperty(addS, 'bldN', { get: () => addS.blds.length, enumerable: f
 function createProp() {
   const err = m => { $('#addErr').textContent = m; };
   if (!addS.name.trim()) return err('اكتب اسم العقار');
-  if (addS.floors > 0 && addS.per < 1) return err('اكتب عدد الوحدات في كل دور');
+  if (addS.ptype === 'chalet' ? addS.per < 1 : addS.floors > 0 && addS.per < 1) return err(addS.ptype === 'chalet' ? 'اكتب عدد الشاليهات' : 'اكتب عدد الوحدات في كل دور');
   if (addS.types.some(t => !t.type)) return err('اختر نوع كل وحدة في الدور المتكرر');
   if (L('props').some(p => p.name === addS.name.trim())) return err('يوجد عقار بنفس الاسم');
   { const ne = addNumErr(); if (ne) return err(ne); }
@@ -2822,9 +2826,10 @@ const IMP_HELP = [
   ['7. الدور: رقم (1، 2، 3…) أو: أرضي، ميزانين 1، ميزانين 2، سرداب 1، سرداب 2، سرداب 3، السطح، مواقف خارج العقار.'],
   ['8. الخانات التي لها قائمة منسدلة (نوع العقار، المحافظة، المنطقة، الدور، نوع الوحدة، المطبخ، غرفة خادمة، بلكونة، التكييف، الأثاث، فرد أو شركة) اختر منها ولا تكتب. إن تركت نوع الوحدة فارغاً يؤخذ من نوع العقار.'],
   ['8ب. «الوصف» يميّز نوعين من نفس الوحدة، مثل شقة كبيرة وشقة صغيرة. التفاصيل اختيارية، واكتب منها ما يخص نوع الوحدة فقط:'],
-  ['    السكني (شقة، استديو، دوبلكس، بنتهاوس، دور، ملحق، شاليه): المساحة، الغرف، منها غرف ماستر، الصالات، الحمامات، المطبخ، غرفة خادمة، بلكونة، التكييف، الأثاث.'],
+  ['    السكني (شقة، استديو، دوبلكس، بنتهاوس، دور، ملحق): المساحة، الغرف، منها غرف ماستر، الصالات، الحمامات، المطبخ، غرفة خادمة، بلكونة، التكييف، الأثاث.'],
   ['    المكتب: المساحة، الغرف، الحمامات، مطبخ صغير، التكييف، الأثاث.  المحل والمعرض: المساحة، عرض الواجهة، ميزانين داخلي، حمام، التكييف، الموقع.'],
   ['    المخزن والورشة: المساحة، الارتفاع، باب للشاحنات، الكهرباء، حمام.  الجاخور والمزرعة: المساحة، الغرف، الحمامات، سكن عمال.'],
+  ['    الشاليه: عدد الأدوار (الشاليه وحدة واحدة مهما كانت أدواره)، المساحة، الغرف، منها غرف ماستر، الصالات، الحمامات، المطبخ، غرفة خادمة، التكييف، الأثاث.'],
   ['8ج. إدراج الوحدات تلقائياً: في ورقة العقارات اكتب «الأدوار المتكررة» و«الوحدات في كل دور» (ونوع الوحدة والإيجار إن أردت)، واترك ورقة الوحدات بلا صفوف لهذا العقار، فيُدرج النظام الوحدات بأرقامها (101، 102 … 201) عند الرفع. وفي شاشة المراجعة زر «تنزيل الملف بعد إدراج الوحدات» لتكمل تفاصيلها وعقودها في الملف.'],
   ['8د. المجمع (عدة عمارات): نوع العقار «مجمع»، واكتب «عدد العمارات» و«تسمية العمارات» (حروف A B C أو أرقام 1 2 3)، وكل عمارة تأخذ نفس الأدوار والوحدات. في ورقتي الوحدات والعقود اكتب «العمارة» (A أو 1 أو اسمها) لكل وحدة في مجمع، والأرقام تتكرر بين العمارات (101 في A و101 في B).'],
   ['8هـ. الشقة المقسمة (شقة قُسّمت لوحدات أصغر خلف باب واحد برقم آلي واحد): اكتب الشقة نفسها في صف، ثم كل وحدة فرعية في صف، وفي عمود «الوحدة الأم» رقم الشقة الأصلية (مثل 5). الشقة الأم لا تُحسب في العدد، وكل وحدة فرعية تُؤجَّر وحدها، ويمكن تأجير الشقة كاملة لمستأجر واحد.'],
@@ -3369,6 +3374,9 @@ function seed() {
   // شقة مقسمة: 305 قُسّمت إلى ثلاثة استديوهات خلف باب واحد، والكهرباء والماء عليهم بالتساوي
   const sp = flats.find(u => u.no === '305'); if (sp) { sp.split = { at: m1 }; sp.util = { mode: 'equal', pct: {} }; [['أ', 'شقة', 220], ['ب', 'استديو', 130], ['ج', 'استديو', 130]].forEach(([ch, ty, rt]) => U.push({ id: uid(), propId: P[1].id, no: '305' + ch, type: ty, floor: '3', rent: rt, parentId: sp.id })); }
   P[1].costs = { elec: 'incl', water: 'incl', ac: 'tenant', maint: 'owner', common: 'owner' };
+  // شاليهات (0.11.5): كل شاليه وحدة واحدة مهما كانت أدواره، والأدوار تفصيل (levels)، وكلها في صف «الشاليهات»
+  P.push({ id: uid(), name: 'شاليهات الخيران', ptype: 'chalet', cat: 'شاليه', gov: 'الأحمدي', area: 'الخيران', block: '2', street: 'البحر', plot: '7', owner: '[اسم المالك]', num: { ...NUM0 } });
+  [[1, 2, 950, 'بمسبح'], [2, 2, 950, 'بمسبح'], [3, 2, 900, ''], [4, 2, 900, ''], [5, 1, 600, ''], [6, 1, 600, '']].forEach(([n, lv, rt, ds]) => U.push({ id: uid(), propId: P[2].id, no: String(n), type: 'شاليه', floor: 'C', rent: rt, levels: lv, rooms: lv * 2, baths: lv + 1, ...(ds ? { desc: ds } : {}) }));
   const FN = ['أحمد', 'محمد', 'خالد', 'فهد', 'يوسف', 'سالم', 'عبدالله', 'ناصر', 'مشعل', 'بدر', 'سارة', 'نورة', 'مريم', 'حسين', 'علي'], LN = ['العنزي', 'الشمري', 'المطيري', 'الرشيدي', 'الكندري', 'العجمي', 'الهاجري', 'الدوسري', 'الصباح', 'القحطاني'];
   const CO = ['شركة الريادة', 'مؤسسة النخبة', 'مكتب السلام للمحاماة', 'شركة الأفق', 'مكتب الخليج للاستشارات', 'شركة الإتقان', 'مجموعة البيان', 'شركة المدار', 'مكتب الدقة للمحاسبة', 'شركة الواحة'];
   const T = [], LS2 = [], X = [], M = []; let qi = 1, si = 1;
