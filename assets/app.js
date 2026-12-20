@@ -511,7 +511,7 @@ function openForm({ title, fields, values = {}, onSave, onDelete, saveText = 'ح
     else { const nx = fields[i + 1]; if (nx && !nx.full && nx.type !== 'textarea' && nx.type !== 'sep') { g.push(`<div class="two">${field(f, values[f.k])}${field(nx, values[nx.k])}</div>`); i++; } else g.push(field(f, values[f.k])); }
   }
   // العنوان ثابت أعلى النافذة والأزرار ثابتة أسفلها وظاهرة دائماً، والخانات وحدها تتحرك بينهما
-  $('#frm').innerHTML = `<h3>${esc(title)}</h3><div class="f-body${wide ? ' f-grid' : ''}">${dr ? '<div class="drft f-full">استُرجع ما كتبته سابقاً ولم تحفظه. <button type="button" class="btn sm alt" data-fact="nodraft">مسح المسودة</button></div>' : ''}${g.join('')}<div class="err f-full" id="ferr"></div></div><div class="ffoot"><div class="acts"><button type="submit" class="btn">${esc(saveText)}</button><button type="button" class="btn alt" data-fact="close">إلغاء</button>${extra ? `<button type="button" class="btn alt" data-fact="extra">${esc(extra.text)}</button>` : ''}</div>${onDelete ? `<button type="button" class="btn del" data-fact="del">${esc(deleteText)}</button>` : ''}</div>`;
+  $('#frm').innerHTML = `<h3>${esc(title)}</h3><div class="f-body${wide ? ' f-grid' : ''}">${dr ? '<div class="drft f-full">استُرجع ما كتبته سابقاً ولم تحفظه. <button type="button" class="btn sm alt" data-fact="nodraft">مسح المسودة</button></div>' : ''}${g.join('')}<div class="err f-full" id="ferr"></div></div><div class="ffoot"><div class="acts"><button type="submit" class="btn">${esc(saveText)}</button><button type="button" class="btn alt" data-fact="close">إلغاء</button>${extra ? `<button type="button" class="btn alt" data-fact="extra">${esc(extra.text)}</button>` : ''}</div>${onDelete ? `<button type="button" class="btn del" data-fact="del" data-t0="${esc(deleteText)}">${esc(deleteText)}</button>` : ''}</div>`;
   $('#dlg').classList.toggle('f-wide', wide); $('#dlg').showModal();
   if (live) live($('#frm'), null);
   const first = $('#frm').querySelector('input,select,textarea'); if (first) first.focus();
@@ -553,7 +553,7 @@ $('#frm').addEventListener('click', e => {
   if (a.dataset.fact === 'addrow') { const w = a.closest('.f-rows'), n = w.querySelector('template').content.cloneNode(true); w.querySelector('.rws').appendChild(n); const r = w.querySelector('.rws').lastElementChild; r.querySelector('select,input')?.focus(); $('#frm').dispatchEvent(new Event('input')); }
   if (a.dataset.fact === 'delrow') { const ws = a.closest('.rws'); if (ws.children.length > 1) a.closest('.rw').remove(); else a.closest('.rw').querySelectorAll('input').forEach(x => x.value = ''); $('#frm').dispatchEvent(new Event('input')); }
   if (a.dataset.fact === 'nodraft') { const d = formState && formState.draft; if (d) try { localStorage.removeItem(DRK(d)); } catch (x) {} a.closest('.drft').textContent = 'مُسحت المسودة، وتبقى الخانات كما هي حتى تغلق النموذج.'; }
-  if (a.dataset.fact === 'del') { if (!formState.armed) { formState.armed = true; a.textContent = 'اضغط مرة أخرى لتأكيد الحذف'; return; } const r = formState.onDelete(); if (typeof r === 'string') { $('#ferr').textContent = r; return; } $('#dlg').close(); formState = null; }
+  if (a.dataset.fact === 'del') { if (!formState.armed) { formState.armed = true; a.textContent = 'اضغط للتأكيد'; a.title = 'اضغط مرة أخرى لتأكيد ' + a.dataset.t0; return; } const r = formState.onDelete(); if (typeof r === 'string') { $('#ferr').textContent = r; return; } $('#dlg').close(); formState = null; }
 });
 function closeForm() { if ($('#dlg').open) $('#dlg').close(); formState = null; }
 
@@ -3654,9 +3654,9 @@ document.addEventListener('click', e => {
     ofcSave: () => saveOffice({ name: ($('#ofcName') || {}).value || '' }), ofcDel: () => saveOffice({ logo: '' }), lhDel: () => saveOffice({ [id === 'lh5' ? 'lh5' : 'lh']: '' }), prSave: () => prSaveCfg(prRead()),
     impTpl: () => impTemplate(), impSave: () => impSave(), impCancel: () => { IMP = null; sTab = 'props'; go('settings'); }, impGenDl: () => impGenDl(), expProps: () => exportProps(),
     supGrant: () => supGrant(), supRevoke: () => supRevoke(id, a), openClient: () => openClient(id), closeClient: () => closeClient(), preUp: () => preUpload(a), preDl: () => { const d = preData(); if (d) dlJson({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), data: d }, 'نسخة-المتصفح-' + today() + '.json'); },
-    purgeDemo: () => { if (!a.dataset.armed) { a.dataset.armed = '1'; a.textContent = 'اضغط مرة أخرى للتأكيد'; return; } const n = purgeDemo(); toast(n ? 'حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية' : 'لا توجد بيانات تجريبية'); go('settings'); },
+    purgeDemo: () => { if (!a.dataset.armed) { a.dataset.armed = '1'; a.style.width = a.offsetWidth + 'px'; a.title = a.textContent; a.textContent = 'اضغط للتأكيد'; return; } const n = purgeDemo(); toast(n ? 'حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية' : 'لا توجد بيانات تجريبية'); go('settings'); },
     print: () => docPrint($('#main .ldoc') ? 'lease' : $('#main .stmt') ? 'stmt' : ''), seed: () => seed(), export: () => exportData(),
-    wipe: () => { if (!a.dataset.armed) { a.dataset.armed = '1'; a.textContent = 'اضغط مرة أخرى لحذف كل البيانات نهائياً'; return; } COLS.forEach(c => S[c] = {}); C = null; persist(); toast('تم حذف كل البيانات'); go('home'); }
+    wipe: () => { if (!a.dataset.armed) { a.dataset.armed = '1'; a.style.width = a.offsetWidth + 'px'; a.title = a.textContent; a.textContent = 'اضغط للتأكيد'; return; } COLS.forEach(c => S[c] = {}); C = null; persist(); toast('تم حذف كل البيانات'); go('home'); }
   };
   if (A[a.dataset.act]) A[a.dataset.act]();
 });

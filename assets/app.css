@@ -1168,3 +1168,14 @@ button.lrow:hover{background:var(--paper2)}
 .cm-d:disabled{opacity:.45;cursor:default}
 .cal-leg{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:10px 0 14px}
 @media (max-width:700px){.cal-wide{display:none}.cal-mob{display:block}.cal-k{margin-inline-start:0;width:100%}}
+
+/* 0.13.5 (طلب المستخدم «أين التوازن»): أزرار أسفل النافذة في صف واحد متوازن بعرض ثابت، والحذف في أقصى اليسار، ولا يتغير حجمه عند التأكيد */
+#frm>.ffoot{display:flex;flex-wrap:nowrap;align-items:center;justify-content:flex-start;gap:8px}
+#frm>.ffoot>.acts{display:contents}
+#frm>.ffoot .btn{flex:0 1 150px;width:150px;min-width:105px;overflow:hidden;text-overflow:ellipsis}
+#frm>.ffoot .btn.del{margin-inline-start:auto}
+@media (max-width:700px){
+  #frm>.ffoot{display:grid;grid-template-columns:1fr 1fr}
+  #frm>.ffoot .btn{width:100%;min-width:0}
+  #frm>.ffoot .btn.del{margin:0}
+}
