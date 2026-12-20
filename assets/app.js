@@ -2836,18 +2836,26 @@ const zmRect = () => { const e = ZM.el; if (e && e.isConnected && e.offsetParent
 // 0.13.2: لا نتبع إعداد «تقليل الحركة» في ويندوز/الجوال، فالمستخدم طلب الحركة صراحة وكانت تختفي عنده
 const zmOff = () => false;
 document.addEventListener('pointerdown', e => { const t = e.target.closest && e.target.closest('button,a,label.btn,.ucard,tr.click,[data-act]'); if (t && !t.closest('dialog,#drawer')) { ZM.el = t; ZM.r = t.getBoundingClientRect(); } }, true);
-// 0.13.3 (طلب المستخدم): حركة «تمدد من الزر» بدل الزوم: مستطيل بحجم الزر يتمدد حتى يصير النافذة ثم يظهر محتواها، وعند الإغلاق ينكمش راجعاً للزر
+// 0.13.4 (طلب المستخدم): ثلاث حركات حسب مكان الزر: الشريط السفلي = انزلاق مع ارتداد، بطاقات الوحدات والعقارات وصفوف الجداول والتقويم = قلب، باقي الأزرار = تمدد من الزر
 const ZD = { open: 450, close: 380 };
+const zmMode = () => { const e = ZM.el; if (!e || !e.closest) return 'grow'; if (e.closest('#foot,#mActs,#mtabs,#msheet')) return 'slide'; if (e.closest('.ucard,.pcard,.bcards,tr.click,tr,.lrow,[class^="cal-"],[class*=" cal-"],[class^="cm-"]')) return 'flip'; return 'grow'; };
 function zmVec(box) { const o = zmRect(); if (!o) return null; const b = box.getBoundingClientRect(); if (!b.width || !b.height) return null;
   return { dx: (o.left + o.width / 2) - (b.left + b.width / 2), dy: (o.top + o.height / 2) - (b.top + b.height / 2), sx: Math.max(.02, o.width / b.width), sy: Math.max(.02, o.height / b.height) }; }
 const zmT = v => `translate(${v.dx}px,${v.dy}px) scale(${v.sx},${v.sy})`;
-function zmIn(box) { if (zmOff() || !box.animate) return; const v = zmVec(box); if (!v) return;
-  box.animate([{ transform: zmT(v), borderRadius: '6px' }, { transform: 'none', borderRadius: '10px' }], { duration: ZD.open, easing: 'cubic-bezier(.65,0,.35,1)' });
-  [...box.children].forEach(c => c.animate([{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], { duration: ZD.open + 120, easing: 'ease-out' })); }
-function zmOut(box) { if (zmOff() || !box.animate || !box.offsetParent && box.tagName !== 'DIALOG') return; const v = zmVec(box); if (!v) return; const r = box.getBoundingClientRect(); if (!r.width) return;
+const ZP = 'perspective(1400px) ';
+const zmKF = (m, v) => m === 'slide' ? [{ transform: `translate(${v.dx * .5}px,${v.dy}px) scale(.9)`, opacity: 0 }, { transform: `translate(0,-14px) scale(1.01)`, opacity: 1, offset: .7 }, { transform: 'translate(0,4px)', offset: .87 }, { transform: 'none', opacity: 1 }]
+  : m === 'flip' ? [{ transform: `translate(${v.dx}px,${v.dy}px) ${ZP}rotateY(90deg) scale(.35)`, opacity: 0 }, { transform: `${ZP}rotateY(-10deg) scale(1)`, opacity: 1, offset: .75 }, { transform: `${ZP}rotateY(0deg)`, opacity: 1 }]
+  : [{ transform: zmT(v), borderRadius: '6px' }, { transform: 'none', borderRadius: '10px' }];
+const zmKFOut = (m, v) => m === 'slide' ? [{ transform: 'none', opacity: 1 }, { transform: 'translate(0,-10px)', opacity: 1, offset: .2 }, { transform: `translate(${v.dx * .5}px,${v.dy}px) scale(.9)`, opacity: 0 }]
+  : m === 'flip' ? [{ transform: `${ZP}rotateY(0deg)`, opacity: 1 }, { transform: `translate(${v.dx}px,${v.dy}px) ${ZP}rotateY(-90deg) scale(.35)`, opacity: 0 }]
+  : [{ transform: 'none', opacity: 1 }, { transform: zmT(v), opacity: 1, offset: .85 }, { transform: zmT(v), opacity: 0 }];
+function zmIn(box) { if (zmOff() || !box.animate) return; const v = zmVec(box); if (!v) return; const m = zmMode(); box.dataset.zm = m;
+  box.animate(zmKF(m, v), { duration: m === 'slide' ? ZD.open + 100 : ZD.open, easing: m === 'grow' ? 'cubic-bezier(.65,0,.35,1)' : 'cubic-bezier(.2,.8,.2,1)' });
+  if (m === 'grow') [...box.children].forEach(c => c.animate([{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], { duration: ZD.open + 120, easing: 'ease-out' })); }
+function zmOut(box) { if (zmOff() || !box.animate || !box.offsetParent && box.tagName !== 'DIALOG') return; const v = zmVec(box); if (!v) return; const r = box.getBoundingClientRect(); if (!r.width) return; const m = box.dataset.zm || 'grow';
   const w = document.createElement('div'); w.className = 'zm-ghost'; w.style.cssText = `position:fixed;top:${r.top}px;left:${r.left}px;width:${r.width}px;height:${r.height}px;z-index:2000;pointer-events:none;border-radius:10px;background:var(--card);border:2px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.2)`;
   document.body.appendChild(w);
-  const a = w.animate([{ transform: 'none', opacity: 1 }, { transform: zmT(v), opacity: 1, offset: .85 }, { transform: zmT(v), opacity: 0 }], { duration: ZD.close, easing: 'cubic-bezier(.65,0,.35,1)' }); a.onfinish = a.oncancel = () => w.remove(); }
+  const a = w.animate(zmKFOut(m, v), { duration: ZD.close, easing: 'cubic-bezier(.65,0,.35,1)' }); a.onfinish = a.oncancel = () => w.remove(); }
 ['dlg', 'cdlg'].forEach(id => { const d = document.getElementById(id); if (!d) return; const so = d.showModal.bind(d), co = d.close.bind(d);
   d.showModal = () => { so(); zmIn(d); };
   d.close = v => { if (d.open) zmOut(d); co(v); }; });
