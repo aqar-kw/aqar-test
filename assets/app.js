@@ -2836,13 +2836,18 @@ const zmRect = () => { const e = ZM.el; if (e && e.isConnected && e.offsetParent
 // 0.13.2: لا نتبع إعداد «تقليل الحركة» في ويندوز/الجوال، فالمستخدم طلب الحركة صراحة وكانت تختفي عنده
 const zmOff = () => false;
 document.addEventListener('pointerdown', e => { const t = e.target.closest && e.target.closest('button,a,label.btn,.ucard,tr.click,[data-act]'); if (t && !t.closest('dialog,#drawer')) { ZM.el = t; ZM.r = t.getBoundingClientRect(); } }, true);
-function zmVec(box) { const o = zmRect(); if (!o) return null; const b = box.getBoundingClientRect(); return { dx: (o.left + o.width / 2) - (b.left + b.width / 2), dy: (o.top + o.height / 2) - (b.top + b.height / 2), s: Math.max(.08, Math.min(.4, o.width / b.width)) }; }
+// 0.13.3 (طلب المستخدم): حركة «تمدد من الزر» بدل الزوم: مستطيل بحجم الزر يتمدد حتى يصير النافذة ثم يظهر محتواها، وعند الإغلاق ينكمش راجعاً للزر
+const ZD = { open: 450, close: 380 };
+function zmVec(box) { const o = zmRect(); if (!o) return null; const b = box.getBoundingClientRect(); if (!b.width || !b.height) return null;
+  return { dx: (o.left + o.width / 2) - (b.left + b.width / 2), dy: (o.top + o.height / 2) - (b.top + b.height / 2), sx: Math.max(.02, o.width / b.width), sy: Math.max(.02, o.height / b.height) }; }
+const zmT = v => `translate(${v.dx}px,${v.dy}px) scale(${v.sx},${v.sy})`;
 function zmIn(box) { if (zmOff() || !box.animate) return; const v = zmVec(box); if (!v) return;
-  box.animate([{ transform: `translate(${v.dx}px,${v.dy}px) scale(${v.s})`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
+  box.animate([{ transform: zmT(v), borderRadius: '6px' }, { transform: 'none', borderRadius: '10px' }], { duration: ZD.open, easing: 'cubic-bezier(.65,0,.35,1)' });
+  [...box.children].forEach(c => c.animate([{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], { duration: ZD.open + 120, easing: 'ease-out' })); }
 function zmOut(box) { if (zmOff() || !box.animate || !box.offsetParent && box.tagName !== 'DIALOG') return; const v = zmVec(box); if (!v) return; const r = box.getBoundingClientRect(); if (!r.width) return;
-  const w = document.createElement('div'); w.className = 'zm-ghost'; w.style.cssText = `position:fixed;top:${r.top}px;left:${r.left}px;width:${r.width}px;height:${r.height}px;z-index:2000;pointer-events:none;border-radius:10px;background:var(--card);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.2)`;
+  const w = document.createElement('div'); w.className = 'zm-ghost'; w.style.cssText = `position:fixed;top:${r.top}px;left:${r.left}px;width:${r.width}px;height:${r.height}px;z-index:2000;pointer-events:none;border-radius:10px;background:var(--card);border:2px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.2)`;
   document.body.appendChild(w);
-  const a = w.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${v.dx}px,${v.dy}px) scale(${v.s})`, opacity: 0 }], { duration: 250, easing: 'cubic-bezier(.4,0,1,1)' }); a.onfinish = a.oncancel = () => w.remove(); }
+  const a = w.animate([{ transform: 'none', opacity: 1 }, { transform: zmT(v), opacity: 1, offset: .85 }, { transform: zmT(v), opacity: 0 }], { duration: ZD.close, easing: 'cubic-bezier(.65,0,.35,1)' }); a.onfinish = a.oncancel = () => w.remove(); }
 ['dlg', 'cdlg'].forEach(id => { const d = document.getElementById(id); if (!d) return; const so = d.showModal.bind(d), co = d.close.bind(d);
   d.showModal = () => { so(); zmIn(d); };
   d.close = v => { if (d.open) zmOut(d); co(v); }; });
