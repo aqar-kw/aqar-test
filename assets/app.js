@@ -575,7 +575,7 @@ const canVoid = x => isOwner() || String(x.at || x.date).slice(0, 10) === today(
 
 const propOpts = () => L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(p => ({ v: p.id, t: p.name }));
 const unitOpts = pid => L('units').filter(u => (!pid || u.propId === pid) && rentable(u)).sort((a, b) => unitLabel(a).localeCompare(unitLabel(b), 'ar', { numeric: true })).map(u => ({ v: u.id, t: unitLabel(u) + (u.split ? ' (مقسمة: كاملة)' : '') }));
-const tenOpts = () => L('tenants').sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(t => ({ v: t.id, t: t.name }));
+const tenOpts = (f = () => 1) => L('tenants').filter(f).sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(t => ({ v: t.id, t: t.name + (t.phone ? ' · ' + t.phone : '') }));
 
 function editTenant(id) {
   const o = S.tenants[id] || {};
@@ -726,7 +726,7 @@ function editBooking(id, preset = {}) {
   if (!o0 && o.amount == null) { const px = bkPrice(u0, o.start, o.out, per); if (px.amt) o.amount = px.amt; }
   const fields = [
     { k: 'unitId', label: 'الوحدة', type: 'select', opts: uo, blank: '- اختر الوحدة -', req: 1, full: 1 },
-    ...(o0 ? [] : [{ k: 'tenantId', label: 'الضيف', type: 'select', opts: tenOpts(), blank: '- ضيف جديد (اكتب اسمه بالأسفل) -', full: 1 }, { k: 'newName', label: 'اسم الضيف الجديد' }, { k: 'newPhone', label: 'هاتفه', type: 'tel' }, { k: 'newCivil', label: 'الرقم المدني (اختياري)' }]),
+    ...(o0 ? [] : [{ k: 'tenantId', label: 'الضيف', type: 'select', opts: tenOpts(t => t.guest || t.id === preset.tenantId), blank: '- ضيف جديد (اكتب اسمه بالأسفل) -', full: 1 }, { k: 'newName', label: 'اسم الضيف الجديد' }, { k: 'newPhone', label: 'هاتفه', type: 'tel' }, { k: 'newCivil', label: 'الرقم المدني (اختياري)' }]),
     { k: 'per', label: 'نوع الإيجار', type: 'select', opts: o0 ? PER_OPTS.filter(x => SHORT[x.v]) : PER_OPTS }, { k: 'start', label: 'يوم الدخول', type: 'date', req: 1 }, { k: 'out', label: 'يوم الخروج', type: 'date', req: 1 },
     { k: 'inT', label: 'ساعة الدخول', type: 'time' }, { k: 'outT', label: 'ساعة الخروج', type: 'time' },
     { k: '_px', type: 'sep', id: 'bkPx', label: pxTxt(u0, bkPrice(u0, o.start, o.out, per), per) },
@@ -759,6 +759,7 @@ function editBooking(id, preset = {}) {
         onOk: () => {
           closeForm();
           let tid = o0 ? o0.tenantId : v.tenantId;
+          if (!tid) { const ph = v.newPhone.replace(/\D/g, '').slice(-8), same = ph.length > 6 && L('tenants').find(t => String(t.phone || '').replace(/\D/g, '').slice(-8) === ph); if (same) tid = same.id; }
           if (!tid) { const t = { id: uid(), name: v.newName, phone: v.newPhone || '', civil: v.newCivil || '', kind: 'فرد', guest: 1, created: stamp() }; S.tenants[t.id] = t; tid = t.id; }
           const l = { ...(o0 || {}), id: nid, unitId: v.unitId, tenantId: tid, start: v.start, end, rent: v.amount, deposit: v.deposit || '', notes: v.notes || '', bk: { ...((o0 || {}).bk || {}), per: v.per === 'w' ? 'w' : 'd', inT: v.inT, outT: v.outT }, no: (o0 && o0.no) || bkNo(), ...(o0 ? {} : { created: stamp() }) };
           S.leases[l.id] = l;
