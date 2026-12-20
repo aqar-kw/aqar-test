@@ -1371,6 +1371,8 @@ async function doLogin() {
   try { await afterLogin(data.user); } catch (e) { authBusy(false); authErr('تعذّر تحميل حسابك، حاول مرة أخرى'); }
 }
 async function googleLogin() {
+  // 0.13.10: قبل الانتقال نتأكد أن مزوّد Google مفعّل في Supabase، وإلا رسالة واضحة بدل صفحة خطأ خارج النظام
+  try { const r = await fetch(CFG.supabase.url + '/auth/v1/settings', { headers: { apikey: CFG.supabase.anonKey } }); const j = await r.json(); if (j && j.external && j.external.google === false) { authErr('الدخول بحساب Google لم يُفعَّل بعد. ادخل بالجوال الآن'); return; } } catch (e) { }
   saveRem();
   const { error } = await SB.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } });
   if (error) authErr('تعذّر فتح الدخول بحساب Google');
