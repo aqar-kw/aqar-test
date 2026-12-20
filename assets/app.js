@@ -2835,7 +2835,7 @@ const ZM = { el: null, r: null };
 const zmRect = () => { const e = ZM.el; if (e && e.isConnected && e.offsetParent) { const r = e.getBoundingClientRect(); if (r.width) return r; } return ZM.r; };
 // 0.13.2: لا نتبع إعداد «تقليل الحركة» في ويندوز/الجوال، فالمستخدم طلب الحركة صراحة وكانت تختفي عنده
 const zmOff = () => false;
-document.addEventListener('pointerdown', e => { const t = e.target.closest && e.target.closest('button,a,label.btn,.ucard,tr.click,[data-act]'); if (t && !t.closest('dialog,#drawer')) { ZM.el = t; ZM.r = t.getBoundingClientRect(); } }, true);
+document.addEventListener('pointerdown', e => { const t = e.target.closest && e.target.closest('button,a,label.btn,.ucard,tr.click,[data-act]'); if (t && !t.closest('dialog,#drawer')) { ZM.el = t; ZM.r = t.getBoundingClientRect(); ZM.t = Date.now(); } }, true);
 // 0.13.4 (طلب المستخدم): ثلاث حركات حسب مكان الزر: الشريط السفلي = انزلاق مع ارتداد، بطاقات الوحدات والعقارات وصفوف الجداول والتقويم = قلب، باقي الأزرار = تمدد من الزر
 const ZD = { open: 450, close: 380 };
 const zmMode = () => { const e = ZM.el; if (!e || !e.closest) return 'grow'; if (e.closest('#foot,#mActs,#mtabs,#msheet')) return 'slide'; if (e.closest('.ucard')) return 'grow'; if (e.closest('.pcard,.bcards,tr.click,tr,.lrow,.urow,.mrow,[class^="cal-"],[class*=" cal-"],[class^="cm-"]')) return 'flip'; return 'grow'; };
@@ -3550,8 +3550,13 @@ function route() {
   if (/^t-[a-z0-9-]+$/.test(h) && ten(h.slice(2))) { view = 'tenant'; tenSel = h.slice(2); propSel = null; }
   else if (/^p-[a-z0-9-]+$/.test(h)) { if (propSel !== h.slice(2)) { pTab = 'floors'; fEdit = false; uFilter = 'all'; flSel = ''; } view = 'prop'; propSel = h.slice(2); }
   else { view = VIEWS[h] && !['prop', 'login', 'admin', 'clients', 'tenant'].includes(h) ? h : 'home'; propSel = null; }
-  closeDrawer(); render(); scrollTo(0, 0);
+  closeDrawer(); render(); scrollTo(0, 0); pgAnim();
 }
+// 0.13.8 (طلب المستخدم): الأزرار التي تفتح صفحات لها حركة: الصفحة الجديدة تتكشف تمدداً من مستطيل الزر المضغوط حتى تملأ مكانها
+function pgAnim() { const m = $('#main'), o = ZM.r; if (!m || !m.animate || !o || !ZM.t || Date.now() - ZM.t > 1500 || zmOff()) return; ZM.t = 0;
+  const r = m.getBoundingClientRect(); if (!r.width || !r.height) return; const cl = (x, mx) => Math.max(0, Math.min(mx, x));
+  const t = cl(o.top - r.top, r.height - 40), b = cl(r.bottom - o.bottom, r.height - t - 40), l = cl(o.left - r.left, r.width - 40), rt = cl(r.right - o.right, r.width - l - 40);
+  m.animate([{ clipPath: `inset(${t}px ${rt}px ${b}px ${l}px round 8px)`, opacity: .6 }, { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 }], { duration: 450, easing: 'cubic-bezier(.65,0,.35,1)' }); }
 addEventListener('hashchange', route);
 function setBind(path, v) { const ks = path.split('.'); let o = addS; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks[ks.length - 1]] = v; }
 function go(v) { if (location.hash === '#' + v) route(); else location.hash = v; }
