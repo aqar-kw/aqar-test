@@ -2852,7 +2852,7 @@ const zmKFOut = (m, v) => m === 'slide' ? [{ transform: 'none', opacity: 1 }, { 
 function zmIn(box) { if (zmOff() || !box.animate) return; const v = zmVec(box); if (!v) return; const m = zmMode(); box.dataset.zm = m;
   box.animate(zmKF(m, v), { duration: m === 'slide' ? ZD.open + 100 : ZD.open, easing: m === 'grow' ? 'cubic-bezier(.65,0,.35,1)' : 'cubic-bezier(.2,.8,.2,1)' });
   if (m === 'grow') [...box.children].forEach(c => c.animate([{ opacity: 0 }, { opacity: 0, offset: .6 }, { opacity: 1 }], { duration: ZD.open + 120, easing: 'ease-out' })); }
-function zmOut(box) { if (zmOff() || !box.animate || !box.offsetParent && box.tagName !== 'DIALOG') return; const v = zmVec(box); if (!v) return; const r = box.getBoundingClientRect(); if (!r.width) return; const m = box.dataset.zm || 'grow';
+function zmOut(box) { if (zmOff() || !box.animate || box.hidden) return; const v = zmVec(box); if (!v) return; const r = box.getBoundingClientRect(); if (!r.width) return; const m = box.dataset.zm || 'grow';
   const w = document.createElement('div'); w.className = 'zm-ghost'; w.style.cssText = `position:fixed;top:${r.top}px;left:${r.left}px;width:${r.width}px;height:${r.height}px;z-index:2000;pointer-events:none;border-radius:10px;background:var(--card);border:2px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.2)`;
   document.body.appendChild(w);
   const a = w.animate(zmKFOut(m, v), { duration: ZD.close, easing: 'cubic-bezier(.65,0,.35,1)' }); a.onfinish = a.oncancel = () => w.remove(); }
