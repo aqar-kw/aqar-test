@@ -412,8 +412,8 @@ function field(f, val) {
 }
 // draft: مفتاح المسودة؛ ما يُكتب ولم يُحفظ يعود عند فتح النموذج نفسه (كالصرف)
 const DRK = k => LS + '-draft-' + k;
-function openForm({ title, fields, values = {}, onSave, onDelete, saveText = 'حفظ', deleteText = 'حذف', draft }) {
-  formState = { fields, onSave, onDelete, armed: false, draft };
+function openForm({ title, fields, values = {}, onSave, onDelete, saveText = 'حفظ', deleteText = 'حذف', draft, extra }) {
+  formState = { fields, onSave, onDelete, armed: false, draft, extra };
   let dr = null; if (draft) { try { dr = JSON.parse(localStorage.getItem(DRK(draft)) || 'null'); } catch (e) {} if (dr) values = { ...values, ...dr }; }
   const g = [], wide = fields.filter(f => f.type !== 'sep' && f.k[0] !== '_').length > 6;
   for (let i = 0; i < fields.length; i++) {
@@ -424,7 +424,7 @@ function openForm({ title, fields, values = {}, onSave, onDelete, saveText = 'ح
     else { const nx = fields[i + 1]; if (nx && !nx.full && nx.type !== 'textarea' && nx.type !== 'sep') { g.push(`<div class="two">${field(f, values[f.k])}${field(nx, values[nx.k])}</div>`); i++; } else g.push(field(f, values[f.k])); }
   }
   // العنوان ثابت أعلى النافذة والأزرار ثابتة أسفلها وظاهرة دائماً، والخانات وحدها تتحرك بينهما
-  $('#frm').innerHTML = `<h3>${esc(title)}</h3><div class="f-body${wide ? ' f-grid' : ''}">${dr ? '<div class="drft f-full">استُرجع ما كتبته سابقاً ولم تحفظه. <button type="button" class="btn sm alt" data-fact="nodraft">مسح المسودة</button></div>' : ''}${g.join('')}<div class="err f-full" id="ferr"></div></div><div class="ffoot"><div class="acts"><button type="submit" class="btn">${esc(saveText)}</button><button type="button" class="btn alt" data-fact="close">إلغاء</button></div>${onDelete ? `<button type="button" class="btn del" data-fact="del">${esc(deleteText)}</button>` : ''}</div>`;
+  $('#frm').innerHTML = `<h3>${esc(title)}</h3><div class="f-body${wide ? ' f-grid' : ''}">${dr ? '<div class="drft f-full">استُرجع ما كتبته سابقاً ولم تحفظه. <button type="button" class="btn sm alt" data-fact="nodraft">مسح المسودة</button></div>' : ''}${g.join('')}<div class="err f-full" id="ferr"></div></div><div class="ffoot"><div class="acts"><button type="submit" class="btn">${esc(saveText)}</button><button type="button" class="btn alt" data-fact="close">إلغاء</button>${extra ? `<button type="button" class="btn alt" data-fact="extra">${esc(extra.text)}</button>` : ''}</div>${onDelete ? `<button type="button" class="btn del" data-fact="del">${esc(deleteText)}</button>` : ''}</div>`;
   $('#dlg').classList.toggle('f-wide', wide); $('#dlg').showModal();
   const first = $('#frm').querySelector('input,select,textarea'); if (first) first.focus();
 }
@@ -449,6 +449,7 @@ $('#frm').addEventListener('input', () => { if (!formState || !formState.draft) 
 $('#frm').addEventListener('click', e => {
   const a = e.target.closest('[data-fact]'); if (!a) return;
   if (a.dataset.fact === 'close') { $('#dlg').close(); formState = null; }
+  if (a.dataset.fact === 'extra' && formState && formState.extra) { const fn = formState.extra.fn; $('#dlg').close(); formState = null; fn(); }
   if (a.dataset.fact === 'addrow') { const w = a.closest('.f-rows'), n = w.querySelector('template').content.cloneNode(true); w.querySelector('.rws').appendChild(n); const r = w.querySelector('.rws').lastElementChild; r.querySelector('select,input')?.focus(); $('#frm').dispatchEvent(new Event('input')); }
   if (a.dataset.fact === 'delrow') { const ws = a.closest('.rws'); if (ws.children.length > 1) a.closest('.rw').remove(); else a.closest('.rw').querySelectorAll('input').forEach(x => x.value = ''); $('#frm').dispatchEvent(new Event('input')); }
   if (a.dataset.fact === 'nodraft') { const d = formState && formState.draft; if (d) try { localStorage.removeItem(DRK(d)); } catch (x) {} a.closest('.drft').textContent = 'مُسحت المسودة، وتبقى الخانات كما هي حتى تغلق النموذج.'; }
@@ -617,7 +618,7 @@ function editTxn(id, preset = {}) {
       else { if (kind === 'in') return 'اختر الوحدة لسند القبض'; if (!r.propId) return 'اختر الوحدة أو العقار'; r.leaseId = ''; r.tenantId = ''; }
       confirmOp({ op: kind, rows: [['التصنيف', r.cat], ['العقار', prop(r.propId)?.name], ['الوحدة', r.unitId ? unit(r.unitId)?.no : 'على العقار كله'], [kind === 'in' ? 'المستأجر' : 'المستفيد', kind === 'in' ? (ten(r.tenantId)?.name || 'بلا عقد') : r.payee], ['التاريخ', r.date], ['طريقة الدفع', r.method], ['البيان', r.note]],
         amount: r.amount, okText: kind === 'in' ? 'تأكيد القبض' : 'تأكيد الصرف',
-        onOk: () => { closeForm(); Object.assign(r, stamp()); r.no = nextNo(kind); save('txns', r); toast((kind === 'in' ? 'تم تسجيل سند القبض ' : 'تم تسجيل سند الصرف ') + r.no); if (kind === 'in') showReceipt(r.id); } });
+        onOk: () => { closeForm(); Object.assign(r, stamp()); r.no = nextNo(kind); save('txns', r); toast((kind === 'in' ? 'تم تسجيل سند القبض ' : 'تم تسجيل سند الصرف ') + r.no); showReceipt(r.id); } });
       return 'wait';
     } });
 }
@@ -625,7 +626,7 @@ function editTxn(id, preset = {}) {
 function txnInfo(id) {
   const x = S.txns[id]; if (!x) return;
   if (x.void) { toast('هذا السند ملغى: ' + x.void.reason); return; }
-  openForm({ title: (x.kind === 'in' ? 'سند قبض ' : 'سند صرف ') + x.no + ' · ' + kdc(x.amount) + ' · ' + x.date, values: x, saveText: 'حفظ', deleteText: 'إلغاء السند', fields: [
+  openForm({ title: (x.kind === 'in' ? 'سند قبض ' : 'سند صرف ') + x.no + ' · ' + kdc(x.amount) + ' · ' + x.date, values: x, saveText: 'حفظ', deleteText: 'إلغاء السند', extra: x.void ? null : { text: 'طباعة السند', fn: () => { closeDrawer(); showReceipt(id); } }, fields: [
     { k: 'method', label: 'طريقة الدفع', type: 'select', opts: METHODS }, { k: 'ref', label: 'رقم مرجعي / شيك' }, ...(x.kind === 'in' ? [{ k: 'manualNo', label: 'رقم الإيصال اليدوي' }] : []), { k: 'note', label: 'البيان', type: 'textarea' }],
     onSave: v => { save('txns', { ...x, ...v }); toast('تم حفظ البيانات'); },
     onDelete: () => { if (!canVoid(x)) return 'إلغاء السند بعد يوم تسجيله يحتاج صلاحية مالك النظام'; setTimeout(() => voidTxn(id), 0); } });
@@ -1656,12 +1657,30 @@ function rcptText(x) {
   const l = S.leases[x.leaseId], u = unit(x.unitId), t = ten(x.tenantId), rest = l ? arrears(l) : 0;
   return ['إيصال استلام إيجار', 'رقم السند: ' + x.no, 'التاريخ: ' + x.date, 'المستأجر: ' + (t?.name || ''), 'العقار / الوحدة: ' + unitLabel(u), 'المبلغ: ' + kdc(x.amount) + ' (' + x.method + ')' + '\n' + tafq(x.amount) + '', rest > 0.0005 ? 'المتبقي عليكم: ' + kdc(rest) : (rest < -0.0005 ? 'رصيد مقدّم لكم: ' + kdc(-rest) : 'لا يوجد مبلغ متبقٍ'), 'المستلم: ' + (x.by || ''), CFG.brandName || ''].join('\n');
 }
+// السند المطبوع (0.12.0): إيصال استلام إيجار، أو سند قبض عام، أو سند صرف، بقالب واحد ومقاس «الإيصالات والسندات» ورأس الصفحة وتذييلها
+function voucherDoc(x) {
+  const out = x.kind === 'out', l = !out && x.leaseId ? S.leases[x.leaseId] : null, u = unit(x.unitId), p = prop(x.propId), t = ten(x.tenantId), rent = !out && (x.cat || 'إيجار') === 'إيجار';
+  const f = (k, v, c) => v === '' || v == null ? '' : `<div><dt>${k}</dt><dd${c ? ` class="st c-${c}"` : ''}>${v}</dd></div>`;
+  const where = u ? esc(unitLabel(u)) : p ? esc(p.name) + ' (العقار كله)' : '';
+  const sz = prSize('rcpt'), rest = l ? arrears(l) : 0;
+  const facts = out
+    ? f('صرفنا إلى', esc(x.payee || '-')) + f('العقار / الوحدة', where) + f('البند', esc(x.cat || '')) + f('طريقة الدفع', esc(x.method || '')) + f('رقم مرجعي / شيك', x.ref ? esc(x.ref) : '') + f('البيان', x.note ? esc(x.note) : '') + f('حرّره', esc(x.by || ''))
+    : f('استلمنا من', esc(t?.name || x.payer || '-')) + f('العقار / الوحدة', where) + f('طريقة الدفع', esc(x.method || '')) + f('عن', esc(x.cat || 'إيجار') + (rent && l ? ' · الإيجار الشهري ' + kd(l.rent) : ''))
+      + (l && rent ? f('المتبقي بعد الدفع', rest > 0.0005 ? kdc(rest) : rest < -0.0005 ? 'رصيد مقدّم ' + kdc(-rest) : 'لا يوجد', rest > 0.0005 ? 'late' : 'ok') : '') + (x.ref ? f('رقم مرجعي / شيك', esc(x.ref)) : '') + (!rent && x.note ? f('البيان', esc(x.note)) : '') + f('المستلم', esc(x.by || ''));
+  const sign = out ? '<span>توقيع المستلم: ..................</span><span>المحاسب: ..................</span><span>المعتمد: ..................</span>' : '<span>توقيع المستلم: ............................</span><span>الختم</span>';
+  return `<div class="rcpt-wrap"><div class="stmt rcpt s-${sz.toLowerCase()}${isT(sz) ? ' s-th' : ''}${out ? ' r-out' : ''}">${docHead('rcpt')}<div class="head rcpt-hd"><div><h2>${out ? 'سند صرف' : rent ? 'إيصال استلام إيجار' : 'سند قبض'}</h2><div class="mute">رقم السند <b>${esc(x.no)}</b> · التاريخ ${esc(x.date)}</div>${headOrg('rcpt') ? `<div class="mute">${headOrg('rcpt')}</div>` : ''}</div>
+  <div class="rcpt-amt">${kdc(x.amount)}${tafqHtml(x.amount)}</div></div>
+  <dl class="facts">${facts}</dl>
+  <div class="rcpt-sign">${sign}</div>${docFoot('rcpt')}</div></div>`;
+}
 function qcReceipt(x) {
-  const l = S.leases[x.leaseId], u = unit(x.unitId), t = ten(x.tenantId), rest = l ? arrears(l) : 0;
-  const f = (k, v, c) => `<div><dt>${k}</dt><dd${c ? ` class="st c-${c}"` : ''}>${v}</dd></div>`;
+  const t = ten(x.tenantId), out = x.kind === 'out', nm = out ? 'سند الصرف' : 'سند القبض';
+  if (x.void) return `<div class="qc"><h1>${nm} ${esc(x.no)} ملغى</h1><p>${st('late', 'ملغى')} ${esc(x.void.reason)} · ${esc(x.void.by)}</p><button class="btn alt" data-act="${out ? 'addOut' : 'qcNew'}">${out ? 'سند صرف جديد' : 'تحصيل جديد'}</button></div>`;
+  if (out) return `<div class="qc"><div class="bar no-print"><div><h1>${nm} ${esc(x.no)}</h1><span class="mute">اطبع السند ووقّعه من المستلم، أو احفظه PDF من نافذة الطباعة.</span></div></div>
+  <div class="rmodes no-print"><section class="card pad"><div class="acts"><button type="button" class="btn" data-act="qcPrint" data-id="${esc(x.id)}">طباعة السند</button><button type="button" class="btn alt" data-act="addOut">سند صرف جديد</button></div>${x.printed ? `<p style="margin:6px 0 0">${st('ok', 'طُبع السند')}</p>` : ''}</section></div>
+  ${voucherDoc(x)}</div>`;
   const wa = 'https://wa.me/' + (t?.phone ? waNum(t.phone) : '') + '?text=' + encodeURIComponent(rcptText(x));
-  if (x.void) return `<div class="qc"><h1>السند ${esc(x.no)} ملغى</h1><p>${st('late', 'ملغى')} ${esc(x.void.reason)} · ${esc(x.void.by)}</p><button class="btn alt" data-act="qcNew">تحصيل جديد</button></div>`;
-  return `<div class="qc"><div class="bar no-print"><div><h1>تم تسجيل سند القبض ${esc(x.no)}</h1><span class="mute">اختر طريقة الإيصال: إيصال النظام، أو صورة الإيصال المكتوب باليد.</span></div></div>
+  return `<div class="qc"><div class="bar no-print"><div><h1>تم تسجيل ${nm} ${esc(x.no)}</h1><span class="mute">اختر طريقة الإيصال: إيصال النظام، أو صورة الإيصال المكتوب باليد.</span></div></div>
   <div class="rmodes no-print">
     <section class="card pad"><h2>إيصال النظام</h2><p class="mute">يُطبع أو يُرسل للمستأجر واتساب.</p><div class="acts"><button type="button" class="btn" data-act="qcPrint" data-id="${esc(x.id)}">طباعة الإيصال</button><a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${WA_ICON}إرسال واتساب</a></div>
     ${t?.phone ? '' : '<p class="mute" style="margin:6px 0 0">لا يوجد هاتف للمستأجر، سيطلب منك واتساب اختيار جهة الاتصال.</p>'}${x.printed ? `<p style="margin:6px 0 0">${st('ok', 'طُبع إيصال النظام')}</p>` : ''}</section>
@@ -1669,10 +1688,7 @@ function qcReceipt(x) {
     <div class="qc-part"><input id="rcptManNo" type="text" inputmode="numeric" placeholder="رقم الإيصال اليدوي" value="${esc(x.manualNo || '')}" aria-label="رقم الإيصال اليدوي"><label class="btn" for="rcptPhoto">${x.photo ? 'تغيير الصورة' : 'تصوير الإيصال'}</label><input id="rcptPhoto" type="file" accept="image/*" capture="environment" hidden data-id="${esc(x.id)}"></div>
     ${safeImg(x.photo) ? `<div class="rphoto"><img src="${esc(x.photo)}" alt="صورة الإيصال اليدوي">${st('ok', 'حُفظت صورة الإيصال' + (x.manualNo ? ' رقم ' + x.manualNo : ''))}</div>` : ''}</section>
   </div>
-  <div class="rcpt-wrap"><div class="stmt rcpt s-${prSize('rcpt').toLowerCase()}${isT(prSize('rcpt')) ? ' s-th' : ''}">${docHead('rcpt')}<div class="head rcpt-hd"><div><h2>إيصال استلام إيجار</h2><div class="mute">رقم السند <b>${esc(x.no)}</b> · التاريخ ${esc(x.date)}</div>${headOrg('rcpt') ? `<div class="mute">${headOrg('rcpt')}</div>` : ''}</div>
-  <div class="rcpt-amt">${kdc(x.amount)}${tafqHtml(x.amount)}</div></div>
-  <dl class="facts">${f('استلمنا من', esc(t?.name))}${f('العقار / الوحدة', esc(unitLabel(u)))}${f('طريقة الدفع', esc(x.method))}${f('عن', esc(x.cat || 'إيجار') + (l ? ' · الإيجار الشهري ' + kd(l.rent) : ''))}${f('المتبقي بعد الدفع', rest > 0.0005 ? kdc(rest) : rest < -0.0005 ? 'رصيد مقدّم ' + kdc(-rest) : 'لا يوجد', rest > 0.0005 ? 'late' : 'ok')}${f('المستلم', esc(x.by || ''))}</dl>
-  <div class="rcpt-sign"><span>توقيع المستلم: ............................</span><span>الختم</span></div>${docFoot('rcpt')}</div></div>
+  ${voucherDoc(x)}
   <div class="qc-acts no-print"><button type="button" class="btn alt" data-act="qcNew">تحصيل جديد</button></div></div>`;
 }
 // تصغير الصورة قبل حفظها (دالة واحدة لكل الصور: إيصال، ترويسة، شعار). type: 'image/jpeg' أو 'image/png' للشفافية
@@ -3407,7 +3423,10 @@ function seed() {
   });
   U.filter(u => u.maint === 'نعم').forEach(u => M.push({ id: uid(), propId: u.propId, unitId: u.id, title: 'تجديد ودهان قبل التأجير', cat: 'دهان', status: 'prog', block: 'نعم', vendor: 'مؤسسة مقاولات', date: m1 }));
   M.push({ id: uid(), propId: P[0].id, unitId: '', title: 'صيانة دورية للمصاعد', cat: 'مصاعد', status: 'open', block: 'لا', date: t });
-  M.push({ id: uid(), propId: P[1].id, unitId: U.find(u => u.propId === P[1].id && !u.maint).id, title: 'تسريب مياه في المطبخ', cat: 'سباكة', status: 'open', block: 'لا', date: t });
+  const lkU = U.find(u => u.propId === P[1].id && !u.maint);
+  M.push({ id: uid(), propId: P[1].id, unitId: lkU.id, title: 'تسريب مياه في المطبخ', cat: 'سباكة', status: 'open', block: 'لا', date: t });
+  // مثال سند صرف بوحدة ورقم شيك وبيان (0.11.8)
+  X.push({ id: uid(), no: 'ص-' + String(si++).padStart(4, '0'), kind: 'out', cat: 'صيانة', amount: 85.5, date: addD(t, -3), method: 'شيك', propId: P[1].id, unitId: lkU.id, payee: 'مؤسسة الخليج للأدوات الصحية', ref: 'شيك 000123', note: 'إصلاح تسريب مياه المطبخ وتغيير خلاط', by: 'المحاسب' });
   [['props', P], ['units', U], ['tenants', T], ['leases', LS2], ['txns', X.filter(x => x.date <= t)], ['maint', M]].forEach(([c, arr]) => arr.forEach(o => { o.demo = 1; S[c][o.id] = o; }));
   if (!CLOUD) seedUsers(P); C = null; persist(); toast('تمت إضافة بيانات تجريبية: ' + U.length + ' وحدة'); go('home');
   // مثال رأس وتذييل للطباعة (0.11.0): لا يُكتب فوق إعدادات وضعها المستخدم
