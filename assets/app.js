@@ -125,7 +125,7 @@ function remove(col, id) { delete S[col][id]; C = null; persist(); render(); }
 /* المزامنة مع القاعدة: بيانات المنشأة في جدول records (منشأة + نوع السجل + رقمه + بياناته كما هي)، ونسخة منها في
  * هذا الجهاز للعرض الفوري وللعمل عند انقطاع الإنترنت. كل حفظ يقارن البيانات ببصمة آخر نسخة مؤكدة من القاعدة
  * (SY.snap) ويرسل الفرق وحده، فلا تحتاج أي شاشة تعديلاً: كل ما يمر عبر persist() يصل للقاعدة تلقائياً. */
-const SY0 = () => ({ on: false, org: '', snap: null, busy: false, ro: false, sup: false, at: 0, t: 0, rt: 0, netMsg: false, dirty: false });
+const SY0 = () => ({ on: false, org: '', snap: null, busy: false, ro: false, sup: false, at: 0, t: 0, rt: 0, pt: 0, netMsg: false, dirty: false, wg: 0, pulling: false, again: false, hw: '', full: 0 });
 let SY = SY0();
 const SNK = () => LS + '-snap', PREK = () => LS + '-pre';
 const hsh = str => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); } h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); return (h2 >>> 0).toString(36) + (h1 >>> 0).toString(36) + ':' + str.length; };
@@ -145,7 +145,7 @@ async function syFlush() {
   if (!SY.on || SY.busy) return;
   const ops = syDiff(); if (!ops.length) return true;
   if (SY.ro) { toast(SY.sup ? 'إذن الدعم «اطلاع فقط»: لا يُحفظ أي تعديل' : 'صلاحيتك «مشاهد»: لا يُحفظ أي تعديل', 'err'); await syPull(true).catch(() => {}); return false; }
-  SY.busy = true; const org = SY.org; let ok = false;
+  SY.busy = true; SY.wg++; const org = SY.org; let ok = false;
   try {
     const ups = ops.filter(o => !o.del), dels = ops.filter(o => o.del);
     for (let i = 0; i < ups.length; i += 150) {
@@ -170,30 +170,57 @@ async function syFlush() {
   if (ok && syDiff().length) syKick();
   return ok;
 }
-// تحميل بيانات المنشأة من القاعدة. التعديلات التي لم تُرسل بعد تبقى فوقها وتُرسل (إلا مع discard)
-async function syPull(discard) {
+// تحميل بيانات المنشأة من القاعدة. التعديلات التي لم تُرسل بعد تبقى فوقها وتُرسل (إلا مع discard).
+// 0.12.1: إذا أُرسل حفظ إلى القاعدة أثناء التحميل فالنسخة المحمَّلة قد تكون أقدم منه، فلا تُطبَّق ويُعاد التحميل
+// (كان العقار الجديد يختفي من الشاشة حتى التحديث التالي). والتحديث الدوري يجلب ما تغيّر فقط (inc)،
+// مع تحميل كامل كل 5 دقائق ليظهر ما حذفه جهاز آخر.
+const SY_FULL = 300000, SY_LAG = 60000, tms = v => Date.parse(String(v).replace(/(\.\d{3})\d+/, '$1')) || 0;
+async function syPull(discard, inc, tries = 0) {
   if (!SY.on) return false;
-  const org = SY.org, rows = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await SB.from('records').select('col,id,data').eq('org_id', org).order('col').order('id').range(from, from + 999);
-    if (error) throw error; rows.push(...data); if (data.length < 1000) break;
-  }
+  if (SY.pulling) { SY.again = discard ? 'd' : SY.again || true; return false; }
+  if (inc && (!SY.hw || Date.now() - SY.full > SY_FULL)) inc = false;
+  const org = SY.org, g0 = SY.wg, rows = [];
+  SY.pulling = true; SY.again = false;
+  try {
+    const since = inc ? new Date(tms(SY.hw) - SY_LAG).toISOString() : '';
+    for (let from = 0; ; from += 1000) {
+      let q = SB.from('records').select('col,id,data,updated_at').eq('org_id', org);
+      q = inc ? q.gte('updated_at', since).order('updated_at').order('col').order('id') : q.order('col').order('id');
+      const { data, error } = await q.range(from, from + 999);
+      if (error) throw error; rows.push(...data); if (data.length < 1000) break;
+    }
+  } finally { SY.pulling = false; }
   if (SY.org !== org || !SY.on) return false;
-  const pend = discard || SY.busy ? [] : syDiff(), N = {}, sn = {};
-  COLS.forEach(c => { N[c] = {}; sn[c] = {}; });
-  rows.forEach(r => { if (N[r.col]) { N[r.col][r.id] = r.data; sn[r.col][r.id] = hsh(JSON.stringify(r.data)); } });
-  pend.forEach(o => { if (o.del) delete N[o.c][o.id]; else N[o.c][o.id] = o.d; });
+  // حفظ أُرسل أثناء التحميل (أو ما زال يُرسل): النسخة المحمَّلة لا تُطبَّق، ويُعاد التحميل بعد انتهائه
+  if (SY.wg !== g0 || SY.busy) {
+    if (tries < 3) { clearTimeout(SY.pt); SY.pt = setTimeout(() => syPull(discard, inc, tries + 1).catch(() => {}), SY.busy ? 800 : 50); }
+    return false;
+  }
+  const pend = discard ? [] : syDiff(), pk = new Set(pend.map(o => o.c + '|' + o.id));
+  let hw = SY.hw || '';
+  rows.forEach(r => { if (r.updated_at && (!hw || tms(r.updated_at) > tms(hw))) hw = r.updated_at; });
   const before = SY.at ? JSON.stringify(S) : '';
-  COLS.forEach(c => S[c] = N[c]); SY.snap = sn; SY.at = Date.now(); C = null; snapSave();
+  if (inc) {
+    // ما تغيّر فقط: يُدمج فوق البيانات الحالية، والسجل المعدَّل هنا ولم يُرسل بعد يبقى كما هو
+    rows.forEach(r => { if (!S[r.col] || pk.has(r.col + '|' + r.id)) return; S[r.col][r.id] = r.data; SY.snap[r.col][r.id] = hsh(JSON.stringify(r.data)); });
+  } else {
+    const N = {}, sn = {};
+    COLS.forEach(c => { N[c] = {}; sn[c] = {}; });
+    rows.forEach(r => { if (N[r.col]) { N[r.col][r.id] = r.data; sn[r.col][r.id] = hsh(JSON.stringify(r.data)); } });
+    pend.forEach(o => { if (o.del) delete N[o.c][o.id]; else N[o.c][o.id] = o.d; });
+    COLS.forEach(c => S[c] = N[c]); SY.snap = sn; SY.full = Date.now();
+  }
+  SY.hw = hw; SY.at = Date.now(); C = null; snapSave();
   try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {}
   if (!DB_OK) { DB_OK = true; if (me()) renderBars(); }
   if (JSON.stringify(S) !== before) { if (formOpen()) SY.dirty = true; else if (me() && view !== 'login') render(); }
   if (pend.length) syKick();
+  if (SY.again) { const d = SY.again === 'd'; SY.again = false; setTimeout(() => syPull(d, !d).catch(() => {}), 50); }
   return true;
 }
 // بدء المزامنة لمنشأة: البيانات المحفوظة في المتصفح قبل النقل لا تختلط بالقاعدة، بل تُحفظ جانباً حتى يرفعها المدير بزر
 async function syStart(o, opt = {}) {
-  clearTimeout(SY.t); clearTimeout(SY.rt);
+  clearTimeout(SY.t); clearTimeout(SY.rt); clearTimeout(SY.pt);
   SY = { ...SY0(), org: o.id, ro: !!opt.ro, sup: !!opt.sup };
   try { SY.snap = JSON.parse(localStorage.getItem(SNK()) || 'null'); } catch (e) {}
   if (!SY.snap) {
@@ -204,10 +231,10 @@ async function syStart(o, opt = {}) {
   SY.on = true;
   try { await syPull(); return true; } catch (e) { if (DB_OK) { DB_OK = false; if (me()) renderBars(); } toast('تعذّر تحميل البيانات من القاعدة، تُعرض آخر نسخة على هذا الجهاز', 'info'); return false; }
 }
-function syStop() { clearTimeout(SY.t); clearTimeout(SY.rt); SY = SY0(); }
+function syStop() { clearTimeout(SY.t); clearTimeout(SY.rt); clearTimeout(SY.pt); SY = SY0(); }
 // تحديث تلقائي عند الرجوع للصفحة وكل دقيقة: يرى كل جهاز ما سجله الآخرون
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && SY.on && !SY.busy && Date.now() - SY.at > 20000) syPull().catch(() => {}); });
-setInterval(() => { if (SY.on && !SY.busy && document.visibilityState === 'visible' && !formOpen() && Date.now() - SY.at > 60000) { netSilent = true; syPull().catch(() => {}).finally(() => { netSilent = false; }); } if (SY.dirty && !formOpen()) { SY.dirty = false; render(); } }, 15000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && SY.on && !SY.busy && Date.now() - SY.at > 20000) syPull(false, true).catch(() => {}); });
+setInterval(() => { if (SY.on && !SY.busy && document.visibilityState === 'visible' && !formOpen() && Date.now() - SY.at > 60000) { netSilent = true; syPull(false, true).catch(() => {}).finally(() => { netSilent = false; }); } if (SY.dirty && !formOpen()) { SY.dirty = false; render(); } }, 15000);
 // بيانات المتصفح قبل النقل (الإصدارات حتى 0.9.x): عددها ورفعها
 const preData = () => { if (!SY.on || SY.sup) return null; try { return JSON.parse(localStorage.getItem(PREK()) || 'null'); } catch (e) { return null; } };
 const preCount = d => d ? COLS.reduce((n, c) => n + Object.keys(d[c] || {}).length, 0) : 0;
