@@ -2833,15 +2833,16 @@ function openDrawer(html) { const was = !$('#drawer').hidden; $('#drawer').inner
 // حركة النوافذ (0.10.7، اقتراح المستخدم): النافذة تكبر من الزر الذي فُتحت منه، وتصغر راجعة إليه عند الإغلاق
 const ZM = { el: null, r: null };
 const zmRect = () => { const e = ZM.el; if (e && e.isConnected && e.offsetParent) { const r = e.getBoundingClientRect(); if (r.width) return r; } return ZM.r; };
-const zmOff = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// 0.13.2: لا نتبع إعداد «تقليل الحركة» في ويندوز/الجوال، فالمستخدم طلب الحركة صراحة وكانت تختفي عنده
+const zmOff = () => false;
 document.addEventListener('pointerdown', e => { const t = e.target.closest && e.target.closest('button,a,label.btn,.ucard,tr.click,[data-act]'); if (t && !t.closest('dialog,#drawer')) { ZM.el = t; ZM.r = t.getBoundingClientRect(); } }, true);
 function zmVec(box) { const o = zmRect(); if (!o) return null; const b = box.getBoundingClientRect(); return { dx: (o.left + o.width / 2) - (b.left + b.width / 2), dy: (o.top + o.height / 2) - (b.top + b.height / 2), s: Math.max(.08, Math.min(.4, o.width / b.width)) }; }
 function zmIn(box) { if (zmOff() || !box.animate) return; const v = zmVec(box); if (!v) return;
-  box.animate([{ transform: `translate(${v.dx}px,${v.dy}px) scale(${v.s})`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 230, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
+  box.animate([{ transform: `translate(${v.dx}px,${v.dy}px) scale(${v.s})`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.2,.8,.2,1)' }); }
 function zmOut(box) { if (zmOff() || !box.animate || !box.offsetParent && box.tagName !== 'DIALOG') return; const v = zmVec(box); if (!v) return; const r = box.getBoundingClientRect(); if (!r.width) return;
   const w = document.createElement('div'); w.className = 'zm-ghost'; w.style.cssText = `position:fixed;top:${r.top}px;left:${r.left}px;width:${r.width}px;height:${r.height}px;z-index:2000;pointer-events:none;border-radius:10px;background:var(--card);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.2)`;
   document.body.appendChild(w);
-  const a = w.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${v.dx}px,${v.dy}px) scale(${v.s})`, opacity: 0 }], { duration: 200, easing: 'cubic-bezier(.4,0,1,1)' }); a.onfinish = a.oncancel = () => w.remove(); }
+  const a = w.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${v.dx}px,${v.dy}px) scale(${v.s})`, opacity: 0 }], { duration: 250, easing: 'cubic-bezier(.4,0,1,1)' }); a.onfinish = a.oncancel = () => w.remove(); }
 ['dlg', 'cdlg'].forEach(id => { const d = document.getElementById(id); if (!d) return; const so = d.showModal.bind(d), co = d.close.bind(d);
   d.showModal = () => { so(); zmIn(d); };
   d.close = v => { if (d.open) zmOut(d); co(v); }; });
