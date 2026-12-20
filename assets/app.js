@@ -2838,7 +2838,7 @@ const zmOff = () => false;
 document.addEventListener('pointerdown', e => { const t = e.target.closest && e.target.closest('button,a,label.btn,.ucard,tr.click,[data-act]'); if (t && !t.closest('dialog,#drawer')) { ZM.el = t; ZM.r = t.getBoundingClientRect(); } }, true);
 // 0.13.4 (طلب المستخدم): ثلاث حركات حسب مكان الزر: الشريط السفلي = انزلاق مع ارتداد، بطاقات الوحدات والعقارات وصفوف الجداول والتقويم = قلب، باقي الأزرار = تمدد من الزر
 const ZD = { open: 450, close: 380 };
-const zmMode = () => { const e = ZM.el; if (!e || !e.closest) return 'grow'; if (e.closest('#foot,#mActs,#mtabs,#msheet')) return 'slide'; if (e.closest('.ucard,.pcard,.bcards,tr.click,tr,.lrow,[class^="cal-"],[class*=" cal-"],[class^="cm-"]')) return 'flip'; return 'grow'; };
+const zmMode = () => { const e = ZM.el; if (!e || !e.closest) return 'grow'; if (e.closest('#foot,#mActs,#mtabs,#msheet')) return 'slide'; if (e.closest('.ucard,.pcard,.bcards,tr.click,tr,.lrow,.urow,.mrow,[class^="cal-"],[class*=" cal-"],[class^="cm-"]')) return 'flip'; return 'grow'; };
 function zmVec(box) { const o = zmRect(); if (!o) return null; const b = box.getBoundingClientRect(); if (!b.width || !b.height) return null;
   return { dx: (o.left + o.width / 2) - (b.left + b.width / 2), dy: (o.top + o.height / 2) - (b.top + b.height / 2), sx: Math.max(.02, o.width / b.width), sy: Math.max(.02, o.height / b.height) }; }
 const zmT = v => `translate(${v.dx}px,${v.dy}px) scale(${v.sx},${v.sy})`;
