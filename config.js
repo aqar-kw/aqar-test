@@ -5,7 +5,7 @@
  */
 window.APP_CONFIG = {
   // رقم الإصدار، يُحدَّث مع كل تحديث ويُسجَّل في CHANGELOG.md
-  version: '0.11.8',
+  version: '0.12.0',
   versionDate: '2026-12-20',
 
   // بيئة الموقع: 'test' لموقع التجربة، 'production' لموقع الإنتاج

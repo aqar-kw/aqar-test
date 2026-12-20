@@ -108,6 +108,8 @@ const PAYC = ['إيجار', 'مستحقات إضافية'];
 const OUTCATS = ['صيانة', 'كهرباء وماء', 'رواتب عمال', 'نظافة', 'عمولة', 'رد تأمين', 'مصروفات إدارية', 'أخرى'];
 const METHODS = ['نقداً', 'كي نت', 'تحويل بنكي', 'شيك', 'رابط دفع'];
 const MCATS = ['تكييف', 'كهرباء', 'سباكة', 'دهان', 'نجارة', 'مصاعد', 'نظافة', 'حريق وسلامة', 'أخرى'];
+// عدد العمارات أو الأدوار في وصف العقار؛ يُخفى للعقار ذي الصف الواحد (الشاليهات والجواخير والمخازن والورش)
+const flTxt = (p, s) => isCmp(p) ? s.blds + ' عمارات' : s.floors > 1 ? s.floors + ' أدوار' : '';
 const isCom = p => p && ['com', 'ind', 'craft'].includes(ptypeKey(p));
 const defUType = p => ptype(p).unit;
 
@@ -2132,12 +2134,12 @@ function vHome() {
   const cards = isInfo()
     ? `<div class="pcards">${stats.map(({ p, s }) => { const occ = s.n ? Math.round(s.rt / s.n * 100) : 0, cp = s.due ? Math.min(100, Math.round(s.col / s.due * 100)) : 0, pt = ptype(p);
         const segs = [['ok', s.ok], ['late', s.late], ['vac', s.vac], ['mnt', s.mnt], ['dsp', s.dsp]].filter(([k, v]) => k !== 'dsp' || v);
-        return `<a class="pcard" href="#p-${esc(p.id)}" style="--hc:${pt.color}"><div class="phead"><div style="display:flex;align-items:center;gap:10px">${svg(PI[pt.icon], 30)}<div><span class="pt">${esc(p.name)}</span><span class="ps">${esc([pt.t, p.area, isCmp(p) ? s.blds + ' عمارات' : s.floors + ' أدوار'].filter(Boolean).join(' · '))}</span></div></div><div class="pn"><b>${s.n}</b><small>${pt.units}</small></div></div>
+        return `<a class="pcard" href="#p-${esc(p.id)}" style="--hc:${pt.color}"><div class="phead"><div style="display:flex;align-items:center;gap:10px">${svg(PI[pt.icon], 30)}<div><span class="pt">${esc(p.name)}</span><span class="ps">${esc([pt.t, p.area, flTxt(p, s)].filter(Boolean).join(' · '))}</span></div></div><div class="pn"><b>${s.n}</b><small>${pt.units}</small></div></div>
         <div class="pbody"><div class="ring"><svg width="110" height="110" viewBox="0 0 110 110" role="img" aria-label="نسبة الإشغال ${occ}%"><circle cx="55" cy="55" r="46" fill="none" stroke="var(--line)" stroke-width="12"/><circle cx="55" cy="55" r="46" fill="none" stroke="var(--ok)" stroke-width="12" stroke-dasharray="${(C2 * occ / 100).toFixed(1)} ${C2.toFixed(1)}" transform="rotate(-90 55 55)"/></svg><div class="rt"><b>${occ}%</b><small>إشغال</small></div></div>
         <div class="pstats">${segs.map(([k, v]) => `<div>${st(k, { ok: 'مؤجرة', late: 'متأخرة', vac: 'شاغرة', mnt: 'صيانة', dsp: 'نزاع' }[k])}<b>${v}</b></div>`).join('')}</div></div>
         <div class="sbar">${segs.map(([k, v]) => `<span style="width:${s.n ? v / s.n * 100 : 0}%;background:var(--${k})"></span>`).join('')}</div>
         <div class="pcoll"><div class="row"><b>تحصيل إيجار الشهر</b><span class="mute">${kd0(s.col)} من ${kd0(s.due)} ${CUR}</span></div><div class="track"><span style="width:${cp}%"></span></div></div></a>`; }).join('')}</div>`
-    : tableBox(['العقار', 'النوع', 'الوحدات', 'مؤجرة', 'متأخرة', 'شاغرة', 'صيانة', 'المتأخرات', 'تحصيل الشهر'], stats.map(({ p, s }) => `<tr class="click" data-act="openProp" data-id="${esc(p.id)}"><td><b>${esc(p.name)}</b><div class="mute" style="font-size:var(--fs-hint)">${esc(p.area || '')} · ${isCmp(p) ? s.blds + ' عمارات' : s.floors + ' أدوار'}</div></td><td>${esc(ptype(p).t)}</td><td class="n"><b>${s.n}</b></td><td class="n">${st('ok', s.ok)}</td><td class="n">${st('late', s.late)}</td><td class="n">${st('vac', s.vac)}</td><td class="n">${st('mnt', s.mnt)}</td><td class="n">${kd(s.arr)}</td><td class="n">${kd0(s.col)} / ${kd0(s.due)} <span class="mute">(${s.due ? Math.round(s.col / s.due * 100) : 0}%)</span></td></tr>`).join(''));
+    : tableBox(['العقار', 'النوع', 'الوحدات', 'مؤجرة', 'متأخرة', 'شاغرة', 'صيانة', 'المتأخرات', 'تحصيل الشهر'], stats.map(({ p, s }) => `<tr class="click" data-act="openProp" data-id="${esc(p.id)}"><td><b>${esc(p.name)}</b><div class="mute" style="font-size:var(--fs-hint)">${esc([p.area, flTxt(p, s)].filter(Boolean).join(' · '))}</div></td><td>${esc(ptype(p).t)}</td><td class="n"><b>${s.n}</b></td><td class="n">${st('ok', s.ok)}</td><td class="n">${st('late', s.late)}</td><td class="n">${st('vac', s.vac)}</td><td class="n">${st('mnt', s.mnt)}</td><td class="n">${kd(s.arr)}</td><td class="n">${kd0(s.col)} / ${kd0(s.due)} <span class="mute">(${s.due ? Math.round(s.col / s.due * 100) : 0}%)</span></td></tr>`).join(''));
   const t = today();
   const late = L('leases').map(l => ({ l, a: arrears(l) })).filter(x => x.a > 0.0005).sort((a, b) => b.a - a.a).slice(0, 8);
   const ending = L('leases').filter(l => l.end && l.end >= t && l.end <= addD(t, 60)).sort((a, b) => a.end.localeCompare(b.end)).slice(0, 8);
@@ -2446,7 +2448,7 @@ function vProp() {
   if (!p) return emptyBox('هذا العقار غير موجود.', '<a class="btn" href="#home">الرئيسية</a>');
   const s = propStats(p);
   const T = { floors: tabFloors, leases: tabLeases, maint: tabMaint, acc: tabAcc, info: tabInfo };
-  return `<div class="bar"><div><h1>${esc(p.name)}</h1><div class="mute">${esc([ptype(p).t, addrLine(p), isCmp(p) ? s.blds + ' عمارات' : s.floors + ' أدوار', s.n + ' وحدة'].filter(Boolean).join(' · '))}</div></div>
+  return `<div class="bar"><div><h1>${esc(p.name)}</h1><div class="mute">${esc([ptype(p).t, addrLine(p), flTxt(p, s), s.n + ' وحدة'].filter(Boolean).join(' · '))}</div></div>
 </div>
   <div class="tabs pg-tabs" role="tablist">${TABS.map(([k, t]) => `<button role="tab" aria-selected="${pTab === k}" class="${pTab === k ? 'on' : ''}" data-act="tab" data-id="${k}">${t}</button>`).join('')}</div>
   ${(T[pTab] || tabFloors)(p, s)}`;
@@ -2809,7 +2811,7 @@ function vSettings() {
     <div class="xl-acts foot-acts">
       <div><button class="btn" data-act="export">حفظ نسخة احتياطية</button><small>ينزّل ملفاً فيه كل بياناتك (العقارات والوحدات والمستأجرين والعقود والحركات والصيانة). احفظه في مكان آمن.</small></div>
       <div><label class="btn alt" style="cursor:pointer" title="أو اسحب الملف وأفلته هنا">استرجاع نسخة احتياطية<input type="file" id="importFile" accept="application/json" hidden></label><small class="dz-h">أو اسحب الملف وأفلته هنا</small><small>يستبدل كل البيانات الحالية بما في ملف نسخة احتياطية حفظته سابقاً.</small></div>
-      ${isOwner() && demoOk() && !hasDemo() ? '<div><button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button><small>للتجربة فقط: عقاران بوحداتهما ومستأجرون وحركات وهمية، كلها معلَّمة كتجريبية فتُحذف وحدها لاحقاً.</small></div>' : ''}
+      ${isOwner() && demoOk() && !hasDemo() ? '<div><button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button><small>للتجربة فقط: مثال لكل نوع عقار (9 عقارات) بوحداتها ومستأجرين وعقود وحركات وهمية، كلها معلَّمة كتجريبية فتُحذف وحدها لاحقاً.</small></div>' : ''}
       ${isOwner() && hasDemo() ? '<div><button class="btn del" data-act="purgeDemo">حذف البيانات التجريبية</button><small>يحذف البيانات التجريبية وحدها، وما سُجل عليها من عقود وسندات وصيانة. بياناتك الحقيقية تبقى كما هي.</small></div>' : ''}
       ${isOwner() && !AU.sup ? `<div><button class="btn del" data-act="wipe">حذف كل البيانات</button><small>${CLOUD ? 'يحذف كل بيانات المنشأة من قاعدة البيانات ومن كل الأجهزة نهائياً.' : 'يحذف كل البيانات من هذا الجهاز نهائياً.'} احفظ نسخة احتياطية قبله.</small></div>` : ''}</div></section>
 `,
@@ -3368,11 +3370,12 @@ function purgeDemo() {
 // مستخدمان تجريبيان لاختبار التحصيل السريع: حارس للعمارة ومندوب للعقارين
 function seedUsers(P) {
   if (U.list.some(u => u.role === 'guard')) return;
-  U.list.push({ id: uid(), name: 'حارس عمارة السالمية', role: 'guard', phone: '', propIds: [P[1].id] }, { id: uid(), name: 'مندوب التحصيل', role: 'guard', phone: '', propIds: P.map(p => p.id) });
+  const cmp = P.find(p => p.ptype === 'cmp');
+  U.list.push({ id: uid(), name: 'حارس عمارة السالمية', role: 'guard', phone: '', propIds: [P[1].id] }, ...(cmp ? [{ id: uid(), name: 'حارس مجمع المهبولة', role: 'guard', phone: '', propIds: [cmp.id] }] : []), { id: uid(), name: 'مندوب التحصيل', role: 'guard', phone: '', propIds: P.map(p => p.id) });
   saveUsers();
 }
 
-/* ---------- بيانات تجريبية: برج تجاري 20×8 وعمارة سكنية 9×5 ---------- */
+/* ---------- بيانات تجريبية: مثال لكل نوع عقار (9 عقارات)، منها برج تجاري 20×8 وعمارة 9×5 بشقة مقسمة ---------- */
 function seed() {
   if (!demoOk()) { toast('البيانات التجريبية متاحة للمنشآت التجريبية فقط'); return; }
   if (hasDemo()) { toast('البيانات التجريبية موجودة بالفعل'); return; }
@@ -3394,22 +3397,54 @@ function seed() {
   // شاليهات (0.11.5): كل شاليه وحدة واحدة مهما كانت أدواره، والأدوار تفصيل (levels)، وكلها في صف «الشاليهات»
   P.push({ id: uid(), name: 'شاليهات الخيران', ptype: 'chalet', cat: 'شاليه', gov: 'الأحمدي', area: 'الخيران', block: '2', street: 'البحر', plot: '7', owner: '[اسم المالك]', num: { ...NUM0 } });
   [[1, 2, 950, 'بمسبح'], [2, 2, 950, 'بمسبح'], [3, 2, 900, ''], [4, 2, 900, ''], [5, 1, 600, ''], [6, 1, 600, '']].forEach(([n, lv, rt, ds]) => U.push({ id: uid(), propId: P[2].id, no: String(n), type: 'شاليه', floor: 'C', rent: rt, levels: lv, rooms: lv * 2, baths: lv + 1, ...(ds ? { desc: ds } : {}) }));
+  // مثال لكل نوع عقار (0.12.0): سكني، سكني تجاري، جواخير، مخازن، ورش حرفية، مجمع بثلاث عمارات
+  const addP = o => { P.push({ id: uid(), cat: PTYPES[o.ptype].t, owner: '[اسم المالك]', num: { ...NUM0 }, sharedParking: [], ...o }); return P[P.length - 1]; };
+  const uAdd = (p, floor, no, type, rent, x = {}) => { const u = { id: uid(), propId: p.id, no: String(no), type, floor, rent, ...x }; U.push(u); return u; };
+  const forceLate = new Set(), forceVac = new Set();
+  // 1. بيت سكني: كل دور وحدة، وملحق على السطح شاغر
+  const pH = addP({ name: 'بيت مشرف', ptype: 'res', gov: 'حولي', area: 'مشرف', block: '4', street: '12', avenue: '3', plot: '18', costs: { elec: 'tenant', water: 'tenant', ac: 'tenant', maint: 'owner', common: 'owner' } });
+  uAdd(pH, 'الأرضي', 'أ-01', 'دور', 650, { area: 300, rooms: 4, master: 2, halls: 2, baths: 4, kitchen: 'عادي', maid: 'نعم', ac: 'مركزي', furn: 'غير مفروشة' });
+  uAdd(pH, '1', '101', 'دور', 550, { area: 280, rooms: 4, master: 1, halls: 1, baths: 3, kitchen: 'عادي', maid: 'نعم', ac: 'مركزي', furn: 'غير مفروشة' });
+  uAdd(pH, '2', '201', 'دور', 550, { area: 280, rooms: 4, master: 1, halls: 1, baths: 3, kitchen: 'عادي', maid: 'نعم', ac: 'مركزي', furn: 'غير مفروشة' });
+  forceVac.add(uAdd(pH, 'R', 'ر-01', 'ملحق', 250, { area: 70, rooms: 1, halls: 1, baths: 1, kitchen: 'أمريكي (مفتوح)', ac: 'وحدات (سبليت)', furn: 'غير مفروشة' }).id);
+  // 2. سكني تجاري: محلات في الأرضي وشقق فوقها، وأحد المحلات متأخر
+  const pX = addP({ name: 'عمارة الفحيحيل', ptype: 'mix', gov: 'الأحمدي', area: 'الفحيحيل', block: '9', street: 'مكة', plot: '41' });
+  [['بقالة', 650, 'على الشارع'], ['صالون', 450, 'على الشارع'], ['صيدلية', 700, 'على الشارع'], ['مطعم', 600, 'داخلي']].forEach(([d, rt, loc], j) => { const u = uAdd(pX, 'الأرضي', 'أ-' + p2(j + 1), 'محل', rt, { desc: d, area: 45 + j * 10, front: 5, mezzIn: j === 3 ? 'نعم' : 'لا', wc: 'نعم', ac: 'وحدات (سبليت)', loc }); if (j === 1) forceLate.add(u.id); });
+  for (let f = 1; f <= 3; f++) for (let j = 1; j <= 4; j++) uAdd(pX, String(f), f * 100 + j, 'شقة', 230 + (j % 2) * 30, { rooms: 2 + (j % 2), area: 85 + (j % 2) * 20, baths: 2, ac: 'شباك' });
+  // 3. جواخير: كل جاخور وحدة بمساحته وسكن عماله
+  const pF = addP({ name: 'جواخير كبد', ptype: 'farm', gov: 'الجهراء', area: 'كبد', block: '1', street: 'الجواخير', plot: '33', num: { ...NUM0, s: 'seq', gnd: 'in' } });
+  for (let j = 1; j <= 6; j++) uAdd(pF, 'الأرضي', j, 'جاخور', 150 + (j % 3) * 50, { area: 1000 + (j % 3) * 250, rooms: 1 + (j % 2), baths: 1, labor: 'نعم' });
+  // 4. مخازن: شركات بعقود سنتين وشيكات
+  const pS = addP({ name: 'مخازن الري', ptype: 'ind', gov: 'العاصمة', area: 'الري', block: '2', street: '25', plot: '60', num: { ...NUM0, s: 'seq', gnd: 'in' }, costs: { elec: 'tenant', water: 'tenant', ac: 'tenant', maint: 'tenant', common: 'owner' } });
+  for (let j = 1; j <= 8; j++) uAdd(pS, 'الأرضي', j, 'مخزن', 1000 + (j % 4) * 250, { area: 300 + (j % 4) * 70, height: 8, truck: j % 3 ? 'نعم' : 'لا', power: j % 2 ? 'صناعي' : 'عادي', wc: 'نعم' });
+  // 5. ورش حرفية
+  const pW = addP({ name: 'ورش العارضية الحرفية', ptype: 'craft', gov: 'الفروانية', area: 'العارضية', block: '1', street: '7', plot: '22', num: { ...NUM0, s: 'seq', gnd: 'in' } });
+  ['نجارة', 'حدادة', 'تنجيد', 'ميكانيك', 'نجارة', 'ألمنيوم', 'تنجيد', 'كهرباء سيارات'].forEach((d, j) => uAdd(pW, 'الأرضي', j + 1, 'ورشة', 350 + (j % 4) * 50, { desc: d, area: 120 + (j % 3) * 30, height: 6, truck: 'لا', power: j % 2 ? 'صناعي' : 'عادي', wc: 'نعم' }));
+  // 6. مجمع بثلاث عمارات A B C، كل عمارة 4 أدوار × 4 شقق، ومواقف مشتركة خارج العقار
+  const blds = ['A', 'B', 'C'].map(name => ({ id: uid(), name }));
+  const pC = addP({ name: 'مجمع المهبولة السكني', ptype: 'cmp', gov: 'الأحمدي', area: 'المهبولة', block: '2', street: '100', plot: '5', blds, sharedParking: [{ loc: 'P', n: 40 }], costs: { elec: 'incl', water: 'incl', ac: 'incl', maint: 'owner', common: 'owner' } });
+  blds.forEach((b, bi) => { for (let f = 1; f <= 4; f++) for (let j = 1; j <= 4; j++) uAdd(pC, String(f), f * 100 + j, 'شقة', 200 + (j % 2) * 40 + bi * 10, { bld: b.id, rooms: 2 + (j % 2), area: 80 + (j % 2) * 25, baths: 2, ac: 'مركزي' }); });
   const FN = ['أحمد', 'محمد', 'خالد', 'فهد', 'يوسف', 'سالم', 'عبدالله', 'ناصر', 'مشعل', 'بدر', 'سارة', 'نورة', 'مريم', 'حسين', 'علي'], LN = ['العنزي', 'الشمري', 'المطيري', 'الرشيدي', 'الكندري', 'العجمي', 'الهاجري', 'الدوسري', 'الصباح', 'القحطاني'];
   const CO = ['شركة الريادة', 'مؤسسة النخبة', 'مكتب السلام للمحاماة', 'شركة الأفق', 'مكتب الخليج للاستشارات', 'شركة الإتقان', 'مجموعة البيان', 'شركة المدار', 'مكتب الدقة للمحاسبة', 'شركة الواحة'];
+  // أسماء وهمية لمستأجري المحلات والمخازن والورش، والغرض من العقد حسب نوع الوحدة
+  const CO2 = { 'محل': ['بقالة الفحيحيل المركزية', 'صالون اللمسة الذهبية', 'صيدلية الشفاء', 'مطعم البيت الشامي'],
+    'مخزن': ['شركة الخليج للتخزين', 'شركة النقل السريع', 'مؤسسة الأمانة للتجارة العامة', 'شركة البناء للمواد الإنشائية', 'شركة الوطنية للأغذية', 'مؤسسة الصفوة للأثاث', 'شركة المستقبل للإلكترونيات', 'شركة الساحل للتبريد'],
+    'ورشة': ['ورشة النجار الحديث', 'ورشة الحداد الماهر', 'ورشة تنجيد الأناقة', 'كراج الصيانة السريعة', 'ورشة الخشب الذهبي', 'ورشة ألمنيوم الخليج', 'ورشة تنجيد الراحة', 'ورشة كهرباء السيارات الحديثة'] }, coN = {};
+  const PURP = { 'محل': 'تجاري', 'مخزن': 'تخزين', 'ورشة': 'حرفي', 'جاخور': 'تربية مواشي', 'دور': 'سكن عائلي', 'ملحق': 'سكن' };
   const T = [], LS2 = [], X = [], M = []; let qi = 1, si = 1;
   U.forEach((u, i) => {
     if (u.pk || u.svc || u.split) return;
-    const x = rnd(); if (x < 0.1) return; // شاغرة
+    const x = rnd(); if (x < 0.1 || forceVac.has(u.id)) return; // شاغرة
     if (x < 0.12) { u.maint = 'نعم'; return; } // صيانة
-    const com = u.type === 'مكتب';
-    const tt = { id: uid(), name: com ? CO[i % CO.length] + (i >= CO.length ? ' ' + (Math.floor(i / CO.length) + 1) : '') : FN[i % FN.length] + ' ' + LN[(i * 7) % LN.length], kind: com ? 'شركة' : 'فرد', phone: '+965 ' + (50000000 + Math.floor(rnd() * 49999999)), civil: com ? '' : String(280000000000 + Math.floor(rnd() * 99999999)) };
+    const com = ['مكتب', 'محل', 'مخزن', 'ورشة'].includes(u.type), cn = CO2[u.type] && CO2[u.type][(coN[u.type] = (coN[u.type] ?? -1) + 1) % CO2[u.type].length];
+    const tt = { id: uid(), name: cn ? cn : com ? CO[i % CO.length] + (i >= CO.length ? ' ' + (Math.floor(i / CO.length) + 1) : '') : FN[i % FN.length] + ' ' + LN[(i * 7) % LN.length], kind: com ? 'شركة' : 'فرد', phone: '+965 ' + (50000000 + Math.floor(rnd() * 49999999)), civil: com ? '' : String(280000000000 + Math.floor(rnd() * 99999999)) };
     T.push(tt);
     const back = 3 + Math.floor(rnd() * 18), start = addM(m1, -back), end = rnd() < 0.08 ? addD(addM(t, 1), Math.floor(rnd() * 25)) : addD(addM(start, back > 12 ? 24 : 12), -1);
-    const l = { id: uid(), no: 'ع-' + String(LS2.length + 1).padStart(4, '0'), unitId: u.id, tenantId: tt.id, start, end, rent: u.rent, deposit: u.rent, purpose: com ? 'مكتبي' : 'سكن عائلي', ...(u.parentId ? { costs: { elec: 'tenant', water: 'tenant' } } : {}) };
+    const l = { id: uid(), no: 'ع-' + String(LS2.length + 1).padStart(4, '0'), unitId: u.id, tenantId: tt.id, start, end, rent: u.rent, deposit: u.rent, purpose: PURP[u.type] || (com ? 'مكتبي' : 'سكن عائلي'), ...(u.parentId ? { costs: { elec: 'tenant', water: 'tenant' } } : {}) };
     LS2.push(l);
-    const late = rnd() < 0.09 ? 1 + Math.floor(rnd() * 2) : 0;
+    const late = forceLate.has(u.id) ? 2 : rnd() < 0.09 ? 1 + Math.floor(rnd() * 2) : 0;
     const ch = charges(l, t);
-    ch.forEach((c, k) => { if (k >= ch.length - late) return; X.push({ id: uid(), no: 'ق-' + String(qi++).padStart(4, '0'), kind: 'in', cat: 'إيجار', amount: l.rent, date: addD(c.date, k % 5), method: METHODS[k % 4], unitId: u.id, propId: u.propId, leaseId: l.id, tenantId: tt.id }); });
+    ch.forEach((c, k) => { if (k >= ch.length - late) return; X.push({ id: uid(), no: 'ق-' + String(qi++).padStart(4, '0'), kind: 'in', cat: 'إيجار', amount: l.rent, date: addD(c.date, k % 5), method: u.type === 'مخزن' ? 'شيك' : METHODS[k % 4], unitId: u.id, propId: u.propId, leaseId: l.id, tenantId: tt.id }); });
     X.push({ id: uid(), no: 'ق-' + String(qi++).padStart(4, '0'), kind: 'in', cat: 'تأمين', amount: l.deposit, date: l.start, method: 'شيك', unitId: u.id, propId: u.propId, leaseId: l.id, tenantId: tt.id });
   });
   // تأجير 25 موقفاً لمستأجري المكاتب
@@ -3418,13 +3453,19 @@ function seed() {
     const l = { id: uid(), no: 'ع-' + String(LS2.length + 1).padStart(4, '0'), unitId: u.id, tenantId: ol.tenantId, start: ol.start, end: ol.end, rent: 25, deposit: 0, purpose: 'تجاري' }; LS2.push(l);
     charges(l, t).forEach((c, k) => X.push({ id: uid(), no: 'ق-' + String(qi++).padStart(4, '0'), kind: 'in', cat: 'إيجار', amount: 25, date: c.date, method: 'كي نت', unitId: u.id, propId: u.propId, leaseId: l.id, tenantId: l.tenantId })); });
   for (let k = -5; k <= 0; k++) P.forEach((p, j) => {
-    X.push({ id: uid(), no: 'ص-' + String(si++).padStart(4, '0'), kind: 'out', cat: 'كهرباء وماء', amount: j ? 140.25 : 520.5, date: addD(addM(m1, k), 9), method: 'كي نت', propId: p.id, payee: 'وزارة الكهرباء والماء' });
-    X.push({ id: uid(), no: 'ص-' + String(si++).padStart(4, '0'), kind: 'out', cat: 'رواتب عمال', amount: j ? 180 : 650, date: addD(addM(m1, k), 27), method: 'تحويل بنكي', propId: p.id, payee: 'عمال العقار' });
+    const nU = j > 2 ? U.filter(u => u.propId === p.id && !u.pk && !u.svc).length : 0;
+    X.push({ id: uid(), no: 'ص-' + String(si++).padStart(4, '0'), kind: 'out', cat: 'كهرباء وماء', amount: nU ? num(25 + nU * 2.75) : j ? 140.25 : 520.5, date: addD(addM(m1, k), 9), method: 'كي نت', propId: p.id, payee: 'وزارة الكهرباء والماء' });
+    X.push({ id: uid(), no: 'ص-' + String(si++).padStart(4, '0'), kind: 'out', cat: 'رواتب عمال', amount: nU ? (nU > 20 ? 180 : 120) : j ? 180 : 650, date: addD(addM(m1, k), 27), method: 'تحويل بنكي', propId: p.id, payee: 'عمال العقار' });
   });
   U.filter(u => u.maint === 'نعم').forEach(u => M.push({ id: uid(), propId: u.propId, unitId: u.id, title: 'تجديد ودهان قبل التأجير', cat: 'دهان', status: 'prog', block: 'نعم', vendor: 'مؤسسة مقاولات', date: m1 }));
   M.push({ id: uid(), propId: P[0].id, unitId: '', title: 'صيانة دورية للمصاعد', cat: 'مصاعد', status: 'open', block: 'لا', date: t });
   const lkU = U.find(u => u.propId === P[1].id && !u.maint);
   M.push({ id: uid(), propId: P[1].id, unitId: lkU.id, title: 'تسريب مياه في المطبخ', cat: 'سباكة', status: 'open', block: 'لا', date: t });
+  // طلب صيانة يناسب كل نوع (0.12.0)
+  const fu = (p, ty) => U.find(u => u.propId === p.id && u.type === ty && !u.maint);
+  [[pH, fu(pH, 'دور'), 'عطل في المكيف المركزي', 'تكييف'], [pX, fu(pX, 'محل'), 'تغيير لوحة كهرباء المحل', 'كهرباء'], [pF, fu(pF, 'جاخور'), 'تسريب في خزان الماء', 'سباكة'],
+   [pS, fu(pS, 'مخزن'), 'صيانة باب الشاحنات الكهربائي', 'أخرى'], [pW, fu(pW, 'ورشة'), 'فحص طفايات الحريق', 'حريق وسلامة'], [pC, null, 'صيانة دورية لمصاعد العمارات', 'مصاعد']]
+    .forEach(([p, u, title, cat]) => M.push({ id: uid(), propId: p.id, unitId: u ? u.id : '', title, cat, status: 'open', block: 'لا', date: addD(t, -1) }));
   // مثال سند صرف بوحدة ورقم شيك وبيان (0.11.8)
   X.push({ id: uid(), no: 'ص-' + String(si++).padStart(4, '0'), kind: 'out', cat: 'صيانة', amount: 85.5, date: addD(t, -3), method: 'شيك', propId: P[1].id, unitId: lkU.id, payee: 'مؤسسة الخليج للأدوات الصحية', ref: 'شيك 000123', note: 'إصلاح تسريب مياه المطبخ وتغيير خلاط', by: 'المحاسب' });
   [['props', P], ['units', U], ['tenants', T], ['leases', LS2], ['txns', X.filter(x => x.date <= t)], ['maint', M]].forEach(([c, arr]) => arr.forEach(o => { o.demo = 1; S[c][o.id] = o; }));
