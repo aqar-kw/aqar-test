@@ -180,20 +180,25 @@ async function syFlush() {
   if (!SY.on || SY.busy) return;
   const ops = syDiff(); if (!ops.length) return true;
   if (SY.ro) { toast(SY.sup ? 'إذن الدعم «اطلاع فقط»: لا يُحفظ أي تعديل' : 'صلاحيتك «مشاهد»: لا يُحفظ أي تعديل', 'err'); await syPull(true).catch(() => {}); return false; }
-  SY.busy = true; SY.wg++; const org = SY.org; let ok = false, dup = [];
+  SY.busy = true; SY.wg++; const org = SY.org; let ok = false, dup = [], renum = [];
   const row = o => ({ org_id: org, col: o.c, id: o.id, prop_id: recProp(o.c, o.d), data: o.d });
   try {
     let ups = ops.filter(o => !o.del); const dels = ops.filter(o => o.del);
-    // 0.13.11: السند الجديد ذو المفتاح ck يُرسل وحده أولاً، فإن رفضته القاعدة (سُجّل السند نفسه من جهاز آخر) لا يُفسد بقية الحفظ
-    for (const o of ups.filter(o => o.c === 'txns' && o.d && o.d.ck && !(o.id in SY.snap.txns))) {
+    // 0.13.11: السند الجديد ذو المفتاح ck يُرسل وحده أولاً، فإن رفضته القاعدة (سُجّل السند نفسه من جهاز آخر) لا يُفسد بقية الحفظ.
+    // 0.13.12: وكذلك السند والحجز الجديدان برقم تلقائي (ق/ص/ح رقم/سنة): القاعدة تمنع تكرار الرقم (records_doc_no)،
+    // فإن سبق جهاز آخر إلى الرقم يأخذ السجل الرقم التالي ويُعاد إرساله، ويُبلَّغ المستخدم بالرقم الجديد.
+    const solo = ups.filter(o => !(o.id in SY.snap[o.c]) && o.d && ((o.c === 'txns' && (o.d.ck || DOCNO_TX.test(o.d.no || ''))) || (o.c === 'leases' && DOCNO_BK.test(o.d.no || ''))))
+      .sort((x, y) => (x.c === 'leases' ? 0 : 1) - (y.c === 'leases' ? 0 : 1));
+    for (const o of solo) for (let k = 0; ; k++) {
       const { error } = await SB.from('records').upsert(row(o), { onConflict: 'org_id,col,id' });
       if (SY.org !== org) return false;
-      if (error && error.code === '23505') { dup.push(o); continue; }
-      if (error) throw error;
-      SY.snap.txns[o.id] = o.h; snapSave();
+      if (!error) { SY.snap[o.c][o.id] = o.h; snapSave(); break; }
+      if (error.code !== '23505') throw error;
+      if (/records_doc_no/.test(error.message || '') && k < 60) { syRenum(o, ups); renum.push(o); continue; }
+      dup.push(o); break;
     }
     if (dup.length) ups = await syDropDup(org, dup, ups);
-    ups = ups.filter(o => !(o.c === 'txns' && SY.snap.txns[o.id] === o.h));
+    ups = ups.filter(o => !(solo.includes(o) && SY.snap[o.c][o.id] === o.h));
     for (let i = 0; i < ups.length; i += 150) {
       const part = ups.slice(i, i + 150);
       const { error } = await SB.from('records').upsert(part.map(row), { onConflict: 'org_id,col,id' });
@@ -213,9 +218,20 @@ async function syFlush() {
     if (net) { if (DB_OK) { DB_OK = false; if (me()) renderBars(); } if (!SY.netMsg) { SY.netMsg = true; toast('انقطع الاتصال بقاعدة البيانات: التعديلات محفوظة في هذا الجهاز وتُرسل تلقائياً عند عودة الإنترنت', 'info'); } clearTimeout(SY.rt); SY.rt = setTimeout(syFlush, 15000); }
     else { toast(e.code === '42501' ? 'لم يُحفظ التعديل: ليست لديك صلاحية له، أو الحساب في وضع القراءة فقط. أُعيدت البيانات كما في القاعدة' : 'تعذّر الحفظ في قاعدة البيانات، أُعيدت البيانات كما في القاعدة', 'err'); SY.busy = false; await syPull(true).catch(() => {}); return false; }
   } finally { SY.busy = false; }
+  if (renum.length) { const nn = [...new Set(renum.map(o => o.d.no.replace(' ', '\u00a0')))]; C = null; try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {}
+    if (!dup.length) toast('سبقك جهاز آخر إلى رقم السند، فصار الرقم ' + nn.join('، ') + '. الأرقام لا تتكرر', 'info'); if (!formOpen()) render(); }
   if (dup.length) { toast(dup.length > 1 ? 'لم تُسجَّل ' + dup.length + ' سندات: سُجّلت نفسها من جهاز آخر قبل قليل. حُدّثت الشاشة' : 'لم يُسجَّل السند ' + (dup[0].d.no || '') + ': هذه الدفعة سُجّلت من جهاز آخر قبل قليل، فلم يُنشأ سند ثانٍ. حُدّثت الشاشة', 'err'); await syPull(false, true).catch(() => {}); if (!formOpen()) render(); }
   else if (ok && syDiff().length) syKick();
   return ok;
+}
+// أرقام المستندات التلقائية التي تمنع القاعدة تكرارها: السندات ق/ص والحجوزات ح (رقم/سنة). أرقام العقود ع تُكتب يدوياً أحياناً فلا تشملها
+const DOCNO_TX = /^[قص] \d+\/\d{4}$/, DOCNO_BK = /^ح \d+\/\d{4}$/;
+// الرقم التالي لسجل سبقه جهاز آخر إلى رقمه، ويُصحَّح بيان سندات الحجز الذي يذكر رقمه القديم
+function syRenum(o, ups) {
+  const m = /^(\S+) (\d+)\/(\d{4})$/.exec(o.d.no), old = o.d.no, local = docNo(m[1], Object.values(S[o.c]).filter(x => x.id !== o.id && (o.c !== 'txns' || x.kind === o.d.kind)));
+  const lm = /^\S+ (\d+)\//.exec(local), n = Math.max(+m[2] + 1, lm && local.endsWith('/' + m[3]) ? +lm[1] : 0);
+  o.d = { ...o.d, no: m[1] + ' ' + n + '/' + m[3] }; S[o.c][o.id] = o.d; o.h = hsh(JSON.stringify(o.d));
+  if (o.c === 'leases') ups.forEach(t => { if (t.c === 'txns' && t.d && t.d.leaseId === o.id && String(t.d.note || '').includes(old)) { t.d = { ...t.d, note: t.d.note.split(old).join(o.d.no) }; S.txns[t.id] = t.d; t.h = hsh(JSON.stringify(t.d)); } });
 }
 // السند المرفوض لتكراره: يُحذف من هذا الجهاز، وما عُدّل معه ويشير إليه (مثل طلب الصيانة) يرجع كما في القاعدة
 async function syDropDup(org, dup, ups) {
