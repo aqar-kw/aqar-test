@@ -539,6 +539,9 @@ td .acts{flex-wrap:nowrap;gap:5px}
 /* صفوف القوائم بأعمدة ثابتة: التعريف | القيمة | الزر (لا ينزل الزر أبداً) */
 .irow{display:grid;grid-template-columns:minmax(0,1fr) 104px 72px;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
 .irow.i2{grid-template-columns:minmax(0,1fr) 120px}
+.irow-b{width:100%;background:none;border:0;border-top:1px solid var(--line);font:inherit;color:inherit;text-align:start;cursor:pointer;border-radius:0}
+.irow-b:hover{background:var(--sel)}
+.irow-b:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
 .irow .btn.sm{min-width:0;width:72px;padding:0}
 .iv{font-weight:700;font-size:var(--fs-body);color:var(--c,var(--text));text-align:left;white-space:nowrap;display:flex;flex-direction:column;align-items:flex-end}
 .iv small{font-size:var(--fs-xs);font-weight:600;color:var(--text)}

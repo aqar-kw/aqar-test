@@ -180,12 +180,23 @@ async function syFlush() {
   if (!SY.on || SY.busy) return;
   const ops = syDiff(); if (!ops.length) return true;
   if (SY.ro) { toast(SY.sup ? 'إذن الدعم «اطلاع فقط»: لا يُحفظ أي تعديل' : 'صلاحيتك «مشاهد»: لا يُحفظ أي تعديل', 'err'); await syPull(true).catch(() => {}); return false; }
-  SY.busy = true; SY.wg++; const org = SY.org; let ok = false;
+  SY.busy = true; SY.wg++; const org = SY.org; let ok = false, dup = [];
+  const row = o => ({ org_id: org, col: o.c, id: o.id, prop_id: recProp(o.c, o.d), data: o.d });
   try {
-    const ups = ops.filter(o => !o.del), dels = ops.filter(o => o.del);
+    let ups = ops.filter(o => !o.del); const dels = ops.filter(o => o.del);
+    // 0.13.11: السند الجديد ذو المفتاح ck يُرسل وحده أولاً، فإن رفضته القاعدة (سُجّل السند نفسه من جهاز آخر) لا يُفسد بقية الحفظ
+    for (const o of ups.filter(o => o.c === 'txns' && o.d && o.d.ck && !(o.id in SY.snap.txns))) {
+      const { error } = await SB.from('records').upsert(row(o), { onConflict: 'org_id,col,id' });
+      if (SY.org !== org) return false;
+      if (error && error.code === '23505') { dup.push(o); continue; }
+      if (error) throw error;
+      SY.snap.txns[o.id] = o.h; snapSave();
+    }
+    if (dup.length) ups = await syDropDup(org, dup, ups);
+    ups = ups.filter(o => !(o.c === 'txns' && SY.snap.txns[o.id] === o.h));
     for (let i = 0; i < ups.length; i += 150) {
       const part = ups.slice(i, i + 150);
-      const { error } = await SB.from('records').upsert(part.map(o => ({ org_id: org, col: o.c, id: o.id, prop_id: recProp(o.c, o.d), data: o.d })), { onConflict: 'org_id,col,id' });
+      const { error } = await SB.from('records').upsert(part.map(row), { onConflict: 'org_id,col,id' });
       if (error) throw error; if (SY.org !== org) return false;
       part.forEach(o => SY.snap[o.c][o.id] = o.h); snapSave();
     }
@@ -202,8 +213,20 @@ async function syFlush() {
     if (net) { if (DB_OK) { DB_OK = false; if (me()) renderBars(); } if (!SY.netMsg) { SY.netMsg = true; toast('انقطع الاتصال بقاعدة البيانات: التعديلات محفوظة في هذا الجهاز وتُرسل تلقائياً عند عودة الإنترنت', 'info'); } clearTimeout(SY.rt); SY.rt = setTimeout(syFlush, 15000); }
     else { toast(e.code === '42501' ? 'لم يُحفظ التعديل: ليست لديك صلاحية له، أو الحساب في وضع القراءة فقط. أُعيدت البيانات كما في القاعدة' : 'تعذّر الحفظ في قاعدة البيانات، أُعيدت البيانات كما في القاعدة', 'err'); SY.busy = false; await syPull(true).catch(() => {}); return false; }
   } finally { SY.busy = false; }
-  if (ok && syDiff().length) syKick();
+  if (dup.length) { toast(dup.length > 1 ? 'لم تُسجَّل ' + dup.length + ' سندات: سُجّلت نفسها من جهاز آخر قبل قليل. حُدّثت الشاشة' : 'لم يُسجَّل السند ' + (dup[0].d.no || '') + ': هذه الدفعة سُجّلت من جهاز آخر قبل قليل، فلم يُنشأ سند ثانٍ. حُدّثت الشاشة', 'err'); await syPull(false, true).catch(() => {}); if (!formOpen()) render(); }
+  else if (ok && syDiff().length) syKick();
   return ok;
+}
+// السند المرفوض لتكراره: يُحذف من هذا الجهاز، وما عُدّل معه ويشير إليه (مثل طلب الصيانة) يرجع كما في القاعدة
+async function syDropDup(org, dup, ups) {
+  const ids = dup.map(o => o.id), rel = ups.filter(o => !ids.includes(o.id) && ids.some(i => JSON.stringify(o.d).includes(i)));
+  dup.forEach(o => { delete S.txns[o.id]; delete SY.snap.txns[o.id]; if (qc.rcpt === o.id) { qc.rcpt = ''; qc.fresh = false; if (o.d.leaseId && S.leases[o.d.leaseId] && !o.d.ck.startsWith('out:')) qc.sel = o.d.leaseId; } });
+  for (const c of COLS) { const ri = rel.filter(o => o.c === c).map(o => o.id); if (!ri.length) continue;
+    const { data, error } = await SB.from('records').select('id,data').eq('org_id', org).eq('col', c).in('id', ri); if (error) throw error;
+    const got = {}; (data || []).forEach(r => got[r.id] = r.data);
+    ri.forEach(id => { if (got[id]) { S[c][id] = got[id]; SY.snap[c][id] = hsh(JSON.stringify(got[id])); } else { delete S[c][id]; delete SY.snap[c][id]; } }); }
+  C = null; snapSave(); try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {}
+  return ups.filter(o => !ids.includes(o.id) && !rel.includes(o));
 }
 // تحميل بيانات المنشأة من القاعدة. التعديلات التي لم تُرسل بعد تبقى فوقها وتُرسل (إلا مع discard).
 // 0.12.1: إذا أُرسل حفظ إلى القاعدة أثناء التحميل فالنسخة المحمَّلة قد تكون أقدم منه، فلا تُطبَّق ويُعاد التحميل
@@ -571,6 +594,15 @@ function confirmOp({ op, title, rows, amount, amountLabel, okText, onOk }) {
 $('#cdlg').addEventListener('click', e => { const a = e.target.closest('[data-cact]'); if (!a) return; $('#cdlg').close(); const f = cOk; cOk = null; if (a.dataset.cact === 'ok' && f) f(); });
 $('#cdlg').addEventListener('close', () => { cOk = null; });
 const stamp = () => ({ by: me()?.name || '', byId: U.cur || '', at: new Date().toISOString() });
+// 0.13.11 منع السند المكرر من جهازين: كل سند مرتبط بعقد (أو بطلب صيانة) يحمل مفتاحاً ck من حالة الشاشة التي رآها المستخدم:
+// النوع + العقد + آخر سند من النوع نفسه عليه. والقاعدة تمنع سندين بنفس المفتاح (فهرس فريد records_txn_ck)،
+// فإن حصّل جهازان الدفعة نفسها قُبل الأول ورُفض الثاني. سند جديد بعد رؤية الأول يأخذ مفتاحاً مختلفاً فيُقبل.
+const txAt = x => String(x.at || x.date || '');
+function txCk(kind, lid) {
+  if (!lid) return ''; let last = null;
+  for (const x of Object.values(S.txns)) if (x.leaseId === lid && x.kind === kind && (!last || txAt(x) > txAt(last) || (txAt(x) === txAt(last) && x.id > last.id))) last = x;
+  return kind + ':' + lid + ':' + (last ? last.id : '0');
+}
 const canVoid = x => isOwner() || String(x.at || x.date).slice(0, 10) === today();
 
 const propOpts = () => L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(p => ({ v: p.id, t: p.name }));
@@ -774,25 +806,25 @@ function editBooking(id, preset = {}) {
 // ما دفعه الضيف للحجز، والتأمين المحصّل وما رُد منه
 const bkSec = l => { const tx = L('txns').filter(x => x.leaseId === l.id); return num(sum(tx.filter(x => x.kind === 'in' && x.cat === 'تأمين'), x => x.amount) - sum(tx.filter(x => x.kind === 'out' && x.cat === 'رد تأمين'), x => x.amount)); };
 function cancelBooking(id) {
-  const l = S.leases[id]; if (!l || bkOff(l)) return; const u = unit(l.unitId), t = ten(l.tenantId), paid = num(idx().paid[id] || 0);
+  const l = S.leases[id]; if (!l || bkOff(l)) return; const u = unit(l.unitId), t = ten(l.tenantId), paid = num(idx().paid[id] || 0), ck = txCk('out', id);
   openForm({ title: 'إلغاء الحجز ' + (l.no || ''), values: { date: today(), keep: 0, method: 'كي نت' }, saveText: 'متابعة للتأكيد', fields: [
     { k: '_i', type: 'sep', label: 'دفع الضيف ' + kdc(paid) + ' لهذا الحجز. اكتب ما تحتفظ به منه، ويُرد الباقي بسند صرف.' },
     { k: 'date', label: 'تاريخ الإلغاء', type: 'date', req: 1 }, { k: 'keep', label: 'المبلغ المحتفظ به (' + CUR + ')', type: 'number' }, { k: 'method', label: 'طريقة الرد', type: 'select', opts: METHODS }, { k: 'note', label: 'سبب الإلغاء', type: 'textarea' }],
     onSave: v => { const keep = num(v.keep), back = num(Math.max(0, paid - keep));
       confirmOp({ op: 'book', title: 'إلغاء الحجز', rows: [['الضيف', t?.name], ['العقار / الوحدة', unitLabel(u)], ['الحجز', dmy(l.start) + ' إلى ' + dmy(bkOut(l))], ['المدفوع', kdc(paid)], ['يُحتفظ به', keep ? kdc(keep) + (keep > paid ? ' (الفرق ' + kdc(keep - paid) + ' على الضيف)' : '') : 'لا شيء'], ['يُرد للضيف', back ? kdc(back) + ' · ' + v.method : 'لا شيء'], ['التأمين', bkSec(l) > 0 ? kdc(bkSec(l)) + ' يُرد من «رد التأمين»' : ''], ['السبب', v.note]], amount: back || null, amountLabel: 'المبلغ المردود', okText: 'تأكيد الإلغاء',
         onOk: () => { closeForm(); closeDrawer(); const s0 = stamp(); S.leases[id] = { ...l, bk: { ...l.bk, cancel: { date: v.date, keep, note: v.note || '', by: s0.by, at: s0.at } } };
-          if (back > 0) { const x = { id: uid(), kind: 'out', cat: 'رد عربون', date: v.date, amount: back, method: v.method, unitId: u?.id || '', propId: u?.propId || '', leaseId: id, tenantId: l.tenantId, payee: t?.name || '', note: 'رد مدفوعات الحجز الملغى ' + (l.no || ''), ...s0 }; x.no = nextNo('out'); S.txns[x.id] = x; }
+          if (back > 0) { const x = { id: uid(), kind: 'out', cat: 'رد عربون', date: v.date, amount: back, method: v.method, unitId: u?.id || '', propId: u?.propId || '', leaseId: id, tenantId: l.tenantId, payee: t?.name || '', note: 'رد مدفوعات الحجز الملغى ' + (l.no || ''), ck, ...s0 }; x.no = nextNo('out'); S.txns[x.id] = x; }
           C = null; persist(); render(); toast('أُلغي الحجز ' + (l.no || '')); } });
       return 'wait'; } });
 }
 function bkSecBack(id) {
-  const l = S.leases[id]; if (!l) return; const u = unit(l.unitId), t = ten(l.tenantId), rem = bkSec(l); if (!(rem > 0)) { toast('لا يوجد تأمين محصّل لهذا الحجز'); return; }
+  const l = S.leases[id]; if (!l) return; const u = unit(l.unitId), t = ten(l.tenantId), rem = bkSec(l), ck = txCk('out', id); if (!(rem > 0)) { toast('لا يوجد تأمين محصّل لهذا الحجز'); return; }
   openForm({ title: 'رد تأمين الحجز ' + (l.no || ''), values: { amount: rem, method: 'كي نت', date: today() }, saveText: 'متابعة للتأكيد', fields: [
     { k: '_i', type: 'sep', label: 'التأمين المحصّل ' + kdc(rem) + '. إن خصمت منه لأضرار اكتب المبلغ المردود وسبب الخصم.' },
     { k: 'amount', label: 'المبلغ المردود (' + CUR + ')', type: 'number', req: 1 }, { k: 'date', label: 'التاريخ', type: 'date', req: 1 }, { k: 'method', label: 'طريقة الرد', type: 'select', opts: METHODS }, { k: 'note', label: 'سبب الخصم (إن وُجد)', type: 'textarea' }],
     onSave: v => { const a = num(v.amount); if (a > rem) return 'المردود أكبر من التأمين المحصّل'; if (a < rem && !v.note) return 'اكتب سبب الخصم من التأمين';
       confirmOp({ op: 'out', title: 'رد التأمين', amount: a, rows: [['الضيف', t?.name], ['العقار / الوحدة', unitLabel(u)], ['التأمين المحصّل', kdc(rem)], ['الخصم', a < rem ? kdc(rem - a) + ' · ' + v.note : 'لا يوجد'], ['طريقة الرد', v.method]], okText: 'تأكيد الرد',
-        onOk: () => { closeForm(); if (a > 0) { const x = { id: uid(), kind: 'out', cat: 'رد تأمين', date: v.date, amount: a, method: v.method, unitId: u?.id || '', propId: u?.propId || '', leaseId: id, tenantId: l.tenantId, payee: t?.name || '', note: 'رد تأمين الحجز ' + (l.no || '') + (a < rem ? ' بعد خصم ' + kd(rem - a) + ': ' + v.note : ''), ...stamp() }; x.no = nextNo('out'); S.txns[x.id] = x; }
+        onOk: () => { closeForm(); if (a > 0) { const x = { id: uid(), kind: 'out', cat: 'رد تأمين', date: v.date, amount: a, method: v.method, unitId: u?.id || '', propId: u?.propId || '', leaseId: id, tenantId: l.tenantId, payee: t?.name || '', note: 'رد تأمين الحجز ' + (l.no || '') + (a < rem ? ' بعد خصم ' + kd(rem - a) + ': ' + v.note : ''), ck, ...stamp() }; x.no = nextNo('out'); S.txns[x.id] = x; }
           if (a < rem) S.leases[id] = { ...l, bk: { ...l.bk, secCut: { amount: num(rem - a), note: v.note } } };
           C = null; persist(); render(); toast('تم رد التأمين'); if (a > 0) showReceipt(Object.values(S.txns).filter(x => x.leaseId === id && x.cat === 'رد تأمين').pop().id); } });
       return 'wait'; } });
@@ -833,9 +865,10 @@ function editTxn(id, preset = {}) {
       const r = { ...o, ...v, kind, id: uid() }; delete r._copy;
       if (r.unitId) { const u = unit(r.unitId); r.propId = u?.propId || ''; const l = kind === 'in' ? unitLease(r.unitId, r.date) || L('leases').filter(x => x.unitId === r.unitId && x.start <= r.date).sort((a, b) => b.start.localeCompare(a.start))[0] : null; r.leaseId = l?.id || ''; r.tenantId = l?.tenantId || ''; }
       else { if (kind === 'in') return 'اختر الوحدة لسند القبض'; if (!r.propId) return 'اختر الوحدة أو العقار'; r.leaseId = ''; r.tenantId = ''; }
+      if (r.leaseId) r.ck = txCk(kind, r.leaseId); else delete r.ck;
       confirmOp({ op: kind, rows: [['التصنيف', r.cat], ['العقار', prop(r.propId)?.name], ['الوحدة', r.unitId ? unit(r.unitId)?.no : 'على العقار كله'], [kind === 'in' ? 'المستأجر' : 'المستفيد', kind === 'in' ? (ten(r.tenantId)?.name || 'بلا عقد') : r.payee], ['التاريخ', r.date], ['طريقة الدفع', r.method], ['البيان', r.note]],
         amount: r.amount, okText: kind === 'in' ? 'تأكيد القبض' : 'تأكيد الصرف',
-        onOk: () => { closeForm(); Object.assign(r, stamp()); r.no = nextNo(kind); save('txns', r); toast((kind === 'in' ? 'تم تسجيل سند القبض ' : 'تم تسجيل سند الصرف ') + r.no); showReceipt(r.id); } });
+        onOk: () => { closeForm(); Object.assign(r, stamp()); r.no = nextNo(kind); save('txns', r); syKick(10); toast((kind === 'in' ? 'تم تسجيل سند القبض ' : 'تم تسجيل سند الصرف ') + r.no); showReceipt(r.id, true); } });
       return 'wait';
     } });
 }
@@ -858,7 +891,7 @@ function voidTxn(id) {
       return 'wait';
     } });
 }
-function showReceipt(id) { qc = { ...QC0, rcpt: id, keep: true }; if (location.hash === '#collect') render(); else location.hash = 'collect'; }
+function showReceipt(id, fresh) { qc = { ...QC0, rcpt: id, keep: true, fresh: !!fresh }; if (location.hash === '#collect') render(); else location.hash = 'collect'; }
 function editProp(id) {
   const o = S.props[id]; if (!o) return;
   const allAreas = Object.values(GOVS).flat();
@@ -1086,7 +1119,7 @@ function editMaint(id, preset = {}) {
       const old = r.txnId && S.txns[r.txnId];
       if (r.status === 'done' && num(r.cost) > 0 && !(old && !old.void)) {
         confirmOp({ op: 'out', title: 'سند صرف بتكلفة الصيانة', amount: num(r.cost), rows: [['العقار', prop(r.propId)?.name], ['الوحدة', r.unitId ? unit(r.unitId)?.no : 'على العقار كله'], ['المستفيد', r.vendor], ['البيان', r.title], ['على من', maintWho(r) === 'tenant' ? 'على المستأجر (تعتمده بعد الصرف)' : 'على المالك']], okText: 'تأكيد الصرف',
-          onOk: () => { closeForm(); const tid = uid(); S.txns[tid] = { id: tid, kind: 'out', cat: 'صيانة', amount: num(r.cost), date: today(), method: 'نقداً', propId: r.propId, unitId: r.unitId || '', leaseId: '', tenantId: '', payee: r.vendor || '', note: r.title, no: nextNo('out'), ...stamp() }; r.txnId = tid; save('maint', r); toast('سُجّل سند صرف ' + S.txns[tid].no); after(); } });
+          onOk: () => { closeForm(); const tid = uid(); S.txns[tid] = { id: tid, kind: 'out', cat: 'صيانة', amount: num(r.cost), date: today(), method: 'نقداً', propId: r.propId, unitId: r.unitId || '', leaseId: '', tenantId: '', payee: r.vendor || '', note: r.title, no: nextNo('out'), ck: 'mt:' + r.id + ':' + (o.txnId || '0'), ...stamp() }; r.txnId = tid; save('maint', r); toast('سُجّل سند صرف ' + S.txns[tid].no); after(); } });
         return 'wait';
       }
       if (old && !old.void && num(old.amount) !== num(r.cost)) return 'سند الصرف ' + old.no + ' مسجَّل بمبلغ ' + kd(old.amount) + '. لتغيير المبلغ ألغِ السند من المقبوضات والمصروفات أولاً';
@@ -1864,8 +1897,8 @@ function vCollect() {
     <div class="qc-k"><div><span>${esc(isBk(l) ? 'مبلغ الحجز' : PER[perOf(l)].l)}</span><b>${kd(l.rent)}</b></div>${isBk(l) ? `<div><span>المدفوع</span><b>${kd(idx().paid[l.id] || 0)}</b></div>` : `<div><span>متأخرات سابقة</span><b class="${d.prev > 0 ? 'c-late' : ''}">${kd(d.prev)}</b></div>`}<div><span>الإجمالي المستحق</span><b class="${d.total > 0 ? 'c-late' : 'c-ok'}">${kd(d.total)}</b></div></div>
     ${isBk(l) ? `<p style="margin:0">حجز ${esc(dmy(l.start))} إلى ${esc(dmy(bkOut(l)))} · ${nights(l.start, bkOut(l))} ليلة</p>` : d.total > 0.0005 ? '' : `<p class="mute" style="margin:0">لا يوجد مبلغ مستحق الآن. أي دفعة تُسجَّل مقدّماً للفترات القادمة.</p>`}
     <div class="qc-m" role="group" aria-label="طريقة الدفع">${METHODS.map(m => `<button type="button" class="fbtn${qc.method === m ? ' on' : ''}" data-act="qcMethod" data-id="${esc(m)}">${esc(m)}</button>`).join('')}</div>
-    <button type="button" class="btn qc-full" data-act="qcPay" data-id="full">${d.total > 0.0005 ? 'تحصيل كامل' : 'تحصيل إيجار ' + PER[perOf(l)].u + ' مقدّماً'}: ${kdc(full)}</button>
-    <div class="qc-part"><input id="qcAmt" type="text" inputmode="decimal" placeholder="أو اكتب مبلغاً آخر" aria-label="مبلغ آخر"><button type="button" class="btn alt" data-act="qcPay" data-id="part">تحصيل المبلغ</button></div>
+    <button type="button" class="btn qc-full" data-act="qcPay" data-id="full" data-ck="${esc(txCk('in', l.id))}">${d.total > 0.0005 ? 'تحصيل كامل' : 'تحصيل إيجار ' + PER[perOf(l)].u + ' مقدّماً'}: ${kdc(full)}</button>
+    <div class="qc-part"><input id="qcAmt" type="text" inputmode="decimal" placeholder="أو اكتب مبلغاً آخر" aria-label="مبلغ آخر"><button type="button" class="btn alt" data-act="qcPay" data-id="part" data-ck="${esc(txCk('in', l.id))}">تحصيل المبلغ</button></div>
     <div class="err" id="qcErr"></div></section></div>`;
   }
   return `<div class="qc"><div class="bar"><div><h1>تحصيل سريع</h1><span class="mute">ابحث عن المستأجر، ثم اضغط «تحصيل كامل»، ثم اطبع الإيصال أو أرسله واتساب.</span></div></div>
@@ -1873,14 +1906,14 @@ function vCollect() {
   ${mp.length > 1 ? `<select id="qcProp" aria-label="العقار">${opts(mp.sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(p => ({ v: p.id, t: p.name })), qc.prop, isGuard() ? 'كل عقاراتي' : 'كل العقارات')}</select>` : ''}</div>
   <div id="qcRes" class="qc-res">${qcResults()}</div></div>`;
 }
-function qcPay(kind) {
-  const l = S.leases[qc.sel]; if (!l) return;
+function qcPay(kind, ck) {
+  const l = S.leases[qc.sel]; if (!l) return; ck = ck || txCk('in', l.id);
   const d = qcDue(l); if (isBk(l) && kind === 'full' && !(d.total > 0.0005)) { const e = $('#qcErr'); if (e) e.textContent = 'الحجز مدفوع بالكامل'; return; }
   let amt = kind === 'full' ? (d.total > 0.0005 ? d.total : num(l.rent)) : num(String(($('#qcAmt') || {}).value || '').replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/[^\d.]/g, ''));
   if (!(amt > 0)) { const e = $('#qcErr'); if (e) e.textContent = 'اكتب مبلغاً أكبر من صفر'; return; }
-  const u = unit(l.unitId), t = ten(l.tenantId), r = { id: uid(), kind: 'in', cat: isBk(l) ? (l.start > today() ? 'عربون حجز' : 'باقي الحجز') : 'إيجار', amount: amt, date: today(), method: qc.method, unitId: l.unitId, propId: u?.propId || '', leaseId: l.id, tenantId: l.tenantId };
+  const u = unit(l.unitId), t = ten(l.tenantId), r = { id: uid(), kind: 'in', cat: isBk(l) ? (l.start > today() ? 'عربون حجز' : 'باقي الحجز') : 'إيجار', amount: amt, date: today(), method: qc.method, unitId: l.unitId, propId: u?.propId || '', leaseId: l.id, tenantId: l.tenantId, ck };
   confirmOp({ op: 'in', title: isBk(l) ? 'تحصيل ' + r.cat : 'تحصيل إيجار', amount: amt, rows: [['المستأجر', t?.name], ['العقار / الوحدة', unitLabel(u)], ['طريقة الدفع', qc.method], ['التاريخ', r.date], ['المتبقي بعد الدفع', d.total - amt > 0.0005 ? kdc(d.total - amt) : 'لا يوجد']], okText: 'تأكيد القبض',
-    onOk: () => { Object.assign(r, stamp()); r.no = nextNo('in'); qc.rcpt = r.id; qc.sel = ''; save('txns', r); toast('تم التحصيل، السند ' + r.no); scrollTo(0, 0); } });
+    onOk: () => { Object.assign(r, stamp()); r.no = nextNo('in'); qc.rcpt = r.id; qc.fresh = true; qc.sel = ''; save('txns', r); syKick(10); toast('تم التحصيل، السند ' + r.no); scrollTo(0, 0); } });
 }
 function rcptText(x) {
   const l = S.leases[x.leaseId], u = unit(x.unitId), t = ten(x.tenantId), rest = l ? (isBk(l) ? bkRem(l) : arrears(l)) : 0;
@@ -1909,7 +1942,7 @@ function qcReceipt(x) {
   <div class="rmodes no-print"><section class="card pad"><div class="acts"><button type="button" class="btn" data-act="qcPrint" data-id="${esc(x.id)}">طباعة السند</button><button type="button" class="btn alt" data-act="addOut">سند صرف جديد</button></div>${x.printed ? `<p style="margin:6px 0 0">${st('ok', 'طُبع السند')}</p>` : ''}</section></div>
   ${voucherDoc(x)}</div>`;
   const wa = 'https://wa.me/' + (t?.phone ? waNum(t.phone) : '') + '?text=' + encodeURIComponent(rcptText(x));
-  return `<div class="qc"><div class="bar no-print"><div><h1>تم تسجيل ${nm} ${esc(x.no)}</h1><span class="mute">اختر طريقة الإيصال: إيصال النظام، أو صورة الإيصال المكتوب باليد.</span></div></div>
+  return `<div class="qc"><div class="bar no-print"><div><h1>${qc.fresh ? 'تم تسجيل ' : ''}${nm} ${esc(x.no)}</h1><span class="mute">اختر طريقة الإيصال: إيصال النظام، أو صورة الإيصال المكتوب باليد.</span></div></div>
   <div class="rmodes no-print">
     <section class="card pad"><h2>إيصال النظام</h2><p class="mute">يُطبع أو يُرسل للمستأجر واتساب.</p><div class="acts"><button type="button" class="btn" data-act="qcPrint" data-id="${esc(x.id)}">طباعة الإيصال</button><a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${WA_ICON}إرسال واتساب</a></div>
     ${t?.phone ? '' : '<p class="mute" style="margin:6px 0 0">لا يوجد هاتف للمستأجر، سيطلب منك واتساب اختيار جهة الاتصال.</p>'}${x.printed ? `<p style="margin:6px 0 0">${st('ok', 'طُبع إيصال النظام')}</p>` : ''}</section>
@@ -2376,7 +2409,7 @@ function vHome() {
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px">
   ${panel('متأخرون بالإيجار', late.length ? late.map(x => `<div class="irow">${whoHtml(ten(x.l.tenantId)?.name, unit(x.l.unitId))}<span class="iv c-late">${kd(x.a)}</span><button class="btn sm" data-act="collect" data-id="${esc(x.l.id)}">تحصيل</button></div>`).join('') : '<p class="mute">لا توجد متأخرات.</p>')}
   ${panel('عقود تنتهي خلال 60 يوماً', ending.length ? ending.map(l => `<div class="irow">${whoHtml(ten(l.tenantId)?.name, unit(l.unitId))}<span class="iv c-vac">${esc(dmy(l.end))}</span><button class="btn sm alt" data-act="renew" data-id="${esc(l.id)}">تجديد</button></div>`).join('') : '<p class="mute">لا توجد عقود تنتهي قريباً.</p>')}
-  ${panel('آخر الحركات المالية', lastTx.length ? lastTx.map(x => `<div class="irow i2">${whoHtml((x.kind === 'in' ? (ten(x.tenantId)?.name || 'قبض ' + x.cat) : (x.payee || 'صرف ' + x.cat)), x.unitId ? unit(x.unitId) : null, x.propId)}<span class="iv c-${x.kind === 'in' ? 'ok' : 'late'}"><span>${x.kind === 'in' ? '+ ' : '- '}${kd(x.amount)}</span><small>${esc((x.kind === 'in' ? 'قبض ' : 'صرف ') + x.cat)}</small></span></div>`).join('') : '<p class="mute">لا توجد حركات.</p>')}
+  ${panel('آخر الحركات المالية', lastTx.length ? lastTx.map(x => `<button type="button" class="irow i2 irow-b" data-act="rcpt" data-id="${esc(x.id)}" title="فتح السند ${esc(x.no || '')}">${whoHtml((x.kind === 'in' ? (ten(x.tenantId)?.name || 'قبض ' + x.cat) : (x.payee || 'صرف ' + x.cat)), x.unitId ? unit(x.unitId) : null, x.propId)}<span class="iv c-${x.kind === 'in' ? 'ok' : 'late'}"><span>${x.kind === 'in' ? '+ ' : '- '}${kd(x.amount)}</span><small>${esc((x.kind === 'in' ? 'قبض ' : 'صرف ') + x.cat)}</small></span></button>`).join('') : '<p class="mute">لا توجد حركات.</p>')}
   </div>`;
 }
 
@@ -3594,7 +3627,7 @@ $('#drawerBg').addEventListener('click', closeDrawer);
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('#dlg').open) { if (!$('#drawer').hidden) closeDrawer(); else closePanels(); }
   if (e.key === 'Enter' && e.target.id === 'qcQ') { const r = $('#qcRes .qc-row'); if (r && $('#qcRes').querySelectorAll('.qc-row').length === 1) r.click(); }
-  if (e.key === 'Enter' && e.target.id === 'qcAmt') qcPay('part');
+  if (e.key === 'Enter' && e.target.id === 'qcAmt') qcPay('part', ($('[data-act=qcPay][data-id=part]') || { dataset: {} }).dataset.ck);
 });
 $('#navBg').addEventListener('click', closeNav);
 $('#nav').addEventListener('click', e => { if (e.target.closest('a')) closeNav(); });
@@ -3626,7 +3659,7 @@ document.addEventListener('click', e => {
     saveWork: () => { const v = Math.round(Number(String(($('#workBase') || {}).value || '0').replace(/[^\d.-]/g, '')) || 0); try { localStorage.setItem(LS + '-workbase', String(v)); } catch (x) {} toast('تم الحفظ: ≈ ' + workTotal() + ' ساعة عمل'); render(); },
     qcOpen: () => { closePanels(); qc = { ...QC0, sel: id, keep: true }; if (location.hash === '#collect') render(); else location.hash = 'collect'; },
     qcSel: () => { qc.sel = id; qc.rcpt = ''; render(); scrollTo(0, 0); }, qcBack: () => { qc.sel = ''; render(); }, qcMethod: () => { qc.method = id; const v = ($('#qcAmt') || {}).value; render(); if (v && $('#qcAmt')) $('#qcAmt').value = v; },
-    qcPay: () => qcPay(id), qcNew: () => { qc = { ...QC0, method: qc.method, prop: qc.prop }; render(); const i = $('#qcQ'); if (i) i.focus(); },
+    qcPay: () => qcPay(id, a.dataset.ck), qcNew: () => { qc = { ...QC0, method: qc.method, prop: qc.prop }; render(); const i = $('#qcQ'); if (i) i.focus(); },
     qcPrint: () => { const x = S.txns[id]; if (x && !x.printed) { S.txns[id] = { ...x, printed: stamp() }; persist(); } document.body.classList.add('p-rcpt'); docPrint('rcpt'); setTimeout(() => document.body.classList.remove('p-rcpt'), 1500); },
     view: () => { VIEW = id; document.documentElement.setAttribute('data-view', id); try { localStorage.setItem('aqar_view', id); } catch (x) {} render(); },
     openProp: () => go('p-' + id), tab: () => { pTab = id; render(); }, stab: () => { sTab = id; render(); scrollTo(0, 0); }, atab: () => { aTab = id; render(); scrollTo(0, 0); }, uf: () => { uFilter = id; render(); }, lf: () => { lF = id; render(); },
