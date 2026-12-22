@@ -1,0 +1,242 @@
+# Property Management System: Overview
+
+> **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
+>
+> **Covers version:** 0.13.13 · **Last updated:** 2026-12-22
+>
+> **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
+>
+> It contains no customer data, amounts or keys.
+
+## Contents
+
+1. What it is and who uses it
+2. Roles and permissions
+3. Screens
+4. What is built
+5. What is not built yet
+6. Architecture and data model
+7. Fixed rules and decisions
+8. Known limitations
+9. Ready-made questions
+
+---
+
+## 1. What it is and who uses it
+
+A web system for managing rental property. It runs in the browser and can be installed on a phone as an app. It handles many properties, each with many units, and tracks all money in and out.
+
+- **Market:** Kuwait first. The currency is the Kuwaiti dinar (three decimals), and the interface is Arabic, right to left.
+- **Customers:** an owner managing their own property, or an office managing property for several owners.
+- **Business model:** one site shared by many customers, each with an isolated account called an organization. A private edition for customers who want their own site is intended.
+- **Current stage:** testing and development. It is not in live use, and the brand name is undecided.
+- **Main device:** the phone, where most daily work is expected to happen.
+- **Positioning:** it does not compete with banks on rent collection. Its strength is combining accounts, leases, maintenance and paperwork the way they are done in Kuwait.
+
+## 2. Roles and permissions
+
+| Role | What they can do |
+| --- | --- |
+| **Platform owner** | Adds customers, sets trial periods and the security mode. Cannot see a customer's data without that customer's permission |
+| **Manager** | Everything in their organization, including users, settings and deletion |
+| **Accountant** | Receipts, payments, leases, tenants, maintenance and statements. Cannot change properties or units |
+| **Maintenance** | Maintenance requests and their vouchers |
+| **Guard or collector** | The quick collection screen only, for their assigned properties |
+| **Viewer** | Can look but not edit |
+
+- **Support access:** the organization's manager grants it at a level (view, view and edit, full control) for a set period. It expires automatically and can be revoked at any time. Every time the account is opened, it is logged where the customer can see it.
+- Permissions are enforced in the database, not only in the screens.
+- A tenant role is planned but not built.
+
+## 3. Screens
+
+| Screen | Contents |
+| --- | --- |
+| **Login** | Mobile number or email with a password; password recovery by emailed code |
+| **Home** | Key figures, a card per property, late tenants, leases ending soon, latest transactions |
+| **Property** | Tabs: floors and units, leases, maintenance, accounts, property details. Chalets also get a booking calendar |
+| **Unit window** | Tenant, lease, arrears and details, with buttons that depend on the unit's status |
+| **Tenants and tenant page** | Details, leases and payments, with every action in one place |
+| **Leases** | Active, ending within 60 days, in arrears, all |
+| **Quick collection** | Find the tenant, collect, issue the receipt |
+| **Receipts and expenses** | All transactions, with filters and totals |
+| **Maintenance** | Requests, their status, cost and who pays |
+| **Statements** | Tenant, unit or property statement for any period |
+| **Settings** | Properties and Excel files, office and letterhead, users, support access, backup |
+| **My account** | Login details, devices, login history |
+| **Guide and AI assistant** | Built-in help, and an assistant that answers how-to questions |
+| **Platform owner dashboard** | Customers, their status, trial periods and the security mode |
+
+**Unit status colors:** green is rented and paid, red is in arrears, orange is vacant, blue is under maintenance, purple is in a legal dispute.
+
+## 4. What is built
+
+### Properties and units
+
+- Nine property types: residential house, apartment building, commercial, mixed use, chalet, farm, industrial or warehouse, workshops, and a compound of several buildings.
+- A property and all its units are created in one step from the number of floors and units per floor, with a preview before saving.
+- Basements, mezzanines, ground floor and roof; shared, assigned or separately rented parking.
+- Nine unit numbering schemes, floor copying and unit merging.
+- Split apartments: a parent unit with one electricity meter and one PACI address number, containing sub-units rented separately.
+- Electricity and water bills divided among units equally or by percentage.
+- Legal dispute tracking per unit: stage, case and next hearing.
+- Excel import of properties, tenants and leases, with errors reviewed before saving, and export in the same format.
+
+### Tenants and leases
+
+- New tenant, lease, deposit and first payment on one screen.
+- Rent periods: daily, weekly, monthly, quarterly, half-yearly, yearly.
+- Overlapping leases on a unit are blocked. Renewal and move-out are supported.
+- "Who pays" on every lease for electricity, water, AC maintenance, general maintenance and shared services. Each is included in the rent, paid by the tenant, or paid by the owner.
+- Printed lease.
+
+### Short bookings (chalets)
+
+- Monthly calendar, with weekday, weekend and weekly prices.
+- Booking deposit and security deposit, security refund, and cancellation with a partial refund.
+- Double booking of a night is blocked. A booking confirmation can be printed or sent by WhatsApp.
+
+### Money
+
+- Quick collection, full or partial, with a confirmation step before every operation.
+- Receipt and payment vouchers numbered by year. A voucher is never deleted: it is voided with a written reason and stays on record.
+- Arrears and prepaid balances are calculated automatically.
+- Receipts can be printed or sent by WhatsApp, and handwritten receipts can be photographed.
+- Statements show the balance in figures and in words.
+- The same payment cannot be recorded twice from two devices, and voucher numbers cannot repeat.
+
+### Maintenance
+
+- Requests for a unit or a whole property, with status, category, contractor and cost.
+- A payment voucher is created on completion. The cost is charged to the tenant, after approval, if the lease says so.
+
+### Tables and printing
+
+- Every table has search, filter, sorting, column selection, Excel export and printing. On a phone, rows become cards.
+- A4, A5 and thermal paper, with a header and footer set by the office.
+
+### Platform and security
+
+- Full isolation between customers' data, and an audit log of every addition, change and deletion.
+- Temporary lockout after failed logins, new-device alerts, and sign-out from all devices.
+- Work continues offline, and changes are sent automatically once the connection returns.
+- Downloadable and restorable backup, and demo data with an example of every property type.
+- Two display modes (classic tables, infographic cards) and 11 color themes.
+
+## 5. What is not built yet
+
+Status: 🟠 **Partly built** · 🔴 **Not built** · 🟣 **Postponed**
+
+| Topic | Status | What it means |
+| --- | --- | --- |
+| **Signed documents** | 🟠 **Partly built** | Leases and vouchers can be created and printed today. Remaining: uploading the signed copy and storing it with the lease or voucher, a "signed" status, and alerts for unsigned documents |
+| **Full lease clauses** | 🔴 **Not built** | The complete text of the original paper lease, editable by each office |
+| **Move-out and handover forms** | 🔴 **Not built** | Move-out declaration, handover checklist, meter readings, final settlement |
+| **Notices and claims** | 🔴 **Not built** | Monthly claim, reminder, payment warning, lawyer's letters |
+| **Transferring a property between management companies** | 🔴 **Not built** | Moving a property and its leases while both sides keep the history |
+| **Reports** | 🔴 **Not built** | Arrears aging, monthly property report, net income per unit, owner statement with office commission |
+| **Checks** | 🔴 **Not built** | Post-dated and returned checks with due alerts. A check is only a payment method today |
+| **Workers and guards** | 🔴 **Not built** | Records, residency permits, salaries, advances and petty cash |
+| **Annual maintenance contracts** | 🔴 **Not built** | Elevators, AC and others, with renewal alerts |
+| **Suppliers, assets and keys** | 🔴 **Not built** | A register for each |
+| **Expense approval** | 🔴 **Not built** | Manager or owner approval above a set limit |
+| **Multiple owners** | 🔴 **Not built** | Ownership shares and distribution of net income |
+| **Fine-grained permissions** | 🔴 **Not built** | Choosing each operation per role, beyond the ready-made roles |
+| **Subscriptions** | 🟠 **Partly built** | Trial period and account status exist. Remaining: plans, renewal and payment inside the system |
+| **AI assistant on customer data** | 🟣 **Postponed** | Today it only answers how-to questions, not questions about a customer's data |
+| **Google sign-in** | 🟠 **Partly built** | The button exists and is awaiting activation |
+| **Tenant portal and owner portal** | 🟣 **Postponed** | A separate login for each |
+| **SMS, phone notifications and online payment** | 🟣 **Postponed** | Anything with fees waits until live use brings in income |
+| **Seasonal chalet prices** | 🟣 **Postponed** | Special prices for holidays and seasons |
+
+## 6. Architecture and data model
+
+### Components
+
+- **Front end:** plain HTML, CSS and JavaScript, with no framework and no build step. All logic is in `assets/app.js`, styling in `assets/app.css`, and settings in `config.js`.
+- **Hosting:** static files on GitHub Pages.
+- **Database:** Supabase (PostgreSQL), with customers isolated by row-level security (RLS).
+- **Server side:** one edge function, `accounts`, for account management and login, plus database functions for anything that must be controlled centrally.
+- **AI assistant:** a chat bubble that sends questions to an n8n workflow. Its knowledge source is `دليل-المساعد.md` (Arabic).
+- **Sync:** a local copy on each device gives instant display and offline work, with a refresh every minute that fetches only what changed.
+
+### Main tables
+
+- `organizations`; `profiles` for users; `memberships` for each user's role and assigned properties in each organization.
+- `support_grants`, `audit_log`, `login_attempts`, and `plans` and `subscriptions`.
+- `records` holds all property data. Each row has the organization, record type, id, property and a JSON body.
+
+### Record types in `records`
+
+| Type | What it is | Main contents |
+| --- | --- | --- |
+| `props` | Property | Name, type, address, owner, buildings, numbering scheme, default cost split |
+| `units` | Unit | Property, number, floor, type, rent, details, parent unit, dispute |
+| `tenants` | Tenant or guest | Name, individual or company, phone, identity details |
+| `leases` | Lease or booking | Unit, tenant, start and end, rent period and amount, deposit, cost split, extra charges |
+| `txns` | Receipt or payment voucher | Number, date, amount, category, payment method, lease, void status |
+| `maint` | Maintenance request | Property, unit, category, status, cost, who pays |
+
+### Relationships
+
+An organization has properties, and a property has units. A lease links a unit to a tenant for a period. A voucher links to a lease, a unit or a property. A maintenance request links to a unit or the whole property.
+
+**Arrears:** lease payments due since the start, plus approved extra charges, minus receipts for rent and extra charges linked to the lease.
+
+## 7. Fixed rules and decisions
+
+Every suggestion should respect these rules:
+
+1. **Arabic first:** all screens, files and tables run right to left.
+2. **Phone first:** every screen is designed and checked on a phone.
+3. **Save space:** no wasted vertical space, main buttons in the bottom bar, long sections split into tabs.
+4. **One look:** rectangular buttons 40 pixels high. Status is a colored dot with bold text, never a pill-shaped badge.
+5. **Clarity:** explanatory text is at least 14 pixels, in strong colors, never faded.
+6. **Fils** (the decimals) appear in smaller type everywhere.
+7. **A unit is always identified** in the same order: tenant, property, unit.
+8. **Financial transactions are never deleted,** only voided with a written reason.
+9. **Customer privacy:** the platform owner sees a customer's detailed data only with permission.
+10. **Free first:** anything with fees waits until after live launch.
+11. **Every new feature** is added to the demo data and the assistant's guide in the same release.
+12. **Every database change** is a numbered file, also included in the single setup file `supabase/setup.sql`.
+
+## 8. Known limitations
+
+- If two devices edit the same lease or maintenance request at the same moment, only the last edit is kept.
+- A lease number can repeat across two devices, because it is sometimes typed by hand.
+- Receipt photos are stored inside the record itself. There is no file storage for attachments yet.
+- Notifications appear inside the system only and are not pushed to the phone.
+- The footer on every printed page and page numbers work only in recent versions of Chrome and Edge.
+- All front-end logic is in one large file.
+
+## 9. Ready-made questions
+
+Attach this file or paste its text, then copy the question you need.
+
+### General instructions to put before any question
+
+> Read the whole file first. Do not suggest anything already built in section 4, and follow the rules in section 7. Rely on what the file says, and ask me if you need something that is missing. Number your suggestions. For each one, give the benefit, who it helps, the difficulty (easy, medium, hard) and whether it involves fees.
+
+### For ChatGPT, Gemini or any AI assistant
+
+1. What are the 10 most important features missing for a property management office in Kuwait? Rank them.
+2. Rank the items in section 5 by what must be built before the first paying customer, and explain why.
+3. Compare this system with well-known property management systems in the Gulf and worldwide. What do they have that this lacks, and what sets this one apart? Cite your sources.
+4. Which real-life rental situations might the system not cover?
+5. How can management of a property move from one company to another without losing the history of leases and transactions?
+
+### For a developer
+
+1. What are the biggest technical risks in this design as customers and data grow, and what is the smallest change that addresses each?
+2. Is storing records as JSON in one table suitable for the planned reports? What is the alternative, and how would we move to it safely?
+3. How should we handle two devices editing the same record without slowing down offline work?
+4. How can the large front-end file be split in stages without stopping development?
+5. Which automated tests would you write first, and in what order?
+
+### For a customer: an owner or an office
+
+1. What do you need every day that is missing here?
+2. Which document or statement do you prepare by hand today and want the system to produce?
+3. Which step in collection or maintenance takes you the longest?
+4. What would stop you from moving your data to a system like this?
+5. Who works with you, and what should each of them not see?
