@@ -1186,3 +1186,31 @@ button.lrow:hover{background:var(--paper2)}
   #frm>.ffoot .btn{width:100%;min-width:0}
   #frm>.ffoot .btn.del{margin:0}
 }
+
+/* ---------- المستندات والأرشفة (0.14.0) ---------- */
+.dfbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 10px}
+.dfbar .btn{min-width:105px}
+.dfbar select{height:40px;border:1px solid var(--line);border-radius:6px;padding:0 10px;background:var(--card);color:var(--text);font-weight:600}
+.dlink{border:0;background:transparent;padding:0;cursor:pointer;font:inherit;text-align:right}
+.doc-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+.doc-g>section{min-width:0}.doc-g h2{margin:0 0 8px}.doc-g h3{margin:10px 0 4px}
+.doc-log{grid-column:1/-1}
+.doc-g .acts{display:flex;flex-wrap:wrap;gap:8px}
+.dfile{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--line)}
+.dfile>span{display:flex;flex-direction:column;flex:1;min-width:0;overflow-wrap:anywhere}
+.dfile small{font-size:var(--fs-hint)}
+.dfile.off .dthumb{filter:grayscale(1)}
+.dthumb{flex:0 0 64px;width:64px;height:64px;padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--paper2);color:var(--text);cursor:pointer}
+.dthumb img{width:100%;height:100%;object-fit:cover}
+.doc-zoom{overflow:auto;max-height:60vh;border:1px solid var(--line);border-radius:8px}
+.doc-zoom img{display:block;width:100%;cursor:zoom-in}
+.doc-zoom.big img{width:250%;cursor:zoom-out}
+.doc-al-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px}
+.doc-al h3{margin:0 0 4px}
+.doc-alerts{margin:0 0 16px}
+.d-tabs{flex-shrink:0;padding:0 12px}
+.doc-mark{display:flex;align-items:center;gap:8px;margin-top:10px;direction:rtl;text-align:right;font-size:12px;color:#000;break-inside:avoid}
+.doc-mark svg{flex:0 0 auto;background:#fff}
+.doc-mark div{display:flex;flex-direction:column;line-height:1.45}
+.s-th .doc-mark{flex-direction:column;text-align:center}
+@media (max-width:700px){.doc-g{grid-template-columns:minmax(0,1fr)}.dfbar .btn{flex:1 1 auto;min-width:70px}.dfbar select{flex:1 1 140px;min-width:0}}

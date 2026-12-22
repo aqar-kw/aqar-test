@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.13.14 · **Last updated:** 2026-12-22
+> **Covers version:** 0.14.0 · **Last updated:** 2026-12-22
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -129,7 +129,7 @@ Status: 🟠 **Partly built** · 🔴 **Not built** · 🟣 **Postponed**
 
 | Topic | Status | What it means |
 | --- | --- | --- |
-| **Signed documents** | 🟠 **Partly built** | Leases and vouchers can be created and printed today. Remaining: uploading the signed copy and storing it with the lease or voucher, a "signed" status, and alerts for unsigned documents |
+| **Signed documents** | 🟠 **Partly built** | Built in 0.14.0: documents page, statuses, upload and lock of signed copies, custody log, alerts, no hard delete. Remaining: electronic signature and a public verification page for the QR code |
 | **Full lease clauses** | 🔴 **Not built** | The complete text of the original paper lease, editable by each office |
 | **Move-out and handover forms** | 🔴 **Not built** | Move-out declaration, handover checklist, meter readings, final settlement |
 | **Notices and claims** | 🔴 **Not built** | Monthly claim, reminder, payment warning, lawyer's letters |
@@ -174,6 +174,7 @@ Status: 🟠 **Partly built** · 🔴 **Not built** · 🟣 **Postponed**
 | `units` | Unit | Property, number, floor, type, rent, details, parent unit, dispute |
 | `tenants` | Tenant or guest | Name, individual or company, phone, identity details |
 | `leases` | Lease or booking | Unit, tenant, start and end, rent period and amount, deposit, cost split, extra charges |
+| `docs` | Document | Status, print count, signed files (private storage), custody, audit log |
 | `txns` | Receipt or payment voucher | Number, date, amount, category, payment method, lease, void status |
 | `maint` | Maintenance request | Property, unit, category, status, cost, who pays |
 
