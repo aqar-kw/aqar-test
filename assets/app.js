@@ -264,20 +264,38 @@ async function syDropDup(org, dup, ups) {
 // (كان العقار الجديد يختفي من الشاشة حتى التحديث التالي). والتحديث الدوري يجلب ما تغيّر فقط (inc)،
 // مع تحميل كامل كل 5 دقائق ليظهر ما حذفه جهاز آخر.
 const SY_FULL = 300000, SY_LAG = 60000, tms = v => Date.parse(String(v).replace(/(\.\d{3})\d+/, '$1')) || 0;
+// 0.13.15: الدفعة الأولى وحدها ثم 4 دفعات معاً، لكل دفعة مهلة وإعادتان (كان المتصفح البطيء يقف على «جارٍ التحميل»)
+const PG = 1000, PG_PAR = 4, PG_WAIT = 45000;
+async function syPage(make, from) {
+  for (let k = 0; ; k++) {
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), PG_WAIT);
+    try { const { data, error } = await make().range(from, from + PG - 1).abortSignal(ac.signal); if (error) throw error; return data; }
+    catch (e) { if (k >= 2) throw e; await new Promise(r => setTimeout(r, 1000 * (k + 1))); }
+    finally { clearTimeout(t); }
+  }
+}
+const syProgTxt = () => SY.got ? 'تم تحميل ' + SY.got + ' سجل…' : 'جارٍ الاتصال بقاعدة البيانات…';
+const syShow = () => { if (!SY.at && me() && view !== 'login' && !formOpen()) render(); };
 async function syPull(discard, inc, tries = 0) {
   if (!SY.on) return false;
   if (SY.pulling) { SY.again = discard ? 'd' : SY.again || true; return false; }
   if (inc && (!SY.hw || Date.now() - SY.full > SY_FULL)) inc = false;
   const org = SY.org, g0 = SY.wg, rows = [];
-  SY.pulling = true; SY.again = false;
+  SY.pulling = true; SY.again = false; SY.got = 0;
+  if (SY.fail) { SY.fail = false; syShow(); }
   try {
     const since = inc ? new Date(tms(SY.hw) - SY_LAG).toISOString() : '';
-    for (let from = 0; ; from += 1000) {
-      let q = SB.from('records').select('col,id,data,updated_at').eq('org_id', org);
-      q = inc ? q.gte('updated_at', since).order('updated_at').order('col').order('id') : q.order('col').order('id');
-      const { data, error } = await q.range(from, from + 999);
-      if (error) throw error; rows.push(...data); if (data.length < 1000) break;
+    const make = () => { const q = SB.from('records').select('col,id,data,updated_at').eq('org_id', org); return inc ? q.gte('updated_at', since).order('updated_at').order('col').order('id') : q.order('col').order('id'); };
+    const page = from => syPage(make, from).then(d => { if (SY.org === org) { SY.got += d.length; const e = $('#syProg'); if (e) e.textContent = syProgTxt(); } return d; });
+    const first = await page(0); rows.push(...first);
+    if (first.length === PG) for (let from = PG; ; from += PG * PG_PAR) {
+      const parts = await Promise.all(Array.from({ length: PG_PAR }, (_, i) => page(from + i * PG)));
+      parts.forEach(d => rows.push(...d));
+      if (parts.some(d => d.length < PG)) break;
     }
+  } catch (e) {
+    if (SY.org === org && !SY.at) { SY.fail = true; syShow(); }
+    throw e;
   } finally { SY.pulling = false; }
   if (SY.org !== org || !SY.on) return false;
   // حفظ أُرسل أثناء التحميل (أو ما زال يُرسل): النسخة المحمَّلة لا تُطبَّق، ويُعاد التحميل بعد انتهائه
@@ -318,7 +336,7 @@ async function syStart(o, opt = {}) {
   }
   COLS.forEach(c => SY.snap[c] = SY.snap[c] || {});
   SY.on = true;
-  try { await syPull(); return true; } catch (e) { if (DB_OK) { DB_OK = false; if (me()) renderBars(); } toast('تعذّر تحميل البيانات من القاعدة، تُعرض آخر نسخة على هذا الجهاز', 'info'); return false; }
+  try { await syPull(); return true; } catch (e) { if (DB_OK) { DB_OK = false; if (me()) renderBars(); } toast(COLS.some(c => Object.keys(S[c]).length) ? 'تعذّر تحميل البيانات من القاعدة، تُعرض آخر نسخة على هذا الجهاز' : 'تعذّر تحميل البيانات من القاعدة', 'info'); return false; }
 }
 function syStop() { clearTimeout(SY.t); clearTimeout(SY.rt); clearTimeout(SY.pt); SY = SY0(); }
 // تحديث تلقائي عند الرجوع للصفحة وكل دقيقة: يرى كل جهاز ما سجله الآخرون
@@ -2408,8 +2426,11 @@ new MutationObserver(() => { if (filsQ) return; filsQ = true; queueMicrotask(() 
 /* ---------- الرئيسية ---------- */
 function vHome() {
   const ps = L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  if (!ps.length && SY.on && !SY.at) return SY.fail
+    ? `<h1>تعذّر تحميل البيانات</h1><p>تحقق من الاتصال ثم أعد المحاولة.</p><div class="acts"><button class="btn" data-act="syRetry">إعادة المحاولة</button></div>`
+    : `<h1>جارٍ تحميل البيانات…</h1><p>أول فتح على هذا الجهاز قد يستغرق دقيقة، أبقِ الصفحة مفتوحة.</p><p id="syProg">${syProgTxt()}</p>`;
   if (!ps.length) return `<h1>ابدأ بإضافة أول عقار</h1><p class="mute">اكتب اسم العقار ونوعه وعدد أدواره ووحدات كل دور، وينشئ النظام الوحدات تلقائياً.</p>
-    ${preBox()}${SY.on && !SY.at ? '<p>جارٍ تحميل البيانات من قاعدة البيانات…</p>' : emptyBox('لا توجد بيانات بعد.', `<div class="acts" style="justify-content:center"><a class="btn" href="#add">إضافة عقار</a>${isOwner() ? '<label class="btn alt" style="cursor:pointer" title="اختر ملف Excel المعبأ، ثم راجع كل صف قبل الحفظ">استيراد من Excel<input type="file" class="impPick" accept=".xlsx,.xls" hidden></label>' : ''}${isOwner() && demoOk() ? '<button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button>' : ''}</div>`)}`;
+    ${preBox()}${emptyBox('لا توجد بيانات بعد.', `<div class="acts" style="justify-content:center"><a class="btn" href="#add">إضافة عقار</a>${isOwner() ? '<label class="btn alt" style="cursor:pointer" title="اختر ملف Excel المعبأ، ثم راجع كل صف قبل الحفظ">استيراد من Excel<input type="file" class="impPick" accept=".xlsx,.xls" hidden></label>' : ''}${isOwner() && demoOk() ? '<button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button>' : ''}</div>`)}`;
   const stats = ps.map(p => ({ p, s: propStats(p) }));
   const T = k => stats.reduce((a, x) => a + x.s[k], 0);
   const n = T('n'), rented = T('rt'), due = T('due'), col = T('col'), arr = T('arr');
@@ -4059,7 +4080,7 @@ document.addEventListener('click', e => {
     installApp: () => installApp(),
     ofcSave: () => saveOffice({ name: ($('#ofcName') || {}).value || '' }), ofcDel: () => saveOffice({ logo: '' }), lhDel: () => saveOffice({ [id === 'lh5' ? 'lh5' : 'lh']: '' }), prSave: () => prSaveCfg(prRead()),
     impTpl: () => impTemplate(), impSave: () => impSave(), impCancel: () => { IMP = null; sTab = 'props'; go('settings'); }, impGenDl: () => impGenDl(), expProps: () => exportProps(),
-    supGrant: () => supGrant(), supRevoke: () => supRevoke(id, a), openClient: () => openClient(id), closeClient: () => closeClient(), preUp: () => preUpload(a), preDl: () => { const d = preData(); if (d) dlJson({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), data: d }, 'نسخة-المتصفح-' + today() + '.json'); },
+    syRetry: () => { syPull().catch(() => {}); }, supGrant: () => supGrant(), supRevoke: () => supRevoke(id, a), openClient: () => openClient(id), closeClient: () => closeClient(), preUp: () => preUpload(a), preDl: () => { const d = preData(); if (d) dlJson({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), data: d }, 'نسخة-المتصفح-' + today() + '.json'); },
     purgeDemo: () => { if (!a.dataset.armed) { a.dataset.armed = '1'; a.style.width = a.offsetWidth + 'px'; a.title = a.textContent; a.textContent = 'اضغط للتأكيد'; return; } const n = purgeDemo(); toast(n ? 'حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية' : 'لا توجد بيانات تجريبية'); go('settings'); },
     print: () => docPrint($('#main .ldoc') ? 'lease' : $('#main .stmt') ? 'stmt' : ''), seed: () => seed(), export: () => exportData(),
   };
