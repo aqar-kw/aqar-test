@@ -2950,7 +2950,7 @@ function zmOut(box) { if (zmOff() || !box.animate || box.hidden) return; const v
   d.close = v => { if (d.open) zmOut(d); co(v); }; });
 function closeDrawer() { if (!$('#drawer').hidden) zmOut($('#drawer')); $('#drawer').hidden = true; $('#drawerBg').hidden = true; }
 function unitDrawer(id) {
-  if (udUnit !== id || $('#drawer').hidden) { udUnit = id; udTab = 'info'; dF = 'on'; dType = ''; }
+  if (udUnit !== id || $('#drawer').hidden) { udUnit = id; udTab = 'info'; dF = ''; dFl = DF0(); }
   const u = unit(id); if (!u) return; const s = uStatus(u), l = s.l, t = l && ten(l.tenantId), p = prop(u.propId), om = openMaint(u.id);
   const fact = factT;
   const parks = L('units').filter(x => x.link === u.id), linkU = u.link && unit(u.link);
@@ -3623,7 +3623,8 @@ const DUPLOAD = ['handover', 'evict', 'cheque', 'id', 'poa', 'license', 'insuran
 const DSTAT = { draft: ['ink', 'مسودة'], printed: ['vac', 'مطبوع بانتظار التوقيع'], signed: ['ok', 'موقّع ومؤرشف'], superseded: ['dsp', 'مستبدَل'], cancelled: ['late', 'ملغي'], archived: ['info', 'مؤرشف'] };
 const WHERE = { office: 'في أرشيف المكتب', tenant: 'سُلّم للمستأجر / العميل', digital: 'نسخة رقمية فقط', lost: 'مفقود / تالف' };
 const PDF_MAX = 5 * 1024 * 1024;
-let dF = 'on', dType = '', tnTab = 'card', tnTabId = '', udTab = 'info', udUnit = '';
+const DF0 = () => ({ type: '', prop: '', unit: '', tenant: '', period: '', from: '', to: '', where: '', exp: '', q: '' });
+let dF = '', dFl = DF0(), dOpen = false, dqT = 0, tnTab = 'card', tnTabId = '', udTab = 'info', udUnit = '';
 const isMgr = () => isOwner();
 const canDocEdit = () => !!me() && me().role !== 'viewer';
 const DID = /^([lt])-(.+?)(?:-v(\d+))?$/;
@@ -3741,25 +3742,62 @@ function docThumbs() {
 /* ---- القوائم والتبويبات ---- */
 const docParty = d => d.src === 't' && d.type === 'voucher' ? (d.payee || '-') : ten(d.tenantId)?.name || d.payee || '';
 const docWhere = d => d.unitId && unit(d.unitId) ? unitLabel(unit(d.unitId)) : (prop(d.propId)?.name || '');
-const DFILT = () => [['on', 'النشطة'], ['wait', 'بانتظار التوقيع'], ['all', 'الكل'], ...(isMgr() ? [['off', 'المؤرشف والملغي']] : [])];
-function docApply(list) {
-  let ls = docVisible(list);
-  if (dF === 'on') ls = ls.filter(d => !d.hidden); else if (dF === 'wait') ls = ls.filter(d => !d.hidden && d.status === 'printed'); else if (dF === 'off') ls = ls.filter(d => d.hidden);
-  return ls;
+const DFILT = () => [['pf', 'المطبوع والمرفوع'], ['all', 'الكل'], ['on', 'النشط'], ['wait', 'بانتظار التوقيع'], ...(isMgr() ? [['off', 'المؤرشف والملغي']] : [])];
+// العرض الافتراضي: صفحة «المستندات» على المطبوع والمرفوع، وتبويبات المستأجر والعقار والوحدة على النشط
+const dfKey = () => dF || (view === 'docs' ? 'pf' : 'on');
+const dfCount = () => Object.entries(dFl).filter(([k, v]) => v && k !== 'from' && k !== 'to').length;
+function docMatch(d) {
+  const f = dFl, day = String(d.date || '').slice(0, 10), t = today();
+  if ((f.type && d.type !== f.type) || (f.prop && d.propId !== f.prop) || (f.unit && d.unitId !== f.unit) || (f.tenant && d.tenantId !== f.tenant)) return false;
+  if (f.period === 'month' && day.slice(0, 7) !== t.slice(0, 7)) return false;
+  if (f.period === 'q3' && (day < addD(t, -90) || day > t)) return false;
+  if (f.period === 'year' && day.slice(0, 4) !== t.slice(0, 4)) return false;
+  if (f.period === 'range' && ((f.from && day < f.from) || (f.to && day > f.to))) return false;
+  if (f.where && (f.where === 'none' ? d.cust : (d.cust || {}).where !== f.where)) return false;
+  if (f.exp === 'late' && !(d.exp && d.exp < t)) return false;
+  if (f.exp === 'soon' && !(d.exp && d.exp >= t && d.exp <= addD(t, 30))) return false;
+  return !f.q || nz([d.no, d.title, d.code, docParty(d), docWhere(d), ten(d.tenantId)?.name].join(' ')).includes(nz(f.q));
 }
+function docApply(list) {
+  const k = dfKey(); let ls = docVisible(list);
+  if (k === 'pf') ls = ls.filter(d => !d.hidden && (d.printedN || d.signed || d.files.length || !d.src));
+  else if (k === 'on') ls = ls.filter(d => !d.hidden); else if (k === 'wait') ls = ls.filter(d => !d.hidden && d.status === 'printed'); else if (k === 'off') ls = ls.filter(d => d.hidden);
+  return ls.filter(docMatch);
+}
+// إعادة رسم القائمة بعد تغيير فلتر مع إبقاء المؤشر في خانته
+function docRefresh(k) {
+  const inDrawer = !$('#drawer').hidden && udTab === 'docs';
+  if (inDrawer) unitDrawer(udUnit); else render();
+  const el = k && document.querySelector(`[data-df="${k}"]`);
+  if (el) { el.focus(); if (k === 'q') el.setSelectionRange(el.value.length, el.value.length); }
+}
+document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.df === 'q') { dFl.q = e.target.value; clearTimeout(dqT); dqT = setTimeout(() => docRefresh('q'), 350); } });
 const docSort = ls => ls.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.no || '').localeCompare(String(a.no || ''), 'ar', { numeric: true }));
 // preset: ما يُملأ به نموذج «مستند جديد» من هذا التبويب
 function docsPanel(list, preset, compact) {
-  const base = docVisible(list), types = [...new Set(base.map(d => d.type))];
-  if (dType && !types.includes(dType)) dType = '';
-  let ls = docApply(list); if (dType) ls = ls.filter(d => d.type === dType); docSort(ls);
-  const chips = `<div class="dfbar" role="tablist">${DFILT().map(([k, t]) => `<button type="button" class="btn sm${dF === k ? '' : ' alt'}" data-act="docF" data-id="${k}" aria-pressed="${dF === k}">${t}</button>`).join('')}<select id="docType" aria-label="نوع المستند"><option value="">كل الأنواع</option>${types.map(t => `<option value="${t}"${dType === t ? ' selected' : ''}>${esc(DTYPES[t])}</option>`).join('')}</select></div>`;
+  const base = docVisible(list), fx = preset || {}, key = dfKey();
+  const uniq = f => [...new Set(base.map(f).filter(Boolean))];
+  const byName = (a, b) => String(a[1]).localeCompare(String(b[1]), 'ar', { numeric: true });
+  const sel = (k, name, opts) => `<select data-df="${k}" aria-label="${name}"><option value="">${name}: الكل</option>${opts.map(([v, t]) => `<option value="${esc(v)}"${dFl[k] === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  const typeSel = sel('type', 'النوع', uniq(d => d.type).map(t => [t, DTYPES[t] || t]));
+  let ls = docApply(list); docSort(ls);
+  const chips = `<div class="dfbar" role="tablist">${DFILT().map(([k, t]) => `<button type="button" class="btn sm${key === k ? '' : ' alt'}" data-act="docF" data-id="${k}" aria-pressed="${key === k}">${t}</button>`).join('')}${compact ? typeSel : ''}</div>`;
+  let more = '';
+  if (!compact) {
+    const props = uniq(d => d.propId).filter(id => prop(id)).map(id => [id, prop(id).name]).sort(byName);
+    const units = dFl.prop || fx.propId ? [...new Set(base.filter(d => d.propId === (dFl.prop || fx.propId)).map(d => d.unitId).filter(id => id && unit(id)))].map(id => [id, unit(id).no]).sort(byName) : [];
+    const tens = [...new Set(base.filter(d => !dFl.prop || d.propId === dFl.prop).map(d => d.tenantId).filter(id => id && ten(id)))].map(id => [id, ten(id).name]).sort(byName);
+    const date = (k, name) => `<label>${name}<input type="date" data-df="${k}" value="${esc(dFl[k])}"></label>`;
+    const n = dfCount();
+    more = `<div class="dfbar"><button type="button" class="btn sm alt df-tog" data-act="docFTog" aria-expanded="${dOpen}">فلترة${n ? ' (' + n + ')' : ''}</button><input type="search" data-df="q" value="${esc(dFl.q)}" placeholder="بحث بالرقم أو الاسم" aria-label="بحث بالرقم أو الاسم"><b class="df-n">${ls.length} نتيجة</b>${n || dF ? '<button type="button" class="btn sm alt" data-act="docFClr">مسح الفلاتر</button>' : ''}</div>
+    <div class="dfbar dfx${dOpen ? ' open' : ''}">${typeSel}${fx.propId ? '' : sel('prop', 'العقار', props)}${fx.unitId ? '' : sel('unit', 'الوحدة', units)}${fx.tenantId || !tens.length ? '' : sel('tenant', 'المستأجر', tens)}${sel('period', 'الفترة', [['month', 'هذا الشهر'], ['q3', 'آخر 3 أشهر'], ['year', 'هذه السنة'], ['range', 'من تاريخ إلى تاريخ']])}${dFl.period === 'range' ? date('from', 'من') + date('to', 'إلى') : ''}${sel('where', 'مكان الأصل', [...Object.entries(WHERE), ['none', 'غير محدد']])}${sel('exp', 'الصلاحية', [['late', 'منتهي'], ['soon', 'ينتهي خلال 30 يوماً']])}</div>`;
+  }
   const add = canDocEdit() ? `<button type="button" class="btn gold" data-act="docNew" data-preset="${esc(JSON.stringify(preset || {}))}">+ مستند</button>` : '';
   const body = !ls.length ? '<p class="mute" style="margin:8px 0">لا توجد مستندات في هذا الفلتر.</p>'
     : compact ? `<div class="slist">${ls.map(d => `<button type="button" class="lrow" data-act="doc" data-id="${esc(d.id)}"><span><b>${esc(d.title)} <bdi>${esc(d.no || '')}</bdi></b><br><small>${esc([dmy(d.date), docParty(d)].filter(Boolean).join(' · '))}</small></span>${docSt(d)}</button>`).join('')}</div>`
     : tableBox(['الرقم', 'المستند', 'الطرف', 'العقار / الوحدة', 'التاريخ', 'الحالة', 'مكان الأصل'], ls.slice(0, 600).map(d => `<tr class="click${d.hidden ? ' voided' : ''}" data-act="doc" data-id="${esc(d.id)}"><td class="n"><bdi>${esc(d.no || '')}</bdi></td><td><b>${esc(d.title)}</b></td><td>${esc(docParty(d))}</td><td>${esc(docWhere(d))}</td><td class="n">${esc(dmy(d.date))}</td><td>${docSt(d)}</td><td>${esc(custTxt(d.cust))}</td></tr>`).join(''), null, 'docs');
-  const cut = !compact && ls.length > 600 ? `<p class="mute">يُعرض أحدث 600 من ${ls.length}. ضيّق القائمة بنوع المستند أو افتحها من بطاقة المستأجر أو الوحدة.</p>` : '';
-  return `${chips}${add ? `<div class="bar">${add}</div>` : ''}${cut}${body}`;
+  const cut = !compact && ls.length > 600 ? `<p class="mute">يُعرض أحدث 600 من ${ls.length}. ضيّق القائمة بالفلاتر.</p>` : '';
+  return `${chips}${more}${add ? `<div class="bar">${add}</div>` : ''}${cut}<div class="docs-tbl">${body}</div>`;
 }
 // ما يخص العقار نفسه: التراخيص وعقود الصيانة والتأمين ومحاضر البلدية وغيرها مما ليس لمستأجر
 const propDocs = pid => allDocs().filter(d => d.propId === pid && !d.src && !d.tenantId);
@@ -3807,7 +3845,7 @@ function unarchive(c, id) {
 function vDocs() {
   const all = allDocs().filter(d => !isGuard() || myProps().some(p => p.id === d.propId));
   return `<div class="bar"><div><h1>المستندات</h1><span class="mute">${docVisible(all).filter(d => !d.hidden).length} مستنداً نشطاً. لا يُحذف أي مستند، بل يُلغى أو يُؤرشف.</span></div></div>
-  ${dF === 'on' ? docAlertPanel(all) : ''}${docsPanel(all, {})}`;
+  ${!dF && !dfCount() ? docAlertPanel(all) : ''}${docsPanel(all, {})}`;
 }
 let docSel = '';
 function vDoc() {
@@ -3953,7 +3991,7 @@ function render() {
 }
 function route() {
   const h = location.hash.slice(1);
-  dF = 'on'; dType = '';
+  dF = ''; dFl = DF0(); dOpen = false;
   closePanels(); closeNav();
   if (!me()) { view = 'login'; propSel = null; closeDrawer(); render(); return; }
   if (isSA()) { view = ['admin', 'clients', 'security'].includes(h) ? h : 'admin'; propSel = null; closeDrawer(); render(); scrollTo(0, 0); return; }
@@ -3998,10 +4036,11 @@ document.addEventListener('change', e => {
   if (id === 'add_gov') { addS.gov = v; addS.area = ''; render(); return; }
   if (id === 'add_area') { addS.area = v; refreshAdd(); return; }
   if (e.target.dataset.bind && e.target.tagName === 'SELECT') { const bd = e.target.dataset.bind; setBind(bd, v); if (/\.type$/.test(bd)) { const o = getPath(bd.replace(/\.type$/, '')); if (o && o.det) pruneDet(o.det, v); } render(); return; }
+  if (e.target.dataset.df && e.target.dataset.df !== 'q') { const k = e.target.dataset.df; dFl[k] = v; if (k === 'prop') { dFl.unit = ''; dFl.tenant = ''; } if (k === 'period' && v !== 'range') { dFl.from = ''; dFl.to = ''; } docRefresh(k); return; }
   if (id === 'qcProp') { qc.prop = v; $('#qcRes').innerHTML = qcResults(); return; }
   if (id === 'calU') { calU = v; render(); return; }
   if (id === 'tKind') { tKind = v; render(); return; }
-  const map = { fmKind: () => fmKind = v, fmProp: () => fmProp = v, fmMonth: () => fmMonth = v, fmVoid: () => fmVoid = v, docType: () => dType = v, fMs: () => fMs = v, stK: () => { stK = v; stId = ''; }, stId: () => stId = v, stFrom: () => stFrom = v, stTo: () => stTo = v };
+  const map = { fmKind: () => fmKind = v, fmProp: () => fmProp = v, fmMonth: () => fmMonth = v, fmVoid: () => fmVoid = v, fMs: () => fMs = v, stK: () => { stK = v; stId = ''; }, stId: () => stId = v, stFrom: () => stFrom = v, stTo: () => stTo = v };
   if (map[id]) { map[id](); render(); const el = document.getElementById(id); if (el) el.focus(); }
 });
 document.addEventListener('submit', e => { if (e.target.id === 'addForm') { e.preventDefault(); createProp(); } if (e.target.id === 'authForm') { e.preventDefault(); doLogin(); } if (e.target.id === 'bootForm') { e.preventDefault(); doBoot(); } if (e.target.id === 'forgotForm') { e.preventDefault(); doForgot(); } if (e.target.id === 'resetForm') { e.preventDefault(); doReset(); } });
@@ -4022,7 +4061,7 @@ document.addEventListener('click', e => {
   if (a.tagName === 'TR' && e.target.closest('button')) return;
   const id = a.dataset.id;
   const A = {
-    doc: () => { closeDrawer(); go('d-' + id); }, docF: () => { dF = id; render(); if (!$('#drawer').hidden && udTab === 'docs') unitDrawer(udUnit); },
+    doc: () => { closeDrawer(); go('d-' + id); }, docF: () => { dF = id; docRefresh(); }, docFClr: () => { dF = ''; dFl = DF0(); docRefresh(); }, docFTog: () => { dOpen = !dOpen; docRefresh(); },
     docNew: () => { closeDrawer(); docNew(JSON.parse(a.dataset.preset || '{}')); }, docView: () => docView(id, a.dataset.f), docZoom: () => a.parentElement.classList.toggle('big'), docOff: () => docOff(id, a.dataset.f),
     docSign: () => docSign(id), docCust: () => docCust(id), docData: () => docData(id), docVer: () => docVersion(id), docAdd: () => docAddendum(id), docArch: () => docReason(id, 'arch'), docVoid: () => docReason(id, 'void'),
     docUnarch: () => { docEdit(id, { arch: null }, 'استرجاع من الأرشيف', ''); toast('تم استرجاع المستند'); }, docPrint: () => docPrintGo(id), docEngine: () => docEngine(id),
