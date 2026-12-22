@@ -220,6 +220,10 @@ tfoot td{font-weight:700;background:var(--paper2)}
 .ucard{background:color-mix(in srgb,var(--c) 7%,var(--card));border-color:color-mix(in srgb,var(--c) 28%,var(--line))}
 .ucard:hover{box-shadow:0 2px 8px rgba(0,0,0,.12)}
 .ucard.dim{opacity:.25}
+/* بعض متصفحات الجوال لا تمدّ محتوى الزر بعرضه فيخرج اسم المستأجر من البطاقة */
+.ucard{overflow:hidden}
+.ucard>span{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.ucard>.who{display:block}
 .ucard .top{display:flex;justify-content:space-between;align-items:baseline;gap:4px}
 .ucard .no{font-size:var(--fs-h2);font-weight:700;color:var(--ink-text)}
 .ucard .rent{font-size:var(--fs-hint);color:var(--muted);white-space:nowrap}
