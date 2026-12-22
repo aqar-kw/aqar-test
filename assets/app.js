@@ -194,7 +194,7 @@ async function syFlush() {
       if (SY.org !== org) return false;
       if (!error) { SY.snap[o.c][o.id] = o.h; snapSave(); break; }
       if (error.code !== '23505') throw error;
-      if (/records_doc_no/.test(error.message || '') && k < 60) { syRenum(o, ups); renum.push(o); continue; }
+      if (/records_doc_no/.test(error.message || '') && k < 2000) { syRenum(o, ups, await syNextNo(org, o)); if (SY.org !== org) return false; renum.push(o); continue; }
       dup.push(o); break;
     }
     if (dup.length) ups = await syDropDup(org, dup, ups);
@@ -227,9 +227,16 @@ async function syFlush() {
 // أرقام المستندات التلقائية التي تمنع القاعدة تكرارها: السندات ق/ص والحجوزات ح (رقم/سنة). أرقام العقود ع تُكتب يدوياً أحياناً فلا تشملها
 const DOCNO_TX = /^[قص] \d+\/\d{4}$/, DOCNO_BK = /^ح \d+\/\d{4}$/;
 // الرقم التالي لسجل سبقه جهاز آخر إلى رقمه، ويُصحَّح بيان سندات الحجز الذي يذكر رقمه القديم
-function syRenum(o, ups) {
+// 0.13.13: من لا يرى كل سندات المنشأة (الحارس) أو جهاز تأخر كثيراً يأخذ الرقم التالي من القاعدة (next_doc_no، ملف 011)،
+// وإن لم تكن الدالة مطبقة بعد يتقدم الرقم واحداً واحداً كما كان
+async function syNextNo(org, o) {
+  if (SY.noNext) return 0; const m = /^(\S+) \d+\/(\d{4})$/.exec(o.d.no);
+  const { data, error } = await SB.rpc('next_doc_no', { p_org: org, p_prefix: m[1], p_year: m[2] });
+  if (error) { SY.noNext = true; return 0; } return +data || 0;
+}
+function syRenum(o, ups, min = 0) {
   const m = /^(\S+) (\d+)\/(\d{4})$/.exec(o.d.no), old = o.d.no, local = docNo(m[1], Object.values(S[o.c]).filter(x => x.id !== o.id && (o.c !== 'txns' || x.kind === o.d.kind)));
-  const lm = /^\S+ (\d+)\//.exec(local), n = Math.max(+m[2] + 1, lm && local.endsWith('/' + m[3]) ? +lm[1] : 0);
+  const lm = /^\S+ (\d+)\//.exec(local), n = Math.max(+m[2] + 1, min, lm && local.endsWith('/' + m[3]) ? +lm[1] : 0);
   o.d = { ...o.d, no: m[1] + ' ' + n + '/' + m[3] }; S[o.c][o.id] = o.d; o.h = hsh(JSON.stringify(o.d));
   if (o.c === 'leases') ups.forEach(t => { if (t.c === 'txns' && t.d && t.d.leaseId === o.id && String(t.d.note || '').includes(old)) { t.d = { ...t.d, note: t.d.note.split(old).join(o.d.no) }; S.txns[t.id] = t.d; t.h = hsh(JSON.stringify(t.d)); } });
 }
@@ -1474,7 +1481,6 @@ async function loadSecLogs(force) {
   if (AU.org && AU.org.role === 'manager') { const b = await SB.rpc('get_login_log', { p_org: AU.org.id, p_limit: 200 }); SECLOG.org = b.error ? [] : b.data || []; }
   if (view === 'security') render();
 }
-const tsTxt = t => { const d = new Date(t); return isNaN(d) ? '' : dmy(d.toISOString().slice(0, 10)) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const logRes = ok => ok ? st('ok', 'ناجح') : st('late', 'خاطئ');
 const logDev = r => esc(uaName(r.ua)) + (r.device && r.device === devId() ? ' <b>(هذا الجهاز)</b>' : '');
 let aTab = 'me';
@@ -1497,9 +1503,9 @@ function vSecurity() {
   const sec = `<section class="card pad"><div class="bar to-foot"><h2 style="margin:0">الأجهزة والجلسات</h2><button class="btn no" data-act="secOutAll">خروج من كل الأجهزة</button></div>
     <p style="margin:0 0 10px">إن فقدت جهازاً أو شككت أن أحداً يعرف كلمة سرك: غيّر كلمة السر، ثم اخرج من كل الأجهزة.${SEC.idle ? ' يخرج النظام تلقائياً بعد ' + SEC.idle + ' دقيقة بلا نشاط.' : ''}</p>
     <h3 class="fsep">آخر عمليات دخولك</h3>
-    ${!SECLOG.mine ? wait : SECLOG.mine.length ? tableBox(['الوقت', 'النتيجة', 'الجهاز', 'العنوان'], SECLOG.mine.map(r => `<tr><td>${esc(tsTxt(r.at))}</td><td>${logRes(r.ok)}</td><td>${logDev(r)}</td><td dir="ltr">${esc(r.ip || '')}</td></tr>`).join(''), '', 'mylog') : '<p style="margin:0">لا توجد عمليات دخول مسجلة بعد. يبدأ السجل من الإصدار 0.8.1.</p>'}</section>
+    ${!SECLOG.mine ? wait : SECLOG.mine.length ? tableBox(['الوقت', 'النتيجة', 'الجهاز', 'العنوان'], SECLOG.mine.map(r => `<tr><td>${esc(dtTxt(r.at))}</td><td>${logRes(r.ok)}</td><td>${logDev(r)}</td><td dir="ltr">${esc(r.ip || '')}</td></tr>`).join(''), '', 'mylog') : '<p style="margin:0">لا توجد عمليات دخول مسجلة بعد. يبدأ السجل من الإصدار 0.8.1.</p>'}</section>
   ${mgr ? `<section class="card pad"><h2>سجل دخول مستخدمي المنشأة</h2><p style="margin:0 0 10px">كل محاولة دخول لمستخدمي «${esc(AU.org.name)}»، الناجحة والخاطئة.</p>
-    ${!SECLOG.org ? wait : SECLOG.org.length ? tableBox(['الوقت', 'المستخدم', 'النتيجة', 'الجهاز', 'العنوان'], SECLOG.org.map(r => `<tr><td>${esc(tsTxt(r.at))}</td><td><b>${esc(r.full_name || '')}</b></td><td>${logRes(r.ok)}</td><td>${logDev(r)}</td><td dir="ltr">${esc(r.ip || '')}</td></tr>`).join(''), '', 'orglog') : '<p style="margin:0">لا توجد عمليات دخول مسجلة بعد.</p>'}</section>` : ''}
+    ${!SECLOG.org ? wait : SECLOG.org.length ? tableBox(['الوقت', 'المستخدم', 'النتيجة', 'الجهاز', 'العنوان'], SECLOG.org.map(r => `<tr><td>${esc(dtTxt(r.at))}</td><td><b>${esc(r.full_name || '')}</b></td><td>${logRes(r.ok)}</td><td>${logDev(r)}</td><td dir="ltr">${esc(r.ip || '')}</td></tr>`).join(''), '', 'orglog') : '<p style="margin:0">لا توجد عمليات دخول مسجلة بعد.</p>'}</section>` : ''}
   ${isSA() ? secModeSection() : ''}`;
   return `<h1>حسابي</h1>${tabs}${aTab === 'sec' ? sec : who + me1}`;
 }
@@ -1943,7 +1949,7 @@ function voucherDoc(x) {
   const sz = prSize('rcpt'), rest = l ? (bk ? bkRem(l) : arrears(l)) : 0;
   const facts = out
     ? f('صرفنا إلى', esc(x.payee || '-')) + f('العقار / الوحدة', where) + f('البند', esc(x.cat || '')) + f('طريقة الدفع', esc(x.method || '')) + f('رقم مرجعي / شيك', x.ref ? esc(x.ref) : '') + f('البيان', x.note ? esc(x.note) : '') + f('حرّره', esc(x.by || ''))
-    : f('استلمنا من', esc(t?.name || x.payer || '-')) + f('العقار / الوحدة', where) + f('طريقة الدفع', esc(x.method || '')) + f('عن', esc(x.cat || 'إيجار') + (rent && l ? (bk ? ' · حجز ' + esc(l.no || '') + ' من ' + dmy(l.start) + ' إلى ' + dmy(bkOut(l)) : ' · ' + PER[perOf(l)].l + ' ' + kd(l.rent)) : ''))
+    : f('استلمنا من', esc(t?.name || x.payer || '-')) + f('العقار / الوحدة', where) + f('طريقة الدفع', esc(x.method || '')) + f('عن', esc(x.cat || 'إيجار') + (rent && l ? (bk ? ' · حجز ' + esc(l.no || '') + ' من ' + esc(dmy(l.start)) + ' إلى ' + esc(dmy(bkOut(l))) : ' · ' + PER[perOf(l)].l + ' ' + kd(l.rent)) : ''))
       + (l && rent ? f('المتبقي بعد الدفع', rest > 0.0005 ? kdc(rest) : rest < -0.0005 ? 'رصيد مقدّم ' + kdc(-rest) : 'لا يوجد', rest > 0.0005 ? 'late' : 'ok') : '') + (x.ref ? f('رقم مرجعي / شيك', esc(x.ref)) : '') + (!rent && x.note ? f('البيان', esc(x.note)) : '') + f('المستلم', esc(x.by || ''));
   const sign = out ? '<span>توقيع المستلم: ..................</span><span>المحاسب: ..................</span><span>المعتمد: ..................</span>' : '<span>توقيع المستلم: ............................</span><span>الختم</span>';
   return `<div class="rcpt-wrap"><div class="stmt rcpt s-${sz.toLowerCase()}${isT(sz) ? ' s-th' : ''}${out ? ' r-out' : ''}">${docHead('rcpt')}<div class="head rcpt-hd"><div><h2>${out ? 'سند صرف' : rent ? (bk ? 'إيصال حجز' : 'إيصال استلام إيجار') : 'سند قبض'}</h2><div class="mute">رقم السند <b>${esc(x.no)}</b> · التاريخ ${esc(x.date)}</div>${headOrg('rcpt') ? `<div class="mute">${headOrg('rcpt')}</div>` : ''}</div>
@@ -3513,7 +3519,7 @@ async function loadSupport() {
   SUPG = { list: error ? [] : data || [], log: lg || [], at: Date.now(), err: !!error }; render();
 }
 const supLive = g => !g.revoked_at && (!g.ends_at || new Date(g.ends_at) > new Date());
-const dtTxt = s => { const d = new Date(s); return dmy(ds(d)) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const dtTxt = s => { const d = new Date(s); return isNaN(d) ? '' : dmy(ds(d)) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 function supportSection() {
   if (!SUPG) { loadSupport(); return `<section class="card pad"><h2>إذن الدعم الفني</h2><p>جارٍ التحميل…</p></section>`; }
   const live = SUPG.list.filter(supLive), who = n => (U.list.find(u => u.id === n) || {}).name || '';
@@ -3676,7 +3682,7 @@ document.addEventListener('click', e => {
     qcOpen: () => { closePanels(); qc = { ...QC0, sel: id, keep: true }; if (location.hash === '#collect') render(); else location.hash = 'collect'; },
     qcSel: () => { qc.sel = id; qc.rcpt = ''; render(); scrollTo(0, 0); }, qcBack: () => { qc.sel = ''; render(); }, qcMethod: () => { qc.method = id; const v = ($('#qcAmt') || {}).value; render(); if (v && $('#qcAmt')) $('#qcAmt').value = v; },
     qcPay: () => qcPay(id, a.dataset.ck), qcNew: () => { qc = { ...QC0, method: qc.method, prop: qc.prop }; render(); const i = $('#qcQ'); if (i) i.focus(); },
-    qcPrint: () => { const x = S.txns[id]; if (x && !x.printed) { S.txns[id] = { ...x, printed: stamp() }; persist(); } document.body.classList.add('p-rcpt'); docPrint('rcpt'); setTimeout(() => document.body.classList.remove('p-rcpt'), 1500); },
+    qcPrint: () => { const x = S.txns[id]; if (x && !x.printed) { S.txns[id] = { ...x, printed: stamp() }; persist(); } printRcpt(); },
     view: () => { VIEW = id; document.documentElement.setAttribute('data-view', id); try { localStorage.setItem('aqar_view', id); } catch (x) {} render(); },
     openProp: () => go('p-' + id), tab: () => { pTab = id; render(); }, stab: () => { sTab = id; render(); scrollTo(0, 0); }, atab: () => { aTab = id; render(); scrollTo(0, 0); }, uf: () => { uFilter = id; render(); }, lf: () => { lF = id; render(); },
     fEdit: () => { fEdit = !fEdit; render(); }, editFloor: () => editFloor(id, a.dataset.floor), copyFloor: () => copyFloor(id, a.dataset.floor), addFloor: () => addFloor(id),
@@ -3696,7 +3702,7 @@ document.addEventListener('click', e => {
     detT: () => { if (detOpen.has(id)) detOpen.delete(id); else detOpen.add(id); render(); },
     leaseUnit: () => editLease(null, { unitId: id }), leaseUnitM: () => editLease(null, { unitId: id, per: 'm' }),
     newBk: () => editBooking(null, id ? { unitId: id } : {}), bookTen: () => { closeDrawer(); editBooking(null, { tenantId: id }); }, bk: () => bookingDrawer(id), editBk: () => editBooking(id), bkCancel: () => cancelBooking(id), bkSec: () => bkSecBack(id),
-    bkDoc: () => { closeDrawer(); bkdId = id; go('bkdoc'); }, bkPrint: () => { document.body.classList.add('p-rcpt'); docPrint('rcpt'); setTimeout(() => document.body.classList.remove('p-rcpt'), 1500); },
+    bkDoc: () => { closeDrawer(); bkdId = id; go('bkdoc'); }, bkPrint: () => { printRcpt(); },
     calNav: () => { calM = monthKey(addM(calM + '-01', id === '1' ? -1 : 1)); render(); }, calDay: () => editBooking(null, { unitId: id, start: a.dataset.d }), addLease: () => editLease(), editLease: () => editLease(id),
     renew: () => { const l = S.leases[id]; const s = l.end ? addD(l.end, 1) : today(); editLease(null, { _op: 'renew', unitId: l.unitId, tenantId: l.tenantId, per: perOf(l), rent: l.rent, deposit: 0, start: s, end: addD(addM(s, 12), -1), purpose: l.purpose, ...(l.costs ? { costs: l.costs } : {}) }); },
     collect: () => { closeDrawer(); qc = { ...QC0, sel: id, keep: true }; if (location.hash === '#collect') render(); else location.hash = 'collect'; }, evict: () => evictLease(id),
@@ -3718,9 +3724,9 @@ document.addEventListener('click', e => {
 });
 
 /* ---------- النسخ الاحتياطي ---------- */
+function printRcpt() { document.body.classList.add('p-rcpt'); docPrint('rcpt'); setTimeout(() => document.body.classList.remove('p-rcpt'), 1500); }
 function exportData() {
-  const blob = new Blob([JSON.stringify({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), data: S }, null, 1)], { type: 'application/json' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'نسخة-احتياطية-' + today() + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  dlJson({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), data: S }, 'نسخة-احتياطية-' + today() + '.json');
 }
 function importData(file) {
   if (!file) return; if (!confirm('سيتم استبدال كل البيانات الحالية بما في النسخة الاحتياطية. هل تريد المتابعة؟')) return; const r = new FileReader();

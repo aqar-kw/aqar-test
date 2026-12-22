@@ -76,3 +76,26 @@ select after->'photo' from public.audit_log where row_key='t1' and action='inser
 \echo === (007) manager A reads records audit of own org (expect t)
 select count(*) > 0 from public.audit_log where org_id=:'org1' and table_name like 'records.%';
 reset role;
+-- ===== 011: نطاق الحارس ورقم السند التالي =====
+update public.memberships set prop_ids='{10000000-0000-0000-0000-000000000001}' where user_id='00000000-0000-0000-0000-0000000000c1';
+insert into public.records(org_id,col,id,prop_id,data) values
+ (:'org1','txns','g0',null,'{"id":"g0","no":"ص 7/2026"}'),
+ (:'org1','txns','g1','10000000-0000-0000-0000-000000000001','{"id":"g1","no":"ق 88/2026","propId":"10000000-0000-0000-0000-000000000001"}');
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000c1',false);
+\echo === (011) guard sees own txn g1 + tenants only (expect g1,n1)
+select string_agg(id, ',' order by id) from public.records;
+\echo === (011) guard writes txn without prop, then spoofs prop_id (expect 2 RLS errors)
+insert into public.records(org_id,col,id,data) values (:'org1','txns','x1','{}');
+insert into public.records(org_id,col,id,prop_id,data) values (:'org1','txns','x2','10000000-0000-0000-0000-000000000001','{"propId":"p2"}');
+\echo === (011) guard writes txn in own prop, and a tenant (expect INSERT 1 twice)
+insert into public.records(org_id,col,id,prop_id,data) values (:'org1','txns','x3',null,'{"propId":"10000000-0000-0000-0000-000000000001"}');
+insert into public.records(org_id,col,id,data) values (:'org1','tenants','x4','{}');
+\echo === (011) next numbers for guard (expect 89, 8, 1)
+select public.next_doc_no(:'org1','ق','2026'), public.next_doc_no(:'org1','ص','2026'), public.next_doc_no(:'org1','ح','2026');
+\echo === (011) viewer and outsider B ask for number (expect 2 errors)
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000e1',false);
+select public.next_doc_no(:'org1','ق','2026');
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000b1',false);
+select public.next_doc_no(:'org1','ق','2026');
+reset role;
