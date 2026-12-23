@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.14.4 · **Last updated:** 2026-12-23
+> **Covers version:** 0.14.5 · **Last updated:** 2026-12-23
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -158,7 +158,7 @@ Status: 🟠 **Partly built** · 🔴 **Not built** · 🟣 **Postponed**
 - **Database:** Supabase (PostgreSQL), with customers isolated by row-level security (RLS).
 - **Server side:** one edge function, `accounts`, for account management and login, plus database functions for anything that must be controlled centrally.
 - **AI assistant:** a chat bubble that sends questions to an n8n workflow. Its knowledge source is `دليل-المساعد.md` (Arabic).
-- **Sync:** a local copy on each device gives instant display and offline work, with a refresh every minute that fetches only what changed.
+- **Sync:** a local copy on each device (separate per user, removed at logout unless it holds unsent edits) gives instant display and offline work, with a refresh every minute that fetches only what changed.
 
 ### Main tables
 

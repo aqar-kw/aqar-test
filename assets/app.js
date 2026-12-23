@@ -151,7 +151,7 @@ const defUType = p => ptype(p).unit;
 function toast(t, kind) { const e = $('#toast'); e.textContent = t; e.className = 'tst-' + (kind || (/^(تعذ|لا يمكن|خطأ|نوع الملف غير)/.test(t) ? 'err' : /^(تم|حُفظ|سُجل|انتهى)/.test(t) ? 'ok' : 'info')); e.style.display = 'flex'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3500); }
 
 /* ---------- التخزين: قاعدة البيانات مع نسخة على هذا الجهاز (0.10.0) ---------- */
-function persist() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { if (!SY.on) toast('تعذّر الحفظ: مساحة المتصفح ممتلئة'); } if (SY.on) syKick(); }
+function persist() { if (SY.on) { locKeep(); syKick(); return; } try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { toast('تعذّر الحفظ: مساحة المتصفح ممتلئة'); } }
 function loadLocal() { try { const d = JSON.parse(localStorage.getItem(LS) || 'null'); if (d) COLS.forEach(c => S[c] = d[c] || {}); } catch (e) {} }
 function save(col, obj) { S[col][obj.id] = obj; C = null; persist(); render(); }
 function saveMany(col, arr) { arr.forEach(o => S[col][o.id] = o); C = null; persist(); render(); }
@@ -168,7 +168,7 @@ function cancelRec(col, id, title, after) {
 /* المزامنة مع القاعدة: بيانات المنشأة في جدول records (منشأة + نوع السجل + رقمه + بياناته كما هي)، ونسخة منها في
  * هذا الجهاز للعرض الفوري وللعمل عند انقطاع الإنترنت. كل حفظ يقارن البيانات ببصمة آخر نسخة مؤكدة من القاعدة
  * (SY.snap) ويرسل الفرق وحده، فلا تحتاج أي شاشة تعديلاً: كل ما يمر عبر persist() يصل للقاعدة تلقائياً. */
-const SY0 = () => ({ on: false, org: '', snap: null, busy: false, ro: false, sup: false, at: 0, t: 0, rt: 0, pt: 0, netMsg: false, dirty: false, wg: 0, pulling: false, again: false, hw: '', full: 0, miss: 0 });
+const SY0 = () => ({ on: false, org: '', snap: null, busy: false, ro: false, sup: false, at: 0, t: 0, rt: 0, pt: 0, netMsg: false, nofit: false, dirty: false, wg: 0, pulling: false, again: false, hw: '', full: 0, miss: 0 });
 let SY = SY0();
 const SNK = () => LS + '-snap', SMK = () => LS + '-meta', PREK = () => LS + '-pre';
 const hsh = str => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); } h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); return (h2 >>> 0).toString(36) + (h1 >>> 0).toString(36) + ':' + str.length; };
@@ -181,15 +181,49 @@ function syDiff() {
     for (const id in sn) if (!(id in cur)) ops.push({ c, id, del: 1 }); });
   return ops;
 }
-const snapSave = () => { try { localStorage.setItem(SNK(), JSON.stringify(SY.snap)); } catch (e) {} };
+// نسخة الجهاز (0.14.5): البيانات والبصمة وعلامة «يُكمَل من هنا» تُكتب معاً دائماً. كانت البصمة تُحفظ وحدها حين تمتلئ مساحة
+// المتصفح، فيظن النظام عند الفتح أن البيانات القديمة تعديل جديد ويرسلها فوق القاعدة. إن لم تتسع المساحة لا تبقى نسخة
+// كاملة، بل التعديلات التي لم تُرسل وحدها (ببصمة فارغة)، فتُنزَّل البيانات من القاعدة عند الفتح ثم تُرسل التعديلات فوقها.
+function locKeep(retry) {
+  if (!SY.on || !SY.snap) return;
+  if (!SY.nofit || retry) try {
+    localStorage.setItem(LS, JSON.stringify(S)); localStorage.setItem(SNK(), JSON.stringify(SY.snap));
+    if (SY.hw) localStorage.setItem(SMK(), JSON.stringify({ hw: SY.hw, full: SY.full, v: CFG.version })); else localStorage.removeItem(SMK());
+    SY.nofit = false; return;
+  } catch (e) {}
+  const pend = syDiff().filter(o => !o.del), P = {}; COLS.forEach(c => P[c] = {}); pend.forEach(o => P[o.c][o.id] = o.d);
+  try {
+    [LS, SNK(), SMK()].forEach(k => localStorage.removeItem(k));
+    localStorage.setItem(SNK(), '{}'); localStorage.setItem(LS, JSON.stringify(P));
+    if (!SY.nofit) toast('مساحة المتصفح ممتلئة: بياناتك محفوظة في القاعدة، لكن لا تبقى نسخة كاملة منها على هذا الجهاز عند انقطاع الإنترنت', 'info');
+  } catch (e) { if (pend.length) toast('تعذّر الحفظ على هذا الجهاز: لا تغلق الصفحة حتى يصل التعديل إلى القاعدة', 'err'); }
+  SY.nofit = true;
+}
+// 0.14.5: الرفض النهائي من القاعدة (صلاحية أو بيانات غير مقبولة) وحده يُلغي التعديل، وأي خطأ آخر مؤقت يُعاد معه الإرسال
+const syPerm = e => /^(22|23|42501|P0001)/.test(String((e && e.code) || ''));
 function syKick(ms) { clearTimeout(SY.t); SY.t = setTimeout(syFlush, ms || 350); }
 const formOpen = () => !!formState || !!($('#drawer') && !$('#drawer').hidden) || !!($('#dlg') && $('#dlg').open);
 async function syFlush() {
   if (!SY.on || SY.busy) return;
   const ops = syDiff(); if (!ops.length) return true;
   if (SY.ro) { toast(SY.sup ? 'إذن الدعم «اطلاع فقط»: لا يُحفظ أي تعديل' : 'صلاحيتك «مشاهد»: لا يُحفظ أي تعديل', 'err'); await syPull(true).catch(() => {}); return false; }
-  SY.busy = true; SY.wg++; const org = SY.org; let ok = false, dup = [], renum = [];
+  SY.busy = true; SY.wg++; const org = SY.org; let ok = false, dup = [], renum = [], rej = [];
   const row = o => ({ org_id: org, col: o.c, id: o.id, prop_id: recProp(o.c, o.d), data: o.d });
+  // إرسال دفعة. إن رفضت القاعدة سجلاً فيها تُقسم حتى يُعرف المرفوض وحده، ويُحفظ الباقي. يعيد false إن تغيّرت المنشأة أثناءه
+  const send = async part => {
+    if (!part.length) return true;
+    if (rej.length >= 30) { part.forEach(o => rej.push({ ...o, e: rej[0].e })); return true; }
+    const { error } = await SB.from('records').upsert(part.map(row), { onConflict: 'org_id,col,id' });
+    if (SY.org !== org) return false;
+    if (!error) { part.forEach(o => SY.snap[o.c][o.id] = o.h); locKeep(); return true; }
+    if (!syPerm(error)) throw error;
+    if (part.length === 1) { rej.push({ ...part[0], e: error }); return true; }
+    const m = part.length >> 1; return await send(part.slice(0, m)) && await send(part.slice(m));
+  };
+  const sendAll = async a => { for (let i = 0; i < a.length; i += 150) if (!await send(a.slice(i, i + 150))) return false; return true; };
+  // العقد الجديد المرفوض لا تُرسل سنداته الجديدة، حتى لا يبقى سند بلا عقد
+  const orphan = o => o.c === 'txns' && !(o.id in SY.snap.txns) && o.d && rej.some(x => x.c === 'leases' && x.id === o.d.leaseId && !(x.id in SY.snap.leases));
+  const dropOrphans = a => a.filter(o => { if (!orphan(o)) return true; if (!rej.some(x => x.c === 'txns' && x.id === o.id)) rej.push({ ...o, e: null }); return false; });
   try {
     let ups = ops.filter(o => !o.del); const dels = ops.filter(o => o.del);
     // 0.13.11: السند الجديد ذو المفتاح ck يُرسل وحده أولاً، فإن رفضته القاعدة (سُجّل السند نفسه من جهاز آخر) لا يُفسد بقية الحفظ.
@@ -197,40 +231,48 @@ async function syFlush() {
     // فإن سبق جهاز آخر إلى الرقم يأخذ السجل الرقم التالي ويُعاد إرساله، ويُبلَّغ المستخدم بالرقم الجديد.
     const solo = ups.filter(o => !(o.id in SY.snap[o.c]) && o.d && ((o.c === 'txns' && (o.d.ck || DOCNO_TX.test(o.d.no || ''))) || (o.c === 'leases' && DOCNO_BK.test(o.d.no || ''))))
       .sort((x, y) => (x.c === 'leases' ? 0 : 1) - (y.c === 'leases' ? 0 : 1));
+    // العقارات والوحدات والمستأجرون والعقود أولاً، فلا يُسجَّل سند قبل قبول عقده
+    const first = ups.filter(o => ['props', 'units', 'tenants', 'leases'].includes(o.c) && !solo.includes(o));
+    if (!await sendAll(first)) return false;
+    ups = ups.filter(o => !first.includes(o));
     for (const o of solo) for (let k = 0; ; k++) {
+      if (orphan(o)) { rej.push({ ...o, e: null }); break; }
       const { error } = await SB.from('records').upsert(row(o), { onConflict: 'org_id,col,id' });
       if (SY.org !== org) return false;
-      if (!error) { SY.snap[o.c][o.id] = o.h; snapSave(); break; }
-      if (error.code !== '23505') throw error;
+      if (!error) { SY.snap[o.c][o.id] = o.h; locKeep(); break; }
+      if (error.code !== '23505') { if (!syPerm(error)) throw error; rej.push({ ...o, e: error }); break; }
       if (/records_doc_no/.test(error.message || '') && k < 2000) { syRenum(o, ups, await syNextNo(org, o)); if (SY.org !== org) return false; renum.push(o); continue; }
       dup.push(o); break;
     }
     if (dup.length) ups = await syDropDup(org, dup, ups);
-    ups = ups.filter(o => !(solo.includes(o) && SY.snap[o.c][o.id] === o.h));
-    for (let i = 0; i < ups.length; i += 150) {
-      const part = ups.slice(i, i + 150);
-      const { error } = await SB.from('records').upsert(part.map(row), { onConflict: 'org_id,col,id' });
-      if (error) throw error; if (SY.org !== org) return false;
-      part.forEach(o => SY.snap[o.c][o.id] = o.h); snapSave();
-    }
+    ups = dropOrphans(ups.filter(o => !(solo.includes(o) && (SY.snap[o.c][o.id] === o.h || rej.some(x => x.c === o.c && x.id === o.id)))));
+    if (!await sendAll(ups)) return false;
+    if (rej.length && !await syReject(org, rej)) return false;
     for (const c of COLS) { const ids = dels.filter(o => o.c === c).map(o => o.id);
       for (let i = 0; i < ids.length; i += 150) { const part = ids.slice(i, i + 150);
         const { data, error } = await SB.from('records').delete().eq('org_id', org).eq('col', c).in('id', part).select('id');
         if (error) throw error; if (SY.org !== org) return false;
         // الحذف المرفوض لا يعطي خطأ بل لا يحذف شيئاً، فيُعد صفاً صفاً
-        const got = new Set((data || []).map(r => r.id)); part.forEach(id => { if (got.has(id)) delete SY.snap[c][id]; }); snapSave();
+        const got = new Set((data || []).map(r => r.id)); part.forEach(id => { if (got.has(id)) delete SY.snap[c][id]; }); locKeep();
         if (got.size < part.length) { const e = new Error('perm'); e.code = '42501'; throw e; } } }
     ok = true; SY.netMsg = false; if (!DB_OK) { DB_OK = true; if (me()) renderBars(); }
   } catch (e) {
-    const net = !e || !e.code || /fetch|network|load failed/i.test(String(e.message || ''));
-    if (net) { if (DB_OK) { DB_OK = false; if (me()) renderBars(); } if (!SY.netMsg) { SY.netMsg = true; toast('انقطع الاتصال بقاعدة البيانات: التعديلات محفوظة في هذا الجهاز وتُرسل تلقائياً عند عودة الإنترنت', 'info'); } clearTimeout(SY.rt); SY.rt = setTimeout(syFlush, 15000); }
+    if (SY.org !== org) return false;
+    if (!syPerm(e)) {
+      const net = !e || !e.code || /fetch|network|load failed/i.test(String(e.message || ''));
+      if (net && DB_OK) { DB_OK = false; if (me()) renderBars(); }
+      if (!SY.netMsg) { SY.netMsg = true; toast(net ? 'انقطع الاتصال بقاعدة البيانات: التعديلات محفوظة في هذا الجهاز وتُرسل تلقائياً عند عودة الإنترنت' : 'الخادم مشغول الآن: تعديلك محفوظ في هذا الجهاز ويُعاد إرساله تلقائياً', 'info'); }
+      clearTimeout(SY.rt); SY.rt = setTimeout(syFlush, 15000);
+      if (rej.length) await syReject(org, rej).catch(() => {});
+    }
     else { toast(e.code === '42501' ? 'لم يُحفظ التعديل: ليست لديك صلاحية له، أو الحساب في وضع القراءة فقط. أُعيدت البيانات كما في القاعدة' : 'تعذّر الحفظ في قاعدة البيانات، أُعيدت البيانات كما في القاعدة', 'err'); SY.busy = false; await syPull(true).catch(() => {}); return false; }
   } finally { SY.busy = false; }
-  if (renum.length) { const nn = [...new Set(renum.map(o => o.d.no.replace(' ', '\u00a0')))]; C = null; try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {}
+  if (renum.length) { const nn = [...new Set(renum.map(o => o.d.no.replace(' ', '\u00a0')))]; C = null; locKeep();
     if (!dup.length) toast('سبقك جهاز آخر إلى رقم السند، فصار الرقم ' + nn.join('، ') + '. الأرقام لا تتكرر', 'info'); if (!formOpen()) render(); }
+  if (rej.length && ok) setTimeout(() => syPull(false, true).catch(() => {}), 50);
   if (dup.length) { toast(dup.length > 1 ? 'لم تُسجَّل ' + dup.length + ' سندات: سُجّلت نفسها من جهاز آخر قبل قليل. حُدّثت الشاشة' : 'لم يُسجَّل السند ' + (dup[0].d.no || '') + ': هذه الدفعة سُجّلت من جهاز آخر قبل قليل، فلم يُنشأ سند ثانٍ. حُدّثت الشاشة', 'err'); await syPull(false, true).catch(() => {}); if (!formOpen()) render(); }
   else if (ok && syDiff().length) syKick();
-  return ok;
+  return ok && !rej.length;
 }
 // أرقام المستندات التلقائية التي تمنع القاعدة تكرارها: السندات ق/ص والحجوزات ح (رقم/سنة). أرقام العقود ع تُكتب يدوياً أحياناً فلا تشملها
 const DOCNO_TX = /^[قص] \d+\/\d{4}$/, DOCNO_BK = /^ح \d+\/\d{4}$/;
@@ -248,6 +290,21 @@ function syRenum(o, ups, min = 0) {
   o.d = { ...o.d, no: m[1] + ' ' + n + '/' + m[3] }; S[o.c][o.id] = o.d; o.h = hsh(JSON.stringify(o.d));
   if (o.c === 'leases') ups.forEach(t => { if (t.c === 'txns' && t.d && t.d.leaseId === o.id && String(t.d.note || '').includes(old)) { t.d = { ...t.d, note: t.d.note.split(old).join(o.d.no) }; S.txns[t.id] = t.d; t.h = hsh(JSON.stringify(t.d)); } });
 }
+// ما رفضته القاعدة نهائياً يرجع وحده كما فيها (والجديد يُحذف من هذا الجهاز)، وبقية التعديلات محفوظة
+const COL1 = { props: 'العقار', units: 'الوحدة', tenants: 'المستأجر', leases: 'العقد', txns: 'السند', maint: 'طلب الصيانة', docs: 'المستند' };
+async function syReject(org, rej) {
+  for (const c of COLS) { const ids = rej.filter(o => o.c === c).map(o => o.id);
+    for (let i = 0; i < ids.length; i += 150) { const part = ids.slice(i, i + 150);
+      const { data, error } = await SB.from('records').select('id,data').eq('org_id', org).eq('col', c).in('id', part);
+      if (error) throw error; if (SY.org !== org) return false;
+      const got = {}; (data || []).forEach(r => got[r.id] = r.data);
+      part.forEach(id => { if (got[id]) { S[c][id] = got[id]; SY.snap[c][id] = hsh(JSON.stringify(got[id])); } else { delete S[c][id]; delete SY.snap[c][id]; if (qc.rcpt === id) { qc.rcpt = ''; qc.fresh = false; } } }); } }
+  C = null; locKeep();
+  const o = rej.find(x => x.e) || rej[0], e = o.e || {}, nm = COL1[o.c] + ' ' + ((o.d && (o.d.no || o.d.name || o.d.title)) || ''), more = rej.length > 1 ? ' (ومعه ' + (rej.length - 1) + ' سجل مرتبط أو مرفوض)' : '';
+  toast('لم يُحفظ ' + nm + more + ': ' + (e.code === '23P01' ? 'الوحدة عليها عقد أو حجز آخر في هذه المدة سُجّل من جهاز آخر' : /receipt/.test(e.message || '') ? 'السند بعد يوم تسجيله لا يعدّله أو يلغيه إلا المدير' : e.code === '42501' ? 'ليست لديك صلاحية له، أو الحساب في وضع القراءة فقط' : 'رفضته قاعدة البيانات'), 'err');
+  if (!formOpen()) render(); else SY.dirty = true;
+  return true;
+}
 // السند المرفوض لتكراره: يُحذف من هذا الجهاز، وما عُدّل معه ويشير إليه (مثل طلب الصيانة) يرجع كما في القاعدة
 async function syDropDup(org, dup, ups) {
   const ids = dup.map(o => o.id), rel = ups.filter(o => !ids.includes(o.id) && ids.some(i => JSON.stringify(o.d).includes(i)));
@@ -256,7 +313,7 @@ async function syDropDup(org, dup, ups) {
     const { data, error } = await SB.from('records').select('id,data').eq('org_id', org).eq('col', c).in('id', ri); if (error) throw error;
     const got = {}; (data || []).forEach(r => got[r.id] = r.data);
     ri.forEach(id => { if (got[id]) { S[c][id] = got[id]; SY.snap[c][id] = hsh(JSON.stringify(got[id])); } else { delete S[c][id]; delete SY.snap[c][id]; } }); }
-  C = null; snapSave(); try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {}
+  C = null; locKeep();
   return ups.filter(o => !ids.includes(o.id) && !rel.includes(o));
 }
 // تحميل بيانات المنشأة من القاعدة. التعديلات التي لم تُرسل بعد تبقى فوقها وتُرسل (إلا مع discard).
@@ -318,20 +375,13 @@ async function syPull(discard, inc, tries = 0) {
     pend.forEach(o => { if (o.del) delete N[o.c][o.id]; else N[o.c][o.id] = o.d; });
     COLS.forEach(c => S[c] = N[c]); SY.snap = sn; SY.full = Date.now();
   }
-  SY.hw = hw; SY.at = Date.now(); C = null; syKeep();
+  SY.hw = hw; SY.at = Date.now(); C = null; locKeep(true);
   if (inc) syCount().catch(() => {});
   if (!DB_OK) { DB_OK = true; if (me()) renderBars(); }
   if (JSON.stringify(S) !== before) { if (formOpen()) SY.dirty = true; else if (me() && view !== 'login') render(); }
   if (pend.length) syKick();
   if (SY.again) { const d = SY.again === 'd'; SY.again = false; setTimeout(() => syPull(d, !d).catch(() => {}), 50); }
   return true;
-}
-// حفظ النسخة على الجهاز. علامة «يُكمَل من هنا» (hw) تُكتب فقط إن حُفظت البيانات كلها (قد تمتلئ مساحة المتصفح)
-function syKeep() {
-  try {
-    localStorage.setItem(SNK(), JSON.stringify(SY.snap)); localStorage.setItem(LS, JSON.stringify(S));
-    localStorage.setItem(SMK(), JSON.stringify({ hw: SY.hw, full: SY.full, v: CFG.version }));
-  } catch (e) { try { localStorage.removeItem(SMK()); } catch (x) {} }
 }
 // هل سقط سجل أو فات؟ عدد القاعدة مقابل عدد النسخة. النقص (حُذف من جهاز آخر) يعيد التنزيل فوراً،
 // والزيادة قد تكون سجلاً أُضيف الآن فيجلبه التحديث التالي، ولا يعاد التنزيل إلا إن تكررت مرتين.
@@ -359,6 +409,31 @@ async function syStart(o, opt = {}) {
   if (inc) { SY.hw = m.hw; SY.full = m.full || 0; }
   try { await syPull(false, inc); return true; } catch (e) { if (DB_OK) { DB_OK = false; if (me()) renderBars(); } toast(COLS.some(c => Object.keys(S[c]).length) ? 'تعذّر تحميل البيانات من القاعدة، تُعرض آخر نسخة على هذا الجهاز' : 'تعذّر تحميل البيانات من القاعدة', 'info'); return false; }
 }
+// 0.14.5: نسخة الجهاز لكل مستخدم وحده (المنشأة + المستخدم)، وتُحذف عند الخروج. لا يبقى منها إلا ما فيه تعديل لم يُرسل، ويُرسل عند دخول صاحبه
+const UUIDS = '[0-9a-f]{8}-[0-9a-f-]{27}', locKeys = pre => Object.keys(localStorage).filter(k => k === pre || k.startsWith(pre + '-'));
+function locPend(pre) {
+  try { const d = JSON.parse(localStorage.getItem(pre) || 'null'), sn = JSON.parse(localStorage.getItem(pre + '-snap') || 'null'); if (!d) return false; if (!sn) return COLS.some(c => Object.keys(d[c] || {}).length);
+    return COLS.some(c => Object.entries(d[c] || {}).some(([id, o]) => (sn[c] || {})[id] !== hsh(JSON.stringify(o)))); } catch (e) { return false; }
+}
+function locWipe(uid) {
+  let left = false;
+  try { const pres = new Set(); Object.keys(localStorage).forEach(k => { const m = new RegExp('^' + LS0 + '-(' + UUIDS + ')-(' + UUIDS + ')(-|$)').exec(k); if (m && m[2] === uid) pres.add(LS0 + '-' + m[1] + '-' + m[2]); });
+    pres.forEach(p => { if (locPend(p)) { left = true; return; } locKeys(p).forEach(k => { if (k !== p + '-pre') localStorage.removeItem(k); }); }); } catch (e) {}
+  return left;
+}
+// النسخة المحفوظة قبل 0.14.5 (باسم المنشأة وحدها) تنتقل مرة واحدة إلى المستخدم الذي فتحها
+function locAdopt(org, uid) {
+  try { const old = LS0 + '-' + org, own = new RegExp('^' + old + '-' + UUIDS + '(-|$)');
+    locKeys(old).filter(k => !own.test(k)).forEach(k => { const v = localStorage.getItem(k), n = old + '-' + uid + k.slice(old.length); localStorage.removeItem(k); if (localStorage.getItem(n) == null) try { localStorage.setItem(n, v); } catch (e) { try { localStorage.setItem(k, v); } catch (x) {} } }); } catch (e) {}
+}
+// قبل الخروج: يُنتظر إرسال ما لم يُرسل (حتى 6 ثوانٍ)
+async function syDrain() {
+  if (!SY.on || SY.ro) return; const end = Date.now() + 6000; clearTimeout(SY.t);
+  while (SY.on && Date.now() < end && (SY.busy || syDiff().length)) {
+    if (!SY.busy && await Promise.race([syFlush(), new Promise(r => setTimeout(() => r(null), Math.max(0, end - Date.now())))]) !== true && !SY.busy) break;
+    await new Promise(r => setTimeout(r, 100));
+  }
+}
 function syStop() { clearTimeout(SY.t); clearTimeout(SY.rt); clearTimeout(SY.pt); SY = SY0(); }
 // تحديث تلقائي عند الرجوع للصفحة وكل دقيقة: يرى كل جهاز ما سجله الآخرون
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && SY.on && !SY.busy && Date.now() - SY.at > 20000) syPull(false, true).catch(() => {}); });
@@ -378,7 +453,7 @@ async function preUpload(a) {
   if (!a.dataset.armed) { a.dataset.armed = '1'; a.textContent = 'تأكيد الرفع'; dlJson({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), data: d }, 'نسخة-المتصفح-قبل-الرفع-' + today() + '.json'); toast('نُزّلت نسخة احتياطية من بيانات المتصفح. اضغط «تأكيد الرفع»', 'info'); return; }
   a.disabled = true; a.textContent = 'لحظة…';
   let n = 0; COLS.forEach(c => Object.entries(d[c] || {}).forEach(([id, o]) => { if (!S[c][id]) { S[c][id] = o; n++; } }));
-  C = null; try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {}
+  C = null; locKeep();
   clearTimeout(SY.t); while (SY.busy) await new Promise(r => setTimeout(r, 200));
   const ok = await syFlush();
   if (ok && !syDiff().length) { try { localStorage.removeItem(PREK()); } catch (e) {} toast('تم رفع ' + n + ' سجل إلى قاعدة البيانات، وتظهر الآن من أي جهاز'); render(); }
@@ -1308,9 +1383,9 @@ async function cloudBoot() {
     if (qs.has('code') || oErr) history.replaceState(null, '', location.pathname + location.hash);
     if (oErr && !(data && data.session)) AU.err = /signup|not allowed|disabled/i.test(oErr) ? 'هذا البريد غير مسجّل في النظام. ادخل بالجوال أولاً، ثم أضف بريدك من صفحة «الأمان»' : 'تعذّر الدخول بحساب Google';
     // الخروج عند الخمول يشمل إغلاق المتصفح وفتحه بعد مدة
-    if (data && data.session) { try { const s0 = await acctFn('status'); setSec(s0); } catch (x) {} if (SEC.idle && lastAct() && Date.now() - lastAct() > SEC.idle * 60e3) { await SB.auth.signOut(); data.session = null; AU.err = 'خرجت تلقائياً بعد مدة بلا نشاط، لحماية حسابك'; } }
+    if (data && data.session) { try { const s0 = await acctFn('status'); setSec(s0); } catch (x) {} if (SEC.idle && lastAct() && Date.now() - lastAct() > SEC.idle * 60e3) { const wu = data.session.user.id; await SB.auth.signOut(); locWipe(wu); data.session = null; AU.err = 'خرجت تلقائياً بعد مدة بلا نشاط، لحماية حسابك'; } }
     // «تذكرني» غير مختار: الجلسة تنتهي بإغلاق المتصفح
-    if (data && data.session && !remOn()) { let live = false; try { live = sessionStorage.getItem(REMK()) === '1'; } catch (x) {} if (!live) { await SB.auth.signOut(); data.session = null; } }
+    if (data && data.session && !remOn()) { let live = false; try { live = sessionStorage.getItem(REMK()) === '1'; } catch (x) {} if (!live) { const wu = data.session.user.id; await SB.auth.signOut(); locWipe(wu); data.session = null; } }
     if (data && data.session) { await afterLogin(data.session.user); return; }
     const was = AU.step, s = await acctFn('status'); setSec(s);
     if (AU.user || AU.step !== was) return; // دخل المستخدم أو انتقل لشاشة أخرى أثناء الفحص
@@ -1362,7 +1437,7 @@ async function pickOrg(id) {
   if (o.status === 'suspended') { AU.step = 'suspended'; AU.org = o; route(); return; }
   AU.org = o; AU.clients = null; try { localStorage.setItem(LS0 + '-org', id); } catch (e) {}
   // بيانات المنشأة في القاعدة (0.10.0)، ونسختها على هذا الجهاز في مخزن منفصل لكل منشأة للعرض الفوري
-  AU.sup = null; LS = LS0 + '-' + id; UK = LS + '-users';
+  AU.sup = null; locAdopt(id, AU.user.id); LS = LS0 + '-' + id + '-' + AU.user.id; UK = LS + '-users';
   COLS.forEach(c => S[c] = {}); C = null; loadLocal();
   await loadMembers();
   const started = syStart(o, { ro: o.role === 'viewer' });
@@ -1395,8 +1470,10 @@ async function doBoot() {
   } catch (e) { authBusy(false); AU.step = 'login'; route(); authErr(e.message); }
 }
 async function cloudLogout() {
+  const uid = AU.user && AU.user.id; await syDrain();
   try { await SB.auth.signOut(); } catch (e) {}
   clearInterval(dbTimer); DB_OK = true; supForget(); syStop();
+  if (uid && locWipe(uid)) toast('بقيت تعديلات لم تصل إلى القاعدة، محفوظة في هذا الجهاز وتُرسل عند دخولك التالي', 'info');
   AU = { ...AU0, step: 'login', lt: AU.lt }; U = { list: [], cur: '' }; SECLOG = { mine: null, org: null, k: '' }; LS = LS0; UK = LS + '-users';
   COLS.forEach(c => S[c] = {}); C = null; closePanels();
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -3642,7 +3719,7 @@ async function openClient(id) {
   if (location.hash === '#home') route(); else location.hash = 'home';
 }
 // لا تبقى بيانات العميل على جهاز صاحب النظام بعد الإغلاق
-function supForget() { if (!AU || !AU.sup) return; try { localStorage.removeItem(LS0 + '-sup-' + AU.sup.id); localStorage.removeItem(LS0 + '-sup-' + AU.sup.id + '-snap'); } catch (e) {} }
+function supForget() { if (!AU || !AU.sup) return; try { locKeys(LS0 + '-sup-' + AU.sup.id).forEach(k => localStorage.removeItem(k)); } catch (e) {} }
 async function closeClient() {
   for (let i = 0; SY.busy && i < 20; i++) await new Promise(r => setTimeout(r, 250));
   supForget(); syStop(); AU.sup = null; COLS.forEach(k => S[k] = {}); C = null;
@@ -4126,7 +4203,7 @@ document.addEventListener('click', e => {
     forgotPw: () => { if (!CLOUD) { toast('اطلب من مالك النظام تغيير كلمة السر'); return; } AU.fEmail = AU.lt === 'email' && $('#a_email') ? $('#a_email').value.trim() : AU.fEmail || ''; AU.step = 'forgot'; AU.err = ''; route(); },
     lgBack: () => { AU.step = 'login'; AU.err = ''; route(); }, lgTab: () => { AU.lt = id; AU.err = ''; route(); const f = $(id === 'email' ? '#a_email' : '#a_phone'); if (f) f.focus(); },
     googleLogin: () => googleLogin(), secEmail: () => secEmail(), secPw: () => secPw(),
-    secOutAll: () => confirmOp({ op: 'sec', title: 'خروج من كل الأجهزة', rows: [['ما يحدث', 'تُغلق جلستك على كل الأجهزة ومنها هذا الجهاز، وتحتاج الدخول من جديد']], okText: 'خروج من الكل', onOk: async () => { try { await SB.auth.signOut({ scope: 'global' }); } catch (x) {} await cloudLogout(); authErr('خرجت من كل الأجهزة'); } }),
+    secOutAll: () => confirmOp({ op: 'sec', title: 'خروج من كل الأجهزة', rows: [['ما يحدث', 'تُغلق جلستك على كل الأجهزة ومنها هذا الجهاز، وتحتاج الدخول من جديد']], okText: 'خروج من الكل', onOk: async () => { await syDrain(); try { await SB.auth.signOut({ scope: 'global' }); } catch (x) {} await cloudLogout(); authErr('خرجت من كل الأجهزة'); } }),
     secMode: () => { const m = id === 'prod' ? 'prod' : 'dev'; confirmOp({ op: 'sec', title: m === 'prod' ? 'تفعيل وضع التشغيل الفعلي' : 'رجوع لوضع التجربة', rows: [['ما يحدث', m === 'prod' ? 'يطبق على كل المستخدمين فوراً: قفل أسرع، وخروج تلقائي بعد 30 دقيقة بلا نشاط، وكلمة سر قوية لكل كلمة سر جديدة.' : 'يخفف القفل ويلغي الخروج عند الخمول وشروط قوة كلمة السر لكل المستخدمين.']], okText: 'تأكيد', onOk: () => acctFn('set_mode', { mode: m }).then(() => acctFn('status')).then(x => { setSec(x); render(); toast(m === 'prod' ? 'فُعّل وضع التشغيل الفعلي' : 'رجع النظام لوضع التجربة'); }).catch(e => toast(e.message)) }); },
     pwEye: () => { const i = document.getElementById(id); if (!i) return; const sh = i.type === 'password'; i.type = sh ? 'text' : 'password'; a.innerHTML = sh ? PW_EYE_OFF : PW_EYE; a.title = sh ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'; a.setAttribute('aria-label', a.title); }, loginAs: () => loginAs(id), addUser: () => editUser(), editUser: () => editUser(id),
     pSel: () => { pSel = id; render(); },
