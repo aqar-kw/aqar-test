@@ -8,7 +8,9 @@ insert into auth.users values
 insert into public.profiles(id,is_super_admin) values ('00000000-0000-0000-0000-0000000000d1',true);
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false);
+reset role;
 select public.create_org('مكتب أ','office') as org1 \gset
+set role authenticated;
 insert into public.records(org_id,col,id,prop_id,data) values
  (:'org1','props','p1','p1','{"id":"p1","name":"عمارة 1"}'),(:'org1','props','p2','p2','{"id":"p2","name":"عمارة 2"}'),
  (:'org1','units','u1','p1','{"id":"u1"}'),(:'org1','txns','t1','p1','{"id":"t1","photo":"data:x"}'),
@@ -17,7 +19,9 @@ reset role;
 insert into public.memberships(org_id,user_id,role,prop_ids) values (:'org1','00000000-0000-0000-0000-0000000000c1','guard','{}'),(:'org1','00000000-0000-0000-0000-0000000000e1','viewer','{}');
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000b1',false);
+reset role;
 select public.create_org('مالك ب') as org2 \gset
+set role authenticated;
 \echo === B sees org1 records (expect 0)
 select count(*) from public.records where org_id=:'org1';
 \echo === B inserts into org1 (expect RLS error)
@@ -98,4 +102,36 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000e1'
 select public.next_doc_no(:'org1','ق','2026');
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000b1',false);
 select public.next_doc_no(:'org1','ق','2026');
+reset role;
+
+-- ===== 015: فتح المنشآت، وقفل السند، وتداخل العقود =====
+update public.memberships set role='accountant' where user_id='00000000-0000-0000-0000-0000000000e1';
+insert into public.records(org_id,col,id,data) values
+ (:'org1','units','m1','{"id":"m1","propId":"p1","split":true}'),(:'org1','units','m1a','{"id":"m1a","propId":"p1","parentId":"m1"}'),
+ (:'org1','txns','old','{"id":"old","kind":"in","amount":100,"no":"ق 1/2020","at":"2020-01-01T10:00:00Z","propId":"p1"}'),
+ (:'org1','txns','new',jsonb_build_object('id','new','kind','in','amount',100,'no','ق 2/2026','at',to_char(now() at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS"Z"'),'propId','p1'));
+set role authenticated;
+\echo === (015) signed-in user opens org (expect permission denied)
+select public.create_org('غريب');
+\echo === (015) accountant: old receipt amount, void (expect 2 errors), then note, and void of today receipt (expect UPDATE 1 twice)
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000e1',false);
+update public.records set data=data||'{"amount":5}' where id='old';
+update public.records set data=data||'{"void":{"reason":"x"}}' where id='old';
+update public.records set data=data||'{"note":"بيان"}' where id='old';
+update public.records set data=data||'{"void":{"reason":"x"}}' where id='new';
+\echo === (015) manager voids old receipt (expect UPDATE 1)
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false);
+update public.records set data=data||'{"void":{"reason":"x"}}' where id='old';
+\echo === (015) lease on parent ok (INSERT 1), sub unit same period and same unit (expect 2 overlap errors), later period ok (INSERT 1)
+insert into public.records(org_id,col,id,data) values (:'org1','leases','L1','{"id":"L1","unitId":"m1","start":"2026-01-01","end":"2026-06-30"}');
+insert into public.records(org_id,col,id,data) values (:'org1','leases','L2','{"id":"L2","unitId":"m1a","start":"2026-06-30","end":""}');
+insert into public.records(org_id,col,id,data) values (:'org1','leases','L3','{"id":"L3","unitId":"m1","start":"2025-01-01","end":""}');
+insert into public.records(org_id,col,id,data) values (:'org1','leases','L4','{"id":"L4","unitId":"m1a","start":"2026-07-01","end":"2026-12-31"}');
+\echo === (015) upsert same lease with note (INSERT 1), extend L1 over L4 (expect error), evict L1 (UPDATE 1), cancel L4 then extend L1 (UPDATE 1 twice), un-cancel L4 (expect error)
+insert into public.records(org_id,col,id,data) values (:'org1','leases','L1','{"id":"L1","unitId":"m1","start":"2026-01-01","end":"2026-06-30","notes":"x"}') on conflict (org_id,col,id) do update set data=excluded.data;
+insert into public.records(org_id,col,id,data) values (:'org1','leases','L1','{"id":"L1","unitId":"m1","start":"2026-01-01","end":"2026-08-30"}') on conflict (org_id,col,id) do update set data=excluded.data;
+update public.records set data=data||'{"end":"2026-03-01"}' where id='L1';
+update public.records set data=data||'{"void":{"reason":"x"}}' where id='L4';
+update public.records set data=data||'{"end":""}' where id='L1';
+update public.records set data=data-'void' where id='L4';
 reset role;

@@ -8,13 +8,17 @@ insert into public.profiles(id,is_super_admin) values ('00000000-0000-0000-0000-
 set role authenticated;
 -- A ينشئ منشأة 1
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000a',false);
+reset role;
 select public.create_org('مكتب أ','office') as org1 \gset
+set role authenticated;
 insert into public.properties(id,org_id,name) values ('10000000-0000-0000-0000-000000000001',:'org1','عمارة 1'),('10000000-0000-0000-0000-000000000002',:'org1','عمارة 2');
 insert into public.txns(org_id,no,kind,amount,date,prop_id) values (:'org1','ق-1','in',100,current_date,'10000000-0000-0000-0000-000000000001'),(:'org1','ق-2','in',200,current_date,'10000000-0000-0000-0000-000000000002'),(:'org1','ص-1','out',50,current_date,'10000000-0000-0000-0000-000000000001');
 insert into public.memberships(org_id,user_id,role,prop_ids) values (:'org1','00000000-0000-0000-0000-00000000000c','guard','{10000000-0000-0000-0000-000000000001}'),(:'org1','00000000-0000-0000-0000-00000000000e','viewer','{}');
 -- B ينشئ منشأة 2
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000b',false);
+reset role;
 select public.create_org('مالك ب') as org2 \gset
+set role authenticated;
 insert into public.properties(org_id,name) values (:'org2','فيلا ب');
 \echo === B sees from org1 (expect 0 0 0 0)
 select (select count(*) from public.properties where org_id=:'org1') props,(select count(*) from public.txns where org_id=:'org1') txns,(select count(*) from public.organizations where id=:'org1') orgs,(select count(*) from public.memberships where org_id=:'org1') memb;
