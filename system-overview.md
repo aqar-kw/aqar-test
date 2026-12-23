@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.14.8 · **Last updated:** 2026-12-23
+> **Covers version:** 0.15.0 · **Last updated:** 2026-12-23
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -62,7 +62,7 @@ A web system for managing rental property. It runs in the browser and can be ins
 | **Receipts and expenses** | All transactions, with filters and totals |
 | **Maintenance** | Requests, their status, cost and who pays |
 | **Statements** | Tenant, unit or property statement for any period |
-| **Settings** | Properties and Excel files, office and letterhead, users, support access, backup |
+| **Settings** | Properties and Excel files, office logo, printing, users, support access, backup |
 | **My account** | Login details, devices, login history |
 | **Guide and AI assistant** | Built-in help, and an assistant that answers how-to questions |
 | **Platform owner dashboard** | Customers, their status, trial periods and the security mode |
@@ -113,7 +113,9 @@ A web system for managing rental property. It runs in the browser and can be ins
 ### Tables and printing
 
 - Every table has search, filter, sorting, column selection, Excel export and printing. On a phone, rows become cards.
-- A4, A5 and thermal paper, with a header and footer set by the office.
+- One print engine for leases, receipts and vouchers, bookings, statements and tables, on A4, A5 and thermal paper.
+- A settings page with live preview: separate fonts per paper size, header and footer, dimensions, ready presets, and settings transfer by file.
+- Recorded documents carry a barcode, QR, verification code and reprint counter, plus a PDF copy with stamp and signature.
 
 ### Platform and security
 
@@ -207,7 +209,7 @@ Every suggestion should respect these rules:
 - A lease number can repeat across two devices, because it is sometimes typed by hand.
 - Receipt photos are stored inside the record itself. There is no file storage for attachments yet.
 - Notifications appear inside the system only and are not pushed to the phone.
-- The footer on every printed page and page numbers work only in recent versions of Chrome and Edge.
+- Printing has been tested on Chrome only, not yet on Safari or a physical thermal printer.
 - All front-end logic is in one large file.
 
 ## 9. Ready-made questions

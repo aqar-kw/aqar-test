@@ -2085,21 +2085,21 @@ function rcptText(x) {
   const l = S.leases[x.leaseId], u = unit(x.unitId), t = ten(x.tenantId), rest = l ? (isBk(l) ? bkRem(l) : arrears(l)) : 0;
   return [isBk(l) ? 'إيصال حجز ' + (l.no || '') + ' (' + dmy(l.start) + ' إلى ' + dmy(bkOut(l)) + ')' : 'إيصال استلام إيجار', 'رقم السند: ' + x.no, 'التاريخ: ' + x.date, 'المستأجر: ' + (t?.name || ''), 'العقار / الوحدة: ' + unitLabel(u), 'المبلغ: ' + kdc(x.amount) + ' (' + x.method + ')' + '\n' + tafq(x.amount) + '', rest > 0.0005 ? 'المتبقي عليكم: ' + kdc(rest) : (rest < -0.0005 ? 'رصيد مقدّم لكم: ' + kdc(-rest) : 'لا يوجد مبلغ متبقٍ'), 'المستلم: ' + (x.by || ''), CFG.brandName || ''].join('\n');
 }
-// السند المطبوع (0.12.0): إيصال استلام إيجار، أو سند قبض عام، أو سند صرف، بقالب واحد ومقاس «الإيصالات والسندات» ورأس الصفحة وتذييلها
+// السند على الشاشة (0.12.0): إيصال استلام إيجار، أو سند قبض عام، أو سند صرف. المطبوع يبنيه peDoc
 function voucherDoc(x) {
   const out = x.kind === 'out', l = !out && x.leaseId ? S.leases[x.leaseId] : null, u = unit(x.unitId), p = prop(x.propId), t = ten(x.tenantId), rent = !out && RENTC.includes(x.cat || 'إيجار'), bk = isBk(l);
   const f = (k, v, c) => v === '' || v == null ? '' : `<div><dt>${k}</dt><dd${c ? ` class="st c-${c}"` : ''}>${v}</dd></div>`;
   const where = u ? esc(unitLabel(u)) : p ? esc(p.name) + ' (العقار كله)' : '';
-  const sz = prSize('rcpt'), rest = l ? (bk ? bkRem(l) : arrears(l)) : 0;
+  const rest = l ? (bk ? bkRem(l) : arrears(l)) : 0;
   const facts = out
     ? f('صرفنا إلى', esc(x.payee || '-')) + f('العقار / الوحدة', where) + f('البند', esc(x.cat || '')) + f('طريقة الدفع', esc(x.method || '')) + f('رقم مرجعي / شيك', x.ref ? esc(x.ref) : '') + f('البيان', x.note ? esc(x.note) : '') + f('حرّره', esc(x.by || ''))
     : f('استلمنا من', esc(t?.name || x.payer || '-')) + f('العقار / الوحدة', where) + f('طريقة الدفع', esc(x.method || '')) + f('عن', esc(x.cat || 'إيجار') + (rent && l ? (bk ? ' · حجز ' + esc(l.no || '') + ' من ' + esc(dmy(l.start)) + ' إلى ' + esc(dmy(bkOut(l))) : ' · ' + PER[perOf(l)].l + ' ' + kd(l.rent)) : ''))
       + (l && rent ? f('المتبقي بعد الدفع', rest > 0.0005 ? kdc(rest) : rest < -0.0005 ? 'رصيد مقدّم ' + kdc(-rest) : 'لا يوجد', rest > 0.0005 ? 'late' : 'ok') : '') + (x.ref ? f('رقم مرجعي / شيك', esc(x.ref)) : '') + (!rent && x.note ? f('البيان', esc(x.note)) : '') + f('المستلم', esc(x.by || ''));
   const sign = out ? '<span>توقيع المستلم: ..................</span><span>المحاسب: ..................</span><span>المعتمد: ..................</span>' : '<span>توقيع المستلم: ............................</span><span>الختم</span>';
-  return `<div class="rcpt-wrap"><div class="stmt rcpt s-${sz.toLowerCase()}${isT(sz) ? ' s-th' : ''}${out ? ' r-out' : ''}">${docHead('rcpt')}<div class="head rcpt-hd"><div><h2>${out ? 'سند صرف' : rent ? (bk ? 'إيصال حجز' : 'إيصال استلام إيجار') : 'سند قبض'}</h2><div class="mute">رقم السند <b>${esc(x.no)}</b> · التاريخ ${esc(x.date)}</div>${headOrg('rcpt') ? `<div class="mute">${headOrg('rcpt')}</div>` : ''}</div>
+  return `<div class="rcpt-wrap"><div class="stmt rcpt${out ? ' r-out' : ''}"><div class="head rcpt-hd"><div><h2>${out ? 'سند صرف' : rent ? (bk ? 'إيصال حجز' : 'إيصال استلام إيجار') : 'سند قبض'}</h2><div class="mute">رقم السند <b>${esc(x.no)}</b> · التاريخ ${esc(x.date)}</div><div class="mute">${esc(orgName())}</div></div>
   <div class="rcpt-amt">${kdc(x.amount)}${tafqHtml(x.amount)}</div></div>
   <dl class="facts">${facts}</dl>
-  <div class="rcpt-sign">${sign}</div>${docMark('t-' + x.id)}${docFoot('rcpt')}</div></div>`;
+  <div class="rcpt-sign">${sign}</div>${docMark('t-' + x.id)}</div></div>`;
 }
 function qcReceipt(x) {
   const t = ten(x.tenantId), out = x.kind === 'out', nm = out ? 'سند الصرف' : 'سند القبض';
@@ -2136,94 +2136,182 @@ function office() {
   try { return JSON.parse(localStorage.getItem(OFK()) || 'null') || { name: '', logo: '' }; } catch (e) { return { name: '', logo: '' }; }
 }
 const orgName = () => (office() || {}).name || CFG.brandName || '';
-/* ---------- رأس الصفحة وتذييلها ومقاس الورق لكل مستند (0.11.0) ----------
-   الطريقة: img صورة ترويسة (A4 وA5 كلٌّ بصورته) · text رأس وتذييل مكتوبان بثلاث خانات كما في Word · none اسم المكتب فقط */
-const PR_SIZES = [['A4', 'A4 طولي'], ['A4L', 'A4 عرضي'], ['A5L', 'A5 عرضي'], ['A5', 'A5 طولي'], ['T80', 'حراري 80 مم'], ['T58', 'حراري 58 مم']];
-const isT = s => /^T/.test(s);
-// المقاسات الحرارية للإيصالات فقط، فالعقود والكشوف والجداول لا تُطبع على رول الكاشير
-const prSizesFor = k => k === 'rcpt' ? PR_SIZES : PR_SIZES.filter(x => !isT(x[0]));
-const PR_DOCS = [['rcpt', 'الإيصالات والسندات', 'A5L'], ['lease', 'العقود', 'A4'], ['stmt', 'كشوف الحساب', 'A4'], ['tbl', 'طباعة الجداول', 'A4']];
-const PR_PAGE = { A4: 'A4 portrait', A4L: 'A4 landscape', A5L: 'A5 landscape', A5: 'A5 portrait', T80: '80mm', T58: '58mm' };
-function prCfg(o) {
-  o = o || office() || {}; const c = o.pr && typeof o.pr === 'object' ? o.pr : {};
-  const t = v => typeof v === 'string' ? v.slice(0, 400) : '', three = x => ({ r: t((x || {}).r), c: t((x || {}).c), l: t((x || {}).l) });
-  return { mode: ['img', 'text', 'none'].includes(c.mode) ? c.mode : (o.lh ? 'img' : 'none'), hd: three(c.hd), ft: three(c.ft), logo: ['r', 'c', 'l', ''].includes(c.logo) ? c.logo : 'l', lsz: ['s', 'm', 'l'].includes(c.lsz) ? c.lsz : 'm', pg: c.pg !== 0, sz: c.sz && typeof c.sz === 'object' ? c.sz : {} };
+/* ---------- الطباعة بمحرك print-engine (0.15.0) ----------
+   كل مطبوع (سند، حجز، عقد، كشف، جدول) يُبنى هنا كمستند، والمحرك يرسمه حسب «الإعدادات ← الطباعة».
+   الإعدادات في print_cfg.pe: { prefs: الفرق عن الافتراضي، org: بيانات الرأس والتذييل، files: مسارات الختم والتوقيع والخطوط في المخزن } */
+const PE_TYPES = ['lease', 'receipt', 'payment', 'booking', 'statement', 'table'];
+const peF = arr => arr.filter(a => a && a[1] !== '' && a[1] != null).map(([label, value, kind, wide]) => ({ label, value, kind, wide: !!wide }));
+// التاريخ المكتوب داخل نص عربي يُعزل اتجاهه حتى لا ينقلب
+const bidiD = s => String(s == null ? '' : s).replace(/\d{1,4}[-/]\d{1,2}[-/]\d{1,4}/g, '\u2066$&\u2069');
+// نص خلية جدول الشاشة إلى قيمة بنوعها، فتأخذ المبالغ والتواريخ تنسيق الطباعة
+function peCell(v) {
+  v = String(v == null ? '' : v).trim(); const m = /^(-?)([\d,]+\.\d+)(?: (.+))?$/.exec(v), d = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(v);
+  if (m && m[2].split('.')[1].length === DEC && (!m[3] || m[3] === CUR)) return { v: +(m[1] + m[2].replace(/,/g, '')), kind: m[3] ? 'money' : 'amount' };
+  if (d) return { v: `${d[3]}-${d[2].padStart(2, '0')}-${d[1].padStart(2, '0')}`, kind: 'date' };
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return { v, kind: 'date' };
+  return /^\+?\d[\d ]*$/.test(v) ? { v, kind: 'ref' } : { v: bidiD(v), kind: new RegExp('\\d\\.\\d{' + DEC + '}(?!\\d)').test(v) ? 'mixed' : '' };
 }
-const prSize = (k, c) => { const s = (c || prCfg()).sz[k]; return PR_PAGE[s] && (k === 'rcpt' || !isT(s)) ? s : ((PR_DOCS.find(d => d[0] === k) || [])[2] || 'A4'); };
-const prLines = v => esc(v).split('\n').map(x => x.trim()).filter(Boolean).map((x, i) => i ? `<span>${x}</span>` : `<b>${x}</b>`).join('');
-// رأس المستند: k نوع المستند (لمقاس الورق)، c إعدادات بديلة للمعاينة
-function docHead(k, c, o) {
-  o = o || office() || {}; c = c || prCfg(o); const sz = prSize(k, c), a5 = /^A5/.test(sz);
-  // الرول الحراري ضيق: الشعار في الوسط ثم الاسم وسطور الرأس فوق بعض (صورة الترويسة العرضية لا تُقرأ عليه)
-  if (isT(sz)) { const ls = c.mode === 'text' ? ['r', 'c', 'l'].map(p => c.hd[p]).filter(Boolean).join('\n') : orgName();
-    return `<div class="pr-th lz-${c.lsz}">${safeImg(o.logo) && (c.mode !== 'text' || c.logo) ? `<img class="pr-logo" src="${esc(o.logo)}" alt="">` : ''}${prLines(ls)}</div>`; }
-  if (c.mode === 'img') { const src = a5 ? (o.lh5 || o.lh) : o.lh; return safeImg(src) ? `<img class="lh-img${a5 ? ' lh5' : ''}" src="${esc(src)}" alt="ترويسة المكتب">` : ''; }
-  if (c.mode !== 'text') return '';
-  const logo = safeImg(o.logo) && c.logo ? `<img class="pr-logo" src="${esc(o.logo)}" alt="">` : '';
-  // الشعار بجانب نص خانته (لا فوقه) فيبقى الرأس سطراً واحداً متوسطاً، وحجمه من الإعدادات
-  const cell = p => { const tx = prLines(c.hd[p]), lg = c.logo === p ? logo : ''; const tb = tx ? `<div class="pr-tx">${tx}</div>` : ''; return `<div class="pr-${p}${lg ? ' has-logo' : ''}">${p === 'l' ? tb + lg : lg + tb}</div>`; };
-  return (c.hd.r || c.hd.c || c.hd.l || logo) ? `<div class="pr-hd lz-${c.lsz}${a5 ? ' a5' : ''}">${cell('r')}${cell('c')}${cell('l')}</div>` : '';
+const peRaw = () => { const p = (office() || {}).pr; return p && typeof p === 'object' ? p : {}; };
+// إعدادات ما قبل 0.15.0: مقاس كل مستند، ونصوص الرأس والتذييل، تنتقل كما هي إلى المحرك
+function peOld(c, name) {
+  const P = window.PrintEngine.defaults(), org = {}, ls = g => ['r', 'c', 'l'].flatMap(p => String((c[g] || {})[p] || '').split('\n')).map(x => x.trim()).filter(Boolean);
+  const to = { rcpt: ['receipt', 'payment', 'booking'], lease: ['lease'], stmt: ['statement'], tbl: ['table'] };
+  Object.entries(to).forEach(([k, a]) => { const z = (c.sz || {})[k]; if (z) a.forEach(t => { P.docTypes[t].size = z; }); });
+  if (c.mode === 'text') {
+    org.sub = ls('hd').filter(x => x !== name).join(' · '); org.footerText = ls('ft').join(' · ');
+    Object.values(P.sizes).forEach(z => { if (c.logo === '') z.show.logo = false; if (c.pg === 0) z.show.pages = false; });
+  }
+  return { prefs: P, org };
 }
-function docFoot(k, c) {
-  c = c || prCfg(); if (c.mode !== 'text' || !(c.ft.r || c.ft.c || c.ft.l)) return '';
-  if (isT(prSize(k, c))) return `<div class="pr-th pr-thf">${esc(['r', 'c', 'l'].map(p => c.ft[p]).filter(Boolean).join('\n')).split('\n').map(x => x.trim()).filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>`;
-  const cell = p => `<div class="pr-${p}">${esc(c.ft[p]).split('\n').map(x => x.trim()).filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>`;
-  return `<div class="pr-ft">${cell('r')}${cell('c')}${cell('l')}</div>`;
+const peImg = {}; // الختم والتوقيع بعد تنزيلهما: المسار ← الصورة
+function peCfg() {
+  const o = office() || {}, raw = peRaw(), s = raw.pe && typeof raw.pe === 'object' ? raw.pe : peOld(raw, orgName()), x = s.org || {}, f = s.files || {};
+  const t = k => typeof x[k] === 'string' ? x[k].slice(0, 400) : '', im = k => CLOUD ? peImg[f[k]] || '' : safeImg(o[k]) ? o[k] : '';
+  return { prefs: window.PrintEngine.normalize(s.prefs), files: f, org: { name: t('name') || orgName(), sub: t('sub'), reg: t('reg'), tax: t('tax'), footerText: t('footerText'), taxName: t('taxName'), verifyUrl: /^https:\/\//.test(t('verifyUrl')) ? t('verifyUrl') : '',
+    currency: { label: t('cur') || CUR, decimals: [0, 2, 3].includes(x.dec) ? x.dec : DEC }, logo: safeImg(o.logo) ? o.logo : '', stamp: im('stamp'), signature: im('signature') } };
 }
-// اسم المكتب في رأس المستند يظهر فقط إذا لم تكن هناك ترويسة تحمله
-const headOrg = k => docHead(k) ? '' : esc(orgName());
-// الرأس يتكرر أعلى كل صفحة في مستندات A4 (قرار المستخدم 19-12): يوضع في thead جدول يلف المستند، والمتصفح يكرر thead في كل صفحة
-const docWrap = (k, inner) => { const h = docHead(k); return h ? `<table class="pr-wrap"><thead><tr><td>${h}</td></tr></thead><tbody><tr><td>${inner}</td></tr></tbody></table>` : inner; };
-// مقاس الصفحة وهوامشها ورقم الصفحة (Chrome وEdge) قبل الطباعة
-// تذييل Word الحقيقي في مستندات A4: يُطبع أسفل كل صفحة في الهامش (لا بعد آخر المكتوب)، ومعه رقم الصفحة.
-// يعمل بخانات هامش الصفحة في Chrome وEdge 131 فأحدث؛ غيرهما يبقى التذييل بعد آخر المحتوى كما كان.
-const PR_MB = (() => { const m = navigator.userAgent.match(/Chrom(?:e|ium)\/(\d+)/); return !!m && +m[1] >= 131; })();
-function prPageCss(k, hmm) {
-  const s = prSize(k), a5 = /^A5/.test(s), c = prCfg();
-  if (isT(s)) return `@page{size:${s.slice(1)}mm ${Math.ceil(hmm || 200)}mm;margin:0}`;
-  if (a5) return `@page{size:${PR_PAGE[s]};margin:7mm 8mm}`;
-  const ls = v => String(v || '').split('\n').map(x => x.trim()).filter(Boolean), q = a => '"' + a.map(x => x.replace(/\\/g, '\\\\').replace(/"/g, '\\"')).join('\\A ') + '"';
-  const pgTxt = c.mode === 'text' && c.pg ? `"صفحة " counter(page) " من " counter(pages)` : '';
-  const ft = c.mode === 'text' ? { r: ls(c.ft.r), c: ls(c.ft.c), l: ls(c.ft.l) } : { r: [], c: [], l: [] };
-  if (!PR_MB || !(ft.r.length || ft.c.length || ft.l.length)) return `@page{size:${PR_PAGE[s]};margin:12mm 12mm 14mm;${pgTxt ? `@bottom-left{content:${pgTxt};font:11px 'IBM Plex Sans Arabic',Tahoma,sans-serif;color:#333}` : ''}}`;
-  // سطر واحد (طلب المستخدم 19-12): بيانات الخانات الثلاث متجاورة بفواصل يميناً، ورقم الصفحة في أقصى اليسار
-  const one = [...ft.r, ...ft.c, ...ft.l].map(x => x.replace(/\\/g, '\\\\').replace(/"/g, '\\"')).join('   ·   ');
-  const bx = `font:9pt 'IBM Plex Sans Arabic',Tahoma,sans-serif;color:#222;vertical-align:top;border-top:1px solid #1B2733;padding-top:2mm;line-height:1.45;direction:rtl`;
-  return `@page{size:${PR_PAGE[s]};margin:12mm 12mm 16mm;@bottom-right{content:"${one}";text-align:right;width:80%;${bx}}@bottom-left{content:${pgTxt || '""'};text-align:left;white-space:nowrap;width:20%;${bx}}}@media print{.pr-ft{display:none!important}}`;
+const peDown = async path => { const { data, error } = await SB.storage.from('docs').download(path); if (error) throw error; return data; };
+// ينزّل الختم والتوقيع والخطوط المحفوظة للمنشأة مرة واحدة. تعذّر أحدها لا يوقف الطباعة
+async function peFiles() {
+  if (!CLOUD) return; const f = peCfg().files;
+  const img = async p => { if (typeof p !== 'string' || peImg[p]) return; const d = await readURL(await peDown(p)); if (safeImg(d)) peImg[p] = d; };
+  const font = async (name, w, p) => { const k = LS0 + '-pefont:' + p; if (localStorage.getItem(k) && await window.PrintEngine.fontData(name)) return; await window.PrintEngine.addFont(name, await (await peDown(p)).arrayBuffer(), +w, true); localStorage.setItem(k, '1'); };
+  await Promise.allSettled([img(f.stamp), img(f.signature), ...Object.entries(f.fonts || {}).flatMap(([n, o]) => Object.entries(o || {}).map(([w, p]) => font(n, w, p)))]);
 }
-function docPrint(k) {
-  // 0.14.0: كل طباعة لعقد أو سند أو حجز تُسجَّل في مستنده قبل فتح نافذة الطباعة
-  const did = curDocId(); if (did && canDocEdit() && !SY.ro) docPrinted(did);
-  let st = $('#prPage'); if (!st) { st = document.createElement('style'); st.id = 'prPage'; document.head.appendChild(st); }
-  const sz = k ? prSize(k) : '', cls = k ? ['p-' + sz.toLowerCase(), isT(sz) ? 'p-th' : /^A5/.test(sz) ? 'p-a5' : 'p-a4'] : [];
-  document.body.classList.add(...cls);
-  // طول الرول = طول الإيصال نفسه، فلا تُسحب ورقة فارغة بعده: يُقاس الإيصال بعرض الطباعة ثم يُضبط طول الصفحة
-  let hmm = 0; if (isT(sz)) { const r = $('.rcpt'); if (r) { r.classList.add('th-measure'); hmm = r.getBoundingClientRect().height * 25.4 / 96 + 8; r.classList.remove('th-measure'); } }
-  st.textContent = k ? prPageCss(k, hmm) : '';
-  const done = () => { document.body.classList.remove(...cls); st.textContent = ''; removeEventListener('afterprint', done); };
-  addEventListener('afterprint', done); print(); setTimeout(() => { if (!matchMedia('print').matches) done(); }, 1500);
+let peBusy = false;
+async function pePrint(doc, o = {}) {
+  if (peBusy) return; if (!window.PrintEngine) { toast('لم يُحمَّل محرك الطباعة. حدّث الصفحة', 'err'); return; }
+  peBusy = true;
+  try { await peFiles(); const c = peCfg(); await window.PrintEngine.print({ org: c.org, prefs: c.prefs, doc, ...o }); }
+  catch (e) { toast('تعذّرت الطباعة: ' + e.message, 'err'); }
+  peBusy = false;
 }
-// تنسيق الرأس والتذييل: نص واحد يُستعمل في الصفحة وفي إطار طباعة الجداول
-const PR_CSS = `.pr-hd,.pr-ft{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;direction:rtl}
-.pr-hd{align-items:center;border-bottom:2px solid #1B2733;padding:0 0 8px;margin:0 0 12px}.pr-hd.a5{padding-bottom:6px;margin-bottom:8px}
-.pr-ft{align-items:end;border-top:1px solid #1B2733;padding:5px 0 0;margin:14px 0 0;font-size:12px;color:#222}
-.pr-hd>div{display:flex;align-items:center;gap:10px;min-width:0}
-.pr-tx,.pr-ft>div{display:flex;flex-direction:column;gap:1px;min-width:0;overflow-wrap:anywhere;line-height:1.45}
-.pr-r{justify-content:flex-start;text-align:right}.pr-c{justify-content:center;text-align:center}.pr-l{justify-content:flex-end;text-align:left}
-.pr-ft .pr-r{align-items:flex-start}.pr-ft .pr-c{align-items:center}.pr-ft .pr-l{align-items:flex-end}
-.pr-c.has-logo{flex-direction:column;gap:3px}.pr-l .pr-tx{align-items:flex-end}
-.pr-hd b{font-size:17px;color:#1B2733}.pr-hd span{font-size:12.5px;color:#222}.pr-hd.a5 b{font-size:15px}.pr-hd.a5 span{font-size:11.5px}
-.pr-logo{display:block;flex:0 0 auto;max-width:100%;object-fit:contain}.pr-r .pr-logo:not(:only-child),.pr-l .pr-logo:not(:only-child){max-width:45%}.pr-r .pr-logo{object-position:right center}.pr-l .pr-logo{object-position:left center}
-.lz-s .pr-logo{height:44px}.lz-m .pr-logo{height:64px}.lz-l .pr-logo{height:88px}
-.pr-hd.a5.lz-s .pr-logo{height:36px}.pr-hd.a5.lz-m .pr-logo{height:50px}.pr-hd.a5.lz-l .pr-logo{height:68px}
-.pr-th{display:flex;flex-direction:column;align-items:center;text-align:center;gap:1px;border-bottom:1px dashed #111;padding:0 0 6px;margin:0 0 8px;line-height:1.4;overflow-wrap:anywhere}
-.pr-th b{font-size:15px;color:#000}.pr-th span{font-size:12px;color:#000}.pr-th .pr-logo{max-width:80%;margin:0 auto 4px}
-.pr-th.lz-s .pr-logo{height:36px}.pr-th.lz-m .pr-logo{height:48px}.pr-th.lz-l .pr-logo{height:64px}
-.pr-th.pr-thf{border-bottom:0;border-top:1px dashed #111;padding:6px 0 0;margin:10px 0 0}
-table.pr-wrap{width:100%;border-collapse:collapse;border:0;margin:0}table.pr-wrap>thead{display:table-header-group}
-table.pr-wrap>thead>tr>td,table.pr-wrap>tbody>tr>td{padding:0!important;border:0!important;background:none!important;vertical-align:top}
-@media screen{table.pr-wrap,table.pr-wrap>thead,table.pr-wrap>tbody,table.pr-wrap>*>tr,table.pr-wrap>*>tr>td{display:block}}`;
-(() => { const s = document.createElement('style'); s.id = 'prCss'; s.textContent = PR_CSS; document.head.appendChild(s); })();
+// أعمدة ملخص الكشف: أربعة على الورق العرضي واثنان على الطولي
+const peCols = () => { const PE = window.PrintEngine; return PE && (PE.SIZES[peCfg().prefs.docTypes.statement.size] || {}).land ? 4 : 2; };
+/* مدة العقد من تاريخيه: أشهر كاملة، وإلا بالأيام */
+function peTerm(l) {
+  if (!l.end) return [{ label: 'تاريخ بداية العقد', value: l.start, kind: 'date' }, { label: 'مدة العقد', value: 'مفتوحة' }];
+  const a = pd(l.start), b = pd(addD(l.end, 1)), n = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth();
+  if (n > 0 && a.getDate() === b.getDate()) return [{ kind: 'term', start: l.start, months: n }];
+  return [{ label: 'تاريخ بداية العقد', value: l.start, kind: 'date' }, { label: 'مدة العقد', value: nights(l.start, addD(l.end, 1)) + ' يوماً' }];
+}
+// مستند العقد أو السند أو الحجز كما يطبعه المحرك
+function peDoc(id) {
+  const d = docGet(id); if (!d || !d.o) return null;
+  const x = d.o, t = ten(x.tenantId) || {}, base = { number: d.no, date: d.date, printCount: d.printedN + 1, verify: { code: d.code }, status: d.status === 'cancelled' ? 'void' : undefined };
+  const amt = (label, v) => ({ type: 'amount', label, value: num(v), words: tafq(v) }), where = docWhere(d);
+  if (d.src === 't') {
+    const out = x.kind === 'out', l = !out && x.leaseId ? S.leases[x.leaseId] : null, bk = isBk(l), rent = !out && RENTC.includes(x.cat || 'إيجار'), rest = l && rent ? (bk ? bkRem(l) : arrears(l)) : null;
+    const place = where + (x.unitId ? '' : where ? ' (العقار كله)' : '');
+    return { ...base, type: out ? 'payment' : 'receipt', title: out ? 'سند صرف' : rent ? (bk ? 'إيصال حجز' : 'إيصال استلام إيجار') : 'سند قبض', total: num(x.amount),
+      data: bk ? { من: { v: l.start, kind: 'date' }, إلى: { v: bkOut(l), kind: 'date' } } : {},
+      blocks: [amt('المبلغ', x.amount), { type: 'fields', items: out
+        ? peF([['صرفنا إلى', x.payee || '-'], ['العقار / الوحدة', place], ['البند', x.cat], ['طريقة الدفع', x.method], ['رقم مرجعي / شيك', x.ref, 'ref'], ['حرّره', x.by], ['البيان', bidiD(x.note), '', 1]])
+        : [...peF([['استلمنا من', t.name || x.payer || '-'], ['العقار / الوحدة', place], ['عن', (x.cat || 'إيجار') + (bk ? ' · حجز ' + (l.no || '') : '')], ['طريقة الدفع', x.method]]),
+          ...(bk ? [{ label: 'فترة الحجز', text: '{{من}} إلى {{إلى}}' }] : l && rent ? peF([[PER[perOf(l)].l, num(l.rent), 'money']]) : []),
+          ...(rest == null ? [] : peF([rest > 0.0005 ? ['المتبقي بعد الدفع', num(rest), 'money'] : rest < -0.0005 ? ['رصيد مقدّم لكم', num(-rest), 'money'] : ['المتبقي بعد الدفع', 'لا يوجد']])),
+          ...peF([['رقم مرجعي / شيك', x.ref, 'ref'], ['البيان', rent ? '' : bidiD(x.note), '', 1]])] },
+        out ? { type: 'signatures', stamp: false, items: [{ label: 'المستلم', name: x.payee || '' }, { label: 'المحاسب' }, { label: 'المعتمد', org: true }] } : { type: 'signatures', items: [{ label: 'المستلم', name: x.by || '', org: true }] }] };
+  }
+  const l = x, u = unit(l.unitId) || {}, p = prop(u.propId) || {}, off = isBk(l) && bkOff(l);
+  if (isBk(l)) {
+    const r = bkRem(l), at = (day, h) => `${DAYN[pd(day).getDay()]} {{${h}}}`, h = (a, v) => a + (v ? ' الساعة ' + v : '');
+    return { ...base, type: 'booking', title: off ? 'إلغاء حجز' : 'تأكيد حجز', total: num(l.rent), data: { دخول: { v: l.start, kind: 'date' }, خروج: { v: bkOut(l), kind: 'date' } },
+      blocks: [amt('مبلغ الحجز', l.rent), { type: 'fields', items: [...peF([['الضيف', t.name], ['الهاتف', t.phone, 'ref'], ['المكان', where], ['نوع الإيجار', perName(l)]]),
+        { label: 'الدخول', text: h(at(l.start, 'دخول'), l.bk.inT) }, { label: 'الخروج', text: h(at(bkOut(l), 'خروج'), l.bk.outT) },
+        ...peF([['عدد الليالي', nights(l.start, bkOut(l)), 'num'], ['المدفوع', num(idx().paid[l.id] || 0), 'money'], off ? ['أُلغي في', l.bk.cancel.date, 'date'] : r > 0.0005 ? ['المتبقي يوم الدخول', num(r), 'money'] : ['المتبقي', 'لا يوجد، مدفوع بالكامل'],
+          ['التأمين المسترد', l.deposit ? num(l.deposit) : '', 'money'], ['ملاحظات', bidiD(l.notes), '', 1]])] },
+        { type: 'signatures', items: [{ label: 'المكتب', org: true }, { label: 'توقيع الضيف', name: t.name || '' }] }] };
+  }
+  const pa = parentOf(u), subs = u.split ? subUnits(u) : [], own = p.owner || orgName();
+  return { ...base, type: 'lease', title: 'عقد إيجار', total: num(l.rent), blocks: [
+    { type: 'fields', items: peF([['الطرف الأول (المؤجر)', own], ['ويمثله', p.owner && orgName() !== p.owner ? orgName() : ''], ['الطرف الثاني (المستأجر)', t.name], t.kind === 'شركة' ? ['النوع', 'شركة'] : ['الرقم المدني', t.civil, 'ref'], ['الجنسية', t.nat], ['الهاتف', t.phone, 'ref']]) },
+    { type: 'heading', text: 'العين المؤجرة' },
+    { type: 'fields', items: peF([['العقار / الوحدة', where], ['النوع', utName(u)], ['الدور', floorName(u.floor)], ['الرقم الآلي للعنوان', p.paci, 'ref'], ['عداد الكهرباء', (pa || u).elec, 'ref'], ['جزء من', pa ? 'الشقة ' + pa.no + ' (رقم آلي وعداد واحد)' : ''], ['العنوان', addrLine(p), '', 1], ['تشمل', subs.length ? 'الشقة كاملة بوحداتها: ' + subs.map(s => s.no).join('، ') : '', '', 1]]) },
+    { type: 'heading', text: 'المدة والإيجار' },
+    { type: 'fields', items: [...peTerm(l), ...peF([['نوع الإيجار', PER[perOf(l)].t], ['الغرض', l.purpose], [rentLbl(l), num(l.rent), 'money'], ['التأمين', l.deposit ? num(l.deposit) : '', 'money'], ['الإيجار بالحروف', tafq(l.rent), '', 1]])] },
+    { type: 'text', text: `يُدفع الإيجار مقدماً في أول كل ${PER[perOf(l)].u}، ويُرد التأمين عند الإخلاء بعد خصم ما على المستأجر.` },
+    { type: 'heading', text: 'على من التكاليف' },
+    { type: 'fields', items: COST_KEYS.map(([k, full]) => ({ label: full, value: COST_WHO[costWho(l, k)], wide: full.length > 32 })) },
+    { type: 'note', text: '«شامل في الإيجار» يعني أن المؤجر يتحمّلها. ما على المستأجر يُضاف إلى كشف حسابه عند استحقاقه.' },
+    ...(l.notes ? [{ type: 'heading', text: 'شروط وملاحظات' }, { type: 'text', text: bidiD(l.notes) }] : []),
+    { type: 'signatures', items: [{ label: 'الطرف الأول (المؤجر)', name: own, org: true }, { label: 'الطرف الثاني (المستأجر)', name: t.name || '' }] }] };
+}
+// target: 'digital' لنسخة PDF التي يظهر فيها الختم والتوقيع. كل طباعة تُسجَّل في سجل المستند
+function peDocPrint(id, target) {
+  const doc = peDoc(id); if (!doc) return;
+  pePrint(doc, { target, onPrint: () => {
+    const x = S.txns[id.slice(2)]; if (id.startsWith('t-') && x && !x.printed) { S.txns[x.id] = { ...x, printed: stamp() }; persist(); }
+    if (canDocEdit() && !SY.ro) docPrinted(id);
+  } });
+}
+// زر الطباعة العام: المستند أو الكشف المعروض، وإلا الصفحة نفسها كما هي
+function printPage() {
+  const id = curDocId(); if (id) return peDocPrint(id);
+  if (view === 'statements' && stId && stDoc) return pePrint({ type: 'statement', date: today(), verify: false, period: { from: stFrom, to: stTo }, ...stDoc });
+  print();
+}
+/* ---- تبويب «الطباعة» في الإعدادات: صفحة إعدادات المحرك نفسها، وأزرارها في الشريط السفلي ---- */
+const PES = { host: null, h: null, org: '', base: null, draft: null };
+const peOrg = () => CLOUD ? (AU.org || {}).id || '' : 'local';
+function peSettingsHtml() {
+  const b = (k, t, c, tip) => `<button type="button" class="btn ${c || ''}" data-act="peA" data-id="${k}"${tip ? ` title="${tip}"` : ''}>${t}</button>`, more = matchMedia('(max-width:900px)').matches;
+  return `<div class="bar">${b('save', 'حفظ')}${b('test', 'صفحة اختبار', 'gold', 'يطبع المستند الظاهر في المعاينة')}${more ? b('more', 'المزيد', 'alt') : b('export', 'تصدير الإعدادات', 'alt', 'ملف لنقل التنسيق إلى نظام آخر') + b('import', 'استيراد الإعدادات', 'alt') + b('reset', 'استعادة الافتراضي', 'alt')}</div><div class="pe-host" id="peHost"><p>جارٍ التحميل…</p></div>`;
+}
+const peOpen = () => view === 'settings' && sTab === 'print' && !!me();
+const peSize = () => { const h = PES.host; if (h && h.isConnected) h.style.height = Math.max(380, innerHeight - (h.getBoundingClientRect().top + scrollY) - parseFloat(getComputedStyle(document.body).paddingBottom)) + 'px'; };
+addEventListener('resize', () => requestAnimationFrame(peSize));
+// تحديث الصفحة (وصول بيانات، تغيير الثيم) لا يعيد بناء الإعدادات المفتوحة حتى لا يضيع ما لم يُحفظ
+function peHold() {
+  if (!peOpen() || !PES.h || !PES.host.isConnected || PES.org !== peOrg()) return false;
+  const bs = [...document.querySelectorAll('[data-act="peA"]')], on = $('#mActs') && $('#mActs').contains(bs[0]) ? '#mActs' : '#foot .f-acts';
+  renderBars(); bs.forEach(b => $(on).appendChild(b)); PES.h.theme(isDark() ? 'dark' : 'light');
+  if (!$('#tbPanel').hidden && panelK) $('#tbPanel').innerHTML = panelHtml(panelK);
+  return true;
+}
+async function peMount() {
+  document.body.classList.toggle('pe-on', peOpen());
+  if (PES.h) { PES.h.destroy(); PES.h = null; }
+  const host = $('#peHost'); if (!host) return;
+  PES.host = host; peSize(); if (!window.PrintEngine) { host.textContent = 'لم يُحمَّل محرك الطباعة. حدّث الصفحة.'; return; }
+  await peFiles(); if (!host.isConnected) return;
+  const c = peCfg(), org = peOrg(), dr = PES.draft && PES.org === org ? PES.draft : null; PES.org = org; PES.base = c.org; PES.draft = dr; host.textContent = '';
+  PES.h = window.PrintEngine.mountSettings(host, { prefs: (dr || c).prefs, org: (dr || c).org, types: PE_TYPES, noFoot: true, theme: isDark() ? 'dark' : 'light', onChange: v => { PES.draft = { prefs: JSON.parse(JSON.stringify(v.prefs)), org: { ...v.org } }; }, onSave: peSave });
+  if (dr) PES.h.message('رجعت تعديلاتك التي لم تُحفظ', 'dirty');
+}
+const peUp = async (blob, ext, type) => { const path = [SY.org, '_', 'print', uid() + '.' + ext].join('/'), { error } = await SB.storage.from('docs').upload(path, blob, { contentType: type, upsert: false }); if (error) throw error; return path; };
+async function peSave({ prefs, org }) {
+  if (SY.ro) throw new Error('للمشاهدة فقط');
+  const PE = window.PrintEngine, raw = peRaw(), b = PES.base, patch = {}, files = { ...((raw.pe || {}).files || {}) }; let note = '';
+  if (org.logo !== b.logo) {
+    let d = ''; if (org.logo) for (const max of [512, 384, 256]) { d = await compressImg(fetchData(org.logo), max, undefined, 'image/png'); if (d.length <= 200000) break; }
+    if (d.length > 200000) throw new Error('صورة الشعار كبيرة، اختر صورة أصغر'); patch.logo = org.logo = d;
+  }
+  for (const k of ['stamp', 'signature']) if (org[k] !== b[k]) {
+    if (!CLOUD) patch[k] = org[k]; else if (!org[k]) delete files[k];
+    else { files[k] = await peUp(fetchData(org[k]), 'png', 'image/png'); peImg[files[k]] = org[k]; }
+  }
+  // ملفات الخطوط: تُرفع للمنشأة لتصل كل أجهزتها. إن لم يقبلها المخزن بقيت على هذا الجهاز
+  if (CLOUD) {
+    const had = files.fonts || {}, fonts = {};
+    for (const f of prefs.fonts.filter(x => x.src === 'file')) {
+      const data = await PE.fontData(f.name), o = { ...(had[f.name] || {}) };
+      for (const w of [400, 700]) if (data && data[w] && !o[w]) try {
+        const m = String.fromCharCode(...new Uint8Array(data[w]).subarray(0, 4)), e = m === 'OTTO' ? 'otf' : m === 'wOFF' ? 'woff' : m === 'wOF2' ? 'woff2' : 'ttf';
+        o[w] = await peUp(new Blob([data[w]], { type: 'font/' + e }), e, 'font/' + e); try { localStorage.setItem(LS0 + '-pefont:' + o[w], '1'); } catch (x) {}
+      } catch (x) { note = 'تم الحفظ. الخط المرفوع محفوظ على هذا الجهاز فقط'; }
+      if (Object.keys(o).length) fonts[f.name] = o;
+    }
+    files.fonts = fonts;
+  }
+  const x = { sub: org.sub, reg: org.reg, tax: org.tax, footerText: org.footerText, taxName: org.taxName, verifyUrl: org.verifyUrl };
+  if (org.name !== orgName()) x.name = org.name; if (org.currency.label !== CUR) x.cur = org.currency.label; if (org.currency.decimals !== DEC) x.dec = org.currency.decimals;
+  patch.pr = { ...raw, pe: { prefs: PE.compactPrefs(prefs), org: x, files } };
+  if (JSON.stringify(patch.pr).length > 18000) throw new Error('الإعدادات أكبر من المسموح، احذف بعض الخطوط أو اختصر النصوص');
+  await officePut(patch); PES.base = { ...org }; PES.draft = null;
+  const im = $('#tbOrg img'); if (im && org.logo) im.src = org.logo;
+  return note || (CLOUD ? 'تم الحفظ لكل أجهزة المكتب' : 'تم الحفظ');
+}
 function setPageTitle() {
   const h = me() && view !== 'login' ? $('#main h1') : null, t = h ? h.textContent.trim() : '';
   if (h) h.classList.add('pg-h');
@@ -2280,62 +2368,19 @@ function officeSection() {
     <div class="ofc-f">${CLOUD ? `<b>${esc(o.name)}</b>` : `<label>اسم المكتب<input id="ofcName" value="${esc(o.name)}" placeholder="مثال: مكتب الأمانة لإدارة العقارات"></label>`}
     <div class="acts"><label class="btn alt">رفع شعار<input type="file" id="ofcLogo" accept="image/png,image/jpeg,image/webp" hidden></label><small class="dz-h">أو اسحب الملف وأفلته هنا</small>${o.logo ? '<button class="btn no" data-act="ofcDel">حذف الشعار</button>' : ''}${CLOUD ? '' : '<button class="btn" data-act="ofcSave">حفظ الاسم</button>'}</div></div></div></section>`;
 }
-function lhSection() {
-  const o = office() || {}, c = prCfg(o), sel = (id, opts, v, lb) => `<label class="pr-sel">${lb}<select id="${id}">${opts.map(([k, t]) => `<option value="${k}"${k === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
-  const img = (k, t, tip) => { const v = o[k]; return `<div class="pr-img"><div class="pr-img-h"><b>${t}</b><span class="pr-img-a">${v ? `<button class="btn sm no" data-act="lhDel" data-id="${k}">حذف</button>` : ''}<label class="btn sm alt">${v ? 'تغيير' : 'رفع صورة'}<input type="file" class="lhFile" data-k="${k}" accept="image/png,image/jpeg,image/webp" hidden></label></span></div>
-    ${safeImg(v) ? `<div class="lh-prev"><img src="${esc(v)}" alt="${t}"></div>` : `<div class="lh-prev lh-empty">${tip}</div>`}</div>`; };
-  const ta = (g, p, t, ph) => `<label>${t}<textarea data-g="${g}" data-p="${p}" rows="3" placeholder="${ph}">${esc(c[g][p])}</textarea></label>`;
-  return `<section class="card pad" id="prSec"><h2 style="margin:0 0 8px">رأس الصفحة وتذييلها ومقاس الورق<span class="itip" role="button" tabindex="0" aria-label="شرح" data-tip="صورة الترويسة: صورة عرضية جاهزة كالورق الرسمي. الرأس والتذييل: تكتب الاسم والعنوان أعلى الصفحة ووسائل الاتصال أسفلها كما في Word، وتختار مكان الشعار. ولكل نوع مستند مقاس ورق يُضبط تلقائياً عند الطباعة.">ⓘ</span></h2>
-    <div class="pr-top">${sel('prMode', [['img', 'صورة ترويسة مرفوعة'], ['text', 'رأس وتذييل مكتوبان'], ['none', 'بدون (اسم المكتب فقط)']], c.mode, 'طريقة رأس الصفحة')}
-    ${PR_DOCS.map(([k, t]) => sel('prSz-' + k, prSizesFor(k), prSize(k, c), t)).join('')}</div>
-    ${c.mode === 'img' ? `<div class="pr-imgs">${img('lh', 'ترويسة A4', 'لا توجد. الأنسب صورة 2000×300 تقريباً.')}${img('lh5', 'ترويسة A5', 'لا توجد. تُستعمل ترويسة A4 مصغّرة. الأنسب 1400×250.')}</div><small class="dz-h">أو اسحب الصورة وأفلتها على البطاقة (تُحفظ ترويسة A4)</small>` : ''}
-    ${c.mode === 'text' ? `<div id="prForm"><h3 class="fsep">رأس الصفحة</h3><div class="pr-3">${ta('hd', 'r', 'يمين الرأس', 'اسم المكتب&#10;العنوان')}${ta('hd', 'c', 'وسط الرأس', 'مثال: إدارة وتأجير العقارات')}${ta('hd', 'l', 'يسار الرأس', 'Office name')}</div>
-      <div class="pr-row">${sel('prLogo', [['r', 'يمين الرأس'], ['c', 'وسط الرأس'], ['l', 'يسار الرأس'], ['', 'بدون شعار']], c.logo, 'مكان الشعار')}${sel('prLsz', [['s', 'صغير'], ['m', 'متوسط'], ['l', 'كبير']], c.lsz, 'حجم الشعار')}<label class="chk"><input type="checkbox" id="prPg"${c.pg ? ' checked' : ''}> رقم الصفحة أسفل مستندات A4 «صفحة 1 من 2»</label>${o.logo ? '' : '<span class="pr-note">لم يُرفع شعار بعد، ارفعه من بطاقة «شعار المكتب واسمه».</span>'}</div>
-      <h3 class="fsep">تذييل الصفحة</h3><div class="pr-3">${ta('ft', 'r', 'يمين التذييل', 'هاتف: 2222 0000&#10;واتساب: 9999 0000')}${ta('ft', 'c', 'وسط التذييل', 'الكويت - حولي - شارع تونس')}${ta('ft', 'l', 'يسار التذييل', 'info@office.com&#10;سجل تجاري: 00000')}</div>
-      <div class="foot-acts"><button class="btn" data-act="prSave">حفظ الرأس والتذييل</button></div></div>` : ''}
-    ${c.mode !== 'none' ? `<h3 class="fsep">معاينة</h3><div class="pr-prevs" id="prPrev">${prPreview(c)}</div>` : ''}</section>`;
+// يحفظ شعار المكتب أو إعدادات الطباعة، ويرمي خطأً مفهوماً إن تعذّر الحفظ
+async function officePut(patch) {
+  if (!CLOUD) { localStorage.setItem(OFK(), JSON.stringify({ ...(office() || {}), ...patch })); return; }
+  const org = AU.org, set = async (fn, args, col, v) => {
+    const { error } = await SB.rpc(fn, { p_org: org.id, ...args });
+    if (error) throw new Error(/function|schema|column/.test(error.message) ? 'القاعدة تحتاج تحديثاً' : /not allowed/.test(error.message) ? 'الحفظ لمدير المنشأة فقط' : error.message);
+    org[col] = v; const x = AU.orgs.find(o => o.id === org.id); if (x) x[col] = v;
+  };
+  if ('pr' in patch) await set('set_org_print', { p_cfg: patch.pr }, 'print_cfg', patch.pr);
+  if ('logo' in patch) await set('set_org_logo', { p_logo: patch.logo || null }, 'logo_url', patch.logo || null);
 }
-// معاينة مصغّرة: إيصال على مقاسه، وأول صفحة A4
-function prPreview(c) {
-  const o = office() || {}, lines = n => '<i></i>'.repeat(n);
-  // الورقة تُرسم بمقاسها الحقيقي (96 نقطة للبوصة) ثم تُصغّر، فتظهر الخطوط والمسافات كما ستُطبع
-  const PX = { A4: [794, 1123, 45], A4L: [1123, 794, 45], A5L: [794, 559, 28], A5: [559, 794, 28], T80: [302, 470, 11], T58: [219, 470, 8] }, TW = { A4: 230, A4L: 330, A5L: 330, A5: 230, T80: 190, T58: 150 };
-  const sheet = (k, t) => { const s = prSize(k, c), [w, h, m] = PX[s], z = TW[s] / w; return `<figure class="pr-sheet" style="width:${TW[s]}px"><div class="pr-fit" style="height:${Math.round(h * z)}px"><div class="pr-paper${isT(s) ? ' th' : ''}" style="width:${w}px;height:${h}px;padding:${m}px;transform:scale(${z.toFixed(4)})">${docHead(k, c, o) || `<b class="pr-org">${esc(orgName())}</b>`}<div class="pr-body">${lines(isT(s) ? 6 : /^A5/.test(s) ? 4 : 8)}</div>${docFoot(k, c)}</div></div><figcaption>${t} · ${PR_SIZES.find(x => x[0] === s)[1]}</figcaption></figure>`; };
-  return sheet('rcpt', 'الإيصال') + sheet('lease', 'العقد');
-}
-function prRead() {
-  const c = prCfg(), f = $('#prForm'); if (!f) return c;
-  f.querySelectorAll('textarea[data-g]').forEach(x => { c[x.dataset.g][x.dataset.p] = x.value.slice(0, 400); });
-  c.logo = ($('#prLogo') || {}).value ?? c.logo; c.lsz = ($('#prLsz') || {}).value || c.lsz; c.pg = $('#prPg') && $('#prPg').checked ? 1 : 0; return c;
-}
-const prSaveCfg = c => saveOffice({ pr: { mode: c.mode, hd: c.hd, ft: c.ft, logo: c.logo, lsz: c.lsz, pg: c.pg ? 1 : 0, sz: c.sz } });
-document.addEventListener('input', e => { if (e.target.closest && e.target.closest('#prForm') && $('#prPrev')) $('#prPrev').innerHTML = prPreview(prRead()); });
-document.addEventListener('change', e => {
-  const id = e.target.id || '';
-  if (id === 'prMode') { const c = prRead(); c.mode = e.target.value; if (c.mode === 'text' && !c.hd.r && !c.hd.c && !c.hd.l) c.hd.r = orgName(); prSaveCfg(c); }
-  else if (id.startsWith('prSz-')) { const c = prRead(); c.sz = { ...c.sz, [id.slice(5)]: e.target.value }; prSaveCfg(c); }
-  else if (id === 'prLogo' || id === 'prLsz' || id === 'prPg') { if ($('#prPrev')) $('#prPrev').innerHTML = prPreview(prRead()); }
-});
 async function saveOffice(patch) {
-  const qerr = (t, error) => toast(t + (/function|schema|column/.test(error.message) ? 'القاعدة تحتاج تحديثاً' : error.message));
-  const keep = (k, v) => { AU.org[k] = v; const x = AU.orgs.find(o => o.id === AU.org.id); if (x) x[k] = v; };
-  if (CLOUD && 'lh' in patch) {
-    const { error } = await SB.rpc('set_org_letterhead', { p_org: AU.org.id, p_img: patch.lh || null });
-    if (error) { qerr('تعذر حفظ الترويسة: ', error); return; }
-    keep('letterhead', patch.lh || null);
-  } else if (CLOUD && 'lh5' in patch) {
-    const { error } = await SB.rpc('set_org_letterhead_a5', { p_org: AU.org.id, p_img: patch.lh5 || null });
-    if (error) { qerr('تعذر حفظ ترويسة A5: ', error); return; }
-    keep('letterhead_a5', patch.lh5 || null);
-  } else if (CLOUD && 'pr' in patch) {
-    const { error } = await SB.rpc('set_org_print', { p_org: AU.org.id, p_cfg: patch.pr });
-    if (error) { qerr('تعذر حفظ إعدادات الطباعة: ', error); return; }
-    keep('print_cfg', patch.pr);
-  } else if (CLOUD) {
-    const { error } = await SB.rpc('set_org_logo', { p_org: AU.org.id, p_logo: patch.logo || null });
-    if (error) { toast('تعذر حفظ الشعار: ' + (/function|schema/.test(error.message) ? 'القاعدة تحتاج تحديثاً' : error.message)); return; }
-    AU.org.logo_url = patch.logo || null; const x = AU.orgs.find(o => o.id === AU.org.id); if (x) x.logo_url = AU.org.logo_url;
-  } else { const o = { ...(office() || {}), ...patch }; localStorage.setItem(OFK(), JSON.stringify(o)); }
+  try { await officePut(patch); } catch (e) { toast('تعذّر الحفظ: ' + e.message, 'err'); return; }
   toast('تم الحفظ'); render();
 }
 // سحب الملفات وإفلاتها على أي بطاقة فيها حقل ملف (مثل نظام الصرف)
@@ -2351,7 +2396,6 @@ document.addEventListener('drop', e => { if (![...(e.dataTransfer?.types || [])]
   const dt = new DataTransfer(); dt.items.add(f); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); });
 document.addEventListener('change', e => { if (e.target.id === 'flPick') { flSel = e.target.value; render(); } const ca = e.target.dataset && e.target.dataset.chkall; if (ca) e.target.closest('.checks').querySelectorAll(`input[name="${ca}"]`).forEach(x => { x.checked = e.target.checked; }); });
 document.addEventListener('change', async e => {
-  if (e.target.matches('.lhFile') && e.target.files[0]) { const k = e.target.dataset.k === 'lh5' ? 'lh5' : 'lh'; try { const d = await compressImg(e.target.files[0], k === 'lh5' ? 1600 : 2000, 0.85); if (d.length > 700000) { toast('الصورة كبيرة، اختر صورة أصغر'); return; } saveOffice({ [k]: d }); } catch (x) { toast('تعذر قراءة الصورة'); } return; }
   if (e.target.id !== 'ofcLogo' || !e.target.files[0]) return;
   try { const d = await compressImg(e.target.files[0], 256, undefined, 'image/png'); if (d.length > 200000) { toast('الصورة كبيرة، اختر صورة أصغر'); return; } saveOffice({ logo: d }); } catch (x) { toast('تعذر قراءة الصورة'); }
 });
@@ -2389,7 +2433,7 @@ function tblKey(box, i) { return box.dataset.key || (view + ':' + i + ':' + [...
 function tblTitle(box) {
   // جدول داخل كشف: عنوانه عنوان الكشف نفسه (لا أقرب عنوان قسم قبله مثل «المصروفات حسب البند»)
   const sd = box.closest('.stmt'), sh = sd && sd.querySelector('.head h2'); if (sh) return sh.textContent.trim();
-  let e = box; while (e && e !== document.body) { let p = e.previousElementSibling; while (p) { const h = p.matches('h1,h2,h3') ? p : p.querySelector && p.querySelector('h1,h2,h3'); if (h) return h.textContent.trim(); p = p.previousElementSibling; } e = e.parentElement; }
+  let e = box; while (e && e !== document.body) { let p = e.previousElementSibling; while (p) { const h = p.matches('.al-top') ? null : p.matches('h1,h2,h3') ? p : p.querySelector && p.querySelector('h1,h2,h3'); if (h) return h.textContent.trim(); p = p.previousElementSibling; } e = e.parentElement; }
   return ($('#tbPage') && $('#tbPage').textContent) || document.title;
 }
 function enhanceTables(root) {
@@ -2489,23 +2533,10 @@ async function tblExport(box, heads, rows) {
   X.writeFile(wb, (d.title + ' - ' + dmy(today())).replace(/[\\/:*?"<>|]+/g, ' ') + '.xlsx');
 }
 function tblPrint(box, heads, rows) {
-  const d = tblData(box, heads, rows), org = orgName();
-  const css = `${prPageCss('tbl')}${PR_CSS}*{box-sizing:border-box}body{font-family:'IBM Plex Sans Arabic','Segoe UI',Tahoma,sans-serif;color:#111;direction:rtl;text-align:right;margin:0;font-size:12px}
-  .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #1B2733;padding-bottom:8px;margin-bottom:10px}.hd h1{font-size:18px;margin:0 0 2px}.hd .o{font-weight:700;font-size:14px}.hd .m{font-size:11px}
-  table{width:100%;border-collapse:collapse;direction:rtl}th{background:#1B2733;color:#fff;font-weight:700;padding:6px;text-align:right;border:1px solid #1B2733;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  td{padding:4px 6px;border:1px solid #BFBBAF;text-align:right;vertical-align:top;line-height:1.45}tbody tr:nth-child(even) td{background:#F4F2EC;-webkit-print-color-adjust:exact;print-color-adjust:exact}tfoot td{font-weight:700;background:#E9E6DD;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-  thead{display:table-header-group}tfoot{display:table-row-group}tr{page-break-inside:avoid}td.n{white-space:nowrap;font-variant-numeric:tabular-nums}small.fils{font-size:.78em}.ft{margin-top:10px;font-size:10px;display:flex;justify-content:space-between;border-top:1px solid #BFBBAF;padding-top:6px}`;
-  const fil = v => esc(v).replace(/(?<![\d.])([\d,]*\d)(\.\d{3})(?![\d.])/g, '$1<small class="fils">$2</small>');
-  const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(d.title)}</title><link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;700&display=swap" rel="stylesheet"><style>${css}</style></head><body>
-  <table class="pr-wrap"><thead><tr><td>${docHead('tbl').replace('class="lh-img', 'style="display:block;width:100%;max-height:40mm;object-fit:contain;margin:0 0 8px" class="lh-img')}</td></tr></thead><tbody><tr><td><div class="hd"><div>${headOrg('tbl') ? `<div class="o">${esc(org)}</div>` : ''}<h1>${esc(d.title)}</h1></div><div class="m">التاريخ: ${dmy(today())}<br>عدد السجلات: ${d.B.length}</div></div>
-  <table><thead><tr>${d.H.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${d.B.map(r => `<tr>${r.map(v => `<td${/^[\d\s\-\/.,:]+$/.test(String(v)) ? ' class="n"' : ''}>${fil(v)}</td>`).join('')}</tr>`).join('')}</tbody>${d.F.length ? `<tfoot>${d.F.map(r => `<tr>${r.map(v => `<td>${fil(v)}</td>`).join('')}</tr>`).join('')}</tfoot>` : ''}</table>
-  </td></tr></tbody></table>${docFoot('tbl')}<div class="ft"><span>${esc(CFG.brandName || '')} · الإصدار ${esc(CFG.version || '')}</span><span>طُبع بواسطة: ${esc(me()?.name || '')}</span></div></body></html>`;
-  let f = $('#printFrame'); if (f) f.remove();
-  f = document.createElement('iframe'); f.id = 'printFrame'; f.style.cssText = 'position:fixed;width:0;height:0;border:0;left:0;bottom:0';
-  document.body.appendChild(f); const w = f.contentWindow; w.document.open(); w.document.write(html); w.document.close();
-  // خط النظام نفسه في الطباعة: يُنتظر تحميله (حتى ثانيتين) ثم تُفتح نافذة الطباعة
-  let pr = false; const go2 = () => { if (pr) return; pr = true; w.focus(); w.print(); };
-  setTimeout(() => { try { w.document.fonts.ready.then(() => setTimeout(go2, 50)); } catch (e) { go2(); } setTimeout(go2, 2000); }, 250);
+  const d = tblData(box, heads, rows), row = r => Object.fromEntries(r.map((v, k) => ['c' + k, peCell(v)]));
+  pePrint({ type: 'table', title: d.title, date: today(), verify: false, blocks: [
+    { type: 'table', columns: d.H.map((label, k) => ({ key: 'c' + k, label })), rows: d.B.map(row).concat(d.F.slice(0, -1).map(row)), totals: d.F.length ? row(d.F[d.F.length - 1]) : undefined },
+    { type: 'note', text: `عدد السجلات: ${d.B.length} · طُبع بواسطة: ${me()?.name || ''}` }] });
 }
 /* التفقيط: المبلغ بالحروف (منقول من نظام الصرف) */
 function numWords(n) {
@@ -3202,7 +3233,7 @@ function vLeaseDoc() {
   const months = l.end ? Math.max(1, Math.round((pd(l.end) - pd(l.start)) / (30.44 * 864e5))) : 0;
   const rows = COST_KEYS.map(([k, full]) => { const w = costWho(l, k); return `<div><dt>${esc(full)}</dt><dd>${st(w === 'tenant' ? 'vac' : w === 'owner' ? 'ink' : 'ok', COST_WHO[w])}</dd></div>`; }).join('');
   return `<div class="bar no-print"><div><h1>عقد إيجار ${esc(l.no || '')}</h1><span class="mute">${esc(t.name || '')} · ${esc(unitLabel(u))}</span></div><div class="acts"><button class="btn" data-act="print">طباعة</button><button class="btn alt" data-act="doc" data-id="${esc(leaseDocId(l.id))}">المستند</button></div></div>
-  <div class="stmt ldoc">${docWrap('lease', `<div class="head"><div><h2>عقد إيجار</h2><div class="mute">رقم العقد <b>${esc(l.no || '')}</b> · تاريخ التحرير ${esc(dmy(String((l.created || {}).at || l.start).slice(0, 10)))}</div></div><div class="mute">${headOrg('lease')}</div></div>
+  <div class="stmt ldoc"><div class="head"><div><h2>عقد إيجار</h2><div class="mute">رقم العقد <b>${esc(l.no || '')}</b> · تاريخ التحرير ${esc(dmy(String((l.created || {}).at || l.start).slice(0, 10)))}</div></div><div class="mute">${esc(orgName())}</div></div>
   <h3>الطرف الأول (المؤجر)</h3><dl class="facts">${f('الاسم', esc(p?.owner || orgName()))}${p?.owner && orgName() ? f('ويمثله', esc(orgName())) : ''}</dl>
   <h3>الطرف الثاني (المستأجر)</h3><dl class="facts">${f('الاسم', '<b>' + esc(t.name || '') + '</b>')}${f(t.kind === 'شركة' ? 'النوع' : 'الرقم المدني', esc(t.kind === 'شركة' ? 'شركة' : (t.civil || '')))}${f('الجنسية', esc(t.nat || ''))}${f('الهاتف', t.phone ? `<bdi dir="ltr">${esc(t.phone)}</bdi>` : '')}</dl>
   <h3>العين المؤجرة</h3><dl class="facts">${f('العقار / الوحدة', esc(unitLabel(u)))}${f('النوع', esc(utName(u || {}) || ''))}${f('الدور', esc(floorName(u?.floor)))}${f('العنوان', esc(addrLine(p || {})))}${f('الرقم الآلي للعنوان', esc(p?.paci || ''))}${pa ? f('جزء من', 'الشقة ' + esc(pa.no) + ' (رقم آلي وعداد واحد)') : ''}${subs.length ? f('تشمل', 'الشقة كاملة بوحداتها: ' + esc(subs.map(x => x.no).join('، '))) : ''}${f('عداد الكهرباء', esc((pa || u || {}).elec || ''))}</dl>
@@ -3211,21 +3242,21 @@ function vLeaseDoc() {
   <h3>على من التكاليف</h3><dl class="facts">${rows}</dl>
   <p class="mute" style="font-size:var(--fs-hint)">«شامل في الإيجار» يعني أن المؤجر يتحمّلها. ما على المستأجر يُضاف إلى كشف حسابه عند استحقاقه.</p>
   ${l.notes ? `<h3>شروط وملاحظات</h3><p>${esc(l.notes)}</p>` : ''}
-  <div class="sig"><div>الطرف الأول (المؤجر)</div><div>الطرف الثاني (المستأجر)</div></div>${docMark(leaseDocId(l.id))}`)}${docFoot('lease')}</div>`;
+  <div class="sig"><div>الطرف الأول (المؤجر)</div><div>الطرف الثاني (المستأجر)</div></div>${docMark(leaseDocId(l.id))}</div>`;
 }
-// تأكيد الحجز المطبوع (0.13.0): بمقاس «الإيصالات والسندات» ورأس الصفحة وتذييلها
+// تأكيد الحجز على الشاشة (0.13.0). المطبوع يبنيه peDoc
 let bkdId = '';
 function vBkDoc() {
   const l = S.leases[bkdId]; if (!l || !isBk(l)) return emptyBox('اختر الحجز من التقويم أو بطاقة الضيف ثم «تأكيد الحجز».', '<a class="btn" href="#home">الرئيسية</a>');
-  const u = unit(l.unitId), t = ten(l.tenantId) || {}, r = bkRem(l), paid = num(idx().paid[l.id] || 0), sz = prSize('rcpt'), f = factH, cf = bkCfg(prop(u?.propId));
+  const u = unit(l.unitId), t = ten(l.tenantId) || {}, r = bkRem(l), paid = num(idx().paid[l.id] || 0), f = factH;
   const wa = 'https://wa.me/' + (t.phone ? waNum(t.phone) : '') + '?text=' + encodeURIComponent(bkText(l));
   return `<div class="bar no-print"><div><h1>تأكيد الحجز ${esc(l.no || '')}</h1><span class="mute">${esc(t.name || '')} · ${esc(unitLabel(u))}</span></div><div class="acts"><button class="btn" data-act="bkPrint">طباعة</button><button class="btn alt" data-act="doc" data-id="${esc(leaseDocId(l.id))}">المستند</button><a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${WA_ICON}إرسال واتساب</a></div></div>
-  <div class="qc"><div class="rcpt-wrap"><div class="stmt rcpt s-${sz.toLowerCase()}${isT(sz) ? ' s-th' : ''}">${docHead('rcpt')}<div class="head rcpt-hd"><div><h2>${bkOff(l) ? 'إلغاء حجز' : 'تأكيد حجز'}</h2><div class="mute">رقم الحجز <b>${esc(l.no || '')}</b> · تاريخ الإصدار ${esc(dmy(today()))}</div>${headOrg('rcpt') ? `<div class="mute">${headOrg('rcpt')}</div>` : ''}</div>
+  <div class="qc"><div class="rcpt-wrap"><div class="stmt rcpt"><div class="head rcpt-hd"><div><h2>${bkOff(l) ? 'إلغاء حجز' : 'تأكيد حجز'}</h2><div class="mute">رقم الحجز <b>${esc(l.no || '')}</b> · تاريخ الإصدار ${esc(dmy(today()))}</div><div class="mute">${esc(orgName())}</div></div>
   <div class="rcpt-amt">${kdc(l.rent)}${tafqHtml(l.rent)}</div></div>
   <dl class="facts">${f('الضيف', '<b>' + esc(t.name || '') + '</b>')}${f('الهاتف', t.phone ? `<bdi dir="ltr">${esc(t.phone)}</bdi>` : '')}${f('المكان', esc(unitLabel(u)))}${f('نوع الإيجار', esc(perName(l)))}
   ${f('الدخول', esc(DAYN[pd(l.start).getDay()] + ' ' + dmy(l.start) + (l.bk.inT ? ' الساعة ' + l.bk.inT : '')))}${f('الخروج', esc(DAYN[pd(bkOut(l)).getDay()] + ' ' + dmy(bkOut(l)) + (l.bk.outT ? ' الساعة ' + l.bk.outT : '')))}${f('عدد الليالي', String(nights(l.start, bkOut(l))))}
   ${f('المدفوع', kdc(paid))}${bkOff(l) ? f('أُلغي في', esc(dmy(l.bk.cancel.date))) : f('المتبقي', r > 0.0005 ? kdc(r) + ' يُدفع يوم الدخول' : 'لا يوجد، مدفوع بالكامل', r > 0.0005 ? 'late' : 'ok')}${f('التأمين المسترد', l.deposit ? kdc(l.deposit) + ' يُرد بعد الخروج وفحص المكان' : '')}${l.notes ? f('ملاحظات', esc(l.notes)) : ''}</dl>
-  <div class="rcpt-sign"><span>توقيع الضيف: ............................</span><span>الختم</span></div>${docMark(leaseDocId(l.id))}${docFoot('rcpt')}</div></div></div>`;
+  <div class="rcpt-sign"><span>توقيع الضيف: ............................</span><span>الختم</span></div>${docMark(leaseDocId(l.id))}</div></div></div>`;
 }
 function vLeases() {
   const all = L('leases').filter(l => inProp(l, pSel)); let ls = all.filter(l => !isBk(l)); const t = today();
@@ -3260,8 +3291,9 @@ function vStatements() {
   <div class="fsel"><label>نوع الكشف<select id="stK">${opts([{ v: 'tenant', t: 'كشف مستأجر' }, { v: 'unit', t: 'كشف وحدة' }, { v: 'prop', t: 'كشف عقار' }], stK)}</select></label><label>${stK === 'tenant' ? 'المستأجر' : stK === 'unit' ? 'الوحدة' : 'العقار'}<select id="stId">${opts(ents, stId)}</select></label><label>من<input type="date" id="stFrom" value="${esc(stFrom)}"></label><label>إلى<input type="date" id="stTo" value="${esc(stTo)}"></label></div>
   ${stId ? statement() : emptyBox('لا توجد بيانات لإصدار كشف.')}`;
 }
+let stDoc = null; // نفس بيانات الكشف المعروض، بشكل مستند محرك الطباعة
 function statement() {
-  const ho = headOrg('stmt'), brand = `<div class="mute">${ho ? ho + ' · ' : ''}تاريخ الإصدار ${dmy(today())}</div>`;
+  const brand = `<div class="mute">${esc(orgName())} · تاريخ الإصدار ${dmy(today())}</div>`;
   const kp = (k, v) => `<div class="kpi">${st('ink', k)}<b style="font-size:var(--fs-h1)">${kdc(v)}</b></div>`;
   if (stK === 'tenant') {
     const t = ten(stId), ls = tenantLeases(stId), rows = [];
@@ -3276,10 +3308,16 @@ function statement() {
     rows.forEach(r => { const eff = r.cat && !PAYC.includes(r.cat) ? 0 : 1; if (r.date < stFrom) open += eff * (r.dr - r.cr); else shown.push({ ...r, eff }); });
     let bal = open; const body = shown.map(r => { bal += r.eff * (r.dr - r.cr); return `<tr><td class="n">${esc(r.date)}</td><td>${esc(r.desc)}</td><td class="n">${r.dr ? kd(r.dr) : ''}</td><td class="n">${r.cr ? kd(r.cr) : ''}</td><td class="n">${kd(bal)}</td></tr>`; }).join('');
     const dr = sum(shown, r => r.dr), cr = sum(shown.filter(r => r.eff), r => r.cr);
-    return `<div class="stmt">${docWrap('stmt', `<div class="head"><div><h2>كشف حساب مستأجر: ${esc(t?.name)}</h2><div class="mute">${t?.civil ? 'الرقم المدني ' + esc(t.civil) + ' · ' : ''}الفترة من ${esc(stFrom)} إلى ${esc(stTo)}</div></div>${brand}</div>
+    let pb = open; stDoc = { title: 'كشف حساب مستأجر', total: num(bal), blocks: [
+      { type: 'fields', cols: 2, items: peF([['المستأجر', t?.name], ['الرقم المدني', t?.civil, 'ref'], ['العقار / الوحدة', [...new Set(ls.filter(l => leaseOn(l)).map(l => unitLabel(unit(l.unitId))))].join('، ')]]) },
+      { type: 'fields', cols: peCols(), items: peF([['رصيد أول المدة', num(open), 'money'], [shown.some(r => r.ex) ? 'المستحق (إيجار وإضافي)' : 'إيجارات مستحقة', num(dr), 'money'], ['المدفوع', num(cr), 'money'], ['الرصيد المستحق', num(bal), 'money']]) },
+      { type: 'table', columns: [{ key: 'd', label: 'التاريخ', kind: 'date' }, { key: 't', label: 'البيان' }, { key: 'a', label: 'مستحق', kind: 'money' }, { key: 'b', label: 'مدفوع', kind: 'money' }, { key: 'c', label: 'الرصيد', kind: 'money' }],
+        rows: [{ t: 'رصيد أول المدة', c: num(open) }, ...shown.map(r => { pb += r.eff * (r.dr - r.cr); return { d: r.date, t: bidiD(r.desc), a: r.dr || '', b: r.cr || '', c: num(pb) }; })], totals: { t: 'الإجمالي', a: num(dr), b: num(cr), c: num(bal) } },
+      { type: 'note', text: 'الرصيد: ' + tafq(bal) + (bal < 0 ? ' (لصالح المستأجر)' : '') + '. الموجب مستحق على المستأجر. مبالغ التأمين والرسوم تظهر ولا تُخصم من الإيجار.' }] };
+    return `<div class="stmt"><div class="head"><div><h2>كشف حساب مستأجر: ${esc(t?.name)}</h2><div class="mute">${t?.civil ? 'الرقم المدني ' + esc(t.civil) + ' · ' : ''}الفترة من ${esc(stFrom)} إلى ${esc(stTo)}</div></div>${brand}</div>
     <div class="kpis">${kp('رصيد أول المدة', open)}${kp(shown.some(r => r.ex) ? 'المستحق (إيجار وإضافي)' : 'إيجارات مستحقة', dr)}${kp('المدفوع', cr)}${kp('الرصيد المستحق', bal)}</div><br>
     ${tableBox(['التاريخ', 'البيان', 'مستحق', 'مدفوع', 'الرصيد'], `<tr><td></td><td>رصيد أول المدة</td><td></td><td></td><td class="n">${kd(open)}</td></tr>${body}`, `<tfoot><tr><td></td><td>الإجمالي</td><td class="n">${kd(dr)}</td><td class="n">${kd(cr)}</td><td class="n">${kd(bal)}</td></tr></tfoot>`)}<p class="tafq-l">الرصيد: ${esc(tafq(bal))}${bal < 0 ? ' (لصالح المستأجر)' : ''}</p>
-    <p class="mute" style="font-size:var(--fs-hint)">الرصيد الموجب مبلغ مستحق على المستأجر. مبالغ التأمين والرسوم تظهر في الكشف ولا تُخصم من الإيجار. المستحقات الإضافية (كهرباء وماء موزعة، صيانة أو مشتركات عليه في عقده) تُضاف للمستحق.</p>`)}${docFoot('stmt')}</div>`;
+    <p class="mute" style="font-size:var(--fs-hint)">الرصيد الموجب مبلغ مستحق على المستأجر. مبالغ التأمين والرسوم تظهر في الكشف ولا تُخصم من الإيجار. المستحقات الإضافية (كهرباء وماء موزعة، صيانة أو مشتركات عليه في عقده) تُضاف للمستحق.</p></div>`;
   }
   const isU = stK === 'unit', U0 = isU ? unit(stId) : null, subs = U0 ? allSubs(U0) : [], grp = subs.length > 0, ids = new Set([stId, ...subs.map(x => x.id)]), name = isU ? unitLabel(U0) : prop(stId)?.name;
   const tx = L('txns').filter(x => (isU ? ids.has(x.unitId) : x.propId === stId) && x.date <= stTo).sort((a, b) => a.date.localeCompare(b.date));
@@ -3290,17 +3328,28 @@ function statement() {
   let bal = open; const body = shown.map(x => { const v = num(x.amount); bal += x.kind === 'in' ? v : -v; return `<tr><td class="n">${esc(x.date)}</td><td>${esc(x.no)}</td><td>${esc(x.cat)}${x.note ? ' - ' + esc(x.note) : ''}</td><td>${esc(x.tenantId ? ten(x.tenantId)?.name : (x.payee || (isU ? '' : (x.unitId ? unitLabel(unit(x.unitId)) : ''))))}${grp && x.unitId ? ' · ' + esc(unit(x.unitId)?.no || '') : ''}</td><td class="n">${x.kind === 'in' ? kd(v) : ''}</td><td class="n">${x.kind === 'out' ? kd(v) : ''}</td><td class="n">${kd(bal)}</td></tr>`; }).join('');
   const inT = sum(shown.filter(x => x.kind === 'in'), x => x.amount), outT = sum(shown.filter(x => x.kind === 'out'), x => x.amount);
   const cats = {}; shown.filter(x => x.kind === 'out').forEach(x => cats[x.cat] = (cats[x.cat] || 0) + num(x.amount)); const cm = Math.max(1, ...Object.values(cats));
-  return `<div class="stmt">${docWrap('stmt', `<div class="head"><div><h2>${grp ? 'كشف مجمّع للشقة المقسمة' : 'كشف حساب ' + (isU ? 'وحدة' : 'عقار')}: ${esc(name)}</h2><div class="mute">الفترة من ${esc(stFrom)} إلى ${esc(stTo)}</div></div>${brand}</div>
+  let pb = open; const party = x => (x.tenantId ? ten(x.tenantId)?.name || '' : (x.payee || (isU ? '' : (x.unitId ? unitLabel(unit(x.unitId)) : '')))) + (grp && x.unitId ? ' · ' + (unit(x.unitId)?.no || '') : '');
+  const M = (key, label) => ({ key, label, kind: 'money' });
+  stDoc = { title: grp ? 'كشف مجمّع للشقة المقسمة' : 'كشف حساب ' + (isU ? 'وحدة' : 'عقار'), total: num(bal), blocks: [
+    { type: 'fields', cols: 2, items: peF([[isU ? 'العقار / الوحدة' : 'العقار', name, '', 1]]) },
+    { type: 'fields', cols: peCols(), items: peF([['رصيد أول المدة', num(open), 'money'], ['الوارد', num(inT), 'money'], ['المنصرف', num(outT), 'money'], ['صافي الفترة', num(inT - outT), 'money']]) },
+    ...(grp ? [{ type: 'heading', text: 'الوحدات الفرعية' }, { type: 'table', columns: [{ key: 'u', label: 'الوحدة' }, { key: 't', label: 'المستأجر' }, { key: 's', label: 'الحالة' }, M('r', 'الإيجار'), M('a', 'المتأخر'), M('i', 'وارد الفترة')],
+      rows: [U0, ...subs].map(x => { const l = unitLease(x.id), a = l ? arrears(l) : 0; return { u: x === U0 ? x.no + ' (كاملة)' : x.no, t: l ? ten(l.tenantId)?.name : '', s: x.retired ? 'أُلغيت' : uStatus(x).t, r: l ? l.rent : '', a: a > 0.0005 ? a : '', i: num(sum(shown.filter(y => y.unitId === x.id && y.kind === 'in'), y => y.amount)) }; }) }] : []),
+    ...(Object.keys(cats).length ? [{ type: 'heading', text: 'المصروفات حسب البند' }, { type: 'fields', cols: peCols(), items: Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: k, value: num(v), kind: 'money' })) }] : []),
+    { type: 'table', columns: [{ key: 'd', label: 'التاريخ', kind: 'date' }, { key: 'n', label: 'السند', kind: 'ref' }, { key: 't', label: 'البيان', main: 1 }, { key: 'p', label: 'الطرف' }, M('a', 'وارد'), M('b', 'منصرف'), M('c', 'الرصيد')],
+      rows: [{ t: 'رصيد أول المدة', c: num(open) }, ...shown.map(x => { const v = num(x.amount), i = x.kind === 'in'; pb += i ? v : -v; return { d: x.date, n: x.no, t: bidiD((x.cat || '') + (x.note ? ' - ' + x.note : '')), p: party(x), a: i ? v : '', b: i ? '' : v, c: num(pb) }; })], totals: { t: 'الإجمالي', a: num(inT), b: num(outT), c: num(bal) } },
+    { type: 'note', text: 'الرصيد: ' + (bal < 0 ? 'سالب ' : '') + tafq(bal) }] };
+  return `<div class="stmt"><div class="head"><div><h2>${grp ? 'كشف مجمّع للشقة المقسمة' : 'كشف حساب ' + (isU ? 'وحدة' : 'عقار')}: ${esc(name)}</h2><div class="mute">الفترة من ${esc(stFrom)} إلى ${esc(stTo)}</div></div>${brand}</div>
   <div class="kpis">${kp('رصيد أول المدة', open)}${kp('الوارد', inT)}${kp('المنصرف', outT)}${kp('صافي الفترة', inT - outT)}</div>${subTbl}
   ${Object.keys(cats).length ? `<h2 style="margin-top:16px">المصروفات حسب البند</h2>${Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="rowbar"><span>${esc(k)}</span><div class="track"><span style="width:${v / cm * 100}%"></span></div><span class="mute n">${kd(v)}</span></div>`).join('')}` : ''}<br>
-  ${tableBox(['التاريخ', 'السند', 'البيان', 'الطرف', 'وارد', 'منصرف', 'الرصيد'], `<tr><td></td><td></td><td>رصيد أول المدة</td><td></td><td></td><td></td><td class="n">${kd(open)}</td></tr>${body}`, `<tfoot><tr><td></td><td></td><td>الإجمالي</td><td></td><td class="n">${kd(inT)}</td><td class="n">${kd(outT)}</td><td class="n">${kd(bal)}</td></tr></tfoot>`)}<p class="tafq-l">الرصيد: ${bal < 0 ? 'سالب ' : ''}${esc(tafq(bal))}</p>`)}${docFoot('stmt')}</div>`;
+  ${tableBox(['التاريخ', 'السند', 'البيان', 'الطرف', 'وارد', 'منصرف', 'الرصيد'], `<tr><td></td><td></td><td>رصيد أول المدة</td><td></td><td></td><td></td><td class="n">${kd(open)}</td></tr>${body}`, `<tfoot><tr><td></td><td></td><td>الإجمالي</td><td></td><td class="n">${kd(inT)}</td><td class="n">${kd(outT)}</td><td class="n">${kd(bal)}</td></tr></tfoot>`)}<p class="tafq-l">الرصيد: ${bal < 0 ? 'سالب ' : ''}${esc(tafq(bal))}</p></div>`;
 }
 let sTab = 'props';
 function vSettings() {
   const counts = COLS.map(c => L(c).length);
   const ps = L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   // الإعدادات بتبويبات في الشريط الداكن (كصفحة العقار)، وزر كل قسم في الشريط السفلي
-  const T = [['props', 'العقارات وExcel'], ...(isOwner() ? [['office', 'المكتب والترويسة']] : []), ...(isOwner() && !AU.sup ? [['users', 'المستخدمون']] : []), ...(CLOUD && isOwner() && AU.org && !AU.sup ? [['support', 'إذن الدعم الفني']] : []), ['backup', 'النسخ الاحتياطي'], ...(isOwner() ? [['arch', 'المؤرشفات']] : []), ['about', 'عن الموقع']];
+  const T = [['props', 'العقارات وExcel'], ...(isOwner() ? [['office', 'شعار المكتب'], ['print', 'الطباعة']] : []), ...(isOwner() && !AU.sup ? [['users', 'المستخدمون']] : []), ...(CLOUD && isOwner() && AU.org && !AU.sup ? [['support', 'إذن الدعم الفني']] : []), ['backup', 'النسخ الاحتياطي'], ...(isOwner() ? [['arch', 'المؤرشفات']] : []), ['about', 'عن الموقع']];
   if (!T.some(t => t[0] === sTab)) sTab = 'props';
   const tf = h => String(h).replace(/<div class="bar"><h2/g, '<div class="bar to-foot"><h2');
   const sec = {
@@ -3313,8 +3362,8 @@ function vSettings() {
       <div><label class="btn alt" style="cursor:pointer" title="اختر ملف Excel المعبأ، ثم راجع كل صف قبل الحفظ">استيراد من Excel<input type="file" class="impPick" accept=".xlsx,.xls" hidden></label><small>نزّل النموذج واقرأ ورقة «تعليمات» فيه، وعبّئ أوراقه الثلاث (العقارات، الوحدات، المستأجرون والعقود)، ثم اختره هنا. تظهر مراجعة لكل صف قبل الحفظ، ولا يُحفظ شيء قبل التأكيد.</small></div>
       <div><button class="btn alt" data-act="expProps">تصدير العقارات Excel</button><small>كل عقاراتك ووحداتها والعقود السارية، بنفس شكل النموذج.</small></div></div>` : ''}</section>
 `),
-    office: () => `  ${isOwner() ? officeSection() + lhSection() : ''}
-`,
+    office: () => officeSection(),
+    print: () => peSettingsHtml(),
     users: () => tf(`  ${CLOUD && isOwner() ? cloudUsersSection() : ''}
   ${!CLOUD && isOwner() ? `<section class="card pad"><div class="bar"><h2 style="margin:0">المستخدمون والصلاحيات</h2><button class="btn" data-act="addUser">+ مستخدم</button></div>
     <p class="mute" style="margin:6px 0 10px">مالك النظام يرى كل شيء. الموظف يرى كل شيء عدا المستخدمين وحذف البيانات. الحارس أو المندوب يرى شاشة التحصيل السريع فقط، ولعقاراته المخصصة له فقط.</p>
@@ -3594,8 +3643,8 @@ const GUIDE = [
   ['البداية', [
     ['أول خطوة', 'من «الإعدادات» أضف عقارك بزر «إضافة عقار»: اكتب الاسم والنوع والعنوان، ثم عدد الأدوار ووحدات كل دور وأنواعها وإيجارها. تُنشأ الوحدات وأرقامها تلقائياً.'],
     ['عندك بيانات كثيرة؟', 'من «الإعدادات» ثم «الاستيراد من Excel» نزّل النموذج، وعبّئ العقارات والوحدات والمستأجرين والعقود، ثم ارفعه وراجع كل صف قبل الحفظ. الخانات فيها قوائم منسدلة حتى لا يُكتب نوع خطأ.'],
-    ['شعار المكتب والترويسة', 'من «الإعدادات ← المكتب والترويسة» ارفع شعار المكتب (يظهر في الشريط العلوي). وفي «رأس الصفحة وتذييلها» اختر: صورة ترويسة (صورة A4 وصورة A5)، أو رأس وتذييل تكتبهما كما في Word (الاسم والعنوان أعلى الصفحة ووسائل الاتصال أسفلها، ومكان الشعار).'],
-    ['مقاس الورق والطباعة الحرارية', 'لكل نوع مستند مقاس ورق: A4 أو A5 بالطول أو بالعرض، وللإيصالات أيضاً رول حراري 80 أو 58 مم لطابعة الكاشير. يُضبط المقاس تلقائياً عند الضغط على «طباعة».']]],
+    ['شعار المكتب ورأس المطبوعات', 'من «الإعدادات ← شعار المكتب» ارفع الشعار. ومن «الإعدادات ← الطباعة ← إعدادات عامة» اكتب وصف المكتب ونص التذييل، وارفع الختم والتوقيع. المعاينة تتغير أمامك، ثم «حفظ».'],
+    ['مقاس الورق والطباعة الحرارية', 'من «الإعدادات ← الطباعة ← إعدادات عامة ← تخصيص حسب نوع المستند» اختر مقاس العقود والسندات والحجوزات والكشوف والجداول: A4 أو A5 بالطول أو بالعرض، أو رول حراري 80 أو 58 مم. ولكل مقاس تبويب لخطه وأبعاده.']]],
   ['العقارات والوحدات', [
     ['صفحة العقار', 'اضغط بطاقة العقار في الرئيسية. ترى الأدوار وفي كل دور بطاقات الوحدات بلون حالتها: أخضر مؤجرة، أحمر متأخرة، برتقالي شاغرة، أزرق صيانة.'],
     ['تفاصيل الوحدة', 'اضغط الوحدة لفتح تفاصيلها: المستأجر والعقد والرصيد، وأزرار التحصيل والتأجير والكشف. التفاصيل (غرف، حمامات، مطبخ...) تتغير حسب نوع الوحدة.'],
@@ -3985,7 +4034,7 @@ function vDoc() {
   const printable = d.src && d.status !== 'superseded' && !(d.src === 't' && d.o && d.o.void);
   const acts = [
     printable ? `<button type="button" class="btn" data-act="docPrint" data-id="${esc(d.id)}">${d.printedN ? 'إعادة طباعة' : 'طباعة'}</button>` : '',
-    printable && window.PrintEngine && d.type !== 'booking' ? `<button type="button" class="btn alt" data-act="docEngine" data-id="${esc(d.id)}">طباعة معيارية</button>` : '',
+    printable ? `<button type="button" class="btn alt" data-act="docPdf" data-id="${esc(d.id)}" title="نسخة للإرسال يظهر فيها الختم والتوقيع: اختر «حفظ كملف PDF» في نافذة الطباعة">نسخة PDF</button>` : '',
     edit && live ? `<button type="button" class="btn alt" data-act="docCust" data-id="${esc(d.id)}">مكان الأصل</button>` : '',
     edit && live && !d.src && !lockedF ? `<button type="button" class="btn alt" data-act="docData" data-id="${esc(d.id)}">تعديل البيانات</button>` : '',
     edit && live && d.src && !d.signed ? `<button type="button" class="btn alt" data-act="docData" data-id="${esc(d.id)}">تاريخ الانتهاء</button>` : '',
@@ -4071,25 +4120,6 @@ function docOff(id, fid) {
   const d = S.docs[id]; if (!d || d.signed) return; const x = (d.files || []).find(f => f.id === fid); if (!x) return;
   docEdit(id, { files: d.files.map(f => f.id === fid ? { ...f, off: 1 } : f) }, 'استبعاد مرفق', x.name); toast('استُبعد الملف وبقي محفوظاً');
 }
-// طباعة المستند: يفتح شاشته ثم يطبع، فيزيد عدّاد الطباعة تلقائياً
-function docPrintGo(id) {
-  const d = docGet(id); if (!d || !d.src) return;
-  if (d.src === 't') { showReceipt(d.ref); setTimeout(() => printRcpt(), 250); }
-  else if (d.type === 'booking') { bkdId = d.ref; go('bkdoc'); setTimeout(() => printRcpt(), 250); }
-  else { ldId = d.ref; go('leasedoc'); setTimeout(() => docPrint('lease'), 250); }
-}
-// الطباعة بمحرك print-engine: المستند نفسه برقمه ورمزه، ويُسجَّل عدّادها في سجل المستند
-function docEngine(id) {
-  const d = docGet(id), PE = window.PrintEngine; if (!d || !d.o || !PE) return;
-  const o = office() || {}, x = d.o, t = ten(d.tenantId), lease = d.src === 'l', out = d.type === 'voucher';
-  const org = { name: orgName(), logo: o.logo || '', currency: { label: CUR, decimals: DEC } };
-  const items = arr => arr.filter(a => a[1] !== '' && a[1] != null).map(([label, value, kind]) => ({ label, value, kind }));
-  const doc = { type: lease ? 'lease' : out ? 'payment' : 'receipt', title: lease ? 'عقد إيجار' : out ? 'سند صرف' : 'سند قبض', number: d.no, date: d.date, total: lease ? x.rent : x.amount, printCount: d.printedN + 1, verify: { code: d.code }, status: d.status === 'cancelled' ? 'void' : undefined,
-    blocks: [{ type: 'fields', cols: 2, items: items(lease ? [['المؤجر', prop(d.propId)?.owner || orgName()], ['المستأجر', t?.name], ['الرقم المدني', t?.civil], ['العقار / الوحدة', docWhere(d)], ['تاريخ بداية العقد', x.start, 'date'], ['ينتهي في', x.end || 'مفتوح', x.end ? 'date' : undefined], [rentLbl(x), x.rent, 'money'], ['التأمين', x.deposit || '', 'money']] : [[out ? 'صرفنا إلى' : 'استلمنا من', out ? x.payee : t?.name || x.payer], ['العقار / الوحدة', docWhere(d)], ['طريقة الدفع', x.method], ['البند', x.cat], ['رقم مرجعي / شيك', x.ref, 'ref'], ['البيان', x.note]]) },
-      ...(lease ? (x.notes ? [{ type: 'heading', text: 'شروط وملاحظات' }, { type: 'text', text: x.notes }] : []) : [{ type: 'amount', label: 'المبلغ', value: x.amount, words: tafq(x.amount) }]),
-      { type: 'signatures', stamp: true, items: lease ? [{ label: 'الطرف الأول (المؤجر)', org: true }, { label: 'الطرف الثاني (المستأجر)' }] : [{ label: 'توقيع المستلم' }, { label: out ? 'المعتمد' : 'الختم', org: true }] }] };
-  PE.print({ org, doc, onPrint: () => docPrinted(id) });
-}
 const VIEWS = { docs: vDocs, doc: vDoc, tenant: vTenant, admin: vAdmin, clients: vClients, login: vLogin, collect: vCollect, home: vHome, add: vAdd, prop: vProp, tenants: vTenants, leases: vLeases, money: vMoney, maint: vMaint, statements: vStatements, leasedoc: vLeaseDoc, bkdoc: vBkDoc, settings: vSettings, imp: vImp, guide: vGuide, security: vSecurity };
 // بطاقات الوحدات: إن لم يتسع الدور لكل وحداته بعرض 132 بكسل للبطاقة، تُوزَّع على صفوف متساوية (8 = 4+4، 6 = 3+3)
 const UC_MIN = 132, UC_GAP = 8;
@@ -4104,8 +4134,9 @@ function fitCards() {
 if (window.ResizeObserver) new ResizeObserver(() => fitCards()).observe(document.getElementById('main'));
 function render() {
   C = null;
+  if (peHold()) return;
   renderBars();
-  const y = scrollY; $('#main').innerHTML = (VIEWS[view] || vHome)(); enhanceTables($('#main')); setPageTitle(); fitCards(); tipify($('#main')); docThumbs(); scrollTo(0, y);
+  const y = scrollY; $('#main').innerHTML = (VIEWS[view] || vHome)(); enhanceTables($('#main')); setPageTitle(); fitCards(); tipify($('#main')); docThumbs(); peMount(); scrollTo(0, y);
   if (!$('#tbPanel').hidden && panelK) $('#tbPanel').innerHTML = panelHtml(panelK);
 }
 function route() {
@@ -4191,7 +4222,7 @@ document.addEventListener('click', e => {
     doc: () => { closeDrawer(); go('d-' + id); }, docF: () => { dF = id; docRefresh(); }, docFClr: () => { dF = ''; dFl = DF0(); docRefresh(); }, docFTog: () => { dOpen = !dOpen; docRefresh(); }, docAlTog: () => { alOpen = !alOpen; docRefresh(); },
     docNew: () => { closeDrawer(); docNew(JSON.parse(a.dataset.preset || '{}')); }, docView: () => docView(id, a.dataset.f), docZoom: () => a.parentElement.classList.toggle('big'), docOff: () => docOff(id, a.dataset.f),
     docSign: () => docSign(id), docCust: () => docCust(id), docData: () => docData(id), docVer: () => docVersion(id), docAdd: () => docAddendum(id), docArch: () => docReason(id, 'arch'), docVoid: () => docReason(id, 'void'),
-    docUnarch: () => { docEdit(id, { arch: null }, 'استرجاع من الأرشيف', ''); toast('تم استرجاع المستند'); }, docPrint: () => docPrintGo(id), docEngine: () => docEngine(id),
+    docUnarch: () => { docEdit(id, { arch: null }, 'استرجاع من الأرشيف', ''); toast('تم استرجاع المستند'); }, docPrint: () => peDocPrint(id), docPdf: () => peDocPrint(id, 'digital'),
     tnTab: () => { tnTab = id; render(); }, udTab: () => { udTab = id; unitDrawer(a.dataset.u); }, unarch: () => unarchive(a.dataset.c, id),
     theme: () => setTheme(isDark() ? 'light' : 'dark'), setTheme: () => setTheme(id),
     panel: () => openPanel(id), more: () => openNav(), navClose: () => closeNav(), back: () => { if (history.length > 1) history.back(); else go('home'); },
@@ -4213,7 +4244,7 @@ document.addEventListener('click', e => {
     qcOpen: () => { closePanels(); qc = { ...QC0, sel: id, keep: true }; if (location.hash === '#collect') render(); else location.hash = 'collect'; },
     qcSel: () => { qc.sel = id; qc.rcpt = ''; render(); scrollTo(0, 0); }, qcBack: () => { qc.sel = ''; render(); }, qcMethod: () => { qc.method = id; const v = ($('#qcAmt') || {}).value; render(); if (v && $('#qcAmt')) $('#qcAmt').value = v; },
     qcPay: () => qcPay(id, a.dataset.ck), qcNew: () => { qc = { ...QC0, method: qc.method, prop: qc.prop }; render(); const i = $('#qcQ'); if (i) i.focus(); },
-    qcPrint: () => { const x = S.txns[id]; if (x && !x.printed) { S.txns[id] = { ...x, printed: stamp() }; persist(); } printRcpt(); },
+    qcPrint: () => peDocPrint('t-' + id),
     view: () => { VIEW = id; document.documentElement.setAttribute('data-view', id); try { localStorage.setItem('aqar_view', id); } catch (x) {} render(); },
     openProp: () => go('p-' + id), tab: () => { pTab = id; render(); }, stab: () => { sTab = id; render(); scrollTo(0, 0); }, atab: () => { aTab = id; render(); scrollTo(0, 0); }, uf: () => { uFilter = id; render(); }, lf: () => { lF = id; render(); },
     fEdit: () => { fEdit = !fEdit; render(); }, editFloor: () => editFloor(id, a.dataset.floor), copyFloor: () => copyFloor(id, a.dataset.floor), addFloor: () => addFloor(id),
@@ -4233,7 +4264,7 @@ document.addEventListener('click', e => {
     detT: () => { if (detOpen.has(id)) detOpen.delete(id); else detOpen.add(id); render(); },
     leaseUnit: () => editLease(null, { unitId: id }), leaseUnitM: () => editLease(null, { unitId: id, per: 'm' }),
     newBk: () => editBooking(null, id ? { unitId: id } : {}), bookTen: () => { closeDrawer(); editBooking(null, { tenantId: id }); }, bk: () => bookingDrawer(id), editBk: () => editBooking(id), bkCancel: () => cancelBooking(id), bkSec: () => bkSecBack(id),
-    bkDoc: () => { closeDrawer(); bkdId = id; go('bkdoc'); }, bkPrint: () => { printRcpt(); },
+    bkDoc: () => { closeDrawer(); bkdId = id; go('bkdoc'); }, bkPrint: () => peDocPrint(leaseDocId(bkdId)),
     calNav: () => { calM = monthKey(addM(calM + '-01', id === '1' ? -1 : 1)); render(); }, calDay: () => editBooking(null, { unitId: id, start: a.dataset.d }), addLease: () => editLease(), editLease: () => editLease(id),
     renew: () => { const l = S.leases[id]; const s = l.end ? addD(l.end, 1) : today(); editLease(null, { _op: 'renew', unitId: l.unitId, tenantId: l.tenantId, per: perOf(l), rent: l.rent, deposit: 0, start: s, end: addD(addM(s, 12), -1), purpose: l.purpose, ...(l.costs ? { costs: l.costs } : {}) }); },
     collect: () => { closeDrawer(); qc = { ...QC0, sel: id, keep: true }; if (location.hash === '#collect') render(); else location.hash = 'collect'; }, evict: () => evictLease(id),
@@ -4244,17 +4275,16 @@ document.addEventListener('click', e => {
     leaseTen: () => { closeDrawer(); editLease(null, { tenantId: id }); }, rcpt: () => { closeDrawer(); showReceipt(id); },
     stmtUnit: () => { stK = 'unit'; stId = id; go('statements'); }, stmtProp: () => { stK = 'prop'; stId = id; go('statements'); }, stmtTen: () => { stK = 'tenant'; stId = id; go('statements'); },
     installApp: () => installApp(),
-    ofcSave: () => saveOffice({ name: ($('#ofcName') || {}).value || '' }), ofcDel: () => saveOffice({ logo: '' }), lhDel: () => saveOffice({ [id === 'lh5' ? 'lh5' : 'lh']: '' }), prSave: () => prSaveCfg(prRead()),
+    ofcSave: () => saveOffice({ name: ($('#ofcName') || {}).value || '' }), ofcDel: () => saveOffice({ logo: '' }), peA: () => PES.h && PES.h.action(id),
     impTpl: () => impTemplate(), impSave: () => impSave(), impCancel: () => { IMP = null; sTab = 'props'; go('settings'); }, impGenDl: () => impGenDl(), expProps: () => exportProps(),
     syRetry: () => { syPull().catch(() => {}); }, supGrant: () => supGrant(), supRevoke: () => supRevoke(id, a), openClient: () => openClient(id), closeClient: () => closeClient(), preUp: () => preUpload(a), preDl: () => { const d = preData(); if (d) dlJson({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), data: d }, 'نسخة-المتصفح-' + today() + '.json'); },
     purgeDemo: () => { if (!a.dataset.armed) { a.dataset.armed = '1'; a.style.width = a.offsetWidth + 'px'; a.title = a.textContent; a.textContent = 'اضغط للتأكيد'; return; } const n = purgeDemo(); toast(n ? 'حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية' : 'لا توجد بيانات تجريبية'); go('settings'); },
-    print: () => docPrint($('#main .ldoc') ? 'lease' : $('#main .stmt') ? 'stmt' : ''), seed: () => seed(), export: () => exportData(),
+    print: () => printPage(), seed: () => seed(), export: () => exportData(),
   };
   if (A[a.dataset.act]) A[a.dataset.act]();
 });
 
 /* ---------- النسخ الاحتياطي ---------- */
-function printRcpt() { document.body.classList.add('p-rcpt'); docPrint('rcpt'); setTimeout(() => document.body.classList.remove('p-rcpt'), 1500); }
 function exportData() {
   dlJson({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), data: S }, 'نسخة-احتياطية-' + today() + '.json');
 }

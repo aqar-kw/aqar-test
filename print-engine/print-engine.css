@@ -1,5 +1,5 @@
 /*
- * print-engine.css: محرك الطباعة المعياري (الإصدار 1.3.0)
+ * print-engine.css: محرك الطباعة المعياري (الإصدار 1.4.0)
  * يعمل مع print-engine.js وحده، ولا يعتمد على أي ملف آخر في النظام.
  * كل القواعد تعمل داخل Shadow DOM، فلا تؤثر على تصميم النظام ولا يؤثر تصميمه عليها.
  * الأقسام: 1) الصفحة  2) الرأس  3) المحتوى  4) التذييل  5) الحراري  6) الملصق والظرف  7) الطباعة  8) صفحة الإعدادات
@@ -284,6 +284,13 @@
 .ui-dt th,.ui-dt td{text-align:right;padding:3px;border-bottom:1px solid var(--line)}
 .ui-dt th{font-size:15px}
 .ui-dt select{width:100%;height:40px;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:0 2px}
+/* الأزرار في شريط النظام المضيف: يبقى من الشريط السفلي رسالته وقائمة «المزيد» */
+.pe-ui.nofoot .ui-foot{padding:0;border:0;height:0}
+.nofoot .ui-foot>.pe-btn{display:none}
+.nofoot .ui-ex{display:none;position:absolute;bottom:6px;left:8px;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;box-shadow:0 2px 12px rgba(0,0,0,.35);z-index:5}
+.nofoot .ui-ex.open{display:flex}
+.nofoot .ui-msg{position:absolute;bottom:8px;left:8px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px;z-index:4}
+.nofoot .ui-msg:empty{display:none}
 @media (max-width:860px){
   .pe-ui{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 40% minmax(0,1fr) auto}
   .ui-pv{order:1;border-bottom:2px solid #D4AF37}

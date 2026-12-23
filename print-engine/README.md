@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-# محرك الطباعة المعياري (الإصدار 1.3.0)
+# محرك الطباعة المعياري (الإصدار 1.4.0)
 
 ملفان فقط يعملان مع أي نظام: `print-engine.css` و`print-engine.js`. ضعهما في مجلد واحد. لا يحتاجان إلى مكتبات، ولا يتأثران بتصميم النظام ولا يؤثران عليه.
 
@@ -22,6 +22,8 @@ PrintEngine.render(element, { org, doc, prefs });
 // صفحة الإعدادات. بدون onSave تُحفظ على الجهاز
 PrintEngine.mountSettings(element, { org, prefs, theme: 'light', onSave: ({ prefs, org }) => save(prefs, org) });
 ```
+
+خيارات `mountSettings` الأخرى: `types` أنواع المستندات المستعملة في النظام فيختفي غيرها، و`noFoot: true` لإخفاء شريط الأزرار وتشغيلها من شريط النظام بـ `action('save')` و`'test'` و`'export'` و`'import'` و`'reset'` و`'more'`. و`compactPrefs(prefs)` يعيد الفرق عن الافتراضي فقط لحفظ صغير.
 
 | خيار إضافي في `print` | ما يفعله |
 |---|---|
@@ -45,11 +47,11 @@ PrintEngine.mountSettings(element, { org, prefs, theme: 'light', onSave: ({ pref
 ## 2. المستند `doc`
 
 ```js
-{ type: 'lease',                    // lease statement receipt payment invoice order request label envelope
+{ type: 'lease',                    // lease statement receipt payment booking table invoice order request label envelope
   title: 'عقد إيجار', number: 'LS-2026-00042', date: '2026-01-01', total: 350,
   period: { from, to },             // للكشوف
   status: 'draft',                  // draft أو void أو copy: علامة مائية
-  verify: { code, url },            // كود محفوظ في قاعدة النظام
+  verify: { code, url },            // كود محفوظ في قاعدة النظام، أو false لمستند بلا كود (كشف، جدول)
   printCount: 2,                    // رقم هذه الطباعة. إن غاب يُحسب على الجهاز
   data: { مستأجر: 'الاسم', إيجار: { v: 350, kind: 'money' } },
   blocks: [ ... ] }
@@ -67,7 +69,7 @@ PrintEngine.mountSettings(element, { org, prefs, theme: 'light', onSave: ({ pref
 | توقيعات | `{ type: 'signatures', stamp: true, items: [{ label, name, org }] }` حيث `org: true` = توقيع المنشأة |
 | فاصل صفحة أو مسافة | `{ type: 'pagebreak' }` أو `{ type: 'space', mm: 5 }` |
 
-أنواع القيم `kind`: ‏`money` مبلغ، `num` رقم، `date` تاريخ `YYYY-MM-DD`، `ref` مرجع تبقى أرقامه 0-9 دائماً، `months` مدة تُكتب بالكلام.
+أنواع القيم `kind`: ‏`money` مبلغ، `num` رقم، `date` تاريخ `YYYY-MM-DD`، `ref` مرجع تبقى أرقامه 0-9 دائماً، `months` مدة تُكتب بالكلام، `mixed` نص فيه مبلغ فيصغر كسره.
 
 مدة العقد: `{ kind: 'term', start: '2026-01-01', months: 12 }` تكتب «تاريخ بداية العقد» و«مدة العقد» ولا تكتب تاريخ الانتهاء.
 

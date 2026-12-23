@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -55,8 +55,8 @@ const FONTS = {
 const FN = Object.keys(FONTS), FONT_KEYS = ['headFont', 'bodyFont', 'footFont'];
 // اسم الخط يدخل في CSS، فلا يُقبل فيه إلا حروف وأرقام ومسافة ونقطة وشرطة
 const fontName = n => typeof n === 'string' && /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} ._-]{0,59}$/u.test(n) ? n : '';
-const DOC_TYPES = { lease: 'العقود', statement: 'الكشوف والتقارير', receipt: 'سندات القبض', payment: 'سندات الصرف', invoice: 'الفواتير', order: 'طلبات المطاعم والمتاجر', request: 'طلبات الصرف', label: 'ملصقات الباركود', envelope: 'الأظرف' };
-const REF_PREFIX = { lease: 'LS', statement: 'ST', receipt: 'RC', payment: 'PV', invoice: 'INV', order: 'OR', request: 'RQ', label: 'LB', envelope: 'EN' };
+const DOC_TYPES = { lease: 'العقود', statement: 'الكشوف والتقارير', receipt: 'سندات القبض', payment: 'سندات الصرف', booking: 'الحجوزات', table: 'طباعة الجداول', invoice: 'الفواتير', order: 'طلبات المطاعم والمتاجر', request: 'طلبات الصرف', label: 'ملصقات الباركود', envelope: 'الأظرف' };
+const REF_PREFIX = { lease: 'LS', statement: 'ST', receipt: 'RC', payment: 'PV', booking: 'BK', table: 'TB', invoice: 'INV', order: 'OR', request: 'RQ', label: 'LB', envelope: 'EN' };
 const SHOW = { logo: 'الشعار', name: 'اسم الشركة', sub: 'الوصف', reg: 'السجل التجاري', tax: 'الرقم الضريبي', barcode: 'الباركود Code 128', qr: 'رمز QR', code: 'كود التحقق', pages: 'ترقيم الصفحات', datetime: 'التاريخ والوقت', footer: 'التذييل', frame: 'الإطار (كلاسيكي)', initials: 'التأشير المصغّر', count: 'عدّاد إعادة الطباعة', stamp: 'الختم والتوقيع الرقمي' };
 const sizeDefaults = k => {
   const z = SIZES[k], th = !!z.th, small = z.lb;
@@ -80,7 +80,7 @@ function defaults() {
     },
     sizes: Object.fromEntries(Object.keys(SIZES).map(k => [k, sizeDefaults(k)])),
     docTypes: Object.fromEntries(Object.keys(DOC_TYPES).map(k => [k, {
-      size: { lease: 'A4', statement: 'A4L', receipt: 'A5L', payment: 'A5L', invoice: 'A4', order: 'T80', request: 'A4', label: 'LB50', envelope: 'DL' }[k],
+      size: { lease: 'A4', statement: 'A4L', receipt: 'A5L', payment: 'A5L', booking: 'A5L', table: 'A4L', invoice: 'A4', order: 'T80', request: 'A4', label: 'LB50', envelope: 'DL' }[k],
       layout: '', frame: '', dual: ''
     }]))
   };
@@ -123,6 +123,11 @@ function normalize(p) {
     if (['', 'on', 'off'].includes(s.dual)) t.dual = s.dual;
   }
   return d;
+}
+/* الفرق عن الافتراضي فقط، لحفظ صغير في قاعدة النظام. normalize يعيده كاملاً */
+function compactPrefs(p) {
+  const diff = (a, b) => { const o = {}; for (const k of Object.keys(a)) if (a[k] && typeof a[k] === 'object' && !Array.isArray(a[k])) { const x = diff(a[k], b[k]); if (Object.keys(x).length) o[k] = x; } else if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) o[k] = a[k]; return o; };
+  return diff(normalize(p), defaults());
 }
 const exportPrefs = p => JSON.stringify({ kind: 'print-engine-prefs', engine: VERSION, prefs: normalize(p) }, null, 2);
 function importPrefs(text) {
@@ -175,6 +180,7 @@ function val(c, v, kind) {
     case 'num': return `<bdi class="pe-num" dir="ltr">${dg(c, esc(v))}</bdi>`;
     case 'date': return date(c, v);
     case 'ref': return refAny(v);
+    case 'mixed': return dg(c, c.g.smallFrac ? esc(v).replace(/(\d)(\.\d{2,3})(?![\d.])/g, '$1<span class="pe-frac">$2</span>') : esc(v)); // نص فيه مبلغ
     case 'months': return text(c, duration(v));
     default: return text(c, v);
   }
@@ -294,6 +300,8 @@ function context({ org, doc, prefs, size, target, sample }) {
   if (t.layout) g.layout = t.layout; if (doc.layout) g.layout = doc.layout;
   if (t.frame) s.show.frame = t.frame === 'classic';
   if (t.dual) g.dual = t.dual === 'on';
+  // مستند لا سجل له في النظام (كشف أو جدول): verify: false فلا يُطبع عليه كود ولا QR
+  if (doc.verify === false) s.show.code = s.show.qr = false;
   org = org || {}; const cur = { label: '', decimals: 2, ...(org.currency || {}) };
   // بياض 2 مم تحت QR مضمون دائماً: الرأس لا يقل عن مقاس QR + 2 مم
   if (s.hd && s.show.qr) s.hd = Math.max(s.hd, s.qr + 2);
@@ -778,6 +786,8 @@ function samples() {
       blocks: [{ type: 'fields', cols: 3, items: [{ label: 'المستأجر', value: 'سالم أحمد (مثال)' }, { label: 'العقار', value: 'عمارة المثال' }, { label: 'الوحدة', value: 'شقة 12' }] }, { type: 'table', columns: cols(['i', 'م', 'num', 'center'], ['d', 'التاريخ', 'date'], ['r', 'المرجع', 'ref'], ['t', 'البيان'], ['a', 'مدين', 'money'], ['b', 'دائن', 'money'], ['c', 'الرصيد', 'money']), rows: st, totals: { t: 'الإجمالي', a: st.reduce((s, x) => s + (+x.a || 0), 0), b: st.reduce((s, x) => s + (+x.b || 0), 0), c: bal } }] },
     receipt: { type: 'receipt', title: 'سند قبض', number: `RC-${y}-00128`, date: today, total: 350.25, blocks: [{ type: 'amount', label: 'المبلغ', value: 350.25, words: 'ثلاثمائة وخمسون ديناراً و250 فلساً لا غير' }, { type: 'fields', items: [{ label: 'استلمنا من', value: 'سالم أحمد (مثال)', wide: true }, { label: 'العقار', value: 'عمارة المثال' }, { label: 'الوحدة', value: 'شقة 12' }, { label: 'طريقة الدفع', value: 'تحويل' }, { label: 'رقم مرجعي', value: 'TRX-88120', kind: 'ref' }, { label: 'عن', value: 'إيجار شهر يناير', wide: true }] }, { type: 'signatures', items: [{ label: 'المستلم', org: true }, { label: 'المسدِّد' }] }] },
     payment: { type: 'payment', title: 'سند صرف', number: `PV-${y}-00031`, date: today, total: 45, blocks: [{ type: 'amount', label: 'المبلغ', value: 45, words: 'خمسة وأربعون ديناراً لا غير' }, { type: 'fields', items: [{ label: 'صرفنا إلى', value: 'مؤسسة الصيانة (مثال)', wide: true }, { label: 'البند', value: 'صيانة تكييف' }, { label: 'رقم الشيك', value: '000451', kind: 'ref' }, { label: 'البيان', value: 'تنظيف وتعبئة غاز لوحدة تكييف واحدة', wide: true }] }, { type: 'signatures', stamp: false, items: [{ label: 'المستلم' }, { label: 'المحاسب' }, { label: 'المعتمد', org: true }] }] },
+    booking: { type: 'booking', title: 'تأكيد حجز', number: `BK-${y}-0014`, date: today, total: 180, blocks: [{ type: 'amount', label: 'مبلغ الحجز', value: 180, words: 'مائة وثمانون ديناراً لا غير' }, { type: 'fields', items: [{ label: 'الضيف', value: 'سالم أحمد (مثال)' }, { label: 'المكان', value: 'شاليه المثال' }, { label: 'الدخول', value: 'الخميس الساعة 16:00' }, { label: 'الخروج', value: 'السبت الساعة 12:00' }, { label: 'المدفوع', value: 80, kind: 'money' }, { label: 'المتبقي', value: 100, kind: 'money' }] }, { type: 'signatures', items: [{ label: 'المكتب', org: true }, { label: 'توقيع الضيف' }] }] },
+    table: { type: 'table', title: 'قائمة المستأجرين', date: today, verify: false, blocks: [{ type: 'table', columns: cols(['n', 'المستأجر'], ['u', 'الوحدة'], ['p', 'الهاتف', 'ref'], ['r', 'الإيجار', 'money'], ['s', 'السداد']), rows: Array.from({ length: 24 }, (_, i) => ({ n: `مستأجر مثال ${i + 1}`, u: `عمارة المثال، شقة ${i + 1}`, p: '00000000', r: 250 + i * 5, s: i % 5 ? 'مدفوع' : 'متأخر' })), totals: { n: 'الإجمالي', r: 7380 } }] },
     invoice: { type: 'invoice', title: 'فاتورة', number: `INV-${y}-0310`, date: today, total: 157.5, blocks: [{ type: 'fields', items: [{ label: 'العميل', value: 'متجر المثال' }, { label: 'شروط الدفع', value: 'خلال 30 يوماً' }] }, { type: 'table', columns: cols(['n', 'الصنف'], ['q', 'الكمية', 'num', 'center'], ['p', 'السعر', 'money'], ['s', 'الإجمالي', 'money']), rows: [{ n: 'خدمة إدارة شهرية', q: 1, p: 100, s: 100 }, { n: 'زيارة فنية', q: 3, p: 20, s: 60 }, { n: 'خصم تعاقد', q: 1, p: -10, s: -10 }] }, { type: 'totals', items: [{ label: 'المجموع', value: 150 }, { tax: true, value: 7.5 }, { label: 'الإجمالي المستحق', value: 157.5, grand: true }] }, { type: 'signatures', items: [{ label: 'المحاسب', org: true }, { label: 'المستلم' }] }] },
     order: { type: 'order', title: 'طلب رقم 57', number: `OR-${y}-0057`, date: today, total: 7.875, blocks: [{ type: 'fields', items: [{ label: 'الطاولة', value: 8, kind: 'num' }, { label: 'الكاشير', value: 'كاشير 1' }] }, { type: 'table', columns: cols(['n', 'الصنف'], ['q', 'العدد', 'num', 'center'], ['p', 'السعر', 'money'], ['s', 'المبلغ', 'money']), rows: [{ n: 'مشاوي مشكلة', q: 1, p: 4.5, s: 4.5 }, { n: 'سلطة', q: 2, p: 0.75, s: 1.5 }, { n: 'عصير برتقال', q: 2, p: 0.75, s: 1.5 }] }, { type: 'totals', items: [{ label: 'المجموع', value: 7.5 }, { tax: true, value: .375 }, { label: 'الإجمالي', value: 7.875, grand: true }] }] },
     request: { type: 'request', title: 'طلب صرف', number: `RQ-${y}-0019`, date: today, total: 320, status: 'draft', blocks: [{ type: 'fields', items: [{ label: 'مقدم الطلب', value: 'قسم الصيانة' }, { label: 'المستفيد', value: 'مؤسسة الصيانة (مثال)' }, { label: 'سبب الصرف', value: 'توريد قطع غيار للمصعد', wide: true }] }, { type: 'table', columns: cols(['n', 'البند'], ['q', 'الكمية', 'num', 'center'], ['s', 'المبلغ', 'money']), rows: [{ n: 'محرك باب', q: 1, s: 240 }, { n: 'لوحة أزرار', q: 2, s: 80 }], totals: { n: 'الإجمالي', s: 320 } }, { type: 'signatures', stamp: false, items: [{ label: 'مقدم الطلب' }, { label: 'المدير المالي' }, { label: 'المعتمد', org: true }] }] },
@@ -802,14 +812,19 @@ function applyPreset(prefs, key) { const p = normalize(prefs); if (PRESETS[key])
 const TABS = [['A4', 'A4 طولي', ['A4']], ['A4L', 'A4 عرضي', ['A4L']], ['A5', 'A5', ['A5', 'A5L']], ['TH', 'الحراري', ['T80', 'T58']], ['EX', 'مقاسات إضافية', ['LT', 'LTL', 'A3', 'A3L', 'LB50', 'LB40', 'DL']], ['GN', 'إعدادات عامة', []]];
 const SAMPLE_FOR = { A4: 'lease', A4L: 'statement', A5: 'receipt', A5L: 'receipt', T80: 'order', T58: 'order', LT: 'invoice', LTL: 'statement', A3: 'statement', A3L: 'statement', LB50: 'label', LB40: 'label', DL: 'envelope' };
 const DIMS = { hd: ['ارتفاع الرأس', .5], ft: ['ارتفاع التذييل', .5], logo: ['ارتفاع الشعار', .5], qr: ['مقاس QR', .5], bcW: ['عرض الباركود', 1], bcH: ['ارتفاع الباركود', .5] };
-/* opts: { prefs, org, samples, storageKey, theme, onSave({prefs, org}), onChange } */
+/* opts: { prefs, org, samples, storageKey, theme, onSave({prefs, org}), onChange,
+ *   types: ['lease', ...]  أنواع المستندات التي يستعملها النظام، فيختفي غيرها ومقاساته
+ *   noFoot: true           يخفي شريط الأزرار، ويشغّلها النظام من شريطه بـ action('save' | 'test' | 'export' | 'import' | 'reset' | 'more') } */
 function mountSettings(target, opts) {
   opts = opts || {}; const key = opts.storageKey || 'print-engine-settings', s = shadow(target);
   let saved = null; try { saved = JSON.parse(W.localStorage.getItem(key)); } catch (e) { /* محفوظات تالفة: نبدأ بالافتراضي */ }
   let prefs = normalize(opts.prefs || saved && saved.prefs), org = { ...sampleOrg(), ...(opts.org || saved && saved.org || {}) };
-  const docs = { ...samples(), ...(opts.samples || {}) }, st = { tab: 'A4', size: 'A4', doc: 'lease', zoom: 'fit', target: 'paper', last: null };
+  const types = Object.keys(DOC_TYPES).filter(k => !opts.types || opts.types.includes(k)), docs = Object.fromEntries(Object.entries({ ...samples(), ...(opts.samples || {}) }).filter(([k, d]) => types.includes(d.type || k)));
+  const tabs = TABS.map(([k, n, z]) => [k, n, z.filter(x => !(SIZES[x].lb && !types.includes('label') || SIZES[x].env && !types.includes('envelope')))]);
+  const sampleFor = z => docs[SAMPLE_FOR[z]] ? SAMPLE_FOR[z] : docs.receipt && SIZES[z].th ? 'receipt' : Object.keys(docs)[0];
+  const st = { tab: 'A4', size: 'A4', doc: sampleFor('A4'), zoom: 'fit', target: 'paper', last: null };
   s.box.style.height = '100%';
-  s.box.innerHTML = `<div class="pe-ui" data-theme="${opts.theme === 'dark' ? 'dark' : 'light'}"><div class="ui-tabs" role="tablist">${TABS.map(([k, n]) => `<button type="button" role="tab" data-tab="${k}">${n}</button>`).join('')}</div>
+  s.box.innerHTML = `<div class="pe-ui${opts.noFoot ? ' nofoot' : ''}" data-theme="${opts.theme === 'dark' ? 'dark' : 'light'}"><div class="ui-tabs" role="tablist">${tabs.map(([k, n]) => `<button type="button" role="tab" data-tab="${k}">${n}</button>`).join('')}</div>
 <div class="ui-set"></div>
 <div class="ui-pv"><div class="ui-bar"><select data-pv="doc" aria-label="المستند في المعاينة">${Object.keys(docs).map(k => `<option value="${esc(k)}">${esc(docs[k].title)}</option>`).join('')}</select><div class="ui-zoom">${[['50', '50%'], ['75', '75%'], ['100', '100%'], ['fit', 'ملاءمة']].map(([k, n]) => `<button type="button" class="pe-btn${k === 'fit' ? ' fit' : ''}" data-zoom="${k}"${k === 'fit' ? ' title="ملاءمة الشاشة"' : ''}>${n}</button>`).join('')}</div><span class="ui-info"></span></div><div class="ui-warn" hidden></div><div class="ui-stage"></div></div>
 <div class="ui-foot"><button type="button" class="pe-btn pri" data-a="save">حفظ</button><button type="button" class="pe-btn w150 gold" data-a="test" title="يطبع المستند الظاهر في المعاينة">طباعة صفحة اختبار</button><div class="ui-ex"><button type="button" class="pe-btn w150" data-a="export" title="ملف JSON لنقل التنسيق إلى نظام آخر">تصدير الإعدادات</button><button type="button" class="pe-btn w150" data-a="import">استيراد الإعدادات</button><button type="button" class="pe-btn w150 red" data-a="reset" title="استعادة الإعدادات الافتراضية">استعادة الافتراضي</button></div><button type="button" class="pe-btn w70 ui-more" data-a="more">المزيد</button><div class="ui-msg" role="status"></div><input type="file" accept="application/json,.json" data-file="prefs" hidden></div></div>`;
@@ -828,7 +843,7 @@ function mountSettings(target, opts) {
   const WEIGHTS = [[400, 'عادي 400'], [500, 'متوسط 500'], [600, 'شبه عريض 600'], [700, 'عريض 700']];
 
   function sizeTab() {
-    const tab = TABS.find(t => t[0] === st.tab), k = st.size, z = SIZES[k], b = `sizes.${k}.`, L = z.lim, paged = isPaged(k), f = FN.concat(prefs.fonts.map(x => x.name)).map(x => [x, x]);
+    const tab = tabs.find(t => t[0] === st.tab), k = st.size, z = SIZES[k], b = `sizes.${k}.`, L = z.lim, paged = isPaged(k), f = FN.concat(prefs.fonts.map(x => x.name)).map(x => [x, x]);
     const seg = tab[2].length > 4 ? `<div class="ui-seg"><div class="ui-c" style="width:100%"><select data-size aria-label="المقاس">${tab[2].map(x => `<option value="${x}"${x === k ? ' selected' : ''}>${SIZES[x].n}</option>`).join('')}</select></div></div>` : tab[2].length > 1 ? `<div class="ui-seg">${tab[2].map(x => `<button type="button" class="pe-btn" data-size="${x}" aria-pressed="${x === k}">${SIZES[x].n.replace(' مم', '')}</button>`).join('')}</div>` : '';
     const keys = Object.keys(SHOW).filter(x => paged || (z.th ? !['pages', 'frame', 'initials'].includes(x) : z.lb ? ['name', 'barcode', 'qr'].includes(x) : ['logo', 'name', 'sub', 'reg', 'tax', 'barcode', 'frame'].includes(x) && x !== 'frame'));
     return seg
@@ -854,7 +869,7 @@ function mountSettings(target, opts) {
       + sec('اللون', grid(`<div class="ui-c"><span class="lb">لون الرؤوس والخطوط</span><input type="color" data-p="general.accent" value="${esc(prefs.general.accent)}" aria-label="لون الرؤوس"></div>`))
       + sec('الأرقام والتواريخ', grid(cSel(g + 'digits', 'نظام الأرقام', [['west', '0123456789'], ['hindi', '٠١٢٣٤٥٦٧٨٩']], 'في الطباعة فقط. الباركود وQR والأرقام المرجعية تبقى 0-9 دائماً.') + cSel(g + 'neg', 'الأرقام السالبة', [['paren', 'أقواس (150)'], ['minus', 'ناقص -150']]) + cSel(g + 'dateFmt', 'التاريخ', [['dmy', 'DD/MM/YYYY'], ['ymd', 'YYYY/MM/DD']]) + cSel(g + 'highlight', 'تمييز البيانات المتغيرة', [['none', 'بدون تمييز'], ['bold', 'عريض'], ['dot', 'عريض مع خط منقّط']])) + cSw(g + 'smallFrac', 'كسر المبلغ بخط أصغر'))
       + sec('الصفحات والمظهر', grid(cSel(g + 'layout', 'المستندات الطويلة', [['multi', 'صفحات متعددة مريحة'], ['single', 'صفحة واحدة مضغوطة']], 'المضغوطة تصغّر خط المتن حتى 8، وتنبّهك إن لم يتسع المحتوى') + cSel(g + 'watermark', 'العلامة المائية', [['auto', 'حسب حالة المستند'], ['none', 'بدون'], ['draft', WM.draft], ['void', WM.void], ['copy', WM.copy]])) + cSw(g + 'dense', 'مسافات مصغّرة') + cSw(g + 'eco', 'أبيض وأسود / توفير الحبر') + cSw(g + 'duplex', 'تجهيز للطباعة على وجهين', 'تشغيل الوجهين نفسه من نافذة الطباعة أو الطابعة. هذا الخيار يبدأ كل نسخة على ورقة جديدة، ويذكّرك باتجاه القلب.') + cSw(g + 'dual', 'الطباعة بنسختين') + (prefs.general.dual ? grid(cTxt(g + 'copy1', 'وسم النسخة الأولى') + cTxt(g + 'copy2', 'وسم النسخة الثانية')) : ''))
-      + sec('تخصيص حسب نوع المستند', `<table class="ui-dt"><thead><tr><th>المستند</th><th>المقاس</th><th>الصفحات</th><th>الإطار</th><th>النسختان</th></tr></thead><tbody>${Object.entries(DOC_TYPES).map(([k, n]) => { const o = (f, l, a) => `<td><select data-p="docTypes.${k}.${f}" aria-label="${n}: ${l}" title="${l}">${a.map(([v, t]) => `<option value="${v}"${prefs.docTypes[k][f] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></td>`; return `<tr><td><b>${n}</b></td>${o('size', 'المقاس', Object.entries(SIZES).map(([a, b]) => [a, b.n]))}${o('layout', 'الصفحات', [['', 'صفحات: العام'], ['multi', 'متعددة'], ['single', 'واحدة']])}${o('frame', 'الإطار', [['', 'إطار: العام'], ['modern', 'عصري'], ['classic', 'كلاسيكي']])}${o('dual', 'النسختان', [['', 'نسختان: العام'], ['on', 'نعم'], ['off', 'لا']])}</tr>`; }).join('')}</tbody></table>`, 'كل نوع مستند يفتح على مقاسه تلقائياً');
+      + sec('تخصيص حسب نوع المستند', `<table class="ui-dt"><thead><tr><th>المستند</th><th>المقاس</th><th>الصفحات</th><th>الإطار</th><th>النسختان</th></tr></thead><tbody>${types.map(k => [k, DOC_TYPES[k]]).map(([k, n]) => { const o = (f, l, a) => `<td><select data-p="docTypes.${k}.${f}" aria-label="${n}: ${l}" title="${l}">${a.map(([v, t]) => `<option value="${v}"${prefs.docTypes[k][f] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></td>`; return `<tr><td><b>${n}</b></td>${o('size', 'المقاس', tabs.flatMap(x => x[2]).map(a => [a, SIZES[a].n]))}${o('layout', 'الصفحات', [['', 'صفحات: العام'], ['multi', 'متعددة'], ['single', 'واحدة']])}${o('frame', 'الإطار', [['', 'إطار: العام'], ['modern', 'عصري'], ['classic', 'كلاسيكي']])}${o('dual', 'النسختان', [['', 'نسختان: العام'], ['on', 'نعم'], ['off', 'لا']])}</tr>`; }).join('')}</tbody></table>`, 'كل نوع مستند يفتح على مقاسه تلقائياً');
   }
   const draw = keep => {
     const y = set.scrollTop; ui.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === st.tab));
@@ -884,7 +899,7 @@ function mountSettings(target, opts) {
 
   const onInput = e => {
     const t = e.target, p = t.dataset.p;
-    if (t.dataset.size !== undefined && t.tagName === 'SELECT') { if (e.type === 'change') { st.size = t.value; st.doc = SAMPLE_FOR[st.size]; draw(); preview(1); } return; }
+    if (t.dataset.size !== undefined && t.tagName === 'SELECT') { if (e.type === 'change') { st.size = t.value; st.doc = sampleFor(st.size); draw(); preview(1); } return; }
     if (t.dataset.pv === 'doc') { if (e.type === 'change') { st.doc = t.value; if (st.tab === 'GN') st.size = (prefs.docTypes[docs[st.doc].type] || {}).size || st.size; preview(1); } return; }
     if (t.dataset.file) { if (e.type === 'change') readFile(t); return; }
     if (!p) return;
@@ -944,8 +959,8 @@ function mountSettings(target, opts) {
   ui.addEventListener('click', async e => {
     const b = e.target.closest('button'), had = tipEl; hideTip(); if (!e.target.closest('.ui-ex') && !(b && b.dataset.a === 'more')) $('.ui-ex').classList.remove('open'); if (!b) return; const d = b.dataset;
     if (d.tip) { e.preventDefault(); if (had && had.src === b) return; tipEl = D.createElement('div'); tipEl.src = b; tipEl.className = 'ui-tip'; tipEl.textContent = d.tip; ui.appendChild(tipEl); const r = b.getBoundingClientRect(), w = tipEl.offsetWidth; tipEl.style.top = Math.min(r.bottom + 6, W.innerHeight - tipEl.offsetHeight - 8) + 'px'; tipEl.style.left = clamp(r.right - w, [8, Math.max(8, W.innerWidth - w - 8)]) + 'px'; return; }
-    if (d.tab) { st.tab = d.tab; const t = TABS.find(x => x[0] === d.tab)[2]; if (t.length) { st.size = t[0]; st.doc = SAMPLE_FOR[st.size]; } draw(); b.scrollIntoView({ inline: 'nearest', block: 'nearest' }); return preview(1); }
-    if (d.size) { st.size = d.size; st.doc = SAMPLE_FOR[st.size]; draw(); return preview(1); }
+    if (d.tab) { st.tab = d.tab; const t = tabs.find(x => x[0] === d.tab)[2]; if (t.length) { st.size = t[0]; st.doc = sampleFor(st.size); } draw(); b.scrollIntoView({ inline: 'nearest', block: 'nearest' }); return preview(1); }
+    if (d.size) { st.size = d.size; st.doc = sampleFor(st.size); draw(); return preview(1); }
     if (d.zoom) { st.zoom = d.zoom; return fit(); }
     if (d.preset) { prefs = applyPreset(prefs, d.preset); draw(1); changed(); return; }
     if (d.up) return ui.querySelector(`[data-file="${d.up}"]`).click();
@@ -953,7 +968,7 @@ function mountSettings(target, opts) {
     if (d.a === 'more') return $('.ui-ex').classList.toggle('open');
     if (d.a) $('.ui-ex').classList.remove('open');
     if (d.a === 'save') {
-      try { if (opts.onSave) await opts.onSave({ prefs: normalize(prefs), org: { ...org } }); else W.localStorage.setItem(key, JSON.stringify({ prefs, org })); msg('تم الحفظ'); } catch (x) { msg('تعذّر الحفظ: ' + x.message, 'err'); }
+      try { let done; if (opts.onSave) done = await opts.onSave({ prefs: normalize(prefs), org: { ...org } }); else W.localStorage.setItem(key, JSON.stringify({ prefs, org })); msg(typeof done === 'string' ? done : 'تم الحفظ'); } catch (x) { msg('تعذّر الحفظ: ' + x.message, 'err'); }
     }
     if (d.a === 'test') { b.disabled = true; try { await print({ org, doc: docs[st.doc], prefs, size: st.size, target: st.target, test: true }); } catch (x) { msg('تعذّرت الطباعة: ' + x.message, 'err'); } b.disabled = false; }
     if (d.a === 'fontfile') return ui.querySelector('[data-file=font]').click();
@@ -970,8 +985,8 @@ function mountSettings(target, opts) {
   });
   const ro = new ResizeObserver(() => { if (st.zoom === 'fit') fit(); }); ro.observe(stage);
   draw(); s.ready.then(() => preview(1)); Promise.all(prefs.fonts.filter(x => x.src === 'file').map(x => fileFont(x.name)));
-  return { get: () => ({ prefs: normalize(prefs), org: { ...org } }), set: v => { if (v.prefs) prefs = normalize(v.prefs); if (v.org) org = { ...org, ...v.org }; draw(1); preview(); }, theme: t => { ui.dataset.theme = t; }, destroy: () => { ro.disconnect(); s.box.textContent = ''; } };
+  return { get: () => ({ prefs: normalize(prefs), org: { ...org } }), set: v => { if (v.prefs) prefs = normalize(v.prefs); if (v.org) org = { ...org, ...v.org }; draw(1); preview(); }, theme: t => { ui.dataset.theme = t; }, action: a => { const b = $(`.ui-foot [data-a="${a}"]`); if (b) b.click(); }, message: msg, destroy: () => { ro.disconnect(); s.box.textContent = ''; } };
 }
 
-return { VERSION, SIZES, DOC_TYPES, PRESETS, defaults, normalize, exportPrefs, importPrefs, applyPreset, render, build, print, addFont, removeFont, mountSettings, samples, sampleOrg, qrSvg, qrMatrix, code128Svg, duration, setCssUrl: u => { cssUrl = u; } };
+return { VERSION, SIZES, DOC_TYPES, PRESETS, defaults, normalize, compactPrefs, exportPrefs, importPrefs, applyPreset, render, build, print, addFont, removeFont, fontData: async n => await fileFont(n) ? { 400: files[n][400], 700: files[n][700] } : null, mountSettings, samples, sampleOrg, qrSvg, qrMatrix, code128Svg, duration, setCssUrl: u => { cssUrl = u; } };
 });
