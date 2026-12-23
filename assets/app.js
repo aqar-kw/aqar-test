@@ -3736,13 +3736,15 @@ function statement() {
   ${Object.keys(cats).length ? `<h2 style="margin-top:16px">المصروفات حسب البند</h2>${Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<div class="rowbar"><span>${esc(k)}</span><div class="track"><span style="width:${v / cm * 100}%"></span></div><span class="mute n">${kd(v)}</span></div>`).join('')}` : ''}<br>
   ${tableBox(['التاريخ', 'السند', 'البيان', 'الطرف', 'وارد', 'منصرف', 'الرصيد'], `<tr><td></td><td></td><td>رصيد أول المدة</td><td></td><td></td><td></td><td class="n">${kd(open)}</td></tr>${body}`, `<tfoot><tr><td></td><td></td><td>الإجمالي</td><td></td><td class="n">${kd(inT)}</td><td class="n">${kd(outT)}</td><td class="n">${kd(bal)}</td></tr></tfoot>`)}<p class="tafq-l">الرصيد: ${bal < 0 ? 'سالب ' : ''}${esc(tafq(bal))}</p></div>`;
 }
-let sTab = 'props';
+let sTab = '';  // فارغ = أول تبويب
 function vSettings() {
   const counts = COLS.map(c => L(c).length);
   const ps = L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   // الإعدادات بتبويبات في الشريط الداكن (كصفحة العقار)، وزر كل قسم في الشريط السفلي
-  const T = [['props', 'العقارات وExcel'], ...(isOwner() ? [['office', 'الشركة والشعار'], ['letters', 'حروف الأرقام'], ['print', 'الطباعة']] : []), ...(isOwner() && !AU.sup ? [['users', 'المستخدمون']] : []), ...(CLOUD && isOwner() && AU.org && !AU.sup ? [['support', 'إذن الدعم الفني']] : []), ['backup', 'النسخ الاحتياطي'], ...(isOwner() ? [['arch', 'المؤرشفات']] : []), ['about', 'عن الموقع']];
-  if (!T.some(t => t[0] === sTab)) sTab = 'props';
+  // الترتيب حسب الاستخدام (0.21.1)
+  const own = isOwner();
+  const T = [...(own ? [['office', 'الشركة والشعار']] : []), ['props', 'العقارات'], ...(own && !AU.sup ? [['users', 'المستخدمون']] : []), ...(CLOUD && own && AU.org && !AU.sup ? [['support', 'إذن الدعم الفني']] : []), ...(own ? [['print', 'الطباعة'], ['letters', 'حروف الأرقام']] : []), ['backup', 'النسخ الاحتياطي'], ...(own ? [['arch', 'المؤرشفات']] : []), ['about', 'عن الموقع']];
+  if (!T.some(t => t[0] === sTab)) sTab = T[0][0];
   const tf = h => String(h).replace(/<div class="bar"><h2/g, '<div class="bar to-foot"><h2');
   const sec = {
     arch: () => archSection(),
@@ -4046,7 +4048,7 @@ function impSave() {
     S.leases[id] = mgClean({ id, unitId: u, tenantId: t, ...d.l, no: d.l.no || leaseNo(), created: stamp() }); });
   C = null; persist(); IMP = null;
   toast('تم الاستيراد: ' + [np && np + ' عقار', nu && nu + ' وحدة', nt && nt + ' مستأجر', nl && nl + ' عقد'].filter(Boolean).join('، '));
-  go('settings');
+  sTab = 'props'; go('settings');
 }
 /* دليل الاستخدام (مثل نظام الصرف): أقسام قابلة للطي وأسئلة شائعة، مع بحث */
 const GUIDE = [

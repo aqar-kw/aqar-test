@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.21.0 · **Last updated:** 2026-12-23
+> **Covers version:** 0.21.1 · **Last updated:** 2026-12-23
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -62,7 +62,7 @@ A web system for managing rental property. It runs in the browser and can be ins
 | **Receipts and expenses** | All transactions, with filters and totals |
 | **Maintenance** | Requests, their status, cost and who pays |
 | **Statements** | Tenant, unit or property statement for any period |
-| **Settings** | Properties and Excel files, company name and logo, number prefixes, printing, users, support access, backup |
+| **Settings** | Company name and logo, properties (and Excel files), users, support access, printing, number prefixes, backup |
 | **First-run setup** | Shown to the manager on first login: company name, logo, document number prefixes, then next steps. Can be skipped and reopened from Settings |
 | **My account** | Login details, devices, login history |
 | **Guide and AI assistant** | Built-in help, and an assistant that answers how-to questions |
