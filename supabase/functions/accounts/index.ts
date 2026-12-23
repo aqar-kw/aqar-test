@@ -55,7 +55,8 @@ Deno.serve(async (req) => {
   // المستدعي (إن وُجد) من رمز الدخول
   const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
   let caller: { id: string; sa: boolean } | null = null;
-  if (tok) {
+  // الدخول والحالة لا يحتاجان المستدعي، ورمزهما هو المفتاح العام
+  if (tok && b.action !== 'login' && b.action !== 'status') {
     const { data } = await admin.auth.getUser(tok);
     if (data?.user) {
       const { data: pr } = await admin.from('profiles').select('is_super_admin').eq('id', data.user.id).maybeSingle();
@@ -100,15 +101,15 @@ Deno.serve(async (req) => {
       return (await q).count ?? 0;
     };
     const pair: Record<string, string> = device ? { ident, device } : ip ? { ident, ip } : { ident };
-    return (await fails(pair)) >= m.idFails || (await fails({ ident })) >= m.idFails * 5 || (!!ip && (await fails({ ip })) >= m.ipFails);
+    const [byPair, byIdent, byIp] = await Promise.all([fails(pair), fails({ ident }), ip ? fails({ ip }) : 0]);
+    return byPair >= m.idFails || byIdent >= m.idFails * 5 || (!!ip && byIp >= m.ipFails);
   }
 
   try {
     const act = String(b.action || '');
-    if (act === 'status') { const m = await modeName(); return json({ ready: (await saCount()) > 0, mode: m, idle: MODES[m].idle, strong: MODES[m].strongPw }); }
+    if (act === 'status') { const [m, sa] = await Promise.all([modeName(), saCount()]); return json({ ready: sa > 0, mode: m, idle: MODES[m].idle, strong: MODES[m].strongPw }); }
 
     if (act === 'login') {
-      const m = MODES[await modeName()];
       const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim().slice(0, 64) || null;
       const ua = String(req.headers.get('user-agent') || '').slice(0, 300);
       const device = String(b.device || '').replace(/[^\w-]/g, '').slice(0, 64) || null;
@@ -116,23 +117,26 @@ Deno.serve(async (req) => {
       const ident = byEmail ? String(b.email).trim().toLowerCase().slice(0, 200) : normPhone(b.phone);
       const pw = String(b.password ?? '');
       if (!ident || !pw || pw.length > 200) return fail(GENERIC, 401);
-      if (await lockedOut(m, ident, ip, device))
-        return json({ error: 'محاولات خاطئة كثيرة. حاول بعد ' + m.win + ' دقيقة', locked: true, minutes: m.win }, 429);
-      // إيجاد بريد الدخول الحقيقي للحساب من الجوال أو البريد
+      // الطلبات المستقلة معاً لا متتابعة. القفل يُفحص دائماً قبل تجربة كلمة السر
       const q = admin.from('profiles').select('id');
-      const { data: pr } = await (byEmail ? q.ilike('email', ident.replace(/[%_\\]/g, '\\$&')) : q.eq('phone', ident)).limit(1).maybeSingle();
-      let authEmail: string | null = null;
-      if (pr?.id) { const { data: u } = await admin.auth.admin.getUserById(pr.id); authEmail = u?.user?.email ?? null; }
+      const [mode, { data: pr }] = await Promise.all([modeName(),
+        (byEmail ? q.ilike('email', ident.replace(/[%_\\]/g, '\\$&')) : q.eq('phone', ident)).limit(1).maybeSingle()]);
+      const m = MODES[mode];
+      const okLogins = async (dev: string | null) => {
+        if (!pr?.id || !device) return 0;
+        const c = admin.from('login_attempts').select('id', { count: 'exact', head: true }).eq('user_id', pr.id).eq('ok', true);
+        return (await (dev ? c.eq('device', dev) : c)).count ?? 0;
+      };
+      // بريد الدخول الحقيقي للحساب، وهل سبق الدخول من هذا الجهاز
+      const [locked, authEmail, seen, any] = await Promise.all([lockedOut(m, ident, ip, device),
+        pr?.id ? admin.auth.admin.getUserById(pr.id).then(({ data: u }) => u?.user?.email ?? null) : null,
+        okLogins(device), okLogins(null)]);
+      if (locked) return json({ error: 'محاولات خاطئة كثيرة. حاول بعد ' + m.win + ' دقيقة', locked: true, minutes: m.win }, 429);
       const anon = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
       const { data: sg, error: se } = await anon.auth.signInWithPassword({ email: authEmail || ('x' + crypto.randomUUID() + '@none.invalid'), password: pw });
       const ok = !!(authEmail && sg?.session && !se);
       const uid = ok ? sg.user!.id : (pr?.id ?? null);
-      let newDevice = false;
-      if (ok && device) {
-        const { count: seen } = await admin.from('login_attempts').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('ok', true).eq('device', device);
-        const { count: any } = await admin.from('login_attempts').select('id', { count: 'exact', head: true }).eq('user_id', uid).eq('ok', true);
-        newDevice = !seen && (any ?? 0) > 0;
-      }
+      const newDevice = ok && !!device && !seen && any > 0;
       await admin.from('login_attempts').insert({ ident, ip, ok, ua, device, user_id: uid });
       // S13: المحاولات الأقدم من 90 يوماً تُحذف (مرة كل نحو خمسين دخولاً)
       if (Math.random() < 0.02) await admin.from('login_attempts').delete().lt('at', new Date(Date.now() - 90 * 864e5).toISOString());
