@@ -77,6 +77,10 @@ select public.transfer_create(:'o1','p1',:'bal',(clock_timestamp()+interval '1 s
 reset role; insert into public.records(org_id,col,id,data) values (:'o2','props','q','{"id":"q","name":"عمارة النقل"}'); set role authenticated;
 select pg_temp.asu(:'B');
 select pg_temp.err(format('select public.transfer_accept(%L,%L,%L)',:'o2',:'c1','')) = 'xfer: name exists';
+\echo === عملتان مختلفتان (021)
+select public.set_org_print(:'o2', '{"loc":{"c":"EG","cur":"EGP","sy":"ar"}}');
+select pg_temp.err(format('select public.transfer_accept(%L,%L,%L)',:'o2',:'c1','x')) = 'xfer: currency' and pg_temp.err(format('select public.transfer_preview(%L,%L)',:'o2',:'c1')) = 'xfer: currency';
+select public.set_org_print(:'o2', '{"loc":{"c":"KW","cur":"KWD","sy":"code"}}');
 select public.transfer_accept(:'o2',:'c1','عمارة منقولة')->>'prop' as np \gset
 select count(*) = 1 from public.records where org_id=:'o2' and col='props' and id=:'np' and data->>'name'='عمارة منقولة' and data->'got'->>'from'='مكتب أ' and data->'got'->>'files'='1' and data->'hist'->0->>'to'='2026-12-01';
 select count(*) = 4 from public.records where org_id=:'o2' and col='units' and prop_id=:'np';

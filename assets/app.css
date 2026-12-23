@@ -1248,3 +1248,10 @@ body.r-login .main{max-width:none;min-height:calc(100vh - var(--top-h) - 24px);m
   .lg-forgot{margin-top:6px}
 }
 html:has(body.r-login){scrollbar-gutter:auto}
+/* 0.22.0 الدولة والعملة: معاينة المبلغ بالعملة المختارة */
+.loc-p{flex-direction:column;align-items:flex-start;gap:6px;margin-top:12px;font-size:var(--fs-label)}
+.su .loc-p{margin-top:0}
+.su-paper.loc-p b{flex:none;font-size:inherit}
+.su-paper.loc-p .loc-amt{font-size:var(--fs-h2)}
+.su-paper.loc-p>span{white-space:normal;font-weight:600}
+.loc-g select{width:100%;min-width:0}
