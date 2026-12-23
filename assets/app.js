@@ -1383,7 +1383,7 @@ async function cloudBoot() {
     if (qs.has('code') || oErr) history.replaceState(null, '', location.pathname + location.hash);
     if (oErr && !(data && data.session)) AU.err = /signup|not allowed|disabled/i.test(oErr) ? 'هذا البريد غير مسجّل في النظام. ادخل بالجوال أولاً، ثم أضف بريدك من صفحة «الأمان»' : 'تعذّر الدخول بحساب Google';
     // الخروج عند الخمول يشمل إغلاق المتصفح وفتحه بعد مدة
-    if (data && data.session) { try { const s0 = await acctFn('status'); setSec(s0); } catch (x) {} if (SEC.idle && lastAct() && Date.now() - lastAct() > SEC.idle * 60e3) { const wu = data.session.user.id; await SB.auth.signOut(); locWipe(wu); data.session = null; AU.err = 'خرجت تلقائياً بعد مدة بلا نشاط، لحماية حسابك'; } }
+    if (data && data.session) { if (!cachedSec()) { try { const s0 = await acctFn('status'); setSec(s0); } catch (x) {} } if (SEC.idle && lastAct() && Date.now() - lastAct() > SEC.idle * 60e3) { const wu = data.session.user.id; await SB.auth.signOut(); locWipe(wu); data.session = null; AU.err = 'خرجت تلقائياً بعد مدة بلا نشاط، لحماية حسابك'; } }
     // «تذكرني» غير مختار: الجلسة تنتهي بإغلاق المتصفح
     if (data && data.session && !remOn()) { let live = false; try { live = sessionStorage.getItem(REMK()) === '1'; } catch (x) {} if (!live) { const wu = data.session.user.id; await SB.auth.signOut(); locWipe(wu); data.session = null; } }
     if (data && data.session) { await afterLogin(data.session.user); return; }
@@ -1533,7 +1533,9 @@ const emailOk = e => /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i.test(String(e 
 const realEmail = e => e && !/@phone\.aqar\.app$/i.test(e) ? e : '';
 // وضع الأمان كما يرسله الخادم
 let SEC = { mode: 'dev', idle: 0, strong: false };
-const setSec = s => { if (s && s.mode) SEC = { mode: s.mode, idle: +s.idle || 0, strong: !!s.strong }; };
+const setSec = s => { if (s && s.mode) { SEC = { mode: s.mode, idle: +s.idle || 0, strong: !!s.strong }; try { localStorage.setItem(LS0 + '-sec', JSON.stringify(SEC)); } catch (e) {} } };
+// 0.14.8: آخر إعدادات أمان محفوظة، حتى لا ينتظر الفتح رد خدمة الحسابات (ثانية إلى 6 ثوانٍ)
+function cachedSec() { try { const s = JSON.parse(localStorage.getItem(LS0 + '-sec') || 'null'); if (s && s.mode) { setSec(s); return true; } } catch (e) {} return false; }
 const COMMON_PW = ['12345678', '123456789', '1234567890', '87654321', '11111111', '00000000', '12341234', '11223344', 'password', 'password1', 'password123', 'qwerty123', 'qwertyuiop', 'abc12345', 'abcd1234', 'aa123456', 'a1234567', 'kuwait123', 'kuwait1234', 'q1w2e3r4', '1q2w3e4r', 'admin123', 'pass1234', 'asdf1234', 'zxcv1234'];
 function pwProblem(pw) {
   const s = String(pw || '');
@@ -1702,7 +1704,7 @@ const G_LOGO = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="tru
 function vAuth() {
   const s = AU.step, err = `<div class="err" id="aerr" role="alert">${esc(AU.err)}</div>`, brand = esc(CFG.brandName || '');
   const wrap = h => loginSplit(h);
-  if (s === 'loading') return '';
+  if (s === 'loading') return '<p class="boot-wait" role="status">جارٍ فتح النظام…</p>';
   if (s === 'boot') return wrap(`<h1>تجهيز النظام لأول مرة</h1><p class="mute">هذا الحساب يكون حساب صاحب النظام، ومنه تفتح حسابات العملاء وتتابعها. هذه الشاشة تظهر مرة واحدة فقط، وبعدها يدخل الجميع بالجوال وكلمة السر.</p>
     <form class="form flat" id="bootForm" novalidate><label for="b_name">اسمك<input id="b_name" autocomplete="name" required></label>${phoneField('b_phone')}
     ${pwField('b_pass', 'كلمة السر (8 أحرف على الأقل)', 'new-password')}${pwField('b_pass2', 'تأكيد كلمة السر', 'new-password')}

@@ -405,6 +405,7 @@ tr.voided td .st{text-decoration:none}
 #toast{position:fixed;bottom:calc(var(--foot-h) + 14px);left:50%;transform:translateX(-50%);background:#1B2733;color:#fff;padding:10px 18px;border-radius:8px;z-index:60;display:none;font-weight:600}
 
 /* ---------- الدخول بالجوال وكلمة السر (0.6.0) ---------- */
+.boot-wait{margin:30vh auto 0;text-align:center;font-weight:700;font-size:var(--fs-h2)}
 .auth{margin:24px auto}
 .auth h1{margin:0 0 6px}
 .form.flat{padding:0;margin-top:14px}
