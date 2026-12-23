@@ -1,5 +1,5 @@
 /*
- * print-engine.css: محرك الطباعة المعياري (الإصدار 1.4.0)
+ * print-engine.css: محرك الطباعة المعياري (الإصدار 1.5.0)
  * يعمل مع print-engine.js وحده، ولا يعتمد على أي ملف آخر في النظام.
  * كل القواعد تعمل داخل Shadow DOM، فلا تؤثر على تصميم النظام ولا يؤثر تصميمه عليها.
  * الأقسام: 1) الصفحة  2) الرأس  3) المحتوى  4) التذييل  5) الحراري  6) الملصق والظرف  7) الطباعة  8) صفحة الإعدادات
@@ -139,6 +139,7 @@
 .print-page.th{height:auto;min-height:var(--minh);display:flex;flex-direction:column;gap:var(--gap);padding:2mm var(--mx) 10mm;color:#000;background:#fff;overflow:visible}
 .th *{color:#000!important;border-color:#000!important;opacity:1!important;box-shadow:none!important;text-shadow:none!important}
 .th .c{text-align:center}
+.th .pe-thh{display:flex;flex-direction:column;gap:var(--gap)}
 .th .pe-logo{margin:0 auto}
 .th .pe-org{align-items:center;text-align:center;font-size:.92em}
 .th .pe-regs{justify-content:center}
@@ -233,6 +234,17 @@
 .ui-stage{flex:1;min-height:0;overflow:auto;padding:12px;direction:ltr}
 .ui-stage .wrap{margin:0 auto 12px;position:relative;box-shadow:0 1px 6px rgba(0,0,0,.35);background:#fff}
 .ui-stage .wrap>.print-page{transform-origin:0 0;position:absolute;top:0;left:0}
+.ui-stage [data-h]{cursor:grab}
+/* ترتيب الرأس: حدود النطاق متقطعة، والعنصر المختار في مربع ذهبي يُسحب */
+.ui-stage.ed :is(.pe-head,.pe-thh,.pe-codes){outline:1px dashed #1B2733}
+.ui-stage.ed [data-h]{outline:1px dashed #8F5E06}
+.ui-box{position:absolute;z-index:4;border:2px solid #B8932A;background:rgba(212,175,55,.16);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.ui-box.on{cursor:grabbing;background:rgba(212,175,55,.28)}
+.ui-hd{display:flex;gap:6px;margin-bottom:8px}
+.ui-hd:last-child{margin-bottom:0}
+.ui-hd select{flex:1;min-width:0;height:40px;border:1px solid var(--line);background:var(--card);border-radius:6px;padding:0 8px;text-align:right}
+.ui-hd .ar{width:48px;padding:0}
+.ui-hd .ar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .ui-foot{grid-column:1/-1;display:flex;gap:8px;align-items:center;padding:8px 10px;background:var(--card);border-top:1px solid var(--line);position:relative}
 .ui-msg{font-weight:700;color:var(--ok);display:flex;gap:6px;align-items:center;margin-inline-start:auto;min-width:0}
 .ui-msg.dirty{color:var(--warn)}.ui-msg.err{color:var(--late)}

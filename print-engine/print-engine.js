@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -58,6 +58,8 @@ const fontName = n => typeof n === 'string' && /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{
 const DOC_TYPES = { lease: 'العقود', statement: 'الكشوف والتقارير', receipt: 'سندات القبض', payment: 'سندات الصرف', booking: 'الحجوزات', table: 'طباعة الجداول', invoice: 'الفواتير', order: 'طلبات المطاعم والمتاجر', request: 'طلبات الصرف', label: 'ملصقات الباركود', envelope: 'الأظرف' };
 const REF_PREFIX = { lease: 'LS', statement: 'ST', receipt: 'RC', payment: 'PV', booking: 'BK', table: 'TB', invoice: 'INV', order: 'OR', request: 'RQ', label: 'LB', envelope: 'EN' };
 const SHOW = { logo: 'الشعار', name: 'اسم الشركة', sub: 'الوصف', reg: 'السجل التجاري', tax: 'الرقم الضريبي', barcode: 'الباركود Code 128', qr: 'رمز QR', code: 'كود التحقق', pages: 'ترقيم الصفحات', datetime: 'التاريخ والوقت', footer: 'التذييل', frame: 'الإطار (كلاسيكي)', initials: 'التأشير المصغّر', count: 'عدّاد إعادة الطباعة', stamp: 'الختم والتوقيع الرقمي' };
+/* عناصر الرأس التي تُحرَّك بالسحب: المفتاح ← الاسم، مكانها في الصفحة، ومفتاح إظهارها */
+const HEAD = { title: ['العنوان', '.pe-title'], no: ['الرقم والتاريخ', '.pe-no'], logo: ['الشعار', '.pe-logo', 'logo'], org: ['الاسم والبيانات', '.pe-org', 'name'], barcode: ['الباركود', '.pe-bc', 'barcode'], qr: ['رمز QR', '.pe-qr', 'qr'], code: ['كود التحقق', '.pe-code', 'code'] };
 const sizeDefaults = k => {
   const z = SIZES[k], th = !!z.th, small = z.lb;
   return {
@@ -65,6 +67,7 @@ const sizeDefaults = k => {
     headSize: th ? (k === 'T58' ? 12 : 14) : small ? 12 : 16, headWeight: 700,
     bodySize: th ? (k === 'T58' ? 9 : 10) : small ? 9 : 14, bodyWeight: 400,
     footSize: 9, footOneLine: !!z.land, reverse: false,
+    pos: {}, // إزاحة عناصر الرأس عن مكانها الأصلي بالمم: { title: [يمين+، أسفل+] }
     show: Object.fromEntries(Object.keys(SHOW).map(s => [s, s === 'frame' ? false : th || small || z.env ? !['initials', 'pages'].includes(s) : true]))
   };
 };
@@ -114,6 +117,7 @@ function normalize(p) {
     const s = p.sizes && p.sizes[k];
     take(d.sizes[k], p.general && { headFont: p.general.headFont, bodyFont: p.general.bodyFont, footFont: p.general.footFont }); // ملفات 1.0.0: خط واحد لكل المقاسات
     take(d.sizes[k], s, SIZES[k].lim); take(d.sizes[k].show, s && s.show);
+    for (const h of Object.keys(HEAD)) { const v = s && s.pos && s.pos[h]; if (Array.isArray(v) && v.length === 2 && v.every(n => typeof n === 'number' && isFinite(n)) && (v[0] || v[1])) d.sizes[k].pos[h] = v.map(n => clamp(Math.round(n * 10) / 10, [-450, 450])); }
   }
   for (const k of Object.keys(d.docTypes)) {
     const s = p.docTypes && p.docTypes[k], t = d.docTypes[k]; if (!s) continue;
@@ -464,6 +468,35 @@ function autofit(node, fits, minPt, step) {
 }
 const inside = (a, b) => a.width <= b.width + .5 && a.height <= b.height + .5;
 const contentRect = n => { const r = D.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
+const headRect = n => n.matches('.pe-org') ? contentRect(n) : n.getBoundingClientRect();
+/* يطبق إزاحات المستخدم بعد ضبط المقاسات. الإزاحة عن المكان الأصلي، وتُقصر على حدود النطاق، فلا يخرج عنصر من الرأس مهما طال نصه */
+function moveHead(c, pg, zones) {
+  const k = pg.getBoundingClientRect().width / c.z.w, all = [], up = n => Math.ceil(n * 10 - .01) / 10, dn = n => Math.floor(n * 10 + .01) / 10;
+  for (const zone of zones.filter(Boolean)) {
+    const b = zone.getBoundingClientRect(), its = []; let any = false;
+    for (const [key, [name, q]] of Object.entries(HEAD)) {
+      const n = zone.querySelector(q); if (!n) continue;
+      const a = headRect(n), lim = [Math.min(0, up((b.left - a.left) / k)), Math.max(0, dn((b.right - a.right) / k)), Math.min(0, up((b.top - a.top) / k)), Math.max(0, dn((b.bottom - a.bottom) / k))];
+      const v = c.s.pos[key] || [0, 0], x = clamp(v[0], lim), y = clamp(v[1], lim.slice(2)), on = !!(x || y);
+      n.dataset.h = key; n.dataset.lim = lim.join(); n.dataset.x = x; n.dataset.y = y;
+      if (on) { n.style.transform = `translate(${x}mm,${y}mm)`; any = true; }
+      its.push({ n, name, key, on });
+    }
+    if (!any) continue;
+    // الحراري: ما فرغ أعلى النطاق وأسفله لا يُطبع ورقاً أبيض
+    if (c.z.th) {
+      const rs = its.map(i => headRect(i.n)).concat([...zone.querySelectorAll('.pe-band')].map(n => n.getBoundingClientRect()));
+      zone.style.marginTop = -Math.max(0, Math.min(...rs.map(r => r.top)) - b.top) + 'px'; zone.style.marginBottom = -Math.max(0, b.bottom - Math.max(...rs.map(r => r.bottom))) + 'px';
+    }
+    all.push(...its);
+  }
+  all.forEach((a, i) => all.slice(i + 1).forEach(b => {
+    if (!a.on && !b.on) return;
+    // بياض QR جزء منه: بدونه لا تقرؤه الكاميرا
+    const g = [a, b].some(e => e.key === 'qr') && !c.z.th ? 1.5 : -.5, p = headRect(a.n), q = headRect(b.n);
+    if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > -g * k && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > -g * k) c.warn('head', `«${a.name}» و«${b.name}» متداخلان أو متلاصقان، حرّك أحدهما`);
+  }));
+}
 function buildShell(c, host, copy, body) {
   const pg = el(`<div class="${pageCls(c)}" style="${esc(pageStyle(c, body))}">${headHtml(c)}<div class="pe-body"><div class="pe-flow"></div></div>${footHtml(c, copy)}${c.wm ? `<div class="pe-wm"><span>${text(c, c.wm)}</span></div>` : ''}</div>`);
   host.appendChild(pg);
@@ -492,6 +525,7 @@ function buildShell(c, host, copy, body) {
     else if (f.pt < 6) c.warn('foot', `نص التذييل طويل، وصُغّر خطه إلى ${f.pt} نقطة`);
   }
   const wm = q('.pe-wm span'); if (wm) autofit(wm, () => wm.offsetWidth <= page.width * .85, 14, 2);
+  moveHead(c, pg, [q('.pe-head')]);
   return pg;
 }
 function paginate(c, host, shell, atoms, opt) {
@@ -592,9 +626,10 @@ function thermalBlock(c, b) {
 }
 function layoutThermal(c, host, copy) {
   const bl = c.doc.blocks || [], tot = b => b.type === 'totals' || b.type === 'amount', join = a => a.filter(Boolean).join('');
+  const top = [logoHtml(c), orgHtml(c), join([c.wm && `<div class="pe-band">${text(c, c.wm)}</div>`, `<div class="pe-mid">${titleHtml(c)}</div>`])];
+  if (c.s.reverse) top.reverse();
   const sec = [
-    logoHtml(c), orgHtml(c),
-    join([c.wm && `<div class="pe-band">${text(c, c.wm)}</div>`, `<div class="pe-mid">${titleHtml(c)}</div>`]),
+    `<div class="pe-thh">${join(top)}</div>`,
     '<hr>', `<div class="pe-flow">${bl.filter(b => !tot(b) && b.type !== 'signatures').map(b => thermalBlock(c, b)).join('')}</div>`,
     `<div class="pe-flow">${bl.filter(tot).map(b => b.type === 'amount' ? amountHtml(c, b) : totalsHtml(c, b)).join('')}</div>`,
     bl.filter(b => b.type === 'signatures').map(b => thermalBlock(c, b)).join(''),
@@ -610,6 +645,7 @@ function layoutThermal(c, host, copy) {
   const pg = el(`<div class="${pageCls(c)} th" style="${esc(pageStyle(c))}">${sec.join('')}</div>`);
   host.appendChild(pg);
   const w = pg.clientWidth; if ([...pg.querySelectorAll('*')].some(n => n.scrollWidth > n.clientWidth + 2 && n.clientWidth && getComputedStyle(n).display !== 'inline')) c.warn('overflow', 'بعض المحتوى أعرض من الرول، صغّر خط المتن');
+  moveHead(c, pg, [...pg.querySelectorAll('.pe-thh,.pe-codes')]);
   // الطول الفعلي بالمم، ويُثبَّت على الصفحة وعلى @page
   c.hMm = Math.max(c.hMm || 0, Math.ceil(pg.getBoundingClientRect().height / (w / c.z.w) + .5)); pg.remove();
   return [pg];
@@ -822,7 +858,7 @@ function mountSettings(target, opts) {
   const types = Object.keys(DOC_TYPES).filter(k => !opts.types || opts.types.includes(k)), docs = Object.fromEntries(Object.entries({ ...samples(), ...(opts.samples || {}) }).filter(([k, d]) => types.includes(d.type || k)));
   const tabs = TABS.map(([k, n, z]) => [k, n, z.filter(x => !(SIZES[x].lb && !types.includes('label') || SIZES[x].env && !types.includes('envelope')))]);
   const sampleFor = z => docs[SAMPLE_FOR[z]] ? SAMPLE_FOR[z] : docs.receipt && SIZES[z].th ? 'receipt' : Object.keys(docs)[0];
-  const st = { tab: 'A4', size: 'A4', doc: sampleFor('A4'), zoom: 'fit', target: 'paper', last: null };
+  const st = { tab: 'A4', size: 'A4', doc: sampleFor('A4'), zoom: 'fit', target: 'paper', last: null, sel: '', pg: 0, late: false };
   s.box.style.height = '100%';
   s.box.innerHTML = `<div class="pe-ui${opts.noFoot ? ' nofoot' : ''}" data-theme="${opts.theme === 'dark' ? 'dark' : 'light'}"><div class="ui-tabs" role="tablist">${tabs.map(([k, n]) => `<button type="button" role="tab" data-tab="${k}">${n}</button>`).join('')}</div>
 <div class="ui-set"></div>
@@ -846,7 +882,11 @@ function mountSettings(target, opts) {
     const tab = tabs.find(t => t[0] === st.tab), k = st.size, z = SIZES[k], b = `sizes.${k}.`, L = z.lim, paged = isPaged(k), f = FN.concat(prefs.fonts.map(x => x.name)).map(x => [x, x]);
     const seg = tab[2].length > 4 ? `<div class="ui-seg"><div class="ui-c" style="width:100%"><select data-size aria-label="المقاس">${tab[2].map(x => `<option value="${x}"${x === k ? ' selected' : ''}>${SIZES[x].n}</option>`).join('')}</select></div></div>` : tab[2].length > 1 ? `<div class="ui-seg">${tab[2].map(x => `<button type="button" class="pe-btn" data-size="${x}" aria-pressed="${x === k}">${SIZES[x].n.replace(' مم', '')}</button>`).join('')}</div>` : '';
     const keys = Object.keys(SHOW).filter(x => paged || (z.th ? !['pages', 'frame', 'initials'].includes(x) : z.lb ? ['name', 'barcode', 'qr'].includes(x) : ['logo', 'name', 'sub', 'reg', 'tax', 'barcode', 'frame'].includes(x) && x !== 'frame'));
+    const h = HEAD[st.sel], hw = h && (!h[2] || prefs.sizes[k].show[h[2]]), hs = { title: () => cRng(b + 'headSize', 'حجم العنوان', RANGES.headSize, 1, 'pt') + cSel(b + 'headFont', 'خط العناوين', f), logo: () => cRng(b + 'logo', ...DIMS.logo.slice(0, 1), L.logo, .5, 'مم'), barcode: () => cRng(b + 'bcW', DIMS.bcW[0], L.bcW, 1, 'مم') + cRng(b + 'bcH', DIMS.bcH[0], L.bcH, .5, 'مم'), qr: () => cRng(b + 'qr', DIMS.qr[0], L.qr, .5, 'مم') }[st.sel];
     return seg
+      + (paged || z.th ? sec('ترتيب رأس الصفحة', `<div class="ui-hd"><select data-hsel aria-label="عنصر الرأس"><option value="">اختر عنصراً لتحريكه</option>${Object.entries(HEAD).filter(([, a]) => !a[2] || prefs.sizes[k].show[a[2]]).map(([x, a]) => `<option value="${x}"${x === st.sel ? ' selected' : ''}>${a[0]}</option>`).join('')}</select><button type="button" class="pe-btn" data-a="posall" title="يرجع كل عناصر رأس هذا المقاس إلى مكانها الأصلي">إرجاع الكل</button></div>`
+        + (hw ? `<div class="ui-hd">${[['1,0', 'يمين', 'M9 5l7 7-7 7'], ['0,-1', 'أعلى', 'M5 15l7-7 7 7'], ['0,1', 'أسفل', 'M5 9l7 7 7-7'], ['-1,0', 'يسار', 'M15 5l-7 7 7 7']].map(([v, n, d]) => `<button type="button" class="pe-btn ar" data-mv="${v}" title="${n} 1 مم" aria-label="تحريك إلى ${n}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></button>`).join('')}<button type="button" class="pe-btn w70" data-a="posone" title="يرجع هذا العنصر إلى مكانه الأصلي">إرجاع</button></div>${hs || paged ? grid((hs ? hs() : '') + (paged ? cRng(b + 'hd', DIMS.hd[0], L.hd, .5, 'مم') : '')) : ''}` : ''),
+      z.th ? 'اختر العنصر من القائمة أو اضغط عليه في المعاينة فيظهر حوله مربع، ثم اسحبه. الشعار والاسم والعنوان تتحرك في أعلى الإيصال، والباركود وQR في أسفله. المواضع لهذا المقاس وحده.' : 'اختر العنصر من القائمة أو اضغط عليه في المعاينة فيظهر حوله مربع، ثم اسحبه داخل الرأس. المواضع لهذا المقاس وحده، وتكبير «ارتفاع الرأس» يوسّع المكان.') : '')
       + (z.th ? sec('اتجاه الطباعة', cSel(b + 'reverse', 'ترتيب الإيصال', [['false', 'عادي (من الأعلى للأسفل)'], ['true', 'مقلوب (من الأسفل للأعلى)']], 'المقلوب يبدأ بعبارة الشكر والرموز وينتهي بالشعار. ومسافة القص 10 مم تبقى في نهاية الورقة.')) : '')
       + sec('الخطوط', grid(cSel(b + 'headFont', 'خط العناوين', f) + cSel(b + 'bodyFont', 'خط المتن', f)
         + cRng(b + 'headSize', 'حجم العنوان', RANGES.headSize, 1, 'pt') + cRng(b + 'bodySize', 'حجم المتن', RANGES.bodySize, .5, 'pt', 'خط الجداول أصغر من المتن بنقطتين')
@@ -876,11 +916,64 @@ function mountSettings(target, opts) {
     set.innerHTML = st.tab === 'GN' ? generalTab() : sizeTab(); const t = set.querySelector('[data-p="@target"]'); if (t) t.value = st.target; set.scrollTop = keep ? y : 0; $('[data-pv=doc]').value = st.doc;
   };
 
+  /* ترتيب الرأس: مربع حول العنصر المختار يُسحب بالفأرة أو الإصبع، وتُحفظ إزاحته في sizes.<المقاس>.pos */
+  const pages = () => [...stage.querySelectorAll('.wrap')], find = (w, key) => w.querySelector(`[data-h="${key}"]`);
+  let boxEl = null, drag = null;
+  function drawBox() {
+    if (boxEl) { boxEl.remove(); boxEl = null; }
+    const on = st.tab !== 'GN' && !!st.sel; stage.classList.toggle('ed', on); if (!on) return;
+    const w = pages().find((x, i) => i >= st.pg && find(x, st.sel)) || pages().find(x => find(x, st.sel)); if (!w) return;
+    const a = headRect(find(w, st.sel)), o = w.getBoundingClientRect(); boxEl = D.createElement('div'); boxEl.className = 'ui-box'; boxEl.tabIndex = 0; boxEl.setAttribute('role', 'application'); boxEl.setAttribute('aria-label', HEAD[st.sel][0] + ': اسحبه أو حرّكه بالأسهم');
+    boxEl.style.cssText = `left:${a.left - o.left - 4}px;top:${a.top - o.top - 4}px;width:${a.width + 8}px;height:${a.height + 8}px`; w.appendChild(boxEl);
+  }
+  const select = (key, pg) => { st.sel = key; st.pg = pg || 0; draw(1); fit();
+    // المختار من القائمة قد يكون خارج الظاهر (باركود الإيصال الحراري في آخره)
+    if (boxEl) { const a = boxEl.getBoundingClientRect(), o = stage.getBoundingClientRect(); if (a.top < o.top) stage.scrollTop -= o.top - a.top + 12; else if (a.bottom > o.bottom) stage.scrollTop += a.bottom - o.bottom + 12; }
+    if (key && !boxEl && st.last) msg(`«${HEAD[key][0]}» غير موجود في المستند الظاهر، اختر مستنداً آخر للمعاينة`, 'err'); };
+  const posNow = () => { const n = boxEl && find(boxEl.parentNode, st.sel); return n && { x: +n.dataset.x, y: +n.dataset.y, lim: n.dataset.lim.split(',').map(Number) }; };
+  const place = (o, x, y) => [clamp(x, o.lim), clamp(y, o.lim.slice(2))];
+  function store(x, y) {
+    const p = prefs.sizes[st.size].pos, v = [x, y].map(n => Math.round(n * 10) / 10);
+    pages().forEach(w => { const n = find(w, st.sel); if (n) { n.dataset.x = v[0]; n.dataset.y = v[1]; n.style.transform = `translate(${v[0]}mm,${v[1]}mm)`; } }); drawBox();
+    if (v[0] || v[1]) p[st.sel] = v; else delete p[st.sel]; changed();
+  }
+  const nudge = (dx, dy) => { const o = posNow(); if (!o) return; const v = place(o, o.x + dx, o.y + dy); if (v[0] !== o.x || v[1] !== o.y) store(...v); };
+  /* أقرب عنصر للضغطة. الإصبع أعرض من الفأرة فله سماحية أكبر */
+  const hit = e => {
+    const slop = e.pointerType === 'mouse' ? 3 : 14; let best = null;
+    pages().forEach((w, i) => w.querySelectorAll('[data-h]').forEach(n => { const a = headRect(n), d = Math.hypot(Math.max(a.left - e.clientX, 0, e.clientX - a.right), Math.max(a.top - e.clientY, 0, e.clientY - a.bottom)), sz = a.width * a.height; if (d <= slop && (!best || d < best.d || d === best.d && sz < best.sz)) best = { key: n.dataset.h, i, d, sz }; }));
+    return best;
+  };
+  stage.addEventListener('pointerdown', e => {
+    if (st.tab === 'GN' || e.button || drag) return;
+    if (!(boxEl && e.composedPath().includes(boxEl))) {
+      if (e.pointerType !== 'mouse') return; // الإصبع: الاختيار عند الرفع، حتى يبقى تمرير الصفحة ممكناً
+      const h = hit(e); if (!h) return; select(h.key, h.i);
+    }
+    const o = posNow(); if (!o) return; e.preventDefault(); boxEl.focus({ preventScroll: true });
+    drag = { ...o, id: e.pointerId, cx: e.clientX, cy: e.clientY, k: boxEl.parentNode.getBoundingClientRect().width / st.last.widthMm, l: boxEl.offsetLeft, t: boxEl.offsetTop, v: [o.x, o.y], el: boxEl };
+    boxEl.setPointerCapture(e.pointerId); boxEl.classList.add('on');
+  });
+  stage.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    // خطوة نصف مليمتر، ويلتصق بالمكان الأصلي حين يقترب منه مليمتراً
+    const step = (from, d) => { const n = Math.round((from + d / drag.k) * 2) / 2; return Math.abs(n) < 1 ? 0 : n; };
+    drag.v = place(drag, step(drag.x, e.clientX - drag.cx), step(drag.y, e.clientY - drag.cy)); if (e.clientX === drag.cx && e.clientY === drag.cy) drag.v = [drag.x, drag.y];
+    pages().forEach(w => { const n = find(w, st.sel); if (n) n.style.transform = `translate(${drag.v[0]}mm,${drag.v[1]}mm)`; });
+    drag.el.style.left = drag.l + (drag.v[0] - drag.x) * drag.k + 'px'; drag.el.style.top = drag.t + (drag.v[1] - drag.y) * drag.k + 'px';
+  });
+  const drop = e => { if (!drag || e.pointerId !== drag.id) return; const d = drag, v = e.type === 'pointerup' ? d.v : [d.x, d.y]; drag = null; d.el.classList.remove('on'); if (v[0] !== d.x || v[1] !== d.y) store(...v); else { pages().forEach(w => { const n = find(w, st.sel); if (n) n.style.transform = `translate(${d.x}mm,${d.y}mm)`; }); drawBox(); if (st.late) preview(1); } st.late = false; };
+  stage.addEventListener('pointerup', drop); stage.addEventListener('pointercancel', drop);
+  stage.addEventListener('click', e => { if (st.tab === 'GN' || boxEl && e.composedPath().includes(boxEl)) return; const h = hit(e); if (h) { if (h.key !== st.sel) select(h.key, h.i); } else if (st.sel) select(''); });
+  stage.addEventListener('keydown', e => { const m = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (e.key === 'Escape' && st.sel) return select(''); if (!m || e.target !== boxEl) return; e.preventDefault(); nudge(...m); if (boxEl) boxEl.focus({ preventScroll: true }); });
+
   /* المعاينة */
+  // عند ترتيب الرأس على شاشة صغيرة تملأ الصفحة العرض، ليسهل السحب بالإصبع
   const fit = () => {
     const r = st.last; ui.querySelectorAll('[data-zoom]').forEach(b => b.setAttribute('aria-pressed', b.dataset.zoom === st.zoom)); if (!r) return;
-    const px = 96 / 25.4, pad = 26, w = r.widthMm * px, h = r.heightMm * px, auto = Math.min((stage.clientWidth - pad) / w, r.heightMm > r.widthMm * 1.8 ? 9 : (stage.clientHeight - pad) / h, 2), z = st.zoom === 'fit' ? Math.max(.15, auto) : +st.zoom / 100;
+    const px = 96 / 25.4, pad = 26, w = r.widthMm * px, h = r.heightMm * px, wide = st.sel && st.tab !== 'GN' && W.innerWidth <= 860, auto = Math.min((stage.clientWidth - pad) / w, wide || r.heightMm > r.widthMm * 1.8 ? 9 : (stage.clientHeight - pad) / h, 2), z = st.zoom === 'fit' ? Math.max(.15, auto) : +st.zoom / 100;
     stage.querySelectorAll('.wrap').forEach(n => { n.style.width = w * z + 'px'; n.style.height = h * z + 'px'; n.firstElementChild.style.transform = `scale(${z})`; });
+    drawBox();
   };
   let seq = 0, timer;
   const preview = now => {
@@ -888,8 +981,9 @@ function mountSettings(target, opts) {
       const my = ++seq;
       try {
         const r = await build({ org, doc: docs[st.doc], prefs, size: st.size, target: st.target, count: 2, sample: true }); if (my !== seq) return;
-        st.last = r; const y = stage.scrollTop; stage.textContent = '';
-        r.pages.forEach(p => { const w = D.createElement('div'); w.className = 'wrap'; w.appendChild(p); if (p.matches('.pe-blank-page')) w.insertAdjacentHTML('beforeend', '<span class="bl">ظهر الورقة فارغ</span>'); stage.appendChild(w); }); fit(); stage.scrollTop = y;
+        if (drag) { st.late = true; return; }
+        st.last = r; const y = stage.scrollTop, foc = boxEl && s.box.getRootNode().activeElement === boxEl; stage.textContent = '';
+        r.pages.forEach(p => { const w = D.createElement('div'); w.className = 'wrap'; w.appendChild(p); if (p.matches('.pe-blank-page')) w.insertAdjacentHTML('beforeend', '<span class="bl">ظهر الورقة فارغ</span>'); stage.appendChild(w); }); fit(); stage.scrollTop = y; if (foc && boxEl) boxEl.focus({ preventScroll: true });
         const all = r.warnings.map(w => [w.msg, '']).concat([r.note, r.duplexHint].filter(Boolean).map(m => [m, 'ok'])), n = r.pages.filter(p => !p.matches('.pe-blank-page')).length; $('.ui-warn').hidden = !all.length; $('.ui-warn').innerHTML = all.map(([m, k]) => `<div class="${k}"><i></i><span>${esc(m)}</span></div>`).join('');
         $('.ui-info').textContent = `${r.sizeName} · ${n === 1 ? 'صفحة واحدة' : n === 2 ? 'صفحتان' : n + (n < 11 ? ' صفحات' : ' صفحة')}`; if (r.copies === 2) $('.ui-info').textContent += ' (نسختان)';
       } catch (e) { if (my === seq) { $('.ui-warn').hidden = false; $('.ui-warn').textContent = 'تعذّرت المعاينة: ' + e.message; } }
@@ -900,6 +994,7 @@ function mountSettings(target, opts) {
   const onInput = e => {
     const t = e.target, p = t.dataset.p;
     if (t.dataset.size !== undefined && t.tagName === 'SELECT') { if (e.type === 'change') { st.size = t.value; st.doc = sampleFor(st.size); draw(); preview(1); } return; }
+    if (t.dataset.hsel !== undefined) { if (e.type === 'change') select(t.value); return; }
     if (t.dataset.pv === 'doc') { if (e.type === 'change') { st.doc = t.value; if (st.tab === 'GN') st.size = (prefs.docTypes[docs[st.doc].type] || {}).size || st.size; preview(1); } return; }
     if (t.dataset.file) { if (e.type === 'change') readFile(t); return; }
     if (!p) return;
@@ -907,7 +1002,7 @@ function mountSettings(target, opts) {
     let v = t.type === 'checkbox' ? t.checked : t.dataset.n || /Weight$|decimals$/.test(p) ? parseFloat(t.value) : /reverse$/.test(p) ? t.value === 'true' : t.value;
     if (typeof v === 'number') { if (!isFinite(v)) return; if (t.dataset.n) { const r = [+t.min, +t.max]; if (e.type === 'change' || t.type === 'range') v = clamp(v, r); else if (v < r[0] || v > r[1]) return; set.querySelectorAll(`[data-p="${p}"]`).forEach(x => { if (x !== t || e.type === 'change') x.value = v; }); } }
     if (e.type === 'change' && t.type !== 'checkbox' && String(get(p)) === String(v)) return;
-    put(p, v); if (/logoShape$|general\.dual$/.test(p)) draw(1);
+    put(p, v); if (t.tagName === 'SELECT') set.querySelectorAll(`select[data-p="${p}"]`).forEach(x => { x.value = t.value; }); if (/logoShape$|general\.dual$/.test(p)) draw(1);
     if (/^docTypes\./.test(p)) { const ty = p.split('.')[1]; if (docs[ty]) { st.doc = ty; st.size = prefs.docTypes[ty].size; $('[data-pv=doc]').value = ty; } }
     changed();
   };
@@ -961,6 +1056,9 @@ function mountSettings(target, opts) {
     if (d.tip) { e.preventDefault(); if (had && had.src === b) return; tipEl = D.createElement('div'); tipEl.src = b; tipEl.className = 'ui-tip'; tipEl.textContent = d.tip; ui.appendChild(tipEl); const r = b.getBoundingClientRect(), w = tipEl.offsetWidth; tipEl.style.top = Math.min(r.bottom + 6, W.innerHeight - tipEl.offsetHeight - 8) + 'px'; tipEl.style.left = clamp(r.right - w, [8, Math.max(8, W.innerWidth - w - 8)]) + 'px'; return; }
     if (d.tab) { st.tab = d.tab; const t = tabs.find(x => x[0] === d.tab)[2]; if (t.length) { st.size = t[0]; st.doc = sampleFor(st.size); } draw(); b.scrollIntoView({ inline: 'nearest', block: 'nearest' }); return preview(1); }
     if (d.size) { st.size = d.size; st.doc = sampleFor(st.size); draw(); return preview(1); }
+    if (d.mv) return nudge(...d.mv.split(',').map(Number));
+    if (d.a === 'posone') { if (prefs.sizes[st.size].pos[st.sel]) { delete prefs.sizes[st.size].pos[st.sel]; changed(); } return; }
+    if (d.a === 'posall') { if (Object.keys(prefs.sizes[st.size].pos).length) { prefs.sizes[st.size].pos = {}; changed(); } return; }
     if (d.zoom) { st.zoom = d.zoom; return fit(); }
     if (d.preset) { prefs = applyPreset(prefs, d.preset); draw(1); changed(); return; }
     if (d.up) return ui.querySelector(`[data-file="${d.up}"]`).click();
