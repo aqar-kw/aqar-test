@@ -5,7 +5,7 @@
  */
 window.APP_CONFIG = {
   // رقم الإصدار، يُحدَّث مع كل تحديث ويُسجَّل في CHANGELOG.md
-  version: '0.17.0',
+  version: '0.17.1',
   versionDate: '2026-12-23',
 
   // بيئة الموقع: 'test' لموقع التجربة، 'production' لموقع الإنتاج
@@ -57,7 +57,9 @@ window.APP_CONFIG = {
   // anonKey هو المفتاح العام فقط (آمن في الموقع لأن صلاحيات RLS تحمي البيانات). لا تضع هنا مفتاح الخدمة السري أبداً.
   supabase: {
     url: 'https://tuloezgbskdlxjvbdcyp.supabase.co',
-    anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR1bG9lemdic2tkbHhqdmJkY3lwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczNTI4MjQsImV4cCI6MjExMjkyODgyNH0.ol40PuAM_WVaFxxOBaI9vCiwb1LdVAxM-ZgHdAkPgVc'
+    anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR1bG9lemdic2tkbHhqdmJkY3lwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTczNTI4MjQsImV4cCI6MjExMjkyODgyNH0.ol40PuAM_WVaFxxOBaI9vCiwb1LdVAxM-ZgHdAkPgVc',
+    // منطقة قاعدة البيانات نفسها (Project Settings > General): تعمل فيها خدمة الدخول فيكون أسرع. فارغة = أقرب منطقة للمستخدم
+    functionRegion: 'eu-central-1'
   },
 
   // طرق الدخول الإضافية. زر Google ظاهر (قرار المستخدم 20-12)؛ إن لم يُفعَّل مزوّد Google في Supabase (Authentication > Providers > Google) تظهر رسالة بدل الانتقال لصفحة خطأ

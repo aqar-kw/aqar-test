@@ -1403,7 +1403,9 @@ function normPhone(p) {
 const showPhone = p => { const d = String(p || ''); return d.startsWith('965') && d.length === 11 ? d.slice(3) : d; };
 async function acctFn(action, body = {}) {
   const { data } = await SB.auth.getSession(), tok = data && data.session ? data.session.access_token : CFG.supabase.anonKey;
-  let r; try { r = await fetch(CFG.supabase.url + '/functions/v1/accounts', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.supabase.anonKey, Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action, ...body }) }); }
+  // 0.17.1: الدالة تعمل بجوار القاعدة لا بجوار المستخدم (تخاطبها مرات متتالية، فكان الدخول من الكويت يمر بمومباي)
+  const rg = CFG.supabase.functionRegion;
+  let r; try { r = await fetch(CFG.supabase.url + '/functions/v1/accounts' + (rg ? '?forceFunctionRegion=' + rg : ''), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.supabase.anonKey, Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action, ...body }) }); }
   catch (e) { throw new Error('تعذّر الاتصال بالخادم، تحقق من الإنترنت'); }
   let j = {}; try { j = await r.json(); } catch (e) {}
   if (!r.ok || j.error) throw new Error(j.error || 'تعذّر تنفيذ الطلب');
