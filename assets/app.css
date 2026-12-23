@@ -3,31 +3,31 @@
 @media (max-width:760px){:root{--fs-h2:17px;--fs-h1:20px;--fs-display:24px;--fs-hero:26px}}
 /* ===== الألوان: نفس أسماء المتغيرات في الثيمين ===== */
 :root{
-  --paper:#F7F6F2; --paper2:#FAF9F6; --card:#FFFFFF; --line:#E3E0D6; --text:#2C2B27; --muted:#2C2B27;
+  --paper:#F7F6F2; --paper2:#FAF9F6; --card:#FFFFFF; --line:#E3E0D6; --text:#2C2B27; --muted:var(--text);
   --ink:#1B2733; --ink-text:#1B2733; --btn:#1B2733; --accent:#D4AF37;
-  --ok:#2E7D4F; --late:#B23A2E; --vac:#B5790E; --mnt:#2E5F8A; --info:#2E5F8A;
+  --ok:#256B42; --late:#B23A2E; --vac:#8A5A08; --mnt:#2E5F8A; --info:#2E5F8A;
   --vac-bg:#FDF8EE; --sel:#E8F0F6;
   --res:#1F5C3F; --com:#1B2733;
   --shadow:0 1px 3px rgba(0,0,0,.06);
 }
 [data-theme="dark"]{
-  --paper:#10161D; --paper2:#151C24; --card:#1B2430; --line:#2A3542; --text:#E8ECF1; --muted:#E8ECF1;
+  --paper:#10161D; --paper2:#151C24; --card:#1B2430; --line:#2A3542; --text:#E8ECF1;
   --ink:#0B1118; --ink-text:#E8ECF1; --btn:#2E5F8A;
-  --ok:#4CAF72; --late:#E06456; --vac:#E0A530; --mnt:#6FA8DC; --info:#6FA8DC;
+  --ok:#5CC084; --late:#F0857A; --vac:#E0A530; --mnt:#6FA8DC; --info:#6FA8DC;
   --vac-bg:#2A2414; --sel:#1E3A52; --com:#2A3A4D;
   --shadow:none;
 }
 /* ثيمات نظام الصرف الإضافية: كل ثيم يغيّر لون الأشرطة الثلاثة (--ink) ودرجة الخلفية، والألوان الدلالية ثابتة.
    النص الثانوي (--muted) أغمق من نظام الصرف حتى لا يكون أي نص باهتاً */
-[data-theme="gold"]{--ink:#6B4A1E;--btn:#6B4A1E;--paper:#FBF8F1;--paper2:#FDFBF6;--line:#EAE0CB;--muted:#5A4528;--text:#3B2E1A;--ink-text:#3B2E1A;--sel:#F4ECDB}
-[data-theme="teal"]{--ink:#00656B;--btn:#00656B;--paper:#F2FAFA;--paper2:#F7FCFC;--line:#D7ECEC;--muted:#2F5555;--text:#1C3A3A;--ink-text:#1C3A3A;--sel:#DDF0F0}
-[data-theme="royal"]{--ink:#1E3A5F;--btn:#1E3A5F;--paper:#F4F7FB;--paper2:#F8FAFD;--line:#DCE6F2;--muted:#3A4A60;--text:#1B2733;--ink-text:#1B2733;--sel:#E3ECF7}
-[data-theme="emerald"]{--ink:#1F5C3F;--btn:#1F5C3F;--paper:#F3FAF6;--paper2:#F8FCFA;--line:#D9EFE1;--muted:#33594A;--text:#1A3A2A;--ink-text:#1A3A2A;--sel:#E0F2E7}
-[data-theme="maroon"]{--ink:#6B1F2A;--btn:#6B1F2A;--paper:#FBF4F4;--paper2:#FDF8F8;--line:#EFD7DA;--muted:#5E3A40;--text:#3A1A1F;--ink-text:#3A1A1F;--sel:#F5E3E5}
-[data-theme="slate"]{--ink:#3A4652;--btn:#3A4652;--paper:#F6F7F8;--paper2:#FAFBFB;--line:#E1E5E9;--muted:#454E59;--text:#2A3138;--ink-text:#2A3138;--sel:#E6EAEE}
-[data-theme="rose"]{--ink:#8E3B5C;--btn:#8E3B5C;--paper:#FBF4F6;--paper2:#FDF8FA;--line:#F0DCE4;--muted:#5E3D48;--text:#3A1F28;--ink-text:#3A1F28;--sel:#F6E4EB}
-[data-theme="lavender"]{--ink:#4A3B6B;--btn:#4A3B6B;--paper:#F6F4FB;--paper2:#FAF9FD;--line:#E3DCF0;--muted:#4A405C;--text:#2A2338;--ink-text:#2A2338;--sel:#ECE7F6}
-[data-theme="mauve"]{--ink:#6B4060;--btn:#6B4060;--paper:#FAF4F8;--paper2:#FCF8FB;--line:#EDDCE6;--muted:#5C4250;--text:#3A2430;--ink-text:#3A2430;--sel:#F3E4ED}
+[data-theme="gold"]{--ink:#6B4A1E;--btn:#6B4A1E;--paper:#FBF8F1;--paper2:#FDFBF6;--line:#EAE0CB;--text:#3B2E1A;--ink-text:#3B2E1A;--sel:#F4ECDB}
+[data-theme="teal"]{--ink:#00656B;--btn:#00656B;--paper:#F2FAFA;--paper2:#F7FCFC;--line:#D7ECEC;--text:#1C3A3A;--ink-text:#1C3A3A;--sel:#DDF0F0}
+[data-theme="royal"]{--ink:#1E3A5F;--btn:#1E3A5F;--paper:#F4F7FB;--paper2:#F8FAFD;--line:#DCE6F2;--text:#1B2733;--ink-text:#1B2733;--sel:#E3ECF7}
+[data-theme="emerald"]{--ink:#1F5C3F;--btn:#1F5C3F;--paper:#F3FAF6;--paper2:#F8FCFA;--line:#D9EFE1;--text:#1A3A2A;--ink-text:#1A3A2A;--sel:#E0F2E7}
+[data-theme="maroon"]{--ink:#6B1F2A;--btn:#6B1F2A;--paper:#FBF4F4;--paper2:#FDF8F8;--line:#EFD7DA;--text:#3A1A1F;--ink-text:#3A1A1F;--sel:#F5E3E5}
+[data-theme="slate"]{--ink:#3A4652;--btn:#3A4652;--paper:#F6F7F8;--paper2:#FAFBFB;--line:#E1E5E9;--text:#2A3138;--ink-text:#2A3138;--sel:#E6EAEE}
+[data-theme="rose"]{--ink:#8E3B5C;--btn:#8E3B5C;--paper:#FBF4F6;--paper2:#FDF8FA;--line:#F0DCE4;--text:#3A1F28;--ink-text:#3A1F28;--sel:#F6E4EB}
+[data-theme="lavender"]{--ink:#4A3B6B;--btn:#4A3B6B;--paper:#F6F4FB;--paper2:#FAF9FD;--line:#E3DCF0;--text:#2A2338;--ink-text:#2A2338;--sel:#ECE7F6}
+[data-theme="mauve"]{--ink:#6B4060;--btn:#6B4060;--paper:#FAF4F8;--paper2:#FCF8FB;--line:#EDDCE6;--text:#3A2430;--ink-text:#3A2430;--sel:#F3E4ED}
 *{box-sizing:border-box}
 html{scroll-padding-top:80px;overflow-y:scroll}
 body{margin:0;background:var(--paper);color:var(--text);font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;font-size:var(--fs-body);line-height:1.6;text-align:right}
@@ -108,8 +108,8 @@ body{padding-top:var(--top-h);padding-right:var(--side-w);padding-bottom:calc(va
 @media (max-width:900px){
   :root{--side-w:0px;--foot-h:calc(62px + var(--sab))}
   .foot,.tb-print{display:none!important}
-  .side{top:0;bottom:0;width:270px;z-index:90;transform:translateX(100%);transition:transform .2s;box-shadow:-6px 0 24px rgba(0,0,0,.4)}
-  body.nav-open .side{transform:none}
+  .side{top:0;bottom:0;width:270px;z-index:90;transform:translateX(100%);transition:transform .2s}
+  body.nav-open .side{transform:none;box-shadow:-6px 0 24px rgba(0,0,0,.4)}
   .nav-ver{display:block!important}
   .tb-acc{display:flex}
   .brand-sub{display:none}
@@ -390,7 +390,7 @@ tr.voided td{color:var(--muted);text-decoration:line-through}
 tr.voided td .st{text-decoration:none}
 
 /* ===== الكشوف والطباعة: خلفية بيضاء دائماً ===== */
-.stmt{background:#fff;color:#2C2B27;border:1px solid #E3E0D6;border-radius:10px;padding:20px;--line:#E3E0D6;--paper2:#FAF9F6;--muted:#56554F;--text:#1B2733;--ink-text:#1B2733;--card:#fff}
+.stmt{background:#fff;color:#2C2B27;border:1px solid #E3E0D6;border-radius:10px;padding:20px;--line:#E3E0D6;--paper2:#FAF9F6;--muted:#1B2733;--text:#1B2733;--ink-text:#1B2733;--card:#fff}
 .stmt .head{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px}
 .rowbar{display:flex;align-items:center;gap:10px;margin:4px 0}
 .rowbar>span:first-child{flex:0 0 120px}
@@ -453,8 +453,8 @@ tr.voided td .st{text-decoration:none}
 .org-logo img{max-width:100%;max-height:100%;object-fit:contain}
 .org-t{display:flex;flex-direction:column;min-width:0}
 .org-t b{font-size:var(--fs-h2);font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.org-pg{display:none;font-size:var(--fs-hint);font-weight:700;color:#E8C766;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tb-page{flex:0 1 auto;min-width:0;font-size:var(--fs-h2);font-weight:700;color:#E8C766;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.org-pg{display:none;font-size:var(--fs-hint);font-weight:700;color:#F3DC94;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-page{flex:0 1 auto;min-width:0;font-size:var(--fs-h2);font-weight:700;color:#F3DC94;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tb-page::before{content:'›';color:#fff;margin-left:10px}
 .tb-page:empty{display:none}
 .topbar{justify-content:flex-start}
@@ -596,7 +596,7 @@ td.nw{white-space:nowrap}
   body:not(.has-org) .tb-page{display:none}
   .brand>span:last-child{min-width:0}
   .brand-name{overflow:hidden;text-overflow:ellipsis}
-  body:not(.has-org) .brand-pg{display:block;font-size:var(--fs-label);font-weight:700;color:#E8C766;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body:not(.has-org) .brand-pg{display:block;font-size:var(--fs-label);font-weight:700;color:#F3DC94;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 }
 
 /* 0.7.7: إضافة عقار — الأعداد معاً، والأنواع في جدول واحد: الدور ثم النوع | العدد | الإيجار */
@@ -744,10 +744,10 @@ body.r-login{padding-bottom:24px}
 .login-brand{flex:1 1 50%;background:var(--ink);color:#fff;display:flex;flex-direction:column;justify-content:center;padding:40px 48px;gap:6px}
 .login-brand .lh-logo{height:72px;max-width:200px;object-fit:contain;align-self:flex-start;margin-bottom:10px}
 .login-brand .lh-name{font-size:var(--fs-hero);font-weight:900;color:#fff}
-.login-brand .lh-tag{font-size:var(--fs-h1);font-weight:800;color:#E8C766;line-height:1.5;margin-top:4px}
+.login-brand .lh-tag{font-size:var(--fs-h1);font-weight:800;color:#F3DC94;line-height:1.5;margin-top:4px}
 .login-brand .lh-pts{list-style:none;padding:0;margin:18px 0 6px;display:flex;flex-direction:column;gap:12px}
 .login-brand .lh-pts li{display:flex;align-items:center;gap:10px;font-size:var(--fs-h3);font-weight:700}
-.login-brand .lh-pts svg{color:#E8C766;flex:0 0 22px}
+.login-brand .lh-pts svg{color:#F3DC94;flex:0 0 22px}
 .login-brand .lh-tail{font-size:var(--fs-body);color:#fff;line-height:1.8;margin-top:6px}
 .login-form{flex:1 1 50%;display:flex;align-items:center;justify-content:center;padding:30px 20px}
 .login-card{width:100%;max-width:380px;margin:0;padding:16px;border:2px solid var(--line);border-radius:8px;box-shadow:none}
@@ -953,10 +953,10 @@ body.r-login #aqarAssistant{display:none}
 .floors>.floor:nth-of-type(even){background:#E6EDF6;border-color:#C5D4E6}
 [data-theme="dark"] .floors>.floor:nth-of-type(even){background:#20304A;border-color:#33496A}
 .floor.fk-roof{--fk:#6B4FA0}
-.floor.fk-gnd{--fk:#B08A1E}
+.floor.fk-gnd{--fk:#7E600C}
 .floor.fk-mez{--fk:#00737A}
 .floor.fk-base{--fk:#8A5A2B}
-.floor.fk-pk{--fk:#7A6A55}
+.floor.fk-pk{--fk:#63543F}
 [data-theme="dark"] .floor.fk-roof{--fk:#A88BE0}
 [data-theme="dark"] .floor.fk-gnd{--fk:#E0BC50}
 [data-theme="dark"] .floor.fk-mez{--fk:#4FC3C9}
@@ -1207,3 +1207,18 @@ html:has(#drawer:not([hidden])),html:has(dialog[open]){overflow:hidden}
 .ofc-n>label{flex:1;min-width:0}
 .ofc-n>.btn{min-width:105px}
 @media (max-width:700px){.ofc{flex-wrap:wrap}.ofc-f{display:contents}.ofc-n{order:-1;flex:1 1 100%}.ofc-f .acts{flex:1 1 0;min-width:0;width:auto}.let-g{grid-template-columns:repeat(2,minmax(0,1fr))}.su .acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.su .acts .btn{min-width:0}.su .acts .dz-h{grid-column:1/-1}.sb-tabs .su-tabs{width:100%}.sb-tabs .su-tabs button{flex:1 1 0;padding:0 2px}}
+
+/* ===== 0.21.2: وضوح النصوص في كل الثيمات =====
+   الباهت المسموح فقط: نص المثال داخل الخانة، والزر المعطّل */
+td{font-weight:500}
+td[data-label="العقار / الوحدة"]{font-weight:700;color:var(--ink-text)}
+:where(small){font-size:var(--fs-hint)}
+.tb-av:not(.ink){background:rgba(0,0,0,.28)}
+.ofc-logo{color:#1B2733}
+/* نص أبيض فوق لون الحالة: في الليلي ألوان الحالة فاتحة، فتُغمَّق الخلفية وحدها */
+[data-theme="dark"]{--ok-f:#2A7A4A;--late-f:#B5402F;--info-f:#2E5F8A}
+[data-theme="dark"] :is(.dh,.cf-h,.cf-ok,.cal-b,.cm-d[class*="c-"]){background:color-mix(in srgb,var(--c) 58%,#000)}
+[data-theme="dark"] .cm-d[class*="c-"]{border-color:color-mix(in srgb,var(--c) 58%,#000)}
+[data-theme="dark"] .qc-full,[data-theme="dark"] #toast.tst-ok{background:var(--ok-f)}
+[data-theme="dark"] .tb-badge,[data-theme="dark"] #toast.tst-err{background:var(--late-f)}
+[data-theme="dark"] .itip:hover{background:var(--info-f)}
