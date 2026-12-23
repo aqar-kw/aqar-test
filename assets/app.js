@@ -168,9 +168,9 @@ function cancelRec(col, id, title, after) {
 /* المزامنة مع القاعدة: بيانات المنشأة في جدول records (منشأة + نوع السجل + رقمه + بياناته كما هي)، ونسخة منها في
  * هذا الجهاز للعرض الفوري وللعمل عند انقطاع الإنترنت. كل حفظ يقارن البيانات ببصمة آخر نسخة مؤكدة من القاعدة
  * (SY.snap) ويرسل الفرق وحده، فلا تحتاج أي شاشة تعديلاً: كل ما يمر عبر persist() يصل للقاعدة تلقائياً. */
-const SY0 = () => ({ on: false, org: '', snap: null, busy: false, ro: false, sup: false, at: 0, t: 0, rt: 0, pt: 0, netMsg: false, dirty: false, wg: 0, pulling: false, again: false, hw: '', full: 0 });
+const SY0 = () => ({ on: false, org: '', snap: null, busy: false, ro: false, sup: false, at: 0, t: 0, rt: 0, pt: 0, netMsg: false, dirty: false, wg: 0, pulling: false, again: false, hw: '', full: 0, miss: 0 });
 let SY = SY0();
-const SNK = () => LS + '-snap', PREK = () => LS + '-pre';
+const SNK = () => LS + '-snap', SMK = () => LS + '-meta', PREK = () => LS + '-pre';
 const hsh = str => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); } h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); return (h2 >>> 0).toString(36) + (h1 >>> 0).toString(36) + ':' + str.length; };
 // عقار السجل: يحصر الحارس في عقاراته المخصصة على مستوى القاعدة
 const recProp = (c, o) => c === 'props' ? o.id : c === 'tenants' ? null : (o.propId || (o.unitId && S.units[o.unitId] ? S.units[o.unitId].propId : null) || null);
@@ -262,8 +262,9 @@ async function syDropDup(org, dup, ups) {
 // تحميل بيانات المنشأة من القاعدة. التعديلات التي لم تُرسل بعد تبقى فوقها وتُرسل (إلا مع discard).
 // 0.12.1: إذا أُرسل حفظ إلى القاعدة أثناء التحميل فالنسخة المحمَّلة قد تكون أقدم منه، فلا تُطبَّق ويُعاد التحميل
 // (كان العقار الجديد يختفي من الشاشة حتى التحديث التالي). والتحديث الدوري يجلب ما تغيّر فقط (inc)،
-// مع تحميل كامل كل 5 دقائق ليظهر ما حذفه جهاز آخر.
-const SY_FULL = 300000, SY_LAG = 60000, tms = v => Date.parse(String(v).replace(/(\.\d{3})\d+/, '$1')) || 0;
+// 0.14.3: الفتح من النسخة المحفوظة يجلب ما تغيّر فقط أيضاً. لا يوجد حذف نهائي للبيانات الحقيقية (012)، فلا
+// تنزيل كامل دوري: بعد كل تحديث تُقارن أعداد السجلات (syCount)، ولا يُعاد التنزيل كاملاً إلا عند الاختلاف أو مرة في اليوم.
+const SY_FULL = 864e5, SY_LAG = 60000, tms = v => Date.parse(String(v).replace(/(\.\d{3})\d+/, '$1')) || 0;
 // 0.13.15: الدفعة الأولى وحدها ثم 4 دفعات معاً، لكل دفعة مهلة وإعادتان (كان المتصفح البطيء يقف على «جارٍ التحميل»)
 const PG = 1000, PG_PAR = 4, PG_WAIT = 45000;
 async function syPage(make, from) {
@@ -317,13 +318,30 @@ async function syPull(discard, inc, tries = 0) {
     pend.forEach(o => { if (o.del) delete N[o.c][o.id]; else N[o.c][o.id] = o.d; });
     COLS.forEach(c => S[c] = N[c]); SY.snap = sn; SY.full = Date.now();
   }
-  SY.hw = hw; SY.at = Date.now(); C = null; snapSave();
-  try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) {}
+  SY.hw = hw; SY.at = Date.now(); C = null; syKeep();
+  if (inc) syCount().catch(() => {});
   if (!DB_OK) { DB_OK = true; if (me()) renderBars(); }
   if (JSON.stringify(S) !== before) { if (formOpen()) SY.dirty = true; else if (me() && view !== 'login') render(); }
   if (pend.length) syKick();
   if (SY.again) { const d = SY.again === 'd'; SY.again = false; setTimeout(() => syPull(d, !d).catch(() => {}), 50); }
   return true;
+}
+// حفظ النسخة على الجهاز. علامة «يُكمَل من هنا» (hw) تُكتب فقط إن حُفظت البيانات كلها (قد تمتلئ مساحة المتصفح)
+function syKeep() {
+  try {
+    localStorage.setItem(SNK(), JSON.stringify(SY.snap)); localStorage.setItem(LS, JSON.stringify(S));
+    localStorage.setItem(SMK(), JSON.stringify({ hw: SY.hw, full: SY.full, v: CFG.version }));
+  } catch (e) { try { localStorage.removeItem(SMK()); } catch (x) {} }
+}
+// هل سقط سجل أو فات؟ عدد القاعدة مقابل عدد النسخة. النقص (حُذف من جهاز آخر) يعيد التنزيل فوراً،
+// والزيادة قد تكون سجلاً أُضيف الآن فيجلبه التحديث التالي، ولا يعاد التنزيل إلا إن تكررت مرتين.
+async function syCount() {
+  const org = SY.org, g0 = SY.wg;
+  const { count, error } = await SB.from('records').select('id', { count: 'exact', head: true }).eq('org_id', org);
+  if (error || count == null || SY.org !== org || !SY.on || SY.wg !== g0 || SY.busy) return;
+  const n = COLS.reduce((a, c) => a + Object.keys(SY.snap[c] || {}).length, 0);
+  SY.miss = count > n ? SY.miss + 1 : 0;
+  if (count < n || SY.miss >= 2) { SY.miss = 0; SY.full = 0; setTimeout(() => syPull(false, true).catch(() => {}), 50); }
 }
 // بدء المزامنة لمنشأة: البيانات المحفوظة في المتصفح قبل النقل لا تختلط بالقاعدة، بل تُحفظ جانباً حتى يرفعها المدير بزر
 async function syStart(o, opt = {}) {
@@ -336,7 +354,10 @@ async function syStart(o, opt = {}) {
   }
   COLS.forEach(c => SY.snap[c] = SY.snap[c] || {});
   SY.on = true;
-  try { await syPull(); return true; } catch (e) { if (DB_OK) { DB_OK = false; if (me()) renderBars(); } toast(COLS.some(c => Object.keys(S[c]).length) ? 'تعذّر تحميل البيانات من القاعدة، تُعرض آخر نسخة على هذا الجهاز' : 'تعذّر تحميل البيانات من القاعدة', 'info'); return false; }
+  let m = null; try { m = JSON.parse(localStorage.getItem(SMK()) || 'null'); } catch (e) {}
+  const inc = !!(m && m.v === CFG.version && m.hw && Object.keys(S.props).length);
+  if (inc) { SY.hw = m.hw; SY.full = m.full || 0; }
+  try { await syPull(false, inc); return true; } catch (e) { if (DB_OK) { DB_OK = false; if (me()) renderBars(); } toast(COLS.some(c => Object.keys(S[c]).length) ? 'تعذّر تحميل البيانات من القاعدة، تُعرض آخر نسخة على هذا الجهاز' : 'تعذّر تحميل البيانات من القاعدة', 'info'); return false; }
 }
 function syStop() { clearTimeout(SY.t); clearTimeout(SY.rt); clearTimeout(SY.pt); SY = SY0(); }
 // تحديث تلقائي عند الرجوع للصفحة وكل دقيقة: يرى كل جهاز ما سجله الآخرون
