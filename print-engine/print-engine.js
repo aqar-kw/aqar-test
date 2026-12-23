@@ -1,5 +1,5 @@
 /*
- * print-engine.js: محرك الطباعة المعياري (الإصدار 1.1.0)
+ * print-engine.js: محرك الطباعة المعياري (الإصدار 1.2.0)
  * مستقل عن أي نظام: يستقبل (إعدادات المنشأة org + بيانات المستند doc + تفضيلات الطباعة prefs) ويولّد صفحات جاهزة للطباعة.
  * لا يحتاج إلا print-engine.css بجانبه. لا مكتبات خارجية، وQR وCode 128 يُولَّدان هنا كـ SVG.
  *
@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -52,7 +52,9 @@ const FONTS = {
   Tajawal: { q: 'Tajawal:wght@400;500;700', g: 'sans-serif' },
   Amiri: { q: 'Amiri:wght@400;700', g: 'serif' }
 };
-const FN = Object.keys(FONTS);
+const FN = Object.keys(FONTS), FONT_KEYS = ['headFont', 'bodyFont', 'footFont'];
+// اسم الخط يدخل في CSS، فلا يُقبل فيه إلا حروف وأرقام ومسافة ونقطة وشرطة
+const fontName = n => typeof n === 'string' && /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} ._-]{0,59}$/u.test(n) ? n : '';
 const DOC_TYPES = { lease: 'العقود', statement: 'الكشوف والتقارير', receipt: 'سندات القبض', payment: 'سندات الصرف', invoice: 'الفواتير', order: 'طلبات المطاعم والمتاجر', request: 'طلبات الصرف', label: 'ملصقات الباركود', envelope: 'الأظرف' };
 const REF_PREFIX = { lease: 'LS', statement: 'ST', receipt: 'RC', payment: 'PV', invoice: 'INV', order: 'OR', request: 'RQ', label: 'LB', envelope: 'EN' };
 const SHOW = { logo: 'الشعار', name: 'اسم الشركة', sub: 'الوصف', reg: 'السجل التجاري', tax: 'الرقم الضريبي', barcode: 'الباركود Code 128', qr: 'رمز QR', code: 'كود التحقق', pages: 'ترقيم الصفحات', datetime: 'التاريخ والوقت', footer: 'التذييل', frame: 'الإطار (كلاسيكي)', initials: 'التأشير المصغّر', count: 'عدّاد إعادة الطباعة', stamp: 'الختم والتوقيع الرقمي' };
@@ -69,6 +71,7 @@ const sizeDefaults = k => {
 function defaults() {
   return {
     v: 1,
+    fonts: [], // خطوط أضافها المستخدم: { name, src: 'file' | 'device' }
     general: {
       accent: '#1B2733',
       logoShape: 'square', dense: true, highlight: 'bold', digits: 'west', neg: 'paren', dateFmt: 'dmy', smallFrac: true,
@@ -83,7 +86,7 @@ function defaults() {
   };
 }
 const ENUMS = {
-  headFont: FN, bodyFont: FN, footFont: FN, logoShape: ['square', 'rect'], highlight: ['none', 'bold', 'dot'], digits: ['west', 'hindi'], neg: ['paren', 'minus'], dateFmt: ['dmy', 'ymd'],
+  logoShape: ['square', 'rect'], highlight: ['none', 'bold', 'dot'], digits: ['west', 'hindi'], neg: ['paren', 'minus'], dateFmt: ['dmy', 'ymd'],
   layout: ['multi', 'single'], watermark: ['auto', 'none', 'draft', 'void', 'copy'], stampMode: ['digital', 'always']
 };
 const RANGES = { headSize: [12, 24], bodySize: [8, 18], footSize: [6, 12], stampSize: [12, 45], stampOpacity: [20, 100], headWeight: [400, 700], bodyWeight: [400, 700] };
@@ -91,12 +94,15 @@ const clamp = (v, r) => Math.min(r[1], Math.max(r[0], v));
 /* أي ملف إعدادات (مستورد أو محفوظ) يمر من هنا: لا يُقبل إلا حقل معروف بنوعه وحدوده */
 function normalize(p) {
   const d = defaults(); p = p && typeof p === 'object' ? p : {};
+  if (Array.isArray(p.fonts)) for (const f of p.fonts.slice(0, 40)) if (f && fontName(f.name) && !FONTS[f.name] && !d.fonts.some(x => x.name === f.name)) d.fonts.push({ name: f.name, src: f.src === 'file' ? 'file' : 'device' });
+  const names = FN.concat(d.fonts.map(f => f.name));
   const take = (dst, src, lim) => {
     if (!src || typeof src !== 'object') return;
     for (const k of Object.keys(dst)) {
       const v = src[k], c = dst[k];
       if (v === undefined || c && typeof c === 'object') continue;
-      if (ENUMS[k]) { if (ENUMS[k].includes(v)) dst[k] = v; }
+      if (FONT_KEYS.includes(k)) { if (names.includes(v)) dst[k] = v; }
+      else if (ENUMS[k]) { if (ENUMS[k].includes(v)) dst[k] = v; }
       else if (k === 'accent') { if (/^#[0-9a-f]{6}$/i.test(v)) dst[k] = v; }
       else if (typeof c === 'number') { const r = lim && lim[k] || RANGES[k]; if (typeof v === 'number' && isFinite(v)) dst[k] = r ? clamp(v, r) : v; }
       else if (typeof c === 'boolean') { if (typeof v === 'boolean') dst[k] = v; }
@@ -428,7 +434,7 @@ function atomsOf(c, blocks) {
 const nodeOf = a => a.node ? a.node() : el(a.html);
 
 /* ===== 7) توزيع الصفحات ===== */
-const fam = f => `'${f}',${FONTS[f].g === 'serif' ? "'Traditional Arabic','Times New Roman',serif" : "'Segoe UI',Tahoma,Arial,sans-serif"}`;
+const fam = f => !FONTS[f] ? `'${f}','${FN[0]}','Segoe UI',Tahoma,Arial,sans-serif` : `'${f}',${FONTS[f].g === 'serif' ? "'Traditional Arabic','Times New Roman',serif" : "'Segoe UI',Tahoma,Arial,sans-serif"}`;
 function contrast(hex) { const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.substr(i, 2), 16)); return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#000' : '#fff'; }
 function pageStyle(c, body) {
   const { s, g, z } = c, d = g.dense, b = body || s.bodySize, eco = g.eco || z.th;
@@ -641,6 +647,34 @@ async function loadFonts(list) {
   })).then(a => a.every(Boolean), () => false);
   return Promise.race([work, new Promise(ok => setTimeout(() => ok(false), 5000))]);
 }
+/* الخطوط المضافة: الملفات تُحفظ في IndexedDB على الجهاز، أو يمررها النظام بـ addFont */
+const files = {}; // الاسم ← { الوزن: ArrayBuffer }
+const idb = (mode, fn) => new Promise((ok, no) => {
+  const q = W.indexedDB.open('print-engine-fonts', 1); q.onupgradeneeded = () => q.result.createObjectStore('f'); q.onerror = () => no(q.error);
+  q.onsuccess = () => { const t = q.result.transaction('f', mode), r = fn(t.objectStore('f')); t.oncomplete = () => { q.result.close(); ok(r && r.result); }; t.onerror = t.onabort = () => { q.result.close(); no(t.error); }; };
+});
+async function addFont(name, data, weight, keep) {
+  if (!fontName(name) || FONTS[name]) throw new Error('اسم الخط غير مقبول');
+  weight = weight === 700 ? 700 : 400;
+  let face; try { face = await new FontFace(name, data, { weight: String(weight) }).load(); } catch (e) { throw new Error('الملف ليس خطاً صالحاً'); }
+  const f = files[name] = files[name] || {}; if (f['face' + weight]) D.fonts.delete(f['face' + weight]);
+  D.fonts.add(face); f['face' + weight] = face; f[weight] = data;
+  if (keep) await idb('readwrite', s => s.put({ 400: f[400], 700: f[700] }, name));
+}
+async function removeFont(name) {
+  const f = files[name]; if (f) [400, 700].forEach(w => f['face' + w] && D.fonts.delete(f['face' + w])); delete files[name];
+  try { await idb('readwrite', s => s.delete(name)); } catch (e) { /* لا تخزين على هذا المتصفح */ }
+}
+async function fileFont(name) {
+  if (files[name]) return true;
+  try { const v = await idb('readonly', s => s.get(name)); if (!v) return false; for (const w of [400, 700]) if (v[w]) await addFont(name, v[w], w); return !!files[name]; } catch (e) { return false; }
+}
+/* هل الخط مثبّت؟ يختلف عرض النص عن عرضه بالخطوط البديلة الثلاثة */
+function installed(name) {
+  if (!fontName(name)) return false;
+  const x = D.createElement('canvas').getContext('2d'), w = f => { x.font = `72px ${f}`; return x.measureText('عقد إيجار mmWil 0123').width; };
+  return ['monospace', 'serif', 'sans-serif'].some(b => w(`'${name}',${b}`) !== w(b));
+}
 /* جذر معزول بملف التنسيق نفسه */
 function shadow(host) {
   if (host.__pe) return host.__pe;
@@ -670,7 +704,9 @@ let queue = Promise.resolve();
 function build(input) {
   const job = queue.then(async () => {
     const c = context(input), m = measureBox(); await m.ready;
-    const okF = await loadFonts([c.s.headFont, c.s.bodyFont, c.s.footFont]); if (!okF) c.warn('fonts', 'تعذّر تحميل الخطوط، فاستُعمل خط الجهاز');
+    const used = [...new Set([c.s.headFont, c.s.bodyFont, ...(isPaged(c.size) ? [c.s.footFont] : [])])];
+    for (const f of used.filter(n => !FONTS[n])) if (!await fileFont(f) && !installed(f)) { c.warn('fonts', `الخط «${f}» غير موجود على هذا الجهاز، فاستُعمل خط بديل`); used.push(FN[0]); }
+    const okF = await loadFonts(used); if (!okF) c.warn('fonts', 'تعذّر تحميل الخطوط، فاستُعمل خط الجهاز');
     c.count = input.count || +c.doc.printCount || 1;
     const lg = safeImg(c.org.logo);
     if (lg && c.s.show.logo) { if (c.z.th) c.logoSrc = await monoLogo(lg, c.s.logo); else if (!await imgReady(lg)) { c.s.show.logo = false; c.warn('logo', 'تعذّر تحميل الشعار'); } }
@@ -748,7 +784,6 @@ function samples() {
 }
 const allSizes = (p, k, v, f) => Object.keys(p.sizes).filter(s => !f || f(s)).forEach(s => { p.sizes[s][k] = v; });
 const showAll = (p, k, v, f) => Object.keys(p.sizes).filter(s => !f || f(s)).forEach(s => { p.sizes[s].show[k] = v; });
-const FONT_KEYS = ['headFont', 'bodyFont', 'footFont'];
 const fontAll = (p, f) => FONT_KEYS.forEach(k => allSizes(p, k, f));
 const PRESETS = {
   modern: { n: 'عصري', tip: 'خط IBM Plex بلا إطار، والبيانات المتغيرة عريضة', fn: p => { fontAll(p, FN[0]); Object.assign(p.general, { accent: '#1B2733', highlight: 'bold', eco: false }); showAll(p, 'frame', false); } },
@@ -790,12 +825,18 @@ function mountSettings(target, opts) {
   const WEIGHTS = [[400, 'عادي 400'], [500, 'متوسط 500'], [600, 'شبه عريض 600'], [700, 'عريض 700']];
 
   function sizeTab() {
-    const tab = TABS.find(t => t[0] === st.tab), k = st.size, z = SIZES[k], b = `sizes.${k}.`, L = z.lim, paged = isPaged(k), f = FN.map(x => [x, x]);
+    const tab = TABS.find(t => t[0] === st.tab), k = st.size, z = SIZES[k], b = `sizes.${k}.`, L = z.lim, paged = isPaged(k), f = FN.concat(prefs.fonts.map(x => x.name)).map(x => [x, x]);
     const seg = tab[2].length > 4 ? `<div class="ui-seg"><div class="ui-c" style="width:100%"><select data-size aria-label="المقاس">${tab[2].map(x => `<option value="${x}"${x === k ? ' selected' : ''}>${SIZES[x].n}</option>`).join('')}</select></div></div>` : tab[2].length > 1 ? `<div class="ui-seg">${tab[2].map(x => `<button type="button" class="pe-btn" data-size="${x}" aria-pressed="${x === k}">${SIZES[x].n.replace(' مم', '')}</button>`).join('')}</div>` : '';
     const keys = Object.keys(SHOW).filter(x => paged || (z.th ? !['pages', 'frame', 'initials'].includes(x) : z.lb ? ['name', 'barcode', 'qr'].includes(x) : ['logo', 'name', 'sub', 'reg', 'tax', 'barcode', 'frame'].includes(x) && x !== 'frame'));
     return seg
       + (z.th ? sec('اتجاه الطباعة', cSel(b + 'reverse', 'ترتيب الإيصال', [['false', 'عادي (من الأعلى للأسفل)'], ['true', 'مقلوب (من الأسفل للأعلى)']], 'المقلوب يبدأ بعبارة الشكر والرموز وينتهي بالشعار. ومسافة القص 10 مم تبقى في نهاية الورقة.')) : '')
-      + sec('الخطوط', grid(cSel(b + 'headFont', 'خط العناوين', f) + cSel(b + 'bodyFont', 'خط المتن', f) + (paged ? cSel(b + 'footFont', 'خط التذييل', f) : '') + `<div class="ui-c"><span class="lb">كل المقاسات${tip('ينسخ خطوط هذا المقاس إلى باقي المقاسات. الأحجام لا تتغير.')}</span><button type="button" class="pe-btn w150" data-a="fontall">تطبيق على الكل</button></div>` + cRng(b + 'headSize', 'حجم العنوان', RANGES.headSize, 1, 'pt') + cSel(b + 'headWeight', 'وزن العنوان', WEIGHTS) + cRng(b + 'bodySize', 'حجم المتن', RANGES.bodySize, .5, 'pt', 'خط الجداول أصغر من المتن بنقطتين') + cSel(b + 'bodyWeight', 'وزن المتن', WEIGHTS) + (paged ? cRng(b + 'footSize', 'حجم التذييل', RANGES.footSize, .5, 'pt') : '')))
+      + sec('الخطوط', grid(cSel(b + 'headFont', 'خط العناوين', f) + cSel(b + 'bodyFont', 'خط المتن', f)
+        + cRng(b + 'headSize', 'حجم العنوان', RANGES.headSize, 1, 'pt') + cRng(b + 'bodySize', 'حجم المتن', RANGES.bodySize, .5, 'pt', 'خط الجداول أصغر من المتن بنقطتين')
+        + cSel(b + 'headWeight', 'وزن العنوان', WEIGHTS) + cSel(b + 'bodyWeight', 'وزن المتن', WEIGHTS)
+        + (paged ? cSel(b + 'footFont', 'خط التذييل', f) + cRng(b + 'footSize', 'حجم التذييل', RANGES.footSize, .5, 'pt') : ''))
+        + `<div class="ui-fbtn"><button type="button" class="pe-btn" data-a="fontfile" title="ملف TTF أو OTF أو WOFF أو WOFF2">رفع خط</button><button type="button" class="pe-btn" data-a="fontdev" title="اختيار خط مثبّت على هذا الجهاز">خطوط الجهاز</button><button type="button" class="pe-btn" data-a="fontall" title="ينسخ خطوط هذا المقاس إلى باقي المقاسات">تطبيق على الكل</button><input type="file" accept=".ttf,.otf,.woff,.woff2" multiple data-file="font" hidden></div>`
+        + prefs.fonts.map(x => `<div class="ui-frow"><span style="font-family:'${esc(x.name)}'">${esc(x.name)}</span><span>${x.src === 'file' ? 'ملف مرفوع' : 'من الجهاز'}</span><button type="button" class="pe-btn w70" data-rmfont="${esc(x.name)}">إزالة</button></div>`).join(''),
+      'الخط المضاف يظهر في قوائم كل المقاسات. ارفع الملف العادي Regular والعريض Bold معاً ليظهر العريض بشكله الأصلي. «تطبيق على الكل» ينسخ خطوط هذا المقاس إلى الباقي دون الأحجام.')
       + (paged && z.lines > 1 ? sec('التذييل', cSw(b + 'footOneLine', 'تذييل في سطر واحد (تصغير تلقائي للخط)', 'يُصغَّر الخط خطوة بخطوة حتى يتسع النص كله بلا التفاف ولا قص')) : '')
       + sec('الأبعاد', grid(Object.keys(DIMS).filter(d => L[d] && (paged || !(z.lb && d === 'logo') && !(z.env && d === 'qr'))).map(d => cRng(b + d, DIMS[d][0], L[d], DIMS[d][1], 'مم')).join('')), 'الحدود محسوبة لكل مقاس ورق. يبقى حول QR بياض 2 مم وحول الباركود 3 مم دائماً.')
       + sec('إظهار وإخفاء', grid(keys.map(x => cSw(b + 'show.' + x, SHOW[x])).join('')));
@@ -853,9 +894,43 @@ function mountSettings(target, opts) {
     changed();
   };
   ui.addEventListener('input', onInput); ui.addEventListener('change', onInput);
+  const listFont = (name, src) => { const o = prefs.fonts.find(x => x.name === name); if (o) o.src = src; else prefs.fonts.push({ name, src }); };
+  /* Cairo-Bold.ttf ← الاسم Cairo والوزن 700، فيجتمع الملفان في خط واحد */
+  async function readFonts(list) {
+    const done = [], bad = [];
+    for (const f of list) {
+      const raw = f.name.replace(/\.[^.]+$/, ''), bold = /bold/i.test(raw), base = raw.replace(/[-_ ]*(regular|bold)$/i, '').replace(/[^\p{L}\p{M}\p{N} ._-]+/gu, ' ').trim().slice(0, 50) || 'خط', name = FONTS[base] ? base + ' ملف' : base;
+      try {
+        if (f.size > 8e6) throw new Error('أكبر من 8 ميجابايت');
+        const data = await f.arrayBuffer(); await addFont(name, data, bold ? 700 : 400);
+        try { await addFont(name, data, bold ? 700 : 400, true); } catch (e) { bad.push(`${name}: لم يُحفظ على الجهاز وسيختفي عند إغلاق الصفحة`); }
+        listFont(name, 'file'); if (!done.includes(name)) done.push(name);
+      } catch (e) { bad.push(`${f.name}: ${e.message}`); }
+    }
+    if (done.length) { draw(1); changed(); }
+    msg(bad.length ? bad.join('، ') : `أُضيف ${done.join('، ')}. اختره من القوائم ثم اضغط «حفظ»`, bad.length ? 'err' : '');
+  }
+  /* نافذة خطوط الجهاز: القائمة في Chrome وEdge على الكمبيوتر، وكتابة الاسم في كل المتصفحات */
+  async function pickDevice() {
+    let fams = [], why = 'هذا المتصفح لا يعرض قائمة الخطوط. اكتب اسم الخط كما هو على جهازك.';
+    if (W.queryLocalFonts) try { fams = [...new Set((await W.queryLocalFonts()).map(f => f.family))].filter(n => fontName(n) && !FONTS[n]).sort((a, b) => a.localeCompare(b)); if (!fams.length) why = 'لم يسمح المتصفح بقراءة الخطوط. اسمح بها من إعدادات الموقع، أو اكتب اسم الخط.'; } catch (e) { why = 'لم يسمح المتصفح بقراءة الخطوط. اسمح بها من إعدادات الموقع، أو اكتب اسم الخط.'; }
+    const box = D.createElement('div'); box.className = 'ui-pick';
+    box.innerHTML = `<div role="dialog" aria-modal="true" aria-label="خطوط الجهاز"><h3>خطوط الجهاز</h3><input type="text" placeholder="${fams.length ? 'ابحث باسم الخط' : 'مثال: Sakkal Majalla'}" aria-label="اسم الخط"><div class="list"></div><p class="er" role="alert"></p><div class="acts"><button type="button" class="pe-btn pri" data-k="add">إضافة</button><button type="button" class="pe-btn" data-k="x">إغلاق</button></div></div>`;
+    ui.appendChild(box); const inp = box.querySelector('input'), list = box.querySelector('.list'), er = box.querySelector('.er'), close = () => box.remove();
+    const show = () => { const q = inp.value.trim().toLowerCase(), m = fams.filter(n => n.toLowerCase().includes(q)); list.innerHTML = fams.length ? m.map(n => `<button type="button" data-f="${esc(n)}"><b>${esc(n)}</b><span style="font-family:'${esc(n)}'">عقد إيجار 123</span></button>`).join('') || '<p>لا يوجد خط بهذا الاسم</p>' : `<p>${why}</p>`; };
+    const add = n => { n = n.trim(); const hit = fams.find(x => x.toLowerCase() === n.toLowerCase()) || n; if (FONTS[hit]) { er.textContent = 'هذا الخط موجود في القوائم أصلاً'; return; } if (!installed(hit)) { er.textContent = n ? `الخط «${n}» غير موجود على هذا الجهاز` : 'اكتب اسم الخط أو اختره من القائمة'; return; } if (!prefs.fonts.some(x => x.name === hit)) listFont(hit, 'device'); close(); draw(1); changed(); msg(`أُضيف ${hit}. اختره من القوائم ثم اضغط «حفظ»`); };
+    inp.addEventListener('input', e => { e.stopPropagation(); er.textContent = ''; show(); });
+    box.addEventListener('keydown', e => { if (e.key === 'Escape') close(); if (e.key === 'Enter' && e.target === inp) add(inp.value); });
+    box.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; if (b.dataset.k === 'x') close(); else add(b.dataset.f || inp.value); });
+    show(); inp.focus();
+  }
   async function readFile(t) {
+    if (t.dataset.file === 'font') { const l = [...t.files]; t.value = ''; return l.length ? readFonts(l) : undefined; }
     const f = t.files[0], k = t.dataset.file; t.value = ''; if (!f) return;
-    if (k === 'prefs') { try { prefs = importPrefs(await f.text()); draw(1); changed(); msg('تم الاستيراد، اضغط «حفظ» لاعتماده'); } catch (e) { msg(e.message, 'err'); } return; }
+    if (k === 'prefs') { try {
+      const raw = await f.text(); prefs = importPrefs(raw); const ff = JSON.parse(raw).fontFiles || {};
+      for (const x of prefs.fonts) if (x.src === 'file' && ff[x.name]) for (const w of [400, 700]) if (typeof ff[x.name][w] === 'string') await addFont(x.name, Uint8Array.from(atob(ff[x.name][w]), ch => ch.charCodeAt(0)).buffer, w, true);
+      draw(1); changed(); msg('تم الاستيراد، اضغط «حفظ» لاعتماده'); } catch (e) { msg(e.message, 'err'); } return; }
     if (!/^image\/(png|jpeg|webp|svg\+xml)$/.test(f.type)) return msg('الصور المقبولة: PNG وJPG وWEBP وSVG', 'err');
     const u = URL.createObjectURL(f), i = await imgReady(u); if (!i) { URL.revokeObjectURL(u); return msg('تعذّرت قراءة الصورة', 'err'); }
     // تصغير الصور الكبيرة فقط، بنفس النسبة
@@ -878,15 +953,22 @@ function mountSettings(target, opts) {
       try { if (opts.onSave) await opts.onSave({ prefs: normalize(prefs), org: { ...org } }); else W.localStorage.setItem(key, JSON.stringify({ prefs, org })); msg('تم الحفظ'); } catch (x) { msg('تعذّر الحفظ: ' + x.message, 'err'); }
     }
     if (d.a === 'test') { b.disabled = true; try { await print({ org, doc: docs[st.doc], prefs, size: st.size, target: st.target, test: true }); } catch (x) { msg('تعذّرت الطباعة: ' + x.message, 'err'); } b.disabled = false; }
+    if (d.a === 'fontfile') return ui.querySelector('[data-file=font]').click();
+    if (d.a === 'fontdev') return pickDevice();
+    if (d.rmfont) { const n = d.rmfont, o = prefs.fonts.find(x => x.name === n); prefs.fonts = prefs.fonts.filter(x => x.name !== n); if (o && o.src === 'file') await removeFont(n); prefs = normalize(prefs); draw(1); changed(); return; }
     if (d.a === 'fontall') { FONT_KEYS.forEach(k => allSizes(prefs, k, prefs.sizes[st.size][k])); changed(); msg('طُبّقت الخطوط على كل المقاسات، اضغط «حفظ» لاعتمادها'); }
-    if (d.a === 'export') { const a = D.createElement('a'), u = URL.createObjectURL(new Blob([exportPrefs(prefs)], { type: 'application/json' })); a.href = u; a.download = 'print-settings.json'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); msg('تم تصدير الملف'); }
+    if (d.a === 'export') {
+      // ملفات الخطوط المرفوعة ترافق الإعدادات حتى تظهر على الجهاز الآخر
+      const j = JSON.parse(exportPrefs(prefs)), b64 = b => { const u = new Uint8Array(b); let o = ''; for (let i = 0; i < u.length; i += 32768) o += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(o); };
+      for (const x of prefs.fonts) if (x.src === 'file' && await fileFont(x.name)) { const f = files[x.name], o = (j.fontFiles = j.fontFiles || {})[x.name] = {}; for (const w of [400, 700]) if (f[w]) o[w] = b64(f[w]); }
+      const a = D.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify(j)], { type: 'application/json' })); a.href = u; a.download = 'print-settings.json'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); msg('تم تصدير الملف'); }
     if (d.a === 'import') $('[data-file=prefs]').click();
-    if (d.a === 'reset') { prefs = defaults(); draw(1); changed(); msg('رجع التنسيق للافتراضي، اضغط «حفظ» لاعتماده'); }
+    if (d.a === 'reset') { prefs = { ...defaults(), fonts: prefs.fonts }; draw(1); changed(); msg('رجع التنسيق للافتراضي، اضغط «حفظ» لاعتماده'); }
   });
   const ro = new ResizeObserver(() => { if (st.zoom === 'fit') fit(); }); ro.observe(stage);
-  draw(); s.ready.then(() => preview(1));
+  draw(); s.ready.then(() => preview(1)); Promise.all(prefs.fonts.filter(x => x.src === 'file').map(x => fileFont(x.name)));
   return { get: () => ({ prefs: normalize(prefs), org: { ...org } }), set: v => { if (v.prefs) prefs = normalize(v.prefs); if (v.org) org = { ...org, ...v.org }; draw(1); preview(); }, theme: t => { ui.dataset.theme = t; }, destroy: () => { ro.disconnect(); s.box.textContent = ''; } };
 }
 
-return { VERSION, SIZES, DOC_TYPES, PRESETS, defaults, normalize, exportPrefs, importPrefs, applyPreset, render, build, print, mountSettings, samples, sampleOrg, qrSvg, qrMatrix, code128Svg, duration, setCssUrl: u => { cssUrl = u; } };
+return { VERSION, SIZES, DOC_TYPES, PRESETS, defaults, normalize, exportPrefs, importPrefs, applyPreset, render, build, print, addFont, removeFont, mountSettings, samples, sampleOrg, qrSvg, qrMatrix, code128Svg, duration, setCssUrl: u => { cssUrl = u; } };
 });

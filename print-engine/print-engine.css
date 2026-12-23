@@ -1,5 +1,5 @@
 /*
- * print-engine.css: محرك الطباعة المعياري (الإصدار 1.1.0)
+ * print-engine.css: محرك الطباعة المعياري (الإصدار 1.2.0)
  * يعمل مع print-engine.js وحده، ولا يعتمد على أي ملف آخر في النظام.
  * كل القواعد تعمل داخل Shadow DOM، فلا تؤثر على تصميم النظام ولا يؤثر تصميمه عليها.
  * الأقسام: 1) الصفحة  2) الرأس  3) المحتوى  4) التذييل  5) الحراري  6) الملصق والظرف  7) الطباعة  8) صفحة الإعدادات
@@ -261,6 +261,21 @@
 .ui-up{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .ui-up .th{width:40px;height:40px;border:1px solid var(--line);border-radius:6px;object-fit:contain;background:#fff}
 .ui-up .hint{font-weight:600}
+.ui-fbtn{display:flex;gap:8px;margin-top:8px}
+.ui-fbtn .pe-btn{padding:0 2px}
+.ui-frow{display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);margin-top:6px;padding-top:6px}
+.ui-frow>:first-child{flex:1;min-width:0;font-size:16px;overflow-wrap:anywhere}
+.ui-pick{position:fixed;inset:0;z-index:60;background:rgba(10,16,22,.55);display:flex;align-items:center;justify-content:center;padding:12px}
+.ui-pick>div{background:var(--card);border:1px solid var(--line);border-radius:8px;width:100%;max-width:440px;height:min(560px,100%);display:flex;flex-direction:column;padding:12px;gap:8px}
+.ui-pick h3{margin:0;font-size:18px}
+.ui-pick p{margin:0;font-weight:600}
+.ui-pick .er{color:var(--late)}
+.ui-pick .er:empty{display:none}
+.ui-pick input{height:40px;flex:none;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:0 8px;text-align:right}
+.ui-pick .list{flex:1;min-height:0;overflow:auto;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:4px 0}
+.ui-pick .list button{display:flex;width:100%;min-height:40px;align-items:center;justify-content:space-between;gap:10px;background:none;border:0;border-bottom:1px solid var(--line);cursor:pointer;text-align:right;padding:4px 6px}
+.ui-pick .list span{font-size:17px}
+.ui-pick .acts{display:flex;gap:8px}
 .ui-pre{display:flex;flex-wrap:wrap;gap:6px}
 .ui-dt{width:100%;border-collapse:collapse}
 .ui-dt th,.ui-dt td{text-align:right;padding:3px;border-bottom:1px solid var(--line)}
