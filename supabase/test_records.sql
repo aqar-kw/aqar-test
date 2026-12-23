@@ -44,10 +44,10 @@ select public.log_support_open(:'org1');
 \echo === A grants view
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000a1',false);
 insert into public.support_grants(org_id,level,ends_at) values (:'org1','view',now()+interval '1 day');
-\echo === SA with view: sees 6, log ok, update fails (UPDATE 0), delete 0
+\echo === SA with view: log ok then sees 6 (018: nothing before logging), update fails (UPDATE 0), delete 0
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000d1',false);
-select count(*) from public.records;
 select public.log_support_open(:'org1');
+select count(*) from public.records;
 \echo === (007) SA with grant reads records audit of org1 (expect > 0 = t)
 select count(*) > 0 from public.audit_log where org_id=:'org1' and table_name like 'records.%';
 update public.records set data='{"x":1}' where org_id=:'org1' and id='p1';

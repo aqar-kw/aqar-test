@@ -1164,3 +1164,6 @@ button.lrow:hover{background:var(--paper2)}
 .doc-al .irow.i2{grid-template-columns:minmax(0,1fr);gap:4px;padding:10px 12px;margin:0 0 8px;border:1px solid var(--line);border-radius:8px}
 .doc-al .irow.i2>span:last-child{justify-self:start;white-space:nowrap}
 .doc-al .who2 b,.doc-al .who2 small{white-space:normal}
+
+/* 0.18.0: اسم المستأجر وهاتفه تحت الوحدة في جدول الصيانة (دور الصيانة) */
+.mc{display:block;font-size:var(--fs-hint);font-weight:700}

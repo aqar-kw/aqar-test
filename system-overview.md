@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.17.1 · **Last updated:** 2026-12-23
+> **Covers version:** 0.18.0 · **Last updated:** 2026-12-23
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -37,10 +37,10 @@ A web system for managing rental property. It runs in the browser and can be ins
 
 | Role | What they can do |
 | --- | --- |
-| **Platform owner** | Adds customers, sets trial periods and the security mode. Cannot see a customer's data without that customer's permission |
+| **Platform owner** | Adds customers, sets trial periods (followed by 7 grace days, then read-only) and the security mode. Cannot see a customer's data without that customer's permission |
 | **Manager** | Everything in their organization, including users, settings and deletion |
 | **Accountant** | Receipts, payments, leases, tenants, maintenance and statements. Cannot change properties or units |
-| **Maintenance** | Maintenance requests and their vouchers |
+| **Maintenance** | Maintenance requests and their vouchers, plus the tenant's name and phone, with no financial data |
 | **Guard or collector** | The quick collection screen only, for their assigned properties |
 | **Viewer** | Can look but not edit |
 
