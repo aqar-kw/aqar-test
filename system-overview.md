@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.16.0 · **Last updated:** 2026-12-23
+> **Covers version:** 0.17.0 · **Last updated:** 2026-12-23
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -81,6 +81,7 @@ A web system for managing rental property. It runs in the browser and can be ins
 - Electricity and water bills divided among units equally or by percentage.
 - Legal dispute tracking per unit: stage, case and next hearing.
 - Ending management of a property and handing it to another company: a check before confirming, a printed handover statement signed by both parties and the owner, an Excel file for that property, and undo by the manager. History and vouchers stay.
+- Direct property transfer between two organizations with a single-use code: summary, then accept or reject, with leases and balances copied in one transaction.
 - Excel import of properties, tenants and leases, with errors reviewed before saving, and export in the same format.
 
 ### Tenants and leases
@@ -137,7 +138,7 @@ Status: 🟠 **Partly built** · 🔴 **Not built** · 🟣 **Postponed**
 | **Full lease clauses** | 🔴 **Not built** | The complete text of the original paper lease, editable by each office |
 | **Move-out and handover forms** | 🔴 **Not built** | Move-out declaration, handover checklist, meter readings, final settlement |
 | **Notices and claims** | 🔴 **Not built** | Monthly claim, reminder, payment warning, lawyer's letters |
-| **Transferring a property between management companies** | 🟠 **Partly built** | Built in 0.16.0: ending management, handover statement, Excel file, taking over existing leases. Remaining: direct transfer by code between two organizations, and the tenant's choice of lease |
+| **Transferring a property between management companies** | 🟠 **Partly built** | Built in 0.16.0 and 0.17.0: ending management, handover statement, Excel file, taking over existing leases, and direct transfer by code. Remaining: a new lease replacing the old one, and a notice to tenants |
 | **Reports** | 🔴 **Not built** | Arrears aging, monthly property report, net income per unit, owner statement with office commission |
 | **Checks** | 🔴 **Not built** | Post-dated and returned checks with due alerts. A check is only a payment method today |
 | **Workers and guards** | 🔴 **Not built** | Records, residency permits, salaries, advances and petty cash |

@@ -487,7 +487,7 @@ const unitLease = (uId, d) => (!d || d === today()) ? idx().lu[uId] : L('leases'
 // l.mgFrom تاريخ استلامنا الإدارة: ما استحق قبله للإدارة السابقة. وما يستحق من يوم تسليم العقار لغيرنا ليس لنا
 function charges(l, upto = today()) {
   const mv = mvDate(l); if (mv && isBk(l) && !bkOff(l) && l.start >= mv) return [];
-  if (isBk(l)) { const c = l.bk.cancel; if (c) return num(c.keep) > 0 && c.date <= upto ? [{ date: c.date, amount: num(c.keep), k: 0, off: 1 }] : []; return l.start <= upto ? [{ date: l.start, amount: num(l.rent), k: 0 }] : []; }
+  if (isBk(l)) { const c = l.bk.cancel; if (c) return num(c.keep) > 0 && c.date <= upto ? [{ date: c.date, amount: num(c.keep), k: 0, off: 1 }] : []; return l.start <= upto && !(l.mgFrom && l.start < l.mgFrom) ? [{ date: l.start, amount: num(l.rent), k: 0 }] : []; }
   const out = [], lim = l.end && l.end < upto ? l.end : upto, st = PER[perOf(l)].n; let k = 0;
   while (k < 600) { const d = addM(l.start, k * st); if (d > lim || (mv && d >= mv)) break; if (!l.mgFrom || d >= l.mgFrom) out.push({ date: d, amount: num(l.rent), k }); k++; }
   return out;
@@ -495,7 +495,7 @@ function charges(l, upto = today()) {
 // نهاية فترة الدفع التي تبدأ في d، لسطر الكشف «من … إلى …»
 const perEnd = (l, d) => addD(addM(d, PER[perOf(l)].n), -1);
 // المتبقي على الحجز كله (قبل يوم الدخول أيضاً)، وحالة الحجز بلون ونص
-const bkRem = l => num((bkOff(l) ? num(l.bk.cancel.keep) : lMoved(l) && l.start >= mvDate(l) ? 0 : num(l.rent)) + sum(extras(l, '9999'), x => x.amount) - (idx().paid[l.id] || 0));
+const bkRem = l => num((bkOff(l) ? num(l.bk.cancel.keep) : (lMoved(l) && l.start >= mvDate(l)) || (l.mgFrom && l.start < l.mgFrom) ? 0 : num(l.rent)) + sum(extras(l, '9999'), x => x.amount) - (idx().paid[l.id] || 0));
 function bkState(l) { const t = today(), r = bkRem(l);
   if (!bkOff(l) && lMoved(l) && (!l.end || l.end >= mvDate(l))) return ['ink', 'منقول'];
   if (bkOff(l)) return ['ink', 'ملغى'];
@@ -2953,7 +2953,7 @@ const TABS = [['floors', 'الأدوار والوحدات'], ['leases', 'الع�
 function vProp() {
   const p = S.props[propSel];
   if (!p) return emptyBox('هذا العقار غير موجود.', '<a class="btn" href="#home">الرئيسية</a>');
-  const s = propStats(p);
+  const s = propStats(p); if ((p.got || {}).files) xfFiles(p.id);
   const mv = isMv(p.id), T = { hand: tabHand, docs: tabDocs, floors: tabFloors, cal: tabCal, leases: tabLeases, maint: tabMaint, acc: tabAcc, info: tabInfo };
   const hasCal = !mv && propUnits(p.id).some(bkUnit), HT = ['hand', 'التسليم'], TT = mv ? [HT, ...TABS.filter(t => ['leases', 'docs', 'acc', 'info'].includes(t[0]))] : p.moved ? [...TABS, HT] : hasCal ? [TABS[0], ['cal', 'التقويم والحجوزات'], ...TABS.slice(1)] : TABS; if (!TT.some(t => t[0] === pTab)) pTab = TT[0][0];
   return `<div class="bar"><div><h1>${esc(p.name)}</h1><div class="mute">${esc([ptype(p).t, addrLine(p), flTxt(p, s), s.n + ' وحدة', p.moved ? (mv ? 'منقول منذ ' : 'يُسلَّم في ') + dmy(p.moved.date) : ''].filter(Boolean).join(' · '))}</div></div>
@@ -3139,10 +3139,120 @@ function mvProp(id) {
 }
 function mvUndo(id) {
   const p = S.props[id]; if (!p || !p.moved) return;
+  if (p.moved.acc) { toast('استلمت ' + p.moved.acc.org + ' العقار، فلا يُتراجع عن التسليم. يرجع إليك برمز نقل من عندهم', 'info'); return; }
   if (!isMgr()) { toast('التراجع عن التسليم يحتاج صلاحية المدير', 'info'); return; }
   if (L('props').some(x => x.id !== id && x.name.trim() === p.name.trim())) { toast('لا يمكن التراجع: يوجد عقار نشط بالاسم نفسه', 'err'); return; }
   confirmOp({ op: 'move', title: 'التراجع عن تسليم العقار', rows: [['العقار', p.name], ['سُلّم إلى', p.moved.to], ['تاريخ التسليم', dmy(p.moved.date)], ['ما يحدث', 'يرجع العقار بوحداته وعقوده إلى القوائم، ويُحسب الإيجار كأنه لم يُسلَّم']], okText: 'تأكيد التراجع',
-    onOk: () => { const { moved, ...o } = p; save('props', { ...o, movedLog: [...(p.movedLog || []), { ...moved, undo: stamp() }] }); toast('تم التراجع، ورجع العقار إلى قوائمك'); } });
+    onOk: () => { if (xfOn()) { delete XF[id]; SB.rpc('transfer_cancel', { p_org: SY.org, p_prop: id }).then(() => {}, () => {}); } const { moved, ...o } = p; save('props', { ...o, movedLog: [...(p.movedLog || []), { ...moved, undo: stamp() }] }); toast('تم التراجع، ورجع العقار إلى قوائمك'); } });
+}
+/* ---------- النقل المباشر بين منشأتين برمز (0.17.0، ملف القاعدة 017) ----------
+ * المسلِّمة تنشئ رمزاً من تبويب «التسليم»، والمستلمة تكتبه من «الإعدادات ← العقارات». النسخ كله في القاعدة دفعة واحدة. */
+const XF = {}; // حالة رمز كل عقار منقول: { on, at, d, err }
+const xfOn = () => CLOUD && SY.on;
+const XF_ERR = { 'not moved': 'أنهِ إدارة العقار أولاً', 'already accepted': 'استلمت الجهة الأخرى العقار من قبل', stale: 'تغيّرت بيانات العقار من جهاز آخر. أعد المحاولة', 'not found': 'الرمز غير صحيح. راجعه مع الجهة المسلِّمة', expired: 'انتهت مدة الرمز. اطلب رمزاً جديداً', canceled: 'أُلغي هذا الرمز. اطلب رمزاً جديداً', rejected: 'رُفض هذا الرمز من قبل. اطلب رمزاً جديداً', accepted: 'استُعمل هذا الرمز من قبل', 'same org': 'هذا الرمز من منشأتك نفسها. يكتبه مدير الجهة المستلمة', changed: 'غيّرت الجهة المسلِّمة بيانات العقار بعد إنشاء الرمز. اطلب رمزاً جديداً', 'name exists': 'عندك عقار بالاسم نفسه. اكتب اسماً آخر', demo: 'هذا عقار تجريبي، ولا يُستلم إلا في منشأة تجريبية', 'org read only': 'حساب المنشأة للقراءة فقط' };
+async function xfRpc(fn, args) {
+  let r; try { r = await SB.rpc(fn, { p_org: SY.org, ...args }); } catch (e) { throw new Error('تعذّر الاتصال. حاول مرة أخرى'); }
+  if (!r.error) return r.data;
+  const m = String(r.error.message || ''), k = (m.match(/xfer: (.+)$/) || [])[1];
+  const e = new Error(XF_ERR[k] || (/PGRST202|42883/.test(r.error.code || '') ? 'القاعدة تحتاج تحديثاً: شغّل الملف 017_property_transfer.sql' : /not allowed/.test(m) ? 'هذه العملية لمدير المنشأة فقط' : r.error.code ? 'تعذّر التنفيذ: ' + m : 'تعذّر الاتصال. حاول مرة أخرى')); e.k = k || ''; throw e;
+}
+const xfCode = c => String(c || '').replace(/(.{4})(?=.)/g, '$1-');
+// يُرسل ما لم يُحفظ ويجلب آخر البيانات، حتى تُحسب الأرصدة على ما في القاعدة
+async function xfFresh() {
+  clearTimeout(SY.t); while (SY.busy) await new Promise(r => setTimeout(r, 200));
+  if (await syFlush() !== true || syDiff().length) throw new Error('لم يكتمل حفظ التعديلات. تأكد من الاتصال ثم حاول');
+  for (let i = 0; i < 20 && !await syPull(false, true); i++) await new Promise(r => setTimeout(r, 300));
+}
+async function xfLoad(pid) {
+  if (XF[pid] && (XF[pid].on || Date.now() - XF[pid].at < 60000)) return;
+  const x = XF[pid] = { ...(XF[pid] || {}), on: true, at: Date.now() }, org = SY.org;
+  try { x.d = await xfRpc('transfer_status', { p_prop: pid }); x.err = ''; } catch (e) { x.err = e.message; }
+  x.on = false; if (SY.org === org && view === 'prop' && propSel === pid && pTab === 'hand' && !formOpen()) render();
+}
+// سطر «النقل المباشر» في تبويب التسليم
+function xfLine(p) {
+  const a = (p.moved || {}).acc; if (a) return st('ok', 'استلمتها ' + a.org + ' في ' + dmy(String(a.at).slice(0, 10)));
+  if (!xfOn() || !isMgr()) return ''; xfLoad(p.id); const { d, err } = XF[p.id] || {}; if (err) return esc(err); if (!d) return '';
+  return d.status === 'open' ? (d.stale ? st('vac', 'تغيّرت البيانات بعد الرمز. أنشئ رمزاً جديداً') : st('info', 'رمز ينتظر الاستلام حتى ' + dmy(String(d.expires).slice(0, 10)))) : d.status === 'rejected' ? st('late', 'رفضته الجهة المستلمة') : d.status === 'expired' ? st('ink', 'انتهت مدة الرمز') : '';
+}
+function xfShow(p, d) {
+  openDrawer(`<div class="dh c-info"><div><div style="font-size:var(--fs-label)">رمز نقل ${esc(p.name)}</div><big dir="ltr" class="xf-code">${esc(xfCode(d.code))}</big><b>صالح حتى ${esc(dmy(String(d.expires).slice(0, 10)))}، ولمرة واحدة</b></div><button class="x" data-act="closeD" aria-label="إغلاق">×</button></div>
+  <div class="db"><p style="margin:0">أرسل الرمز إلى مدير الجهة المستلمة وحده. يكتبه في نظامه من «الإعدادات ← العقارات ← استلام عقار برمز»، فيرى ملخصاً ثم يقبل أو يرفض.</p><p style="margin:0">إن عدّلت العقار أو عقوده بعد الآن فأنشئ رمزاً جديداً.</p>
+  <div class="dacts"><button class="btn" data-act="xfCopy" data-id="${esc(p.id)}">نسخ الرمز</button><button class="btn alt" data-act="xfCancel" data-id="${esc(p.id)}">إلغاء الرمز</button></div></div>`);
+}
+async function xfNew(pid) {
+  if (!isMgr()) { toast('رمز النقل يحتاج صلاحية المدير', 'info'); return; }
+  if (!xfOn()) { toast('النقل المباشر يعمل مع قاعدة البيانات فقط', 'info'); return; }
+  const p0 = S.props[pid]; if (!p0 || !p0.moved || p0.moved.acc) return;
+  let cur; try { cur = await xfRpc('transfer_status', { p_prop: pid }); } catch (e) { toast(e.message, 'err'); return; }
+  XF[pid] = { d: cur, at: Date.now() };
+  if (cur && cur.status === 'open' && !cur.stale && new Date(cur.expires) > new Date()) { xfShow(p0, cur); return; }
+  confirmOp({ op: 'move', title: 'إنشاء رمز نقل مباشر', rows: [['العقار', p0.name], ['الجهة المستلمة', p0.moved.to], ['ما ينتقل', 'العقار ووحداته، والمستأجرون وبياناتهم، والعقود والحجوزات القائمة بأرصدتها، والصيانة المفتوحة، والعقود الموقّعة'], ['ما لا ينتقل', 'السندات والمصروفات والملاحظات الداخلية'], ['مدة الرمز', '7 أيام، ولمرة واحدة']], okText: 'إنشاء الرمز',
+    onOk: async () => {
+      toast('جارٍ إنشاء الرمز…', 'info');
+      try {
+        let d; for (let i = 0; ; i++) {
+          await xfFresh(); const p = S.props[pid], bal = {}; if (!p.moved || p.moved.acc) throw new Error(XF_ERR[p.moved ? 'already accepted' : 'not moved']);
+          mvData(p, p.moved.date).live.forEach(r => bal[r.l.id] = r.bal);
+          try { d = await xfRpc('transfer_create', { p_prop: pid, p_bal: bal, p_seen: SY.hw }); break; } catch (e) { if (e.k !== 'stale' || i) throw e; }
+        }
+        XF[pid] = { d, at: Date.now() }; render(); xfShow(S.props[pid], d);
+      } catch (e) { toast(e.message, 'err'); }
+    } });
+}
+function xfCancel(pid) {
+  confirmOp({ op: 'move', title: 'إلغاء رمز النقل', rows: [['العقار', (S.props[pid] || {}).name], ['ما يحدث', 'لا يعمل الرمز بعد الإلغاء، ويمكنك إنشاء رمز جديد']], okText: 'إلغاء الرمز',
+    onOk: async () => { try { await xfRpc('transfer_cancel', { p_prop: pid }); closeDrawer(); delete XF[pid]; toast('أُلغي الرمز'); render(); } catch (e) { toast(e.message, 'err'); } } });
+}
+let xfIn = null; // الرمز الذي تراجعه المستلمة الآن
+function xfGet() {
+  if (!isMgr()) { toast('استلام العقار يحتاج صلاحية المدير', 'info'); return; }
+  if (!xfOn()) { toast('استلام العقار برمز يعمل مع قاعدة البيانات فقط', 'info'); return; }
+  openForm({ title: 'استلام عقار برمز', saveText: 'عرض الملخص', fields: [{ k: 'code', label: 'رمز النقل من الجهة المسلِّمة', req: 1 }, { k: 'name', label: 'اسم العقار عندك (فارغ = كما هو)' }],
+    onSave: v => { formWait(true); xfRpc('transfer_preview', { p_code: v.code }).then(d => { closeForm(); xfIn = { code: v.code, name: v.name || d.name }; xfSum(d); }).catch(e => { formWait(false); $('#ferr').textContent = e.message; }); return 'wait'; } });
+}
+function xfSum(d) {
+  const n = (k, t) => k ? k + ' ' + t : 'لا يوجد', m = v => num(v) > 0 ? kdc(num(v)) : 'لا يوجد';
+  const rows = [['العقار', esc(xfIn.name)], ['المنطقة', esc(d.area)], ['المالك', esc(d.owner)], ['الجهة المسلِّمة', esc(d.from)], ['تاريخ التسليم', esc(dmy(d.date))], ['الوحدات', d.units], ['العقود القائمة', d.leases], ['حجوزات قائمة وقادمة', n(d.bks, 'حجز')], ['متأخرات تحصّلها أنت', m(d.due)], ['مدفوع مقدماً يُخصم من المستحق', m(d.pre)], ['تأمينات سُلّمت لك', m(d.dep)], ['صيانة مفتوحة', n(d.maint, 'طلب')], ['عقود موقّعة', n(d.docs, 'نسخة')], ['مستأجرون مسجلون عندك', d.linked ? d.linked + ' (يُربطون بسجلهم)' : '']];
+  openDrawer(`<div class="dh c-info"><div><div style="font-size:var(--fs-label)">استلام عقار من ${esc(d.from)}</div><big style="font-size:var(--fs-h2)">${esc(xfIn.name)}</big><b>راجع الملخص. لا يُضاف شيء قبل القبول</b></div><button class="x" data-act="closeD" aria-label="إغلاق">×</button></div>
+  <div class="db"><dl class="facts" style="margin:0">${rows.map(([k, v]) => factH(k, v)).join('')}</dl>
+  <div class="dacts"><button class="btn" data-act="xfOk">قبول واستلام</button><button class="btn no" data-act="xfNo">رفض</button></div></div>`);
+}
+async function xfAccept(b) {
+  if (!xfIn || b.disabled) return; const x = xfIn; b.disabled = true; b.textContent = 'لحظة…';
+  let r; try { r = await xfRpc('transfer_accept', { p_code: x.code, p_name: x.name }); } catch (e) { b.disabled = false; b.textContent = 'قبول واستلام'; toast(e.message, 'err'); if (e.k === 'name exists') { closeDrawer(); xfGet(); } return; }
+  xfIn = null; closeDrawer(); toast('استُلم العقار. جارٍ تحميل بياناته…');
+  for (let i = 0; i < 20 && !S.props[r.prop]; i++) { await syPull(false, true).catch(() => {}); if (!S.props[r.prop]) await new Promise(z => setTimeout(z, 500)); }
+  if (S.props[r.prop]) { pTab = 'floors'; go('p-' + r.prop); toast('أُضيف العقار إلى قوائمك'); xfFiles(r.prop); }
+}
+function xfReject() {
+  if (!xfIn) return; const x = xfIn;
+  confirmOp({ op: 'move', title: 'رفض استلام العقار', rows: [['العقار', x.name], ['ما يحدث', 'لا يُضاف شيء، ويظهر الرفض للجهة المسلِّمة، ولا يعمل الرمز بعدها']], okText: 'تأكيد الرفض',
+    onOk: async () => { try { await xfRpc('transfer_reject', { p_code: x.code }); xfIn = null; closeDrawer(); toast('رُفض الاستلام'); } catch (e) { toast(e.message, 'err'); } } });
+}
+// نسخ ملفات العقود الموقّعة إلى مجلد منشأتنا. ما لم يكتمل يُعاد عند فتح صفحة العقار
+const xfBusy = new Set();
+async function xfFiles(pid) {
+  if (!xfOn() || SY.ro || !isMgr() || xfBusy.has(pid)) return; xfBusy.add(pid);
+  try {
+    const fs = await xfRpc('transfer_files', { p_prop: pid }) || [], B = SB.storage.from('docs'), done = [];
+    for (const f of fs) {
+      let { error } = await B.copy(f.path_from, f.path_to);
+      if (error && !/exist|duplicate/i.test(error.message || '')) { const g = await B.download(f.path_from); error = g.error || (await B.upload(f.path_to, g.data, { contentType: g.data.type, upsert: false })).error; }
+      if (!error || /exist|duplicate/i.test(error.message || '')) done.push(f.path_to);
+    }
+    await xfRpc('transfer_files_done', { p_prop: pid, p_paths: done }); syPull(false, true).catch(() => {});
+    if (done.length < fs.length) toast('لم يُنسخ ' + (fs.length - done.length) + ' من ملفات العقود الموقّعة. يُعاد عند فتح العقار مرة أخرى', 'err');
+  } catch (e) { toast('تعذّر نسخ ملفات العقود الموقّعة: ' + e.message, 'err'); }
+}
+// تاريخ إدارة العقار: من أداره ومتى انتقل
+function mgHist(p) {
+  const rows = [...(p.hist || []).map(h => [h.org, h.from, h.to, st('ink', 'سابقة')])], m = p.moved, mv = isMv(p.id);
+  (p.movedLog || []).forEach(x => rows.push([orgName(), '', x.date, st('vac', 'سُلّم إلى ' + x.to + ' ثم أُلغي التسليم')]));
+  if (!rows.length && !m) return '';
+  rows.push([orgName(), (p.got || {}).date, m ? m.date : '', mv ? st('ink', 'سُلّم إلى ' + m.to) : m ? st('vac', 'يُسلَّم إلى ' + m.to) : st('ok', 'الإدارة الحالية')]);
+  if (mv) rows.push([m.acc ? m.acc.org : m.to, m.date, '', st('ok', 'الإدارة الحالية')]);
+  return `<h2>تاريخ الإدارة</h2>${tableBox(['الجهة', 'من', 'إلى', 'الحالة'], rows.map(([o, a, b, x]) => `<tr><td><b>${esc(o || '-')}</b></td><td class="n">${esc(a ? dmy(a) : '')}</td><td class="n">${esc(b ? dmy(b) : '')}</td><td>${x}</td></tr>`).join(''))}`;
 }
 let handDoc = null; // كشف التسليم المعروض بشكل مستند محرك الطباعة
 function tabHand(p) {
@@ -3159,8 +3269,8 @@ function tabHand(p) {
     { type: 'signatures', stamp: false, items: [{ label: 'المسلِّم', name: orgName(), org: true }, { label: 'المستلم', name: m.to }, { label: 'المالك', name: p.owner }] }] };
   const f = ([k, v, kind]) => factH(k, kind === 'money' ? kdc(v) : esc(kind === 'date' ? dmy(v) : v));
   const rows = D.live.map(r => { const a = mv ? arrears(r.l) : 0; return `<tr><td><b>${esc(mvUL(p, r.u))}</b></td><td><b>${esc(r.t.name || '')}</b></td><td class="n"><bdi dir="ltr">${esc(r.t.phone || '')}</bdi></td><td><bdi>${esc(r.l.no || '')}</bdi></td><td class="n">${esc(dmy(r.l.start))}</td><td class="n">${esc(r.l.end ? dmy(r.l.end) : 'مفتوح')}</td><td class="n">${kd(r.l.rent)}</td><td>${st(r.bal > 0.0005 ? 'late' : r.bal < -0.0005 ? 'info' : 'ok', bal(r.bal))}</td><td class="n">${r.dep ? kd(r.dep) : ''}</td><td>${r.dep ? esc(mvDep(r.l, m)) : ''}</td><td>${a > 0.0005 ? `<button class="btn sm" data-act="collect" data-id="${esc(r.l.id)}">تحصيل</button>` : ''}</td></tr>`; }).join('');
-  return `<div class="bar"><span></span><button class="btn" data-act="print">طباعة كشف التسليم</button><button class="btn alt" data-act="mvXls" data-id="${esc(p.id)}">ملف Excel للعقار</button><button class="btn alt" data-act="mvUndo" data-id="${esc(p.id)}">التراجع عن التسليم</button></div>
-  <dl class="facts card pad" style="margin:0 0 12px">${info.slice(1).map(f).join('')}${sums.map(f).join('')}${notes.map(f).join('')}${factH('سجّله', esc((m.by || '') + ' · ' + whenTxt(m.at)))}</dl>
+  return `<div class="bar"><span></span><button class="btn" data-act="print">طباعة كشف التسليم</button><button class="btn alt" data-act="mvXls" data-id="${esc(p.id)}">ملف Excel للعقار</button><button class="btn alt" data-act="mvUndo" data-id="${esc(p.id)}">التراجع عن التسليم</button>${CLOUD && !m.acc ? `<button class="btn alt" data-act="xfNew" data-id="${esc(p.id)}">رمز نقل مباشر</button>` : ''}</div>
+  <dl class="facts card pad" style="margin:0 0 12px">${info.slice(1).map(f).join('')}${sums.map(f).join('')}${notes.map(f).join('')}${factH('النقل المباشر', xfLine(p))}${factH('سجّله', esc((m.by || '') + ' · ' + whenTxt(m.at)))}</dl>
   ${D.live.length ? tableBox([...H, ''], rows, null, 'hand') : emptyBox('لا توجد عقود قائمة يوم التسليم.')}`;
 }
 // أزرار التعديل على عقار منقول: تُرفض برسالة واحدة. القراءة والكشوف والطباعة وتحصيل المتأخرات تبقى
@@ -3180,7 +3290,7 @@ function tabAcc(p) {
 }
 function tabInfo(p) {
   const rows = [['اسم العقار', p.name], ['النوع', ptype(p).t + ' (' + ptype(p).sub + ')'], ['المحافظة', p.gov], ['المنطقة', p.area], ['القطعة', p.block], ['الشارع', p.street], ['الجادة', p.avenue], ['رقم العقار', p.plot], ['الرقم الآلي (PACI)', p.paci], ['المالك', p.owner], ...(isCmp(p) ? [['العمارات', p.blds.map(b => bldTitle(b.name)).join('، ')]] : []), ['طريقة ترقيم الوحدات', numName(numCfg(p)) + (isCmp(p) ? '، لكل عمارة وحدها' : '')], ['على من التكاليف (الافتراضي)', COST_KEYS.map(([k, , sh]) => sh + ': ' + COST_WHO[(p.costs || {})[k] || 'incl']).join('، ')], ['المواقف المشتركة', (p.sharedParking || []).filter(x => x.n > 0).map(x => x.n + ' موقف بأسبقية الوصول في ' + floorName(x.loc) + (x.bld && isCmp(p) ? ' (' + bldTitle(p.blds.find(b => b.id === x.bld)?.name) + ')' : '')).join('، ')], ['ملاحظات', p.notes]].filter(r => r[1]);
-  return `<div class="bar"><span></span><button class="btn" data-act="editProp" data-id="${esc(p.id)}">تعديل بيانات العقار</button>${p.moved ? '' : `<button class="btn alt" data-act="mvProp" data-id="${esc(p.id)}">إنهاء إدارة العقار</button>`}</div><dl class="facts card pad" style="margin:0">${rows.map(r => `<div><dt>${r[0]}</dt><dd>${esc(r[1])}</dd></div>`).join('')}</dl>`;
+  return `<div class="bar"><span></span><button class="btn" data-act="editProp" data-id="${esc(p.id)}">تعديل بيانات العقار</button>${p.moved ? '' : `<button class="btn alt" data-act="mvProp" data-id="${esc(p.id)}">إنهاء إدارة العقار</button>`}</div><dl class="facts card pad" style="margin:0">${rows.map(r => `<div><dt>${r[0]}</dt><dd>${esc(r[1])}</dd></div>`).join('')}</dl>${mgHist(p)}`;
 }
 
 /* ---------- لوحة تفاصيل الوحدة ---------- */
@@ -3478,7 +3588,8 @@ function vSettings() {
     ${isOwner() ? `<h3 class="fsep">ملفات Excel</h3><div class="xl-acts foot-acts">
       <div><button class="btn alt" data-act="impTpl">تنزيل نموذج الاستيراد</button><small>ملف Excel فارغ بأوراق العقارات والوحدات والمستأجرين والعقود، وفيه التعليمات.</small></div>
       <div><label class="btn alt" style="cursor:pointer" title="اختر ملف Excel المعبأ، ثم راجع كل صف قبل الحفظ">استيراد من Excel<input type="file" class="impPick" accept=".xlsx,.xls" hidden></label><small>نزّل النموذج واقرأ ورقة «تعليمات» فيه، وعبّئ أوراقه الثلاث (العقارات، الوحدات، المستأجرون والعقود)، ثم اختره هنا. تظهر مراجعة لكل صف قبل الحفظ، ولا يُحفظ شيء قبل التأكيد.</small></div>
-      <div><button class="btn alt" data-act="expProps">تصدير العقارات Excel</button><small>كل عقاراتك ووحداتها والعقود السارية، بنفس شكل النموذج.</small></div></div>` : ''}</section>
+      <div><button class="btn alt" data-act="expProps">تصدير العقارات Excel</button><small>كل عقاراتك ووحداتها والعقود السارية، بنفس شكل النموذج.</small></div>${CLOUD ? `
+      <div><button class="btn alt" data-act="xfGet">استلام عقار برمز</button><small>عقار سلّمته لك إدارة أخرى على هذا النظام: اكتب رمزها، وراجع الملخص، ثم اقبل أو ارفض.</small></div>` : ''}</div>` : ''}</section>
 `),
     office: () => officeSection(),
     print: () => peSettingsHtml(),
@@ -3780,6 +3891,7 @@ const GUIDE = [
     ['على من التكاليف', 'في كل عقد قسم «على من التكاليف»: الكهرباء، الماء، صيانة المكيف، الصيانة العامة، المشتركات، ولكل بند: شامل في الإيجار أو على المستأجر أو على المالك. والافتراضي لكل عقار من «تعديل بيانات العقار». ما على المستأجر يُضاف لكشفه: حصة الفاتورة الموزعة، وتكلفة الصيانة بعد «اعتماد على المستأجر».'],
     ['طباعة العقد', 'من نافذة الوحدة المؤجرة أو بطاقة المستأجر ← «طباعة العقد»: العقد بترويسة المكتب وفيه فقرة «على من التكاليف» ومكان التوقيعين.'],
     ['إنهاء إدارة عقار وتسليمه', 'من صفحة العقار ← «بيانات العقار» ← «إنهاء إدارة العقار»: التاريخ والجهة المستلمة ومن يحصّل المتأخرات، ثم راجع وأكّد. يخرج العقار من القوائم ولا يُحذف شيء، وتطبع كشف التسليم وتنزّل ملف Excel من تبويب «التسليم»، ويمكن التراجع.'],
+    ['نقل عقار مباشرة برمز', 'المسلِّم: من تبويب «التسليم» ← «رمز نقل مباشر»، وأرسل الرمز لمدير الجهة المستلمة. المستلم: «الإعدادات ← العقارات» ← «استلام عقار برمز»، راجع الملخص ثم اقبل أو ارفض. تنتقل العقود بأرصدتها، ولا تنتقل السندات ولا الملاحظات الداخلية.'],
     ['تعديل دور كامل', 'من «إعدادات الأدوار والوحدات» داخل صفحة العقار تعدّل دوراً كاملاً دفعة واحدة أو تنسخه أو تحذفه.'],
     ['طريقة ترقيم الوحدات', 'عند إضافة العقار تختار الطريقة كما هي على أبواب العقار: الدور ثم رقم الوحدة (101 أو 1001)، أو تسلسلي متصل عبر الأدوار (1-5 ثم 6-10)، أو الدور - الوحدة (1-1)، أو الدور ثم حرف (1أ)، أو حرف الدور ثم رقم (أ1)، أو حروف متصلة (أ، ب)، مع بادئة اختيارية والأرضي ضمنها أو بترقيمه. لإعادة ترقيم عقار بلا عقود: «إعدادات الأدوار والوحدات» ثم «طريقة الترقيم». ورقم أي وحدة يُعدَّل يدوياً من «تعديل الوحدة».']]],
   ['المستأجرون والعقود', [
@@ -4409,7 +4521,8 @@ document.addEventListener('click', e => {
     impTpl: () => impTemplate(), impSave: () => impSave(), impCancel: () => { IMP = null; sTab = 'props'; go('settings'); }, impGenDl: () => impGenDl(), expProps: () => exportProps(),
     syRetry: () => { syPull().catch(() => {}); }, supGrant: () => supGrant(), supRevoke: () => supRevoke(id, a), openClient: () => openClient(id), closeClient: () => closeClient(), preUp: () => preUpload(a), preDl: () => { const d = preData(); if (d) dlJson({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), data: d }, 'نسخة-المتصفح-' + today() + '.json'); },
     purgeDemo: () => { if (!a.dataset.armed) { a.dataset.armed = '1'; a.style.width = a.offsetWidth + 'px'; a.title = a.textContent; a.textContent = 'اضغط للتأكيد'; return; } const n = purgeDemo(); toast(n ? 'حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية' : 'لا توجد بيانات تجريبية'); go('settings'); },
-    mvProp: () => mvProp(id), mvUndo: () => mvUndo(id), mvXls: () => exportProps(id),
+    mvProp: () => mvProp(id), mvUndo: () => mvUndo(id), mvXls: () => exportProps(id), xfNew: () => xfNew(id), xfGet: () => xfGet(), xfOk: () => xfAccept(a), xfNo: () => xfReject(), xfCancel: () => xfCancel(id),
+    xfCopy: () => { const c = xfCode(((XF[id] || {}).d || {}).code), done = () => toast('نُسخ الرمز: ' + c); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(c).then(done, () => toast('تعذّر النسخ. الرمز: ' + c, 'info')); else toast('الرمز: ' + c, 'info'); },
     print: () => printPage(), seed: () => seed(), export: () => exportData(),
   };
   if (mvLocked(a.dataset.act, id)) return;
@@ -4502,7 +4615,7 @@ function seed() {
   const pC = addP({ name: 'مجمع المهبولة السكني', ptype: 'cmp', gov: 'الأحمدي', area: 'المهبولة', block: '2', street: '100', plot: '5', blds, sharedParking: [{ loc: 'P', n: 40 }], costs: { elec: 'incl', water: 'incl', ac: 'incl', maint: 'owner', common: 'owner' } });
   blds.forEach((b, bi) => { for (let f = 1; f <= 4; f++) for (let j = 1; j <= 4; j++) uAdd(pC, String(f), f * 100 + j, 'شقة', 200 + (j % 2) * 40 + bi * 10, { bld: b.id, rooms: 2 + (j % 2), area: 80 + (j % 2) * 25, baths: 2, ac: 'مركزي' }); });
   // 7. عمارة انتهت إدارتها وسُلّمت لإدارة أخرى أول هذا الشهر، وعلى أحد مستأجريها متأخر (0.16.0)
-  const pM = addP({ name: 'عمارة النقرة', ptype: 'inv', gov: 'حولي', area: 'حولي', block: '6', street: 'تونس', plot: '27', moved: { date: m1, to: 'شركة الإدارة الجديدة', reason: 'انتهاء عقد الإدارة', arr: 'old', dep: 'keep', note: 'سُلّمت مفاتيح المدخل وغرفة العدادات', by: 'بيانات تجريبية', at: m1 + 'T09:00:00.000Z' } });
+  const pM = addP({ name: 'عمارة النقرة', ptype: 'inv', gov: 'حولي', area: 'حولي', block: '6', street: 'تونس', plot: '27', got: { from: 'مكتب إدارة سابق', date: addM(m1, -18) }, hist: [{ org: 'مكتب إدارة سابق', to: addM(m1, -18) }], moved: { date: m1, to: 'شركة الإدارة الجديدة', reason: 'انتهاء عقد الإدارة', arr: 'old', dep: 'keep', note: 'سُلّمت مفاتيح المدخل وغرفة العدادات', by: 'بيانات تجريبية', at: m1 + 'T09:00:00.000Z' } });
   for (let f = 1; f <= 2; f++) for (let j = 1; j <= 3; j++) { const u = uAdd(pM, String(f), f * 100 + j, 'شقة', 240 + (j % 2) * 20, { rooms: 2, area: 90, baths: 2, ac: 'شباك' }); if (f === 1 && j === 2) forceLate.add(u.id); if (f === 2 && j === 3) forceVac.add(u.id); }
   // عقد قائم استلمنا إدارته قبل شهرين وعليه متأخرات سابقة منقولة، والتأمين عند الإدارة السابقة (0.16.0)
   const taken = U.find(u => u.propId === pH.id && u.no === '101');

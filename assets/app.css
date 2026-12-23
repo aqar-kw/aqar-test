@@ -254,7 +254,7 @@ tfoot td{font-weight:700;background:var(--paper2)}
 .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .facts div{background:var(--paper2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
 .facts dt{font-size:var(--fs-hint);color:var(--muted)}
-.facts dd{margin:0;font-weight:700;overflow-wrap:anywhere}
+.facts dd{margin:0;font-weight:700;overflow-wrap:anywhere}.facts dd .st{white-space:normal}
 .dacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .dacts .btn{height:40px;min-width:0}
 .lrow{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:var(--fs-label)}
