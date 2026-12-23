@@ -1169,3 +1169,10 @@ button.lrow:hover{background:var(--paper2)}
 
 /* 0.18.0: اسم المستأجر وهاتفه تحت الوحدة في جدول الصيانة (دور الصيانة) */
 .mc{display:block;font-size:var(--fs-hint);font-weight:700}
+
+/* 0.17.4: البطاقة أو النافذة المفتوحة تتحرك وحدها بالماوس، والصفحة خلفها ثابتة */
+html{scrollbar-gutter:stable}
+html:has(#drawer:not([hidden])),html:has(dialog[open]){overflow:hidden}
+.drawer,dialog .f-body{overscroll-behavior:contain}
+.tbl td[data-label="السند"]{white-space:nowrap}
+@media(min-width:701px){.tbl td[data-label="البيان"]{min-width:150px}}
