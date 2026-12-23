@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.15.1 · **Last updated:** 2026-12-23
+> **Covers version:** 0.16.0 · **Last updated:** 2026-12-23
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -80,6 +80,7 @@ A web system for managing rental property. It runs in the browser and can be ins
 - Split apartments: a parent unit with one electricity meter and one PACI address number, containing sub-units rented separately.
 - Electricity and water bills divided among units equally or by percentage.
 - Legal dispute tracking per unit: stage, case and next hearing.
+- Ending management of a property and handing it to another company: a check before confirming, a printed handover statement signed by both parties and the owner, an Excel file for that property, and undo by the manager. History and vouchers stay.
 - Excel import of properties, tenants and leases, with errors reviewed before saving, and export in the same format.
 
 ### Tenants and leases
@@ -88,6 +89,7 @@ A web system for managing rental property. It runs in the browser and can be ins
 - Rent periods: daily, weekly, monthly, quarterly, half-yearly, yearly.
 - Overlapping leases on a unit are blocked. Renewal and move-out are supported.
 - "Who pays" on every lease for electricity, water, AC maintenance, general maintenance and shared services. Each is included in the rent, paid by the tenant, or paid by the owner.
+- Leases that existed before management was taken over: take-over date, carried arrears, amounts prepaid to the previous manager, and who holds the deposit.
 - Printed lease.
 
 ### Short bookings (chalets)
@@ -135,7 +137,7 @@ Status: 🟠 **Partly built** · 🔴 **Not built** · 🟣 **Postponed**
 | **Full lease clauses** | 🔴 **Not built** | The complete text of the original paper lease, editable by each office |
 | **Move-out and handover forms** | 🔴 **Not built** | Move-out declaration, handover checklist, meter readings, final settlement |
 | **Notices and claims** | 🔴 **Not built** | Monthly claim, reminder, payment warning, lawyer's letters |
-| **Transferring a property between management companies** | 🔴 **Not built** | Moving a property and its leases while both sides keep the history |
+| **Transferring a property between management companies** | 🟠 **Partly built** | Built in 0.16.0: ending management, handover statement, Excel file, taking over existing leases. Remaining: direct transfer by code between two organizations, and the tenant's choice of lease |
 | **Reports** | 🔴 **Not built** | Arrears aging, monthly property report, net income per unit, owner statement with office commission |
 | **Checks** | 🔴 **Not built** | Post-dated and returned checks with due alerts. A check is only a payment method today |
 | **Workers and guards** | 🔴 **Not built** | Records, residency permits, salaries, advances and petty cash |
@@ -172,10 +174,10 @@ Status: 🟠 **Partly built** · 🔴 **Not built** · 🟣 **Postponed**
 
 | Type | What it is | Main contents |
 | --- | --- | --- |
-| `props` | Property | Name, type, address, owner, buildings, numbering scheme, default cost split |
+| `props` | Property | Name, type, address, owner, buildings, numbering scheme, default cost split, handover details |
 | `units` | Unit | Property, number, floor, type, rent, details, parent unit, dispute |
 | `tenants` | Tenant or guest | Name, individual or company, phone, identity details |
-| `leases` | Lease or booking | Unit, tenant, start and end, rent period and amount, deposit, cost split, extra charges |
+| `leases` | Lease or booking | Unit, tenant, start and end, rent period and amount, deposit, cost split, extra charges, take-over date and carried amounts |
 | `docs` | Document | Status, print count, signed files (private storage), custody, audit log |
 | `txns` | Receipt or payment voucher | Number, date, amount, category, payment method, lease, void status |
 | `maint` | Maintenance request | Property, unit, category, status, cost, who pays |
