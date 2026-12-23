@@ -2160,7 +2160,7 @@ function vCollect() {
     <div class="qc-part"><input id="qcAmt" type="text" inputmode="decimal" placeholder="أو اكتب مبلغاً آخر" aria-label="مبلغ آخر"><button type="button" class="btn alt" data-act="qcPay" data-id="part" data-ck="${esc(txCk('in', l.id))}">تحصيل المبلغ</button></div>
     <div class="err" id="qcErr"></div></section></div>`;
   }
-  return `<div class="qc"><div class="bar"><div><h1>تحصيل سريع</h1><span class="mute">ابحث عن المستأجر، ثم اضغط «تحصيل كامل»، ثم اطبع الإيصال أو أرسله واتساب.</span></div></div>
+  return `<div class="qc"><div class="bar"><div><h1>تحصيل سريع</h1></div></div>
   <div class="qc-search"><input id="qcQ" type="search" value="${esc(qc.q)}" placeholder="رقم الوحدة أو اسم المستأجر أو الرقم المدني" autocomplete="off" aria-label="بحث">
   ${mp.length > 1 ? `<select id="qcProp" aria-label="العقار">${opts(mp.sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(p => ({ v: p.id, t: p.name })), qc.prop, isGuard() ? 'كل عقاراتي' : 'كل العقارات')}</select>` : ''}</div>
   <div id="qcRes" class="qc-res">${qcResults()}</div></div>`;
@@ -2440,8 +2440,11 @@ function setPageTitle() {
   // الصفّان ثابتان في كل الصفحات: الداكن لأقسام الصفحة (أو اسمها)، والفاتح لسطر التعريف
   $('#sbTabs').innerHTML = '';
   if (tabs) $('#sbTabs').appendChild(tabs); else if (inApp && t) $('#sbTabs').innerHTML = `<div class="tabs"><button class="on" type="button" tabindex="-1">${esc(t)}</button></div>`;
-  $('#sbNote').innerHTML = note ? `<span>${esc(note)}</span>` : '';
-  const hasT = inApp && !!(tabs || t), hasN = inApp && !!note;
+  if (view === 'money') $('#main select.tt-f[aria-label="النوع"]')?.remove();   // تغني عنه التبويبات
+  const inTabs = !!note && ['home', 'tenants', 'leases', 'maint', 'prop'].includes(view);
+  if (inTabs) $('#sbTabs').insertAdjacentHTML('beforeend', `<span class="sb-info" title="${esc(note)}">${esc(note)}</span>`);
+  $('#sbNote').innerHTML = note && !inTabs ? `<span>${esc(note)}</span>` : '';
+  const hasT = inApp && !!(tabs || t), hasN = inApp && !!note && !inTabs;
   $('#subbar').hidden = !(hasT || hasN);
   document.body.classList.toggle('sb-t', hasT); document.body.classList.toggle('sb-n', hasN);
   document.body.classList.toggle('sb-solo', hasT && !tabs);
@@ -3550,8 +3553,9 @@ function vMoney() {
   tx.sort((a, b) => b.date.localeCompare(a.date) || String(b.no).localeCompare(String(a.no)));
   const inT = sum(tx.filter(t => t.kind === 'in' && !t.void), t => t.amount), outT = sum(tx.filter(t => t.kind === 'out' && !t.void), t => t.amount);
   const mks = [...new Set(L('txns').map(t => monthKey(t.date)))].sort().reverse().map(k => ({ v: k, t: monthName(k) }));
-  return `<div class="bar"><div><h1>المقبوضات والمصروفات</h1><span class="mute">كل دينار داخل أو خارج، مربوط بالعقار والوحدة والمستأجر.</span></div><div class="acts"><button class="btn" data-act="addIn">سند قبض</button><button class="btn alt" data-act="addOut">سند صرف</button></div></div>
-  <div class="fsel"><label>النوع<select id="fmKind">${opts([{ v: 'in', t: 'مقبوضات' }, { v: 'out', t: 'مصروفات' }], fmKind, 'الكل')}</select></label>${isMgr() ? `<label>الملغاة<select id="fmVoid">${opts([{ v: '1', t: 'تُعرض' }], fmVoid, 'مخفية')}</select></label>` : ''}<label>العقار<select id="fmProp">${opts(propOptsA(), fmProp, 'كل العقارات')}</select></label><label>الشهر<select id="fmMonth">${opts(mks, fmMonth, 'كل الأشهر')}</select></label></div>
+  return `<div class="bar"><div><h1>المقبوضات والمصروفات</h1></div><div class="acts"><button class="btn" data-act="addIn">سند قبض</button><button class="btn alt" data-act="addOut">سند صرف</button></div></div>
+  <div class="tabs pg-tabs" role="tablist">${[['', 'الكل'], ['in', 'المقبوضات'], ['out', 'المصروفات']].map(([k, n]) => `<button role="tab" aria-selected="${fmKind === k}" class="${fmKind === k ? 'on' : ''}" data-act="fmK" data-id="${k}">${n}</button>`).join('')}</div>
+  <div class="fsel">${isMgr() ? `<label>الملغاة<select id="fmVoid">${opts([{ v: '1', t: 'تُعرض' }], fmVoid, 'مخفية')}</select></label>` : ''}<label>العقار<select id="fmProp">${opts(propOptsA(), fmProp, 'كل العقارات')}</select></label><label>الشهر<select id="fmMonth">${opts(mks, fmMonth, 'كل الأشهر')}</select></label></div>
   <div class="kpis"><div class="kpi">${st('ok', 'المقبوضات')}<b>${kd0(inT)}</b><small>${CUR}</small></div><div class="kpi">${st('late', 'المصروفات')}<b>${kd0(outT)}</b><small>${CUR}</small></div><div class="kpi">${st('info', 'الصافي')}<b>${kd0(inT - outT)}</b><small>${CUR}</small></div></div>
   ${txTable(tx.slice(0, 300))}${tx.length > 300 ? '<p class="mute">يظهر أحدث 300 حركة، استخدم التصفية للمزيد.</p>' : ''}`;
 }
@@ -3566,7 +3570,8 @@ function vStatements() {
   const y = today().slice(0, 4); if (!stFrom) stFrom = y + '-01-01'; if (!stTo) stTo = today();
   const ents = stK === 'tenant' ? tenOpts() : stK === 'unit' ? unitOptsA() : propOptsA(); if (!ents.some(e => e.v === stId)) stId = ents[0]?.v || '';
   return `<div class="bar"><h1>كشوف الحساب</h1><button class="btn alt no-print" data-act="print">طباعة</button></div>
-  <div class="fsel"><label>نوع الكشف<select id="stK">${opts([{ v: 'tenant', t: 'كشف مستأجر' }, { v: 'unit', t: 'كشف وحدة' }, { v: 'prop', t: 'كشف عقار' }], stK)}</select></label><label>${stK === 'tenant' ? 'المستأجر' : stK === 'unit' ? 'الوحدة' : 'العقار'}<select id="stId">${opts(ents, stId)}</select></label><label>من<input type="date" id="stFrom" value="${esc(stFrom)}"></label><label>إلى<input type="date" id="stTo" value="${esc(stTo)}"></label></div>
+  <div class="tabs pg-tabs" role="tablist">${[['tenant', 'كشف مستأجر'], ['unit', 'كشف وحدة'], ['prop', 'كشف عقار']].map(([k, n]) => `<button role="tab" aria-selected="${stK === k}" class="${stK === k ? 'on' : ''}" data-act="stKt" data-id="${k}">${n}</button>`).join('')}</div>
+  <div class="fsel"><label>${stK === 'tenant' ? 'المستأجر' : stK === 'unit' ? 'الوحدة' : 'العقار'}<select id="stId">${opts(ents, stId)}</select></label><label>من<input type="date" id="stFrom" value="${esc(stFrom)}"></label><label>إلى<input type="date" id="stTo" value="${esc(stTo)}"></label></div>
   ${stId ? statement() : emptyBox('لا توجد بيانات لإصدار كشف.')}`;
 }
 let stDoc = null; // نفس بيانات الكشف المعروض، بشكل مستند محرك الطباعة
@@ -4077,7 +4082,7 @@ async function closeClient() {
 }
 /* ---------- العرض والتنقل ---------- */
 // سطر التعريف بكل صفحة (الصف الفاتح) حين لا تكتب الصفحة سطرها
-const VNOTE = { guide: 'شرح مختصر لكل أجزاء النظام وإجابات الأسئلة الشائعة.', security: 'بريدك وكلمة السر والأجهزة وسجل الدخول.', home: '', tenants: 'كل مستأجريك. اضغط أي مستأجر لفتح بطاقته وكل إجراءاته.', leases: 'عقود الإيجار وحالة سدادها. اختر من الأقسام أعلاه.', money: 'كل دينار داخل أو خارج، مربوط بالعقار والوحدة والمستأجر.', maint: 'طلبات الصيانة وحالتها. عند إنجاز الطلب بتكلفة يُسجَّل سند صرف تلقائياً.', statements: 'كشوف حساب المستأجر والوحدة والعقار لأي فترة، جاهزة للطباعة.', settings: '', collect: 'ابحث عن المستأجر أو الوحدة، ثم سجّل التحصيل واطبع الإيصال أو أرسله.', add: 'اكتب بيانات العقار وعدد أدواره ووحدات كل دور، وينشئ النظام الوحدات تلقائياً.', imp: 'استيراد العقارات والوحدات والمستأجرين والعقود من ملف Excel، بمراجعة كل صف قبل الحفظ.', admin: 'عملاؤك وتجاربهم واشتراكاتهم.', clients: 'كل العملاء. اضغط «تعديل» لتغيير بيانات العميل أو حالته.' };
+const VNOTE = { guide: '', security: '', home: '', tenants: 'كل مستأجريك. اضغط أي مستأجر لفتح بطاقته وكل إجراءاته.', leases: 'عقود الإيجار وحالة سدادها. اختر من الأقسام أعلاه.', money: '', maint: 'طلبات الصيانة وحالتها. عند إنجاز الطلب بتكلفة يُسجَّل سند صرف تلقائياً.', statements: '', settings: '', collect: '', add: '', imp: 'استيراد العقارات والوحدات والمستأجرين والعقود من ملف Excel، بمراجعة كل صف قبل الحفظ.', admin: 'عملاؤك وتجاربهم واشتراكاتهم.', clients: 'كل العملاء. اضغط «تعديل» لتغيير بيانات العميل أو حالته.' };
 const vTenant = () => tenantHtml(tenSel) || emptyBox('المستأجر غير موجود.');
 /* ---------- المستندات والأرشفة (0.14.0) ----------
  * كل معاملة ورقية لها «مستند» في S.docs: الحالة، وعدد مرات الطباعة، والنسخة الموقّعة، ومكان الأصل، وسجل الحركات.
@@ -4089,7 +4094,7 @@ const DSTAT = { draft: ['ink', 'مسودة'], printed: ['vac', 'مطبوع با�
 const WHERE = { office: 'في أرشيف المكتب', tenant: 'سُلّم للمستأجر / العميل', digital: 'نسخة رقمية فقط', lost: 'مفقود / تالف' };
 const PDF_MAX = 5 * 1024 * 1024;
 const DF0 = () => ({ type: '', prop: '', unit: '', tenant: '', period: '', from: '', to: '', where: '', exp: '', q: '' });
-let dF = '', dFl = DF0(), dOpen = false, alOpen = false, dqT = 0, tnTab = 'card', tnTabId = '', udTab = 'info', udUnit = '';
+let dF = '', dFl = DF0(), dOpen = false, alOpen = false, dTab = 'list', dqT = 0, tnTab = 'card', tnTabId = '', udTab = 'info', udUnit = '';
 const isMgr = () => isOwner();
 const canDocEdit = () => !!me() && me().role !== 'viewer';
 const DID = /^([lt])-(.+?)(?:-v(\d+))?$/;
@@ -4310,8 +4315,14 @@ function unarchive(c, id) {
 }
 function vDocs() {
   const all = allDocs().filter(d => !isGuard() || myProps().some(p => p.id === d.propId));
-  return `<div class="bar"><div><h1>المستندات</h1><span class="mute">${docVisible(all).filter(d => !d.hidden).length} مستنداً نشطاً. لا يُحذف أي مستند، بل يُلغى أو يُؤرشف.</span></div></div>
-  ${!dF && !dfCount() ? `<div class="al-top">${docAlertPanel(all)}</div>` : ''}${docsPanel(all, {}, false, { n: Object.values(docAlerts(all)).reduce((a, x) => a + x.length, 0), html: docAlertPanel(all) })}`;
+  const head = '<div class="bar"><div><h1>المستندات</h1></div></div>';
+  const n = Object.values(docAlerts(all)).reduce((a, x) => a + x.length, 0);
+  // الكمبيوتر: تبويبان للمستندات والتنبيهات. الهاتف: زر «التنبيهات» بجوار «فلترة»
+  if (!matchMedia('(max-width:700px)').matches) {
+    const tabs = `<div class="tabs pg-tabs" role="tablist">${[['list', 'المستندات'], ['al', 'التنبيهات (' + n + ')']].map(([k, t]) => `<button role="tab" aria-selected="${dTab === k}" class="${dTab === k ? 'on' : ''}" data-act="dTab" data-id="${k}">${t}</button>`).join('')}</div>`;
+    return head + tabs + (dTab === 'al' ? docAlertPanel(all) || '<p>لا توجد تنبيهات.</p>' : docsPanel(all, {}));
+  }
+  return head + docsPanel(all, {}, false, { n, html: docAlertPanel(all) });
 }
 let docSel = '';
 function vDoc() {
@@ -4439,7 +4450,7 @@ function render() {
 }
 function route() {
   const h = location.hash.slice(1);
-  dF = ''; dFl = DF0(); dOpen = false; alOpen = false;
+  dF = ''; dFl = DF0(); dOpen = false; alOpen = false; dTab = 'list';
   closePanels(); closeNav();
   if (!me()) { view = 'login'; propSel = null; closeDrawer(); render(); return; }
   if (isSA()) { view = ['admin', 'clients', 'security'].includes(h) ? h : 'admin'; propSel = null; closeDrawer(); render(); scrollTo(0, 0); return; }
@@ -4497,7 +4508,7 @@ document.addEventListener('change', e => {
   if (id === 'qcProp') { qc.prop = v; $('#qcRes').innerHTML = qcResults(); return; }
   if (id === 'calU') { calU = v; render(); return; }
   if (id === 'tKind') { tKind = v; render(); return; }
-  const map = { fmKind: () => fmKind = v, fmProp: () => fmProp = v, fmMonth: () => fmMonth = v, fmVoid: () => fmVoid = v, fMs: () => fMs = v, stK: () => { stK = v; stId = ''; }, stId: () => stId = v, stFrom: () => stFrom = v, stTo: () => stTo = v };
+  const map = { fmProp: () => fmProp = v, fmMonth: () => fmMonth = v, fmVoid: () => fmVoid = v, fMs: () => fMs = v, stId: () => stId = v, stFrom: () => stFrom = v, stTo: () => stTo = v };
   if (map[id]) { map[id](); render(); const el = document.getElementById(id); if (el) el.focus(); }
 });
 document.addEventListener('submit', e => { if (e.target.id === 'addForm') { e.preventDefault(); createProp(); } if (e.target.id === 'authForm') { e.preventDefault(); doLogin(); } if (e.target.id === 'bootForm') { e.preventDefault(); doBoot(); } if (e.target.id === 'forgotForm') { e.preventDefault(); doForgot(); } if (e.target.id === 'resetForm') { e.preventDefault(); doReset(); } });
@@ -4522,7 +4533,7 @@ document.addEventListener('click', e => {
     docNew: () => { closeDrawer(); docNew(JSON.parse(a.dataset.preset || '{}')); }, docView: () => docView(id, a.dataset.f), docZoom: () => a.parentElement.classList.toggle('big'), docOff: () => docOff(id, a.dataset.f),
     docSign: () => docSign(id), docCust: () => docCust(id), docData: () => docData(id), docVer: () => docVersion(id), docAdd: () => docAddendum(id), docArch: () => docReason(id, 'arch'), docVoid: () => docReason(id, 'void'),
     docUnarch: () => { docEdit(id, { arch: null }, 'استرجاع من الأرشيف', ''); toast('تم استرجاع المستند'); }, docPrint: () => peDocPrint(id), docPdf: () => peDocPrint(id, 'digital'),
-    tnTab: () => { tnTab = id; render(); }, udTab: () => { udTab = id; unitDrawer(a.dataset.u); }, unarch: () => unarchive(a.dataset.c, id),
+    tnTab: () => { tnTab = id; render(); }, fmK: () => { fmKind = id; render(); }, stKt: () => { stK = id; stId = ''; render(); }, dTab: () => { dTab = id; render(); scrollTo(0, 0); }, udTab: () => { udTab = id; unitDrawer(a.dataset.u); }, unarch: () => unarchive(a.dataset.c, id),
     theme: () => setTheme(isDark() ? 'light' : 'dark'), setTheme: () => setTheme(id),
     panel: () => openPanel(id), more: () => openNav(), navClose: () => closeNav(), back: () => { if (history.length > 1) history.back(); else go('home'); },
     tbMore: () => { const o = !tbMore; closePanels(); tbMore = o; renderTools(); },

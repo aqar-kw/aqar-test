@@ -523,6 +523,8 @@ body{padding-top:calc(var(--top-h) + var(--sbt-h) + var(--sbn-h))}
 .sb-tabs .tabs button.on{background:rgba(255,255,255,.14);color:#fff;border-bottom-color:#EEF5FC}
 .sb-note{background:var(--info-bg,#EEF5FC);border-bottom:1px solid var(--info-line,#CFE0F1);min-height:38px;padding:0 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:var(--fs-label);font-weight:700;color:var(--text)}
 .sb-note:empty{display:none}
+.sb-info{margin-inline-start:auto;align-self:center;min-width:0;flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff;font-size:var(--fs-hint);font-weight:600;padding:0 10px 4px}
+@media (max-width:900px){.sb-info{display:none}}
 .sb-note span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .sb-note .acts{flex-wrap:nowrap;gap:5px}
 .sb-note .btn.sm{height:30px;min-width:70px;font-size:var(--fs-hint);box-shadow:none}
@@ -838,7 +840,7 @@ dialog::backdrop{background:rgba(20,20,20,.45)}
 #frm label,.form label{min-width:0}
 
 /* 0.8.3 الفلس يأخذ لون المبلغ نفسه في كل مكان، ويبقى بخط أصغر */
-small.fils{color:inherit !important;font-size:.78em !important;font-weight:inherit !important}
+small.fils{display:inline !important;color:inherit !important;font-size:.78em !important;font-weight:inherit !important}
 /* طريقة ترقيم الوحدات (0.8.4): أزرار مستطيلة، عمودان على الكمبيوتر وعمود على الجوال */
 .numsel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 @media (max-width:700px){.numsel{grid-template-columns:1fr}}
