@@ -2456,7 +2456,7 @@ function setPageTitle() {
   $('#sbTabs').innerHTML = '';
   if (tabs) $('#sbTabs').appendChild(tabs); else if (inApp && t) $('#sbTabs').innerHTML = `<div class="tabs"><button class="on" type="button" tabindex="-1">${esc(t)}</button></div>`;
   if (view === 'money') $('#main select.tt-f[aria-label="النوع"]')?.remove();   // تغني عنه التبويبات
-  const inTabs = !!note && ['home', 'tenants', 'leases', 'maint', 'prop'].includes(view);
+  const inTabs = !!note && ['home', 'tenants', 'leases', 'maint', 'prop', 'doc'].includes(view);
   if (inTabs) $('#sbTabs').insertAdjacentHTML('beforeend', `<span class="sb-info" title="${esc(note)}">${esc(note)}</span>`);
   $('#sbNote').innerHTML = note && !inTabs ? `<span>${esc(note)}</span>` : '';
   const hasT = inApp && !!(tabs || t), hasN = inApp && !!note && !inTabs;
@@ -4350,6 +4350,10 @@ function vDoc() {
     + f('مرات الطباعة', d.printedN ? String(d.printedN) : '') + f('اعتُمد', d.signed ? esc(d.signed.by) + '<br><bdi style="white-space:nowrap">' + esc(whenTxt(d.signed.at)) + '</bdi>' : '')
     + f('ينتهي في', d.exp ? esc(dmy(d.exp)) : '', d.exp && d.exp < today() ? 'late' : '') + f('الإلغاء', d.void || (d.o && d.o.void) ? esc((d.void || d.o.void).reason + ' · ' + (d.void || d.o.void).by + ' · ' + whenTxt((d.void || d.o.void).at)) : '', 'late')
     + f('الأرشفة', d.arch ? esc(d.arch.reason + ' · ' + d.arch.by + ' · ' + whenTxt(d.arch.at)) : '') + f('النسخة الأحدث', d.next ? link(d.next) : '') + f('النسخة السابقة', d.prev ? link(d.prev) : '') + f('ملحق لـ', d.parent ? link(d.parent) : '') + f('ملاحظات', d.note ? esc(d.note) : '');
+  // بيانات السند نفسه في أعلى صفحة مستنده (المبلغ والبند والبيان وعلى من)
+  const tx = d.src === 't' ? d.o : null, mn = tx && tx.kind === 'out' ? L('maint').find(q => q.txnId === tx.id) : null;
+  const money = !tx ? '' : f('المبلغ', '<b style="font-size:var(--fs-h2)">' + kdc(tx.amount) + '</b>') + f('البند', esc(tx.cat || '')) + f('البيان', esc(tx.note || (mn && mn.title) || ''))
+    + f('على من', mn ? (mn.charge && mn.charge.ok ? 'المستأجر (اعتُمد ' + kdc(mn.charge.amount) + ')' : maintWho(mn) === 'tenant' ? 'المستأجر (بانتظار الاعتماد)' : 'المالك') : '') + f('طريقة الدفع', esc(tx.method || '')) + f('رقم مرجعي / شيك', tx.ref ? esc(tx.ref) : '');
   const adds = Object.values(S.docs).filter(x => x.parent === d.id).map(x => docGet(x.id));
   const files = d.files.map(x => `<div class="dfile${x.off ? ' off' : ''}"><button type="button" class="dthumb" data-act="docView" data-id="${esc(d.id)}" data-f="${esc(x.id)}" title="عرض">${x.type === 'application/pdf' ? '<b>PDF</b>' : `<img alt="${esc(x.name)}" data-thumb="${esc(d.id + '|' + x.id)}">`}</button><span><b>${esc(x.name)}</b><small>${esc([x.by, x.at ? whenTxt(x.at) : '', x.size ? Math.round(x.size / 1024) + ' ك.ب' : ''].filter(Boolean).join(' · '))}</small>${x.off ? st('info', 'استُبعد') : ''}</span>${edit && live && !lockedF && !x.legacy && !x.off ? `<button type="button" class="btn sm alt" data-act="docOff" data-id="${esc(d.id)}" data-f="${esc(x.id)}">استبعاد</button>` : ''}</div>`).join('');
   const active = d.files.filter(x => !x.off).length;
@@ -4357,6 +4361,7 @@ function vDoc() {
   const log = [...(d.o ? [{ t: 'إنشاء', by: d.src === 'l' ? (d.o.created || {}).by : d.o.by, at: d.src === 'l' ? (d.o.created || {}).at : d.o.at || d.o.date }] : []), ...(d.log || [])].filter(x => x.at).reverse();
   const printable = d.src && d.status !== 'superseded' && !(d.src === 't' && d.o && d.o.void);
   const acts = [
+    tx && !tx.void ? `<button type="button" class="btn alt" data-act="rcpt" data-id="${esc(tx.id)}">عرض السند</button>` : '',
     printable ? `<button type="button" class="btn" data-act="docPrint" data-id="${esc(d.id)}">${d.printedN ? 'إعادة طباعة' : 'طباعة'}</button>` : '',
     printable ? `<button type="button" class="btn alt" data-act="docPdf" data-id="${esc(d.id)}" title="نسخة للإرسال يظهر فيها الختم والتوقيع: اختر «حفظ كملف PDF» في نافذة الطباعة">نسخة PDF</button>` : '',
     edit && live ? `<button type="button" class="btn alt" data-act="docCust" data-id="${esc(d.id)}">مكان الأصل</button>` : '',
@@ -4369,6 +4374,7 @@ function vDoc() {
     edit && isMgr() && live && !d.src ? `<button type="button" class="btn no" data-act="docVoid" data-id="${esc(d.id)}">إلغاء المستند</button>` : ''].join('');
   return `<div class="bar"><div><h1>${esc(d.title)} <bdi>${esc(d.no || '')}</bdi></h1><span class="mute">${esc([docParty(d), docWhere(d)].filter(Boolean).join(' · '))}</span></div><div class="acts">${acts}</div></div>
   <div class="doc-g">
+    ${money ? `<section class="card pad"><h2>${tx.kind === 'in' ? 'سند القبض' : 'سند الصرف'}</h2><dl class="facts" style="margin:0">${money}</dl></section>` : ''}
     <section class="card pad"><h2>المستند</h2><dl class="facts" style="margin:0">${facts}</dl>${adds.length ? `<h3>الملاحق</h3>${adds.map(x => `<button type="button" class="lrow" data-act="doc" data-id="${esc(x.id)}"><span>${esc(x.title + ' ' + (x.no || ''))}</span>${docSt(x)}</button>`).join('')}` : ''}</section>
     <section class="card pad"><h2>النسخة الموقّعة والمرفقات</h2>${files || '<p class="mute" style="margin:0 0 8px">لم يُرفع ملف بعد.</p>'}${up}</section>
     <section class="card pad"><h2>مكان النسخة الأصلية</h2><p style="margin:0">${d.cust ? st(d.cust.where === 'lost' ? 'late' : d.cust.where === 'tenant' ? 'vac' : 'ok', custTxt(d.cust)) : st('info', 'لم يُحدَّد')}</p>${d.cust ? `<small class="mute">${esc([d.cust.on && 'بتاريخ ' + dmy(d.cust.on), d.cust.staff && 'سلّمه ' + d.cust.staff, d.cust.note].filter(Boolean).join(' · '))}</small>` : ''}</section>
