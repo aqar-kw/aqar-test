@@ -1183,3 +1183,8 @@ html:has(#drawer:not([hidden])),html:has(dialog[open]){overflow:hidden}
 
 /* 0.18.1: كلام نافذة التأكيد أكبر (طلب المستخدم: «الكلام صغير لا أراه») */
 .cf-h span,.cf-amt small,.cf-amt .tafq,.cf-rows dt,.cf-rows dd,.cf-acts .btn{font-size:16px}
+
+/* 0.19.0: خانات حروف الأرقام */
+.let-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
+.let-g input{min-width:0;width:100%}
+.let-g small{font-size:var(--fs-hint)}
