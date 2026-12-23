@@ -1166,3 +1166,10 @@ button.lrow:hover{background:var(--paper2)}
 .doc-al .irow.i2{grid-template-columns:minmax(0,1fr);gap:4px;padding:10px 12px;margin:0 0 8px;border:1px solid var(--line);border-radius:8px}
 .doc-al .irow.i2>span:last-child{justify-self:start;white-space:nowrap}
 .doc-al .who2 b,.doc-al .who2 small{white-space:normal}
+
+/* 0.17.4: البطاقة أو النافذة المفتوحة تتحرك وحدها بالماوس، والصفحة خلفها ثابتة */
+html{scrollbar-gutter:stable}
+html:has(#drawer:not([hidden])),html:has(dialog[open]){overflow:hidden}
+.drawer,dialog .f-body{overscroll-behavior:contain}
+.tbl td[data-label="السند"]{white-space:nowrap}
+@media(min-width:701px){.tbl td[data-label="البيان"]{min-width:150px}}
