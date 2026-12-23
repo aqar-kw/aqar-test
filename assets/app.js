@@ -4,7 +4,7 @@
 (function () {
 'use strict';
 const CFG = window.APP_CONFIG || {};
-/* ---------- الدولة والعملة (0.22.0) ----------
+/* ---------- الدولة والعملة (0.23.0) ----------
    اختيار كل منشأة في print_cfg.loc: { c: الدولة، cur: العملة، sy: شكل الرمز }، ومن لم تختر فلها الافتراضي في config.js.
    العملة: [الاسم المعرّف، الرمز العربي، خانات الكسر، مؤنث؟، صيغ الوحدة، مؤنث الكسر؟، صيغ الكسر، رمز دولي إن وُجد]
    الصيغ: مفرد | مفرد مع «واحد» | مثنى | جمع (3 إلى 10). الخانات حسب الاستعمال الفعلي (الليرة اللبنانية والدينار العراقي بلا كسور) */
@@ -35,7 +35,7 @@ let LOC, CUR, DEC, EPS;
 const locUse = l => { LOC = l; CUR = curSym(l.cur, l.sy); DEC = CURS[l.cur][2]; EPS = 0.5 / 10 ** DEC; };
 locUse(LOC_DEF);
 const locSync = () => locUse(locOf(((office() || {}).pr || {}).loc));
-// المستند الموقّع يبقى بعملته يوم اعتماده وإن تغيّرت عملة المنشأة بعده (ما وُقّع قبل 0.22.0 بلا علامة = عملة الموقع الافتراضية)
+// المستند الموقّع يبقى بعملته يوم اعتماده وإن تغيّرت عملة المنشأة بعده (ما وُقّع قبل 0.23.0 بلا علامة = عملة الموقع الافتراضية)
 const docLoc = id => { const d = S.docs[id]; if (!d || !d.signed) return null; const x = (d.snap || {}).loc || d.loc; return x ? locOf(x) : LOC_DEF; };
 function inLoc(l, fn) { if (!l || l.cur === LOC.cur) return fn(); const was = LOC; locUse(l); try { return fn(); } finally { locUse(was); } }
 let mainLoc = ''; // عملة المستند المعروض إن خالفت عملة المنشأة، وتُكتب على #main ليقرأها filsify
@@ -4968,7 +4968,7 @@ function seed() {
   // مثال سند صرف بوحدة ورقم شيك وبيان (0.11.8)
   X.push({ id: uid(), no: 'ص-' + String(si++).padStart(4, '0'), kind: 'out', cat: 'صيانة', amount: 85.5, date: addD(t, -3), method: 'شيك', propId: P[1].id, unitId: lkU.id, payee: 'مؤسسة الخليج للأدوات الصحية', ref: 'شيك 000123', note: 'إصلاح تسريب مياه المطبخ وتغيير خلاط', by: 'المحاسب' });
   M.forEach((m, i) => m.no = letter('maint') + ' ' + (i + 1) + '/' + t.slice(0, 4));
-  // 0.22.0: الأمثلة مكتوبة بالدينار الكويتي، فتُضرب بمعامل تقريبي حتى تبدو الإيجارات واقعية بعملة المنشأة
+  // 0.23.0: الأمثلة مكتوبة بالدينار الكويتي، فتُضرب بمعامل تقريبي حتى تبدو الإيجارات واقعية بعملة المنشأة
   const fx = DEMO_X[LOC.cur] || 1; if (fx !== 1) { const up = (o, ks) => ks.forEach(k => { if (num(o[k]) > 0) o[k] = Math.round(o[k] * fx); });
     U.forEach(u => up(u, ['rent', 'pwd', 'pwe', 'pwk'])); LS2.forEach(l => { up(l, ['rent', 'deposit', 'prevDue']); if (l.bk && l.bk.cancel) up(l.bk.cancel, ['keep']); }); X.forEach(x => up(x, ['amount'])); }
   [['props', P], ['units', U], ['tenants', T], ['leases', LS2], ['txns', X.filter(x => x.date <= t)], ['maint', M]].forEach(([c, arr]) => arr.forEach(o => { o.demo = 1; S[c][o.id] = o; }));
