@@ -1326,16 +1326,20 @@ async function afterLogin(user) {
   AU.user = user;
   // أعمدة الطباعة الجديدة (0.11.0) تُطلب إن وُجدت، وإلا يكمل الدخول بدونها حتى يُطبَّق ملف القاعدة 008
   const mq = cols => SB.from('memberships').select('org_id,role,prop_ids,active,organizations(id,name,kind,status,trial_ends_at,logo_url,demo,letterhead' + cols + ')').eq('user_id', user.id).eq('active', true);
+  // 0.14.4: صور المنشأة لا تُطلب مع العضوية، بل من النسخة المحفوظة ما لم تتغير بصمتها img_ver (ملف القاعدة 014)
+  const mqLight = () => SB.from('memberships').select('org_id,role,prop_ids,active,organizations(id,name,kind,status,trial_ends_at,demo,img_ver,print_cfg)').eq('user_id', user.id).eq('active', true);
   let [p, m] = await Promise.all([
     SB.from('profiles').select('id,full_name,phone,email,is_super_admin').eq('id', user.id).maybeSingle(),
-    mq(',letterhead_a5,print_cfg')
+    mqLight()
   ]);
+  if (m.error && /img_ver|print_cfg|column/i.test(m.error.message || '')) m = await mq(',letterhead_a5,print_cfg');
   if (m.error && /letterhead_a5|print_cfg|column/i.test(m.error.message || '')) m = await mq('');
   if (p.error || m.error) { AU.step = 'login'; AU.err = 'تعذّر تحميل حسابك، حاول مرة أخرى'; await SB.auth.signOut(); route(); return; }
   if (!p.data) { await SB.auth.signOut(); AU.step = 'login'; AU.err = 'هذا الحساب غير مسجّل في النظام. ادخل بالجوال أولاً، ثم أضف بريدك من صفحة «الأمان»'; route(); return; }
   AU.prof = p.data || {};
   acctFn('status').then(x => { setSec(x); idleCheck(); }).catch(() => {});
   AU.orgs = (m.data || []).filter(x => x.organizations).map(x => ({ ...x.organizations, role: x.role, propIds: x.prop_ids || [] })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  if (!AU.prof.is_super_admin) await Promise.all(AU.orgs.map(o => orgImages(o).catch(() => {})));
   // صاحب النظام حساب مستقل: يفتح على لوحته، لا على منشأة
   if (AU.prof.is_super_admin) { supForget(); syStop(); AU.sup = null; U = { list: [{ id: user.id, name: AU.prof.full_name || 'صاحب النظام', role: 'sa', phone: AU.prof.phone || '' }], cur: user.id }; AU.step = 'in'; AU.org = null; AU.clients = null; LS = LS0; UK = LS + '-users'; COLS.forEach(c => S[c] = {}); C = null; closePanels(); route(); dbWatch(); return; }
   // المنشأة الموقوفة تحجبها قاعدة البيانات عن مستخدميها، فعضوية بلا منشأة ظاهرة = حساب موقوف
@@ -1343,6 +1347,15 @@ async function afterLogin(user) {
   let last = ''; try { last = localStorage.getItem(LS0 + '-org') || ''; } catch (e) {}
   const o = AU.orgs.find(x => x.id === last) || (AU.orgs.length === 1 ? AU.orgs[0] : null);
   if (o) await pickOrg(o.id); else { AU.step = 'orgs'; route(); }
+}
+async function orgImages(o) {
+  if (!o.img_ver) return;
+  const k = LS0 + '-img-' + o.id; let c = null; try { c = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) {}
+  if (!c || c.v !== o.img_ver) {
+    const { data, error } = await SB.from('organizations').select('logo_url,letterhead,letterhead_a5').eq('id', o.id).maybeSingle();
+    if (!error && data) { c = { v: o.img_ver, ...data }; try { localStorage.setItem(k, JSON.stringify(c)); } catch (e) {} }
+  }
+  if (c) { o.logo_url = c.logo_url; o.letterhead = c.letterhead; o.letterhead_a5 = c.letterhead_a5; }
 }
 async function pickOrg(id) {
   const o = AU.orgs.find(x => x.id === id); if (!o) return;
@@ -1649,23 +1662,28 @@ const dbRef = () => { try { return new URL(CFG.supabase.url).hostname.split('.')
 async function dbPing() {
   if (!CLOUD || !SB || !AU.user) return;
   let ok = navigator.onLine !== false;
-  if (ok) { netSilent = true; try { const { error } = await SB.from('profiles').select('id', { head: true, count: 'exact' }).eq('id', AU.user.id); ok = !error; } catch (e) { ok = false; } netSilent = false; }
+  // 0.14.4: التحديث الدوري الناجح خلال آخر دقيقة ونصف دليل اتصال، فلا طلب زائد
+  if (ok && !(SY.on && Date.now() - SY.at < 90000)) { netSilent = true; try { const { error } = await SB.from('profiles').select('id', { head: true, count: 'exact' }).eq('id', AU.user.id); ok = !error; } catch (e) { ok = false; } netSilent = false; }
   if (ok !== DB_OK) { DB_OK = ok; if (me()) renderBars(); }
 }
 function dbWatch() { clearInterval(dbTimer); dbTimer = setInterval(dbPing, 60000); dbPing(); }
 addEventListener('online', () => dbPing());
 addEventListener('offline', () => { DB_OK = false; if (me()) renderBars(); });
 /* لوحة صاحب النظام وصفحة العملاء (الاشتراكات والفواتير في 0.8.0) */
+async function allRows(make) {
+  const out = [];
+  for (let from = 0; ; from += 1000) { const { data, error } = await make().range(from, from + 999); if (error) throw error; out.push(...data); if (data.length < 1000) return out; }
+}
 function loadClients() {
   AU.clients = [];
   (async () => {
-    const { data: os } = await SB.from('organizations').select('id,name,kind,status,trial_ends_at,created_at,demo').order('created_at', { ascending: false });
-    const { data: ms } = await SB.from('memberships').select('org_id,user_id,role,active').neq('role', 'tenant');
-    const ids = [...new Set((ms || []).map(m => m.user_id))];
-    const { data: ps } = ids.length ? await SB.from('profiles').select('id,full_name,phone').in('id', ids) : { data: [] };
-    const pm = {}; (ps || []).forEach(p => pm[p.id] = p);
-    const { data: gs } = await SB.from('support_grants').select('org_id,level,ends_at,revoked_at');
-    const { data: cn } = await SB.rpc('org_counts'); const cm = {}; (cn || []).forEach(x => cm[x.org_id] = x);
+    const os = await allRows(() => SB.from('organizations').select('id,name,kind,status,trial_ends_at,created_at,demo').order('created_at', { ascending: false }).order('id'));
+    const ms = await allRows(() => SB.from('memberships').select('org_id,user_id,role,active').neq('role', 'tenant').order('id'));
+    const ids = [...new Set(ms.map(m => m.user_id))], ps = [];
+    for (let n = 0; n < ids.length; n += 200) { const { data } = await SB.from('profiles').select('id,full_name,phone').in('id', ids.slice(n, n + 200)); ps.push(...(data || [])); }
+    const pm = {}; ps.forEach(p => pm[p.id] = p);
+    const gs = await allRows(() => SB.from('support_grants').select('org_id,level,ends_at,revoked_at').order('id'));
+    const cn = await allRows(() => SB.rpc('org_counts').order('org_id')).catch(() => []); const cm = {}; cn.forEach(x => cm[x.org_id] = x);
     AU.clients = (os || []).map(o => { const g = (gs || []).filter(x => x.org_id === o.id && supLive(x)).sort((a, b) => (b.ends_at ? 0 : 1) - (a.ends_at ? 0 : 1))[0]; const mm = (ms || []).filter(m => m.org_id === o.id && m.active); const mg = mm.find(m => m.role === 'manager'); return { ...o, sup: g || null, nProps: (cm[o.id] || {}).props || 0, nUnits: (cm[o.id] || {}).units || 0, users: mm.length, mgrId: mg ? mg.user_id : '', mgr: mg ? pm[mg.user_id] || {} : null }; });
     AU.clientsAt = Date.now(); render();
   })().catch(() => { AU.clients = []; AU.clientsAt = Date.now(); toast('تعذّر تحميل العملاء'); render(); });
@@ -2016,8 +2034,8 @@ function qcReceipt(x) {
     <section class="card pad"><h2>إيصال النظام</h2><p class="mute">يُطبع أو يُرسل للمستأجر واتساب.</p><div class="acts"><button type="button" class="btn" data-act="qcPrint" data-id="${esc(x.id)}">طباعة الإيصال</button><button type="button" class="btn alt" data-act="doc" data-id="t-${esc(x.id)}">النسخة الموقّعة</button><a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${WA_ICON}إرسال واتساب</a></div>
     ${t?.phone ? '' : '<p class="mute" style="margin:6px 0 0">لا يوجد هاتف للمستأجر، سيطلب منك واتساب اختيار جهة الاتصال.</p>'}${x.printed ? `<p style="margin:6px 0 0">${st('ok', 'طُبع إيصال النظام')}</p>` : ''}</section>
     <section class="card pad"><h2>إيصال يدوي</h2><p class="mute">صوّر الإيصال المكتوب باليد بكاميرا الجوال، واكتب رقمه.</p>
-    <div class="qc-part"><input id="rcptManNo" type="text" inputmode="numeric" placeholder="رقم الإيصال اليدوي" value="${esc(x.manualNo || '')}" aria-label="رقم الإيصال اليدوي"><label class="btn" for="rcptPhoto">${x.photo ? 'تغيير الصورة' : 'تصوير الإيصال'}</label><input id="rcptPhoto" type="file" accept="image/*" capture="environment" hidden data-id="${esc(x.id)}"></div>
-    ${safeImg(x.photo) ? `<div class="rphoto"><img src="${esc(x.photo)}" alt="صورة الإيصال اليدوي">${st('ok', 'حُفظت صورة الإيصال' + (x.manualNo ? ' رقم ' + x.manualNo : ''))}</div>` : ''}</section>
+    <div class="qc-part"><input id="rcptManNo" type="text" inputmode="numeric" placeholder="رقم الإيصال اليدوي" value="${esc(x.manualNo || '')}" aria-label="رقم الإيصال اليدوي"><label class="btn" for="rcptPhoto">${x.photo || x.photoPath ? 'تغيير الصورة' : 'تصوير الإيصال'}</label><input id="rcptPhoto" type="file" accept="image/*" capture="environment" hidden data-id="${esc(x.id)}"></div>
+    ${x.photoPath || safeImg(x.photo) ? `<div class="rphoto"><img ${x.photoPath ? `data-spath="${esc(x.photoPath)}"` : `src="${esc(x.photo)}"`} alt="صورة الإيصال اليدوي">${st('ok', 'حُفظت صورة الإيصال' + (x.manualNo ? ' رقم ' + x.manualNo : ''))}</div>` : ''}</section>
   </div>
   ${voucherDoc(x)}
   <div class="qc-acts no-print"><button type="button" class="btn alt" data-act="qcNew">تحصيل جديد</button></div></div>`;
@@ -2442,7 +2460,7 @@ function filsify(root) {
     n.parentNode.replaceChild(fr, n); });
 }
 let filsQ = false;
-new MutationObserver(() => { if (filsQ) return; filsQ = true; queueMicrotask(() => { filsQ = false; filsify(document.body); }); }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+new MutationObserver(() => { if (filsQ) return; filsQ = true; queueMicrotask(() => { filsQ = false; filsify(document.body); docThumbs(); }); }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 
 /* ---------- الرئيسية ---------- */
 function vHome() {
@@ -3667,7 +3685,7 @@ function docGet(id) {
     Object.assign(v, live);
     if (d.src === 'l' && d.ver > 1) v.no = live.no + ' · نسخة ' + d.ver;
     v.files = v.files || [];
-    if (d.src === 't' && o.photo && safeImg(o.photo)) v.files = [{ id: 'photo', name: 'صورة الإيصال اليدوي' + (o.manualNo ? ' ' + o.manualNo : ''), type: 'image/jpeg', data: o.photo, at: (o.photoAt || {}).at, by: (o.photoAt || {}).by, legacy: 1 }, ...v.files];
+    if (d.src === 't' && (o.photoPath || (o.photo && safeImg(o.photo)))) v.files = [{ id: 'photo', name: 'صورة الإيصال اليدوي' + (o.manualNo ? ' ' + o.manualNo : ''), type: 'image/jpeg', ...(o.photoPath ? { path: o.photoPath } : { data: o.photo }), at: (o.photoAt || {}).at, by: (o.photoAt || {}).by, legacy: 1 }, ...v.files];
     v.printedN = (d.printed || {}).n || (d.src === 't' && o.printed ? 1 : 0);
     v.printedAt = (d.printed || {}).first || (d.src === 't' && o.printed ? o.printed.at : '');
   } else { v.printedN = (d.printed || {}).n || 0; v.printedAt = (d.printed || {}).first || ''; }
@@ -3754,6 +3772,7 @@ async function docView(id, fid) {
 }
 // معاينة مصغّرة تُحمَّل بعد العرض
 function docThumbs() {
+  document.querySelectorAll('img[data-spath]').forEach(async im => { const path = im.dataset.spath; im.removeAttribute('data-spath'); const u = await docFileUrl({ path }); if (u) im.src = u; });
   document.querySelectorAll('img[data-thumb]').forEach(async im => {
     const [id, fid] = im.dataset.thumb.split('|'), v = docGet(id), f = v && v.files.find(x => x.id === fid); im.removeAttribute('data-thumb');
     if (f) { const u = await docFileUrl(f); if (u) im.src = u; }
@@ -4052,7 +4071,15 @@ document.addEventListener('change', e => {
   if (id === 'importFile') { importData(e.target.files[0]); return; }
   if (id === 'docCam' || id === 'docPick') { const d = e.target.dataset.id, f = [...e.target.files]; e.target.value = ''; docAddFiles(d, f); return; }
   if (id === 'impFile' || e.target.classList.contains('impPick')) { impRead(e.target.files[0]); e.target.value = ''; return; }
-  if (id === 'rcptPhoto') { const f = e.target.files[0], x = S.txns[e.target.dataset.id]; if (!f || !x) return; compressImg(f).then(d => { save('txns', { ...x, photo: d, manualNo: ($('#rcptManNo') || {}).value || x.manualNo || '', photoAt: stamp() }); toast('حُفظت صورة الإيصال مع السند ' + x.no); }).catch(() => toast('تعذّر قراءة الصورة')); return; }
+  if (id === 'rcptPhoto') { const f = e.target.files[0], x = S.txns[e.target.dataset.id]; if (!f || !x) return; const manualNo = ($('#rcptManNo') || {}).value || x.manualNo || '';
+    compressImg(f).then(async d => {
+      // 0.14.4: مع قاعدة البيانات تُرفع الصورة إلى مخزن الملفات ويُحفظ مسارها فقط، حتى لا تُنزَّل الصور مع كل البيانات
+      let pic = { photo: d, photoPath: undefined };
+      if (SY.on) { const path = [SY.org, recProp('txns', x) || '_', x.id, uid() + '.jpg'].join('/');
+        const { error } = await SB.storage.from('docs').upload(path, fetchData(d), { contentType: 'image/jpeg', upsert: false }); if (error) throw error;
+        pic = { photo: undefined, photoPath: path }; }
+      save('txns', { ...(S.txns[x.id] || x), ...pic, manualNo, photoAt: stamp() }); toast('حُفظت صورة الإيصال مع السند ' + x.no);
+    }).catch(() => toast('تعذّر حفظ صورة الإيصال. تأكد من الاتصال ثم أعد التصوير', 'err')); }
   if (id === 'rcptManNo') { const x = S.txns[qc.rcpt]; if (x) { S.txns[x.id] = { ...x, manualNo: v }; persist(); } return; }
   if (id === 'add_gov') { addS.gov = v; addS.area = ''; render(); return; }
   if (id === 'add_area') { addS.area = v; refreshAdd(); return; }
