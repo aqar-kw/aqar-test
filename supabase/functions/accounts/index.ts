@@ -48,6 +48,21 @@ const BUSY = 'الخادم مشغول الآن، حاول بعد دقيقة';
 // حد الطلبات أو عطل مؤقت في خدمة الدخول: كلمة السر لم تُجرَّب أصلاً، فلا تُعد محاولة خاطئة
 const isBusy = (e: { status?: number } | null | undefined) => !!e && (!e.status || e.status === 429 || e.status >= 500);
 
+// تجربة كلمة السر مع عنوان المستخدم، حتى يُحسب حد خدمة الدخول لكل مستخدم أو مكتب لا لعناوين خادمنا المشتركة.
+// يحتاج المفتاح السري الجديد (sb_secret) وتفعيل IP address forwarding في Authentication ← Rate Limits. وبدونهما يعمل الدخول بالحد المشترك.
+let secretKey = '';
+try { secretKey = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}').default || ''; } catch { /* مشروع بلا مفاتيح جديدة */ }
+async function tryPassword(email: string, password: string, ip: string | null) {
+  const signIn = (key: string, headers: Record<string, string>) =>
+    createClient(Deno.env.get('SUPABASE_URL')!, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers } }).auth.signInWithPassword({ email, password });
+  if (secretKey && ip) {
+    const r = await signIn(secretKey, { 'Sb-Forwarded-For': ip });
+    // 401 تعني رفض المفتاح نفسه، أما كلمة السر الخاطئة فرمزها 400
+    if (r.error?.status !== 401) return r;
+  }
+  return signIn(Deno.env.get('SUPABASE_ANON_KEY')!, {});
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return fail('method', 405);
@@ -138,8 +153,7 @@ Deno.serve(async (req) => {
       if (locked) return json({ error: 'محاولات خاطئة كثيرة. حاول بعد ' + m.win + ' دقيقة', locked: true, minutes: m.win }, 429);
       if (isBusy(au?.error)) return fail(BUSY, 503);
       const authEmail = au?.data?.user?.email ?? null;
-      const anon = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
-      const { data: sg, error: se } = await anon.auth.signInWithPassword({ email: authEmail || ('x' + crypto.randomUUID() + '@none.invalid'), password: pw });
+      const { data: sg, error: se } = await tryPassword(authEmail || ('x' + crypto.randomUUID() + '@none.invalid'), pw, ip);
       if (isBusy(se)) return fail(BUSY, 503);
       const ok = !!(authEmail && sg?.session && !se);
       const uid = ok ? sg.user!.id : (pr?.id ?? null);
