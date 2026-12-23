@@ -1188,3 +1188,22 @@ html:has(#drawer:not([hidden])),html:has(dialog[open]){overflow:hidden}
 .let-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
 .let-g input{min-width:0;width:100%}
 .let-g small{font-size:var(--fs-hint)}
+/* ===== 0.20.0: شاشة الإعداد الأول ===== */
+.su{max-width:820px;display:flex;flex-direction:column;gap:12px}
+.su h2{margin:0}
+.su .su-h{margin-top:6px}
+.su .slist{margin:0}
+.su .lrow{min-height:52px;align-items:center}
+.su .lrow>span{min-width:0}
+.su .field{font-weight:700}
+.su .field input{width:100%;min-width:0}
+.su .acts{margin:0;align-items:center}
+.su-paper{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid #E3E0D6;border-top:4px solid var(--accent);border-radius:8px;background:#fff;color:#1B2733}
+.su-paper b{flex:1;min-width:0;font-size:var(--fs-h2);overflow-wrap:anywhere}
+.su-paper>span:last-child{font-weight:700;white-space:nowrap}
+.su-paper .ofc-logo{flex:0 0 64px;color:#1B2733}
+#suErr:empty{display:none}
+.ofc-n{display:flex;align-items:flex-end;gap:8px;flex:1 1 420px;min-width:0}
+.ofc-n>label{flex:1;min-width:0}
+.ofc-n>.btn{min-width:105px}
+@media (max-width:700px){.ofc{flex-wrap:wrap}.ofc-f{display:contents}.ofc-n{order:-1;flex:1 1 100%}.ofc-f .acts{flex:1 1 0;min-width:0;width:auto}.let-g{grid-template-columns:repeat(2,minmax(0,1fr))}.su .acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.su .acts .btn{min-width:0}.su .acts .dz-h{grid-column:1/-1}.sb-tabs .su-tabs{width:100%}.sb-tabs .su-tabs button{flex:1 1 0;padding:0 2px}}

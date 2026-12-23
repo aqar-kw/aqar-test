@@ -207,7 +207,7 @@ function locKeep(retry) {
 // 0.14.5: الرفض النهائي من القاعدة (صلاحية أو بيانات غير مقبولة) وحده يُلغي التعديل، وأي خطأ آخر مؤقت يُعاد معه الإرسال
 const syPerm = e => /^(22|23|42501|P0001)/.test(String((e && e.code) || ''));
 function syKick(ms) { clearTimeout(SY.t); SY.t = setTimeout(syFlush, ms || 350); }
-const formOpen = () => !!formState || !!($('#drawer') && !$('#drawer').hidden) || !!($('#dlg') && $('#dlg').open);
+const formOpen = () => view === 'setup' || !!formState || !!($('#drawer') && !$('#drawer').hidden) || !!($('#dlg') && $('#dlg').open);
 async function syFlush() {
   if (!SY.on || SY.busy) return;
   const ops = syDiff(); if (!ops.length) return true;
@@ -2102,7 +2102,7 @@ function verBadge() {
   return db + verHtml();
 }
 function renderBars() {
-  const u = me(), navKey = view === 'prop' ? 'home' : view === 'add' ? 'settings' : view === 'tenant' ? 'tenants' : view === 'doc' ? 'docs' : view;
+  const u = me(), navKey = view === 'prop' ? 'home' : view === 'add' || view === 'setup' ? 'settings' : view === 'tenant' ? 'tenants' : view === 'doc' ? 'docs' : view;
   document.body.classList.toggle('r-guard', !!u && (isGuard() || isMaint()));
   document.body.classList.toggle('r-sa', !!u && isSA());
   document.body.classList.toggle('r-login', !u);
@@ -2243,7 +2243,7 @@ function tableBox(head, rows, foot, key) { return `<div class="tbl"${key ? ` dat
 /* ---------- الشريط العلوي: النظام | المكتب | عنوان الصفحة ---------- */
 const OFK = () => LS + '-office';
 function office() {
-  if (CLOUD) return AU.org ? { name: AU.org.name || '', logo: AU.org.logo_url || '', lh: AU.org.letterhead || '', lh5: AU.org.letterhead_a5 || '', pr: AU.org.print_cfg || null } : null;
+  if (CLOUD) return AU.org ? { name: (AU.org.print_cfg || {}).nm || AU.org.name || '', logo: AU.org.logo_url || '', lh: AU.org.letterhead || '', lh5: AU.org.letterhead_a5 || '', pr: AU.org.print_cfg || null } : null;
   try { return JSON.parse(localStorage.getItem(OFK()) || 'null') || { name: '', logo: '' }; } catch (e) { return { name: '', logo: '' }; }
 }
 const orgName = () => (office() || {}).name || CFG.brandName || '';
@@ -2500,11 +2500,10 @@ async function saveLetters() {
 }
 function officeSection() {
   const o = office() || { name: '', logo: '' };
-  return `<section class="card pad"><h2 style="margin:0 0 6px">شعار المكتب واسمه</h2>
-    <p class="mute" style="margin:0 0 10px">يظهر في الشريط العلوي بجانب اسم النظام، وفي الطباعة.</p>
+  return `<section class="card pad"><div class="bar to-foot"><h2 style="margin:0 0 6px">اسم الشركة والشعار</h2>${suCan() ? `<button class="btn alt" data-act="suOpen">${(suState() || {}).done || !suState() ? 'إعادة شاشة الإعداد' : 'إكمال الإعداد الأول'}</button>` : ''}</div>
     <div class="ofc"><span class="ofc-logo">${o.logo ? `<img src="${esc(o.logo)}" alt="">` : 'الشعار'}</span>
-    <div class="ofc-f">${CLOUD ? `<b>${esc(o.name)}</b>` : `<label>اسم المكتب<input id="ofcName" value="${esc(o.name)}" placeholder="مثال: مكتب الأمانة لإدارة العقارات"></label>`}
-    <div class="acts"><label class="btn alt">رفع شعار<input type="file" id="ofcLogo" accept="image/png,image/jpeg,image/webp" hidden></label><small class="dz-h">أو اسحب الملف وأفلته هنا</small>${o.logo ? '<button class="btn no" data-act="ofcDel">حذف الشعار</button>' : ''}${CLOUD ? '' : '<button class="btn" data-act="ofcSave">حفظ الاسم</button>'}</div></div></div></section>`;
+    <div class="ofc-f"><div class="ofc-n"><label>اسم الشركة<input id="ofcName" maxlength="80" value="${esc(o.name)}" placeholder="مثال: مكتب الأمانة لإدارة العقارات"></label><button class="btn" data-act="ofcSave">حفظ الاسم</button></div>
+    <div class="acts"><label class="btn alt">رفع شعار<input type="file" id="ofcLogo" accept="image/png,image/jpeg,image/webp" hidden></label><small class="dz-h">أو اسحب الملف وأفلته هنا</small>${o.logo ? '<button class="btn no" data-act="ofcDel">حذف الشعار</button>' : ''}</div></div></div></section>`;
 }
 // يحفظ شعار المكتب أو إعدادات الطباعة، ويرمي خطأً مفهوماً إن تعذّر الحفظ
 async function officePut(patch) {
@@ -2521,6 +2520,60 @@ async function saveOffice(patch) {
   try { await officePut(patch); } catch (e) { toast('تعذّر الحفظ: ' + e.message, 'err'); return; }
   toast('تم الحفظ'); render();
 }
+// اسم الشركة كما يظهر في الشريط والمطبوعات. مع قاعدة البيانات يُحفظ في إعدادات المنشأة (print_cfg.nm)، ويبقى اسم الحساب عند صاحب النظام كما هو
+function namePatch(v) {
+  const raw = { ...peRaw() }; if (raw.pe && raw.pe.org && raw.pe.org.name) { raw.pe = { ...raw.pe, org: { ...raw.pe.org } }; delete raw.pe.org.name; }
+  if (!CLOUD) return { name: v, ...(Object.keys(raw).length ? { pr: raw } : {}) };
+  if (v === (AU.org || {}).name) delete raw.nm; else raw.nm = v;
+  return { pr: raw };
+}
+/* ---------- شاشة الإعداد الأول (0.20.0) ----------
+   تظهر للمدير عند أول دخول ما دامت المنشأة بلا شعار ولا إعدادات محفوظة، وتُفتح ثانية من «الإعدادات ← الشركة والشعار».
+   كل خطوة تُحفظ عند «التالي» في نفس مكان الإعدادات. الحالة في print_cfg.setup: { s: آخر خطوة، done: 1 } */
+const SU_STEPS = ['الاسم', 'الشعار', 'الحروف', 'البداية'];
+let SU = { s: 1, name: null, auto: '', busy: false };
+const suCan = () => !!me() && isOwner() && !AU.sup && !SY.ro;
+const suState = () => peRaw().setup || null;
+const suDue = () => { const o = office(); return suCan() && !!o && !o.logo && !o.pr && SU.auto !== peOrg(); };
+const suMark = (s, done) => ({ ...(suState() || {}), s, ...(done ? { done: 1 } : {}) });
+function suOpen() { const x = suState(); SU = { ...SU, s: x && !x.done && x.s ? Math.min(3, x.s) : 1, name: null }; go('setup'); }
+function suGo(n) { SU.s = n; render(); scrollTo(0, 0); }
+async function suNext() {
+  if (SU.busy) return; const err = t => { const e = $('#suErr'); if (e) e.textContent = t; }, patch = {}; let pr = null;
+  if (SU.s === 1) { const v = (($('#suName') || {}).value || '').trim(); if (!v) { err('اكتب اسم الشركة'); $('#suName').focus(); return; } if (v !== orgName()) { const p = namePatch(v); Object.assign(patch, p); pr = p.pr; } }
+  if (SU.s === 3) { SU.busy = true; const ok = await saveLetters(); SU.busy = false; if (!ok || view !== 'setup') return; }
+  patch.pr = { ...(pr || peRaw()), setup: suMark(SU.s + 1, SU.s === 3) };
+  SU.busy = true; document.querySelectorAll('[data-act=suNext]').forEach(b => { b.disabled = true; });
+  try { await officePut(patch); SU.name = null; if (view === 'setup') suGo(SU.s + 1); }
+  catch (e) { document.querySelectorAll('[data-act=suNext]').forEach(b => { b.disabled = false; }); err('تعذّر الحفظ: ' + e.message); }
+  finally { SU.busy = false; }
+}
+async function suSkip() {
+  const was = suState(); go('home');
+  if (was && was.done) return;
+  try { await officePut({ pr: { ...peRaw(), setup: suMark(SU.s) } }); toast('تكمله متى شئت من الإعدادات ← الشركة والشعار'); } catch (e) { toast('تعذّر الحفظ: ' + e.message, 'err'); }
+}
+function vSetup() {
+  const o = office() || { name: '', logo: '' }, s = SU.s, nm = SU.name === null ? o.name : SU.name;
+  const img = o.logo ? `<img src="${esc(o.logo)}" alt="">` : 'الشعار';
+  const paper = n => `<div class="su-paper" aria-label="معاينة رأس المطبوعات"><span class="ofc-logo">${img}</span><b id="suPrev">${esc(n || 'اسم الشركة')}</b><span>سند قبض</span></div>`;
+  const row = (t, v, n) => `<div class="lrow"><span><b>${t}</b> · ${v}</span><button class="btn sm alt" data-act="suGo" data-id="${n}">تعديل</button></div>`;
+  const link = (t, w, to) => `<button type="button" class="lrow" data-act="suTo" data-id="${to}"><b>${t}</b><span>${w} <b aria-hidden="true">‹</b></span></button>`;
+  const body = {
+    1: () => `<h2>ما اسم شركتك أو مكتبك؟</h2><label class="field">اسم الشركة<input id="suName" maxlength="80" autocomplete="organization" value="${esc(nm)}" placeholder="مثال: مكتب الأمانة لإدارة العقارات"></label>${paper(nm)}`,
+    2: () => `<h2>ارفع شعار الشركة</h2><div class="acts"><label class="btn">${o.logo ? 'تغيير الشعار' : 'رفع الشعار'}<input type="file" id="ofcLogo" accept="image/png,image/jpeg,image/webp" hidden></label>${o.logo ? '<button class="btn no" data-act="ofcDel">حذف الشعار</button>' : ''}<small class="dz-h">أو اسحب الملف وأفلته هنا</small></div>${paper(nm)}`,
+    3: () => `<h2>حروف أرقام المستندات</h2>${lettersFields()}`,
+    4: () => `<h2>تم الإعداد</h2><div class="slist">${row('الشركة', esc(o.name), 1)}${row('الشعار', o.logo ? st('ok', 'مرفوع') : st('vac', 'لم يُرفع'), 2)}${row('الحروف', Object.keys(LET_DEF).map(k => `${LET_N[k]} <b>${esc(letter(k))}</b>`).join(' · '), 3)}</div>
+      <h2 class="su-h">الخطوة التالية</h2><div class="slist">${link('إضافة أول عقار', 'الاسم والأدوار والوحدات', 'add')}${link('استيراد من Excel', 'لمن عنده بيانات كثيرة', 'settings:props')}${link('الطباعة', 'مقاس الورق والختم والتذييل', 'settings:print')}${link('المستخدمون', 'موظفوك وصلاحياتهم', 'settings:users')}${link('دليل الاستخدام', 'أين تضبط كل إعداد', 'guide')}</div>`
+  };
+  return `<h1>الإعداد الأول</h1><div class="tabs pg-tabs su-tabs" role="tablist">${SU_STEPS.map((t, i) => `<button role="tab" aria-selected="${s === i + 1}" class="${s === i + 1 ? 'on' : ''}" data-act="suGo" data-id="${i + 1}">${i + 1}. ${t}</button>`).join('')}</div>
+  <section class="card pad su">${body[s]()}<div class="err" id="suErr" role="alert"></div></section>
+  <div class="bar"><div class="acts">${s > 1 ? `<button class="btn alt" data-act="suGo" data-id="${s - 1}">السابق</button>` : ''}${s < 4 ? `<button class="btn" data-act="suNext">${s === 3 ? 'حفظ وإنهاء' : 'التالي'}</button><button class="btn alt" data-act="suSkip">تخطي الآن</button>` : '<button class="btn" data-act="go" data-id="home">إلى الرئيسية</button>'}</div></div>`;
+}
+// الرقم التالي تحت كل خانة حرف يتغير مع الكتابة
+document.addEventListener('input', e => { const k = (/^let_(\w+)$/.exec(e.target.id || '') || [])[1], n = k && e.target.parentElement.querySelector('small'); if (n) n.textContent = 'التالي: ' + (e.target.value.trim() || LET_DEF[k]) + ' ' + n.textContent.split(' ').pop(); });
+document.addEventListener('input', e => { if (e.target.id === 'suName') { SU.name = e.target.value; $('#suErr').textContent = ''; $('#suPrev').textContent = e.target.value.trim() || 'اسم الشركة'; } });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.closest && e.target.closest('.su') && e.target.matches('input:not([type=file])')) { e.preventDefault(); suNext(); } });
 // سحب الملفات وإفلاتها على أي بطاقة فيها حقل ملف (مثل نظام الصرف)
 const dzIn = z => z.querySelector('input[type=file]') || z._dzIn || null;
 const dzOf = el => { const z = el && el.closest && el.closest('section.card, .card, .modal, .sheet'); return z && dzIn(z) ? z : null; };
@@ -3672,7 +3725,7 @@ function vSettings() {
   const counts = COLS.map(c => L(c).length);
   const ps = L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   // الإعدادات بتبويبات في الشريط الداكن (كصفحة العقار)، وزر كل قسم في الشريط السفلي
-  const T = [['props', 'العقارات وExcel'], ...(isOwner() ? [['office', 'شعار المكتب'], ['letters', 'حروف الأرقام'], ['print', 'الطباعة']] : []), ...(isOwner() && !AU.sup ? [['users', 'المستخدمون']] : []), ...(CLOUD && isOwner() && AU.org && !AU.sup ? [['support', 'إذن الدعم الفني']] : []), ['backup', 'النسخ الاحتياطي'], ...(isOwner() ? [['arch', 'المؤرشفات']] : []), ['about', 'عن الموقع']];
+  const T = [['props', 'العقارات وExcel'], ...(isOwner() ? [['office', 'الشركة والشعار'], ['letters', 'حروف الأرقام'], ['print', 'الطباعة']] : []), ...(isOwner() && !AU.sup ? [['users', 'المستخدمون']] : []), ...(CLOUD && isOwner() && AU.org && !AU.sup ? [['support', 'إذن الدعم الفني']] : []), ['backup', 'النسخ الاحتياطي'], ...(isOwner() ? [['arch', 'المؤرشفات']] : []), ['about', 'عن الموقع']];
   if (!T.some(t => t[0] === sTab)) sTab = 'props';
   const tf = h => String(h).replace(/<div class="bar"><h2/g, '<div class="bar to-foot"><h2');
   const sec = {
@@ -3982,9 +4035,10 @@ function impSave() {
 /* دليل الاستخدام (مثل نظام الصرف): أقسام قابلة للطي وأسئلة شائعة، مع بحث */
 const GUIDE = [
   ['البداية', [
+    ['شاشة الإعداد الأول', 'تظهر لمدير المنشأة عند أول دخول: اكتب اسم الشركة، ارفع الشعار، واضبط حروف أرقام المستندات، وكل خطوة تُحفظ عند «التالي». «تخطي الآن» يؤجلها، وتفتحها متى شئت من «الإعدادات ← الشركة والشعار» بزر «إعادة شاشة الإعداد»، وتجد فيها ما كتبته.'],
     ['أول خطوة', 'من «الإعدادات» أضف عقارك بزر «إضافة عقار»: اكتب الاسم والنوع والعنوان، ثم عدد الأدوار ووحدات كل دور وأنواعها وإيجارها. تُنشأ الوحدات وأرقامها تلقائياً.'],
     ['عندك بيانات كثيرة؟', 'من «الإعدادات» ثم «الاستيراد من Excel» نزّل النموذج، وعبّئ العقارات والوحدات والمستأجرين والعقود، ثم ارفعه وراجع كل صف قبل الحفظ. الخانات فيها قوائم منسدلة حتى لا يُكتب نوع خطأ.'],
-    ['شعار المكتب ورأس المطبوعات', 'من «الإعدادات ← شعار المكتب» ارفع الشعار. ومن «الإعدادات ← الطباعة ← إعدادات عامة» اكتب وصف المكتب ونص التذييل، وارفع الختم والتوقيع. المعاينة تتغير أمامك، ثم «حفظ».'],
+    ['شعار المكتب ورأس المطبوعات', 'من «الإعدادات ← الشركة والشعار» ارفع الشعار. ومن «الإعدادات ← الطباعة ← إعدادات عامة» اكتب وصف المكتب ونص التذييل، وارفع الختم والتوقيع. المعاينة تتغير أمامك، ثم «حفظ».'],
     ['مقاس الورق والطباعة الحرارية', 'من «الإعدادات ← الطباعة ← إعدادات عامة ← تخصيص حسب نوع المستند» اختر مقاس العقود والسندات والحجوزات والكشوف والجداول: A4 أو A5 بالطول أو بالعرض، أو رول حراري 80 أو 58 مم. ولكل مقاس تبويب لخطه وأبعاده.']]],
   ['العقارات والوحدات', [
     ['صفحة العقار', 'اضغط بطاقة العقار في الرئيسية. ترى الأدوار وفي كل دور بطاقات الوحدات بلون حالتها: أخضر مؤجرة، أحمر متأخرة، برتقالي شاغرة، أزرق صيانة.'],
@@ -4479,7 +4533,7 @@ function docOff(id, fid) {
   const d = S.docs[id]; if (!d || d.signed) return; const x = (d.files || []).find(f => f.id === fid); if (!x) return;
   docEdit(id, { files: d.files.map(f => f.id === fid ? { ...f, off: 1 } : f) }, 'استبعاد مرفق', x.name); toast('استُبعد الملف وبقي محفوظاً');
 }
-const VIEWS = { docs: vDocs, doc: vDoc, tenant: vTenant, admin: vAdmin, clients: vClients, login: vLogin, collect: vCollect, home: vHome, add: vAdd, prop: vProp, tenants: vTenants, leases: vLeases, money: vMoney, maint: vMaint, statements: vStatements, leasedoc: vLeaseDoc, bkdoc: vBkDoc, settings: vSettings, imp: vImp, guide: vGuide, security: vSecurity };
+const VIEWS = { docs: vDocs, doc: vDoc, tenant: vTenant, admin: vAdmin, clients: vClients, login: vLogin, collect: vCollect, home: vHome, add: vAdd, prop: vProp, tenants: vTenants, leases: vLeases, money: vMoney, maint: vMaint, statements: vStatements, leasedoc: vLeaseDoc, bkdoc: vBkDoc, settings: vSettings, setup: vSetup, imp: vImp, guide: vGuide, security: vSecurity };
 // بطاقات الوحدات: إن لم يتسع الدور لكل وحداته بعرض 132 بكسل للبطاقة، تُوزَّع على صفوف متساوية (8 = 4+4، 6 = 3+3)
 const UC_MIN = 132, UC_GAP = 8;
 function fitCards() {
@@ -4515,6 +4569,9 @@ function route() {
   else if (/^d-[a-z0-9-]+$/.test(h) && docGet(h.slice(2))) { view = 'doc'; docSel = h.slice(2); propSel = null; }
   else if (/^p-[a-z0-9-]+$/.test(h)) { if (propSel !== h.slice(2)) { pTab = 'floors'; fEdit = false; uFilter = 'all'; flSel = ''; } view = 'prop'; propSel = h.slice(2); }
   else { view = VIEWS[h] && !['prop', 'login', 'admin', 'clients', 'tenant', 'doc'].includes(h) ? h : 'home'; propSel = null; }
+  // أول دخول للمدير: شاشة الإعداد مرة واحدة، والكتابة على رابطها لغير المدير تفتح الرئيسية
+  if (view === 'home' && suDue()) { SU = { ...SU, s: 1, name: null, auto: peOrg() }; view = 'setup'; history.replaceState(null, '', '#setup'); }
+  if (view === 'setup' && !suCan()) { view = 'home'; history.replaceState(null, '', '#home'); }
   closeDrawer(); render(); scrollTo(0, 0); pgAnim();
 }
 // 0.13.8 (طلب المستخدم): الأزرار التي تفتح صفحات لها حركة: الصفحة الجديدة تتكشف تمدداً من مستطيل الزر المضغوط حتى تملأ مكانها
@@ -4636,7 +4693,8 @@ document.addEventListener('click', e => {
     leaseTen: () => { closeDrawer(); editLease(null, { tenantId: id }); }, rcpt: () => { closeDrawer(); showReceipt(id); },
     stmtUnit: () => { stK = 'unit'; stId = id; go('statements'); }, stmtProp: () => { stK = 'prop'; stId = id; go('statements'); }, stmtTen: () => { stK = 'tenant'; stId = id; go('statements'); },
     installApp: () => installApp(),
-    letSave: () => saveLetters(), ofcSave: () => saveOffice({ name: ($('#ofcName') || {}).value || '' }), ofcDel: () => saveOffice({ logo: '' }), peA: () => PES.h && PES.h.action(id),
+    letSave: () => saveLetters(), ofcSave: () => { const v = (($('#ofcName') || {}).value || '').trim(); if (!v) { toast('اكتب اسم الشركة', 'err'); return; } saveOffice(namePatch(v)); },
+    suGo: () => suGo(+id), suNext: () => suNext(a), suSkip: () => suSkip(), suOpen: () => suOpen(), suTo: () => { const [v, t] = id.split(':'); if (t) sTab = t; go(v); }, ofcDel: () => saveOffice({ logo: '' }), peA: () => PES.h && PES.h.action(id),
     impTpl: () => impTemplate(), impSave: () => impSave(), impCancel: () => { IMP = null; sTab = 'props'; go('settings'); }, impGenDl: () => impGenDl(), expProps: () => exportProps(),
     syRetry: () => { syPull().catch(() => {}); }, supGrant: () => supGrant(), supRevoke: () => supRevoke(id, a), openClient: () => openClient(id), closeClient: () => closeClient(), preUp: () => preUpload(a), preDl: () => { const d = preData(); if (d) dlJson({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), data: d }, 'نسخة-المتصفح-' + today() + '.json'); },
     purgeDemo: () => { if (!a.dataset.armed) { a.dataset.armed = '1'; a.style.width = a.offsetWidth + 'px'; a.title = a.textContent; a.textContent = 'اضغط للتأكيد'; return; } const n = purgeDemo(); toast(n ? 'حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية' : 'لا توجد بيانات تجريبية'); go('settings'); },
@@ -4813,7 +4871,7 @@ function seed() {
   seedDocs(P, LS2, X.filter(x => x.date <= t), T);
   if (!CLOUD) seedUsers(P); C = null; persist(); toast('تمت إضافة بيانات تجريبية: ' + U.length + ' وحدة'); go('home');
   // مثال رأس وتذييل للطباعة (0.11.0): لا يُكتب فوق إعدادات وضعها المستخدم
-  const of = office(); if (of && !of.pr && !of.lh && (!CLOUD || isOwner())) saveOffice({ pr: PR_DEMO(of.name || orgName()) });
+  const of = office(); if (of && !(of.pr && (of.pr.pe || of.pr.mode)) && !of.lh && (!CLOUD || isOwner())) saveOffice({ pr: { ...(of.pr || {}), ...PR_DEMO(of.name || orgName()) } });
 }
 // أمثلة المستندات (0.14.0): موقّع، ومطبوع لم يوقَّع، وصلاحية تنتهي وأخرى انتهت
 function demoImg(title) {
