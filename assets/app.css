@@ -1222,3 +1222,29 @@ td[data-label="العقار / الوحدة"]{font-weight:700;color:var(--ink-tex
 [data-theme="dark"] .qc-full,[data-theme="dark"] #toast.tst-ok{background:var(--ok-f)}
 [data-theme="dark"] .tb-badge,[data-theme="dark"] #toast.tst-err{background:var(--late-f)}
 [data-theme="dark"] .itip:hover{background:var(--info-f)}
+
+/* ===== 0.21.3: شاشة الدخول =====
+   .main عرضه الأقصى 1500 ومحاذٍ لليمين، فكانت الشاشة تميل لليمين على الشاشات العريضة */
+body.r-login .main{max-width:none;min-height:calc(100vh - var(--top-h) - 24px);min-height:calc(100dvh - var(--top-h) - 24px);justify-content:center;box-sizing:border-box}
+.login-split{width:100%;margin:0 auto}
+.login-card .form>p:empty,.login-card .form>div:empty{display:none}
+@media (max-width:760px){
+  body.r-login{--top-h:var(--sat);padding-bottom:0}
+  body.r-login .topbar{display:none}
+  body.r-login .main{min-height:0;padding:10px;justify-content:flex-start}
+  .login-brand{flex:0 0 auto;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:12px;row-gap:0;padding:10px 14px}
+  .login-brand .lh-logo{grid-row:1/3;height:44px;margin:0;align-self:center}
+  .login-brand .lh-name{font-size:var(--fs-h1);line-height:1.35}
+  .login-brand .lh-tag{font-size:var(--fs-h3);line-height:1.35;margin:0}
+  .login-form{flex:0 0 auto;padding:12px 14px}
+  .login-card{padding:0;border:0;max-width:440px}
+  .login-card h1{font-size:var(--fs-h2);margin:0 0 6px}
+  .login-card .form{gap:8px;padding-top:0;padding-bottom:0}
+  .login-card .form label{gap:2px}
+  .login-card .btn.big{margin-top:4px}
+  .lg-tabs{margin-bottom:8px}
+  .lg-or{margin:8px 0}
+  .lg-or+.btn.big{margin-top:0}
+  .lg-forgot{margin-top:6px}
+}
+html:has(body.r-login){scrollbar-gutter:auto}
