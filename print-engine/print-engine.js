@@ -1,5 +1,5 @@
 /*
- * print-engine.js: محرك الطباعة المعياري (الإصدار 1.0.0)
+ * print-engine.js: محرك الطباعة المعياري (الإصدار 1.1.0)
  * مستقل عن أي نظام: يستقبل (إعدادات المنشأة org + بيانات المستند doc + تفضيلات الطباعة prefs) ويولّد صفحات جاهزة للطباعة.
  * لا يحتاج إلا print-engine.css بجانبه. لا مكتبات خارجية، وQR وCode 128 يُولَّدان هنا كـ SVG.
  *
@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -59,7 +59,7 @@ const SHOW = { logo: 'الشعار', name: 'اسم الشركة', sub: 'الوص
 const sizeDefaults = k => {
   const z = SIZES[k], th = !!z.th, small = z.lb;
   return {
-    ...z.def,
+    ...z.def, headFont: FN[0], bodyFont: FN[0], footFont: FN[0],
     headSize: th ? (k === 'T58' ? 12 : 14) : small ? 12 : 16, headWeight: 700,
     bodySize: th ? (k === 'T58' ? 9 : 10) : small ? 9 : 14, bodyWeight: 400,
     footSize: 9, footOneLine: !!z.land, reverse: false,
@@ -70,7 +70,7 @@ function defaults() {
   return {
     v: 1,
     general: {
-      headFont: FN[0], bodyFont: FN[0], footFont: FN[0], accent: '#1B2733',
+      accent: '#1B2733',
       logoShape: 'square', dense: true, highlight: 'bold', digits: 'west', neg: 'paren', dateFmt: 'dmy', smallFrac: true,
       layout: 'multi', eco: false, watermark: 'auto', dual: false, copy1: 'نسخة للمكتب', copy2: 'نسخة للعميل',
       stampMode: 'digital', stampSize: 24, stampOpacity: 85, thanks: 'شكراً لتعاملكم معنا'
@@ -104,7 +104,11 @@ function normalize(p) {
     }
   };
   take(d.general, p.general);
-  for (const k of Object.keys(d.sizes)) { const s = p.sizes && p.sizes[k]; take(d.sizes[k], s, SIZES[k].lim); take(d.sizes[k].show, s && s.show); }
+  for (const k of Object.keys(d.sizes)) {
+    const s = p.sizes && p.sizes[k];
+    take(d.sizes[k], p.general && { headFont: p.general.headFont, bodyFont: p.general.bodyFont, footFont: p.general.footFont }); // ملفات 1.0.0: خط واحد لكل المقاسات
+    take(d.sizes[k], s, SIZES[k].lim); take(d.sizes[k].show, s && s.show);
+  }
   for (const k of Object.keys(d.docTypes)) {
     const s = p.docTypes && p.docTypes[k], t = d.docTypes[k]; if (!s) continue;
     if (Object.prototype.hasOwnProperty.call(SIZES, s.size)) t.size = s.size;
@@ -431,7 +435,7 @@ function pageStyle(c, body) {
   const v = {
     w: z.w + 'mm', h: z.h ? z.h + 'mm' : 'auto', mx: z.mx + 'mm', my: (z.my || 0) + 'mm', hd: (s.hd || 0) + 'mm', ft: (s.ft || 0) + 'mm', pg: (z.pg || 0) + 'mm', minh: z.w + 1 + 'mm',
     logo: (stacked(c) ? Math.min(s.logo, s.hd * .45) : s.logo) + 'mm', qr: s.qr + 'mm', bcw: s.bcW + 'mm', bch: s.bcH + 'mm', g: d ? '1px' : '3px', gap: d ? '1.2mm' : '2.6mm', cp: d ? '.35mm' : '1mm',
-    lh: z.th ? (d ? 1.2 : 1.35) : d ? 1.3 : 1.6, lht: d ? 1.15 : 1.35, 'f-head': fam(g.headFont), 'f-body': fam(g.bodyFont), 'f-foot': fam(g.footFont),
+    lh: z.th ? (d ? 1.2 : 1.35) : d ? 1.3 : 1.6, lht: d ? 1.15 : 1.35, 'f-head': fam(s.headFont), 'f-body': fam(s.bodyFont), 'f-foot': fam(s.footFont),
     's-head': s.headSize + 'pt', 'w-head': s.headWeight, 's-body': b + 'pt', 'w-body': s.bodyWeight, 's-foot': s.footSize + 'pt', 's-hd': (c.size === 'A5' ? 7.5 : c.z.land ? 8 : 8.5) + 'pt', ac: eco ? '#000' : g.accent, act: eco ? '#000' : contrast(g.accent),
     sgh: Math.max(z.w < 160 || z.land ? 18 : 22, stampOn(c) && (c.org.stamp || c.org.signature) ? g.stampSize + 1 : 0) + 'mm', stw: g.stampSize + 'mm', sto: g.stampOpacity / 100, wms: Math.min(z.w, z.h || z.w) * .3 + 'pt'
   };
@@ -666,7 +670,7 @@ let queue = Promise.resolve();
 function build(input) {
   const job = queue.then(async () => {
     const c = context(input), m = measureBox(); await m.ready;
-    const okF = await loadFonts([c.g.headFont, c.g.bodyFont, c.g.footFont]); if (!okF) c.warn('fonts', 'تعذّر تحميل الخطوط، فاستُعمل خط الجهاز');
+    const okF = await loadFonts([c.s.headFont, c.s.bodyFont, c.s.footFont]); if (!okF) c.warn('fonts', 'تعذّر تحميل الخطوط، فاستُعمل خط الجهاز');
     c.count = input.count || +c.doc.printCount || 1;
     const lg = safeImg(c.org.logo);
     if (lg && c.s.show.logo) { if (c.z.th) c.logoSrc = await monoLogo(lg, c.s.logo); else if (!await imgReady(lg)) { c.s.show.logo = false; c.warn('logo', 'تعذّر تحميل الشعار'); } }
@@ -744,12 +748,14 @@ function samples() {
 }
 const allSizes = (p, k, v, f) => Object.keys(p.sizes).filter(s => !f || f(s)).forEach(s => { p.sizes[s][k] = v; });
 const showAll = (p, k, v, f) => Object.keys(p.sizes).filter(s => !f || f(s)).forEach(s => { p.sizes[s].show[k] = v; });
+const FONT_KEYS = ['headFont', 'bodyFont', 'footFont'];
+const fontAll = (p, f) => FONT_KEYS.forEach(k => allSizes(p, k, f));
 const PRESETS = {
-  modern: { n: 'عصري', tip: 'خط IBM Plex بلا إطار، والبيانات المتغيرة عريضة', fn: p => { Object.assign(p.general, { headFont: FN[0], bodyFont: FN[0], footFont: FN[0], accent: '#1B2733', highlight: 'bold', eco: false }); showAll(p, 'frame', false); } },
-  classic: { n: 'رسمي كلاسيكي', tip: 'خط Amiri وإطار رفيع وخط منقّط تحت البيانات', fn: p => { Object.assign(p.general, { headFont: 'Amiri', bodyFont: 'Amiri', footFont: 'Amiri', accent: '#1B2733', highlight: 'dot', eco: false }); showAll(p, 'frame', true, isPaged); } },
+  modern: { n: 'عصري', tip: 'خط IBM Plex بلا إطار، والبيانات المتغيرة عريضة', fn: p => { fontAll(p, FN[0]); Object.assign(p.general, { accent: '#1B2733', highlight: 'bold', eco: false }); showAll(p, 'frame', false); } },
+  classic: { n: 'رسمي كلاسيكي', tip: 'خط Amiri وإطار رفيع وخط منقّط تحت البيانات', fn: p => { fontAll(p, 'Amiri'); Object.assign(p.general, { accent: '#1B2733', highlight: 'dot', eco: false }); showAll(p, 'frame', true, isPaged); } },
   compact: { n: 'مضغوط', tip: 'خط أصغر وتذييل في سطر واحد لتوفير الورق', fn: p => { p.general.dense = true; allSizes(p, 'bodySize', 11, isPaged); allSizes(p, 'headSize', 14, isPaged); allSizes(p, 'footOneLine', true, isPaged); } },
   eco: { n: 'موفّر الحبر', tip: 'أبيض وأسود وحدود بدل الخلفيات الداكنة', fn: p => { p.general.eco = true; } },
-  books: { n: 'محاسبي', tip: 'خط Cairo، والسالب بين قوسين، والكسور أصغر', fn: p => { Object.assign(p.general, { headFont: 'Cairo', bodyFont: 'Cairo', footFont: 'Cairo', neg: 'paren', smallFrac: true, highlight: 'none', eco: false }); allSizes(p, 'bodySize', 12, isPaged); } },
+  books: { n: 'محاسبي', tip: 'خط Cairo، والسالب بين قوسين، والكسور أصغر', fn: p => { fontAll(p, 'Cairo'); Object.assign(p.general, { neg: 'paren', smallFrac: true, highlight: 'none', eco: false }); allSizes(p, 'bodySize', 12, isPaged); } },
   pos: { n: 'مطعم وكاشير', tip: 'الطلبات والفواتير والسندات على حراري 80 مم', fn: p => { ['order', 'invoice', 'receipt', 'payment'].forEach(k => { p.docTypes[k].size = 'T80'; }); } }
 };
 function applyPreset(prefs, key) { const p = normalize(prefs); if (PRESETS[key]) PRESETS[key].fn(p); return p; }
@@ -784,24 +790,24 @@ function mountSettings(target, opts) {
   const WEIGHTS = [[400, 'عادي 400'], [500, 'متوسط 500'], [600, 'شبه عريض 600'], [700, 'عريض 700']];
 
   function sizeTab() {
-    const tab = TABS.find(t => t[0] === st.tab), k = st.size, z = SIZES[k], b = `sizes.${k}.`, L = z.lim, paged = isPaged(k);
+    const tab = TABS.find(t => t[0] === st.tab), k = st.size, z = SIZES[k], b = `sizes.${k}.`, L = z.lim, paged = isPaged(k), f = FN.map(x => [x, x]);
     const seg = tab[2].length > 4 ? `<div class="ui-seg"><div class="ui-c" style="width:100%"><select data-size aria-label="المقاس">${tab[2].map(x => `<option value="${x}"${x === k ? ' selected' : ''}>${SIZES[x].n}</option>`).join('')}</select></div></div>` : tab[2].length > 1 ? `<div class="ui-seg">${tab[2].map(x => `<button type="button" class="pe-btn" data-size="${x}" aria-pressed="${x === k}">${SIZES[x].n.replace(' مم', '')}</button>`).join('')}</div>` : '';
     const keys = Object.keys(SHOW).filter(x => paged || (z.th ? !['pages', 'frame', 'initials'].includes(x) : z.lb ? ['name', 'barcode', 'qr'].includes(x) : ['logo', 'name', 'sub', 'reg', 'tax', 'barcode', 'frame'].includes(x) && x !== 'frame'));
     return seg
       + (z.th ? sec('اتجاه الطباعة', cSel(b + 'reverse', 'ترتيب الإيصال', [['false', 'عادي (من الأعلى للأسفل)'], ['true', 'مقلوب (من الأسفل للأعلى)']], 'المقلوب يبدأ بعبارة الشكر والرموز وينتهي بالشعار. ومسافة القص 10 مم تبقى في نهاية الورقة.')) : '')
-      + sec('الخطوط', grid(cRng(b + 'headSize', 'حجم العنوان', RANGES.headSize, 1, 'pt') + cSel(b + 'headWeight', 'وزن العنوان', WEIGHTS) + cRng(b + 'bodySize', 'حجم المتن', RANGES.bodySize, .5, 'pt', 'خط الجداول أصغر من المتن بنقطتين') + cSel(b + 'bodyWeight', 'وزن المتن', WEIGHTS) + (paged ? cRng(b + 'footSize', 'حجم التذييل', RANGES.footSize, .5, 'pt') : '')))
+      + sec('الخطوط', grid(cSel(b + 'headFont', 'خط العناوين', f) + cSel(b + 'bodyFont', 'خط المتن', f) + (paged ? cSel(b + 'footFont', 'خط التذييل', f) : '') + `<div class="ui-c"><span class="lb">كل المقاسات${tip('ينسخ خطوط هذا المقاس إلى باقي المقاسات. الأحجام لا تتغير.')}</span><button type="button" class="pe-btn w150" data-a="fontall">تطبيق على الكل</button></div>` + cRng(b + 'headSize', 'حجم العنوان', RANGES.headSize, 1, 'pt') + cSel(b + 'headWeight', 'وزن العنوان', WEIGHTS) + cRng(b + 'bodySize', 'حجم المتن', RANGES.bodySize, .5, 'pt', 'خط الجداول أصغر من المتن بنقطتين') + cSel(b + 'bodyWeight', 'وزن المتن', WEIGHTS) + (paged ? cRng(b + 'footSize', 'حجم التذييل', RANGES.footSize, .5, 'pt') : '')))
       + (paged && z.lines > 1 ? sec('التذييل', cSw(b + 'footOneLine', 'تذييل في سطر واحد (تصغير تلقائي للخط)', 'يُصغَّر الخط خطوة بخطوة حتى يتسع النص كله بلا التفاف ولا قص')) : '')
       + sec('الأبعاد', grid(Object.keys(DIMS).filter(d => L[d] && (paged || !(z.lb && d === 'logo') && !(z.env && d === 'qr'))).map(d => cRng(b + d, DIMS[d][0], L[d], DIMS[d][1], 'مم')).join('')), 'الحدود محسوبة لكل مقاس ورق. يبقى حول QR بياض 2 مم وحول الباركود 3 مم دائماً.')
       + sec('إظهار وإخفاء', grid(keys.map(x => cSw(b + 'show.' + x, SHOW[x])).join('')));
   }
   function generalTab() {
-    const rect = prefs.general.logoShape === 'rect', g = 'general.', f = FN.map(x => [x, x]);
+    const rect = prefs.general.logoShape === 'rect', g = 'general.';
     return sec('قوالب جاهزة', `<div class="ui-pre">${Object.entries(PRESETS).map(([k, p]) => `<button type="button" class="pe-btn" data-preset="${k}" title="${esc(p.tip)}">${p.n}</button>`).join('')}</div>`, 'نقرة واحدة تغيّر التنسيق كله، ولا تُحفظ إلا بزر «حفظ»')
       + sec('المنشأة', grid(cTxt('org.name', 'اسم الشركة') + cTxt('org.sub', 'الوصف') + cTxt('org.reg', 'السجل التجاري') + cTxt('org.tax', 'الرقم الضريبي') + cTxt('org.currency.label', 'العملة') + cSel('org.currency.decimals', 'خانات الكسر', [[0, '0'], [2, '2'], [3, '3']]) + cTxt('org.taxName', 'مسمى الضريبة') + cTxt('org.verifyUrl', 'رابط التحقق في QR', 'يُضاف كود التحقق في آخر الرابط')
         + `<div class="ui-c full"><span class="lb">نص التذييل${tip('العنوان والهاتف والبريد وأي ملاحظات')}</span><textarea data-p="org.footerText" aria-label="نص التذييل">${esc(org.footerText)}</textarea></div>` + cTxt(g + 'thanks', 'عبارة الشكر في الحراري', '', 1)))
       + sec('الشعار والختم', grid(cSel(g + 'logoShape', 'إطار الشعار', [['square', 'مربع'], ['rect', 'مستطيل']]) + cSel(g + 'stampMode', 'ظهور الختم والتوقيع', [['digital', 'النسخة الرقمية فقط'], ['always', 'الورقية والرقمية']], 'النسخة الرقمية هي ملف PDF. في الورقية تبقى الخانة فارغة للختم باليد.')
         + cImg('logo', 'صورة الشعار', rect ? 'المقاس الأنسب: 600 × 240 بكسل (2.5:1)' : 'المقاس الأنسب: 512 × 512 بكسل (1:1)') + cImg('stamp', 'صورة الختم', 'PNG بخلفية شفافة') + cImg('signature', 'صورة التوقيع', 'PNG بخلفية شفافة') + cRng(g + 'stampSize', 'مقاس الختم', RANGES.stampSize, 1, 'مم') + cRng(g + 'stampOpacity', 'وضوح الختم', RANGES.stampOpacity, 5, '%') + cSel('@target', 'المعاينة والاختبار', [['paper', 'نسخة ورقية'], ['digital', 'نسخة رقمية PDF']])))
-      + sec('الخطوط واللون', grid(cSel(g + 'headFont', 'خط العناوين', f) + cSel(g + 'bodyFont', 'خط المتن', f) + cSel(g + 'footFont', 'خط التذييل', f) + `<div class="ui-c"><span class="lb">لون الرؤوس والخطوط</span><input type="color" data-p="general.accent" value="${esc(prefs.general.accent)}" aria-label="لون الرؤوس"></div>`))
+      + sec('اللون', grid(`<div class="ui-c"><span class="lb">لون الرؤوس والخطوط</span><input type="color" data-p="general.accent" value="${esc(prefs.general.accent)}" aria-label="لون الرؤوس"></div>`))
       + sec('الأرقام والتواريخ', grid(cSel(g + 'digits', 'نظام الأرقام', [['west', '0123456789'], ['hindi', '٠١٢٣٤٥٦٧٨٩']], 'في الطباعة فقط. الباركود وQR والأرقام المرجعية تبقى 0-9 دائماً.') + cSel(g + 'neg', 'الأرقام السالبة', [['paren', 'أقواس (150)'], ['minus', 'ناقص -150']]) + cSel(g + 'dateFmt', 'التاريخ', [['dmy', 'DD/MM/YYYY'], ['ymd', 'YYYY/MM/DD']]) + cSel(g + 'highlight', 'تمييز البيانات المتغيرة', [['none', 'بدون تمييز'], ['bold', 'عريض'], ['dot', 'عريض مع خط منقّط']])) + cSw(g + 'smallFrac', 'كسر المبلغ بخط أصغر'))
       + sec('الصفحات والمظهر', grid(cSel(g + 'layout', 'المستندات الطويلة', [['multi', 'صفحات متعددة مريحة'], ['single', 'صفحة واحدة مضغوطة']], 'المضغوطة تصغّر خط المتن حتى 8، وتنبّهك إن لم يتسع المحتوى') + cSel(g + 'watermark', 'العلامة المائية', [['auto', 'حسب حالة المستند'], ['none', 'بدون'], ['draft', WM.draft], ['void', WM.void], ['copy', WM.copy]])) + cSw(g + 'dense', 'مسافات مصغّرة') + cSw(g + 'eco', 'أبيض وأسود / توفير الحبر') + cSw(g + 'dual', 'الطباعة بنسختين') + (prefs.general.dual ? grid(cTxt(g + 'copy1', 'وسم النسخة الأولى') + cTxt(g + 'copy2', 'وسم النسخة الثانية')) : ''))
       + sec('تخصيص حسب نوع المستند', `<table class="ui-dt"><thead><tr><th>المستند</th><th>المقاس</th><th>الصفحات</th><th>الإطار</th><th>النسختان</th></tr></thead><tbody>${Object.entries(DOC_TYPES).map(([k, n]) => { const o = (f, l, a) => `<td><select data-p="docTypes.${k}.${f}" aria-label="${n}: ${l}" title="${l}">${a.map(([v, t]) => `<option value="${v}"${prefs.docTypes[k][f] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></td>`; return `<tr><td><b>${n}</b></td>${o('size', 'المقاس', Object.entries(SIZES).map(([a, b]) => [a, b.n]))}${o('layout', 'الصفحات', [['', 'صفحات: العام'], ['multi', 'متعددة'], ['single', 'واحدة']])}${o('frame', 'الإطار', [['', 'إطار: العام'], ['modern', 'عصري'], ['classic', 'كلاسيكي']])}${o('dual', 'النسختان', [['', 'نسختان: العام'], ['on', 'نعم'], ['off', 'لا']])}</tr>`; }).join('')}</tbody></table>`, 'كل نوع مستند يفتح على مقاسه تلقائياً');
@@ -872,6 +878,7 @@ function mountSettings(target, opts) {
       try { if (opts.onSave) await opts.onSave({ prefs: normalize(prefs), org: { ...org } }); else W.localStorage.setItem(key, JSON.stringify({ prefs, org })); msg('تم الحفظ'); } catch (x) { msg('تعذّر الحفظ: ' + x.message, 'err'); }
     }
     if (d.a === 'test') { b.disabled = true; try { await print({ org, doc: docs[st.doc], prefs, size: st.size, target: st.target, test: true }); } catch (x) { msg('تعذّرت الطباعة: ' + x.message, 'err'); } b.disabled = false; }
+    if (d.a === 'fontall') { FONT_KEYS.forEach(k => allSizes(prefs, k, prefs.sizes[st.size][k])); changed(); msg('طُبّقت الخطوط على كل المقاسات، اضغط «حفظ» لاعتمادها'); }
     if (d.a === 'export') { const a = D.createElement('a'), u = URL.createObjectURL(new Blob([exportPrefs(prefs)], { type: 'application/json' })); a.href = u; a.download = 'print-settings.json'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); msg('تم تصدير الملف'); }
     if (d.a === 'import') $('[data-file=prefs]').click();
     if (d.a === 'reset') { prefs = defaults(); draw(1); changed(); msg('رجع التنسيق للافتراضي، اضغط «حفظ» لاعتماده'); }
