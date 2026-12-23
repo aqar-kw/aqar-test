@@ -204,6 +204,7 @@ Deno.serve(async (req) => {
       if (await lockedOut(m, ident, ip, device)) return json({ error: 'محاولات خاطئة كثيرة. حاول بعد ' + m.win + ' دقيقة', locked: true }, 429);
       const anon = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
       const { data: sg, error: se } = await anon.auth.signInWithPassword({ email, password: String(b.old ?? '') });
+      if (isBusy(se)) return fail(BUSY, 503);
       if (se || !sg?.session) {
         await admin.from('login_attempts').insert({ ident, ip, ok: false, ua: String(req.headers.get('user-agent') || '').slice(0, 300), device, user_id: caller.id });
         return fail('كلمة السر الحالية غير صحيحة', 401);
