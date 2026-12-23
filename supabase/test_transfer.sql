@@ -118,3 +118,6 @@ select pg_temp.asu(:'A'); select public.transfer_create(:'o1','p2','{}',clock_ti
 select pg_temp.asu(:'B'); select public.transfer_reject(:'o2',:'c2');
 select pg_temp.asu(:'A'); select public.transfer_status(:'o1','p2')->>'status' = 'rejected';
 reset role;
+\echo === الهوية: الجواز يُقارن بحروفه (024)
+select private.xfer_civil('{"civil":"A1234567"}') <> private.xfer_civil('{"civil":"b1234567"}');
+select private.xfer_civil('{"civil":"٢٨٠-0"}') = '2800';

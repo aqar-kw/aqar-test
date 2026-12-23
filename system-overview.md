@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.24.1 · **Last updated:** 2026-12-23
+> **Covers version:** 0.25.0 · **Last updated:** 2026-12-23
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -26,7 +26,7 @@
 
 A web system for managing rental property. It runs in the browser and can be installed on a phone as an app. It handles many properties, each with many units, and tracks all money in and out.
 
-- **Market:** Kuwait first. The default currency is the Kuwaiti dinar (three decimals); each client picks its own country and currency in Settings (26 currencies). The interface is Arabic, right to left.
+- **Market:** Kuwait first. The default currency is the Kuwaiti dinar (three decimals); each client picks its own country and currency in Settings (26 currencies), and the ID number, dialling code, address fields and payment methods follow the country. The interface is Arabic, right to left.
 - **Customers:** an owner managing their own property, or an office managing property for several owners.
 - **Business model:** one site shared by many customers, each with an isolated account called an organization. A private edition for customers who want their own site is intended.
 - **Current stage:** testing and development. It is not in live use, and the brand name is undecided.
