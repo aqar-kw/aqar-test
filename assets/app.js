@@ -51,10 +51,14 @@ const L = c => Object.values(S[c]).filter(x => !x.void && !(c === 'props' ? x.mo
 const allTx = () => Object.values(S.txns);
 // ترقيم المستندات بالسنة كالدفاتر الورقية: ق 52/2026 للقبض، ص 14/2026 للصرف، ع 7/2026 للعقود (للجديد فقط)
 // 0.19.0: حروف أرقام المستندات يختارها كل عميل (print_cfg.no). التسلسل لكل نوع يكمل مهما تغير الحرف
-const LET_DEF = { in: 'ق', out: 'ص', lease: 'ع', book: 'ح', doc: 'م' }, LET_RE = /^[\p{L}\p{N}]{1,10}$/u, NO_RE = /^[\p{L}\p{N}]{1,10} \d+\/\d{4}$/u;
+const LET_DEF = { in: 'ق', out: 'ص', lease: 'ع', book: 'ح', maint: 'ط', doc: 'م' }, LET_RE = /^[\p{L}\p{N}]{1,10}$/u, NO_RE = /^[\p{L}\p{N}]{1,10} \d+\/\d{4}$/u;
 const letter = k => { const v = (((office() || {}).pr || {}).no || {})[k]; return typeof v === 'string' && LET_RE.test(v) ? v : LET_DEF[k]; };
 const docNo = (p, list, extra = 0) => { const y = today().slice(0, 4), re = new RegExp('^[\\p{L}\\p{N}]{1,10} (\\d+)/' + y + '$', 'u');
   const m = list.reduce((a, x) => { const r = re.exec(String(x.no || '')); return r ? Math.max(a, +r[1]) : a; }, 0); return p + ' ' + (m + 1 + extra) + '/' + y; };
+const maintNo = (extra = 0) => docNo(letter('maint'), Object.values(S.maint), extra);
+// حروف الباركود الإنجليزية (الباركود لا يحمل العربية): print_cfg.no.bc
+const BC_DEF = { receipt: 'RC', payment: 'PV', lease: 'LS', booking: 'BK' }, BC_RE = /^[A-Za-z]{1,6}$/;
+const bcLetter = k => { const v = ((((office() || {}).pr || {}).no || {}).bc || {})[k]; return typeof v === 'string' && BC_RE.test(v) ? v : BC_DEF[k]; };
 const nextNo = kind => docNo(letter(kind === 'in' ? 'in' : 'out'), allTx().filter(t => t.kind === kind));
 const leaseNo = (extra = 0) => docNo(letter('lease'), Object.values(S.leases).filter(l => !l.bk), extra);
 const sum = (a, f) => a.reduce((s, x) => s + num(f(x)), 0);
@@ -234,7 +238,7 @@ async function syFlush() {
     // 0.13.11: السند الجديد ذو المفتاح ck يُرسل وحده أولاً، فإن رفضته القاعدة (سُجّل السند نفسه من جهاز آخر) لا يُفسد بقية الحفظ.
     // 0.13.12: وكذلك السند والحجز الجديدان برقم تلقائي (ق/ص/ح رقم/سنة): القاعدة تمنع تكرار الرقم (records_doc_no)،
     // فإن سبق جهاز آخر إلى الرقم يأخذ السجل الرقم التالي ويُعاد إرساله، ويُبلَّغ المستخدم بالرقم الجديد.
-    const solo = ups.filter(o => !(o.id in SY.snap[o.c]) && o.d && ((o.c === 'txns' && (o.d.ck || NO_RE.test(o.d.no || ''))) || (o.c === 'leases' && o.d.bk && NO_RE.test(o.d.no || ''))))
+    const solo = ups.filter(o => !(o.id in SY.snap[o.c]) && o.d && ((o.c === 'txns' && (o.d.ck || NO_RE.test(o.d.no || ''))) || ((o.c === 'maint' || (o.c === 'leases' && o.d.bk)) && NO_RE.test(o.d.no || ''))))
       .sort((x, y) => (x.c === 'leases' ? 0 : 1) - (y.c === 'leases' ? 0 : 1));
     // العقارات والوحدات والمستأجرون والعقود أولاً، فلا يُسجَّل سند قبل قبول عقده
     const first = ups.filter(o => ['props', 'units', 'tenants', 'leases'].includes(o.c) && !solo.includes(o));
@@ -1342,14 +1346,14 @@ const maintUnitOpts = pid => unitOpts(pid).map(o => splitFree(o.v) ? { ...o, t: 
 function editMaint(id, preset = {}) {
   const o = { ...(S.maint[id] || { date: today(), status: 'open', block: 'لا', cat: 'تكييف', ...preset }) }; if (o.unitId && !o.propId) o.propId = unit(o.unitId)?.propId || '';
   if (!L('props').length) { toast('أضف عقاراً أولاً'); return; }
-  openForm({ title: id ? 'تعديل طلب صيانة' : 'طلب صيانة جديد', values: o,
+  openForm({ title: id ? 'تعديل طلب صيانة' + (o.no ? ' ' + o.no : '') : 'طلب صيانة جديد', values: o,
     live: frm => { const g = k => frm.querySelector('[name=' + k + ']')?.value || '', op = frm.querySelector('[name=who] option[value=""]'); if (op) op.textContent = whoAutoTxt({ propId: g('propId'), unitId: g('unitId'), cat: g('cat') }); }, fields: [
     { k: 'title', label: 'وصف العطل أو العمل', req: 1, full: 1 }, { k: 'propId', label: 'العقار', type: 'select', opts: propOpts(), req: 1 }, { k: 'unitId', label: 'الوحدة', type: 'select', opts: maintUnitOpts(o.propId), blank: '- عام على العقار -' },
     { k: 'date', label: 'تاريخ الطلب', type: 'date', req: 1 }, { k: 'cat', label: 'البند', type: 'select', opts: MCATS }, { k: 'status', label: 'الحالة', type: 'select', opts: [{ v: 'open', t: 'جديد' }, { v: 'prog', t: 'قيد التنفيذ' }, { v: 'done', t: 'منجز' }] }, { k: 'block', label: 'الوحدة خارج الخدمة؟', type: 'select', opts: ['لا', 'نعم'] },
     { k: 'vendor', label: 'المنفذ (فني أو شركة)' }, { k: 'cost', label: 'التكلفة (' + CUR + ')', type: 'number' },
     { k: 'who', label: 'على من التكلفة', type: 'select', opts: [{ v: '', t: whoAutoTxt(o) }, { v: 'owner', t: 'على المالك' }, { v: 'tenant', t: 'على المستأجر' }] }, { k: 'notes', label: 'ملاحظات', type: 'textarea' }].filter(f => !(isMaint() && f.k === 'who')),
     onSave: v => {
-      const r = { ...o, ...v, id: id || uid() }; if (r.unitId && unit(r.unitId)?.propId !== r.propId) return 'الوحدة المختارة لا تتبع هذا العقار';
+      const r = { ...o, ...v, id: id || uid() }; if (!r.no) r.no = maintNo(); if (r.unitId && unit(r.unitId)?.propId !== r.propId) return 'الوحدة المختارة لا تتبع هذا العقار';
       const sf = r.who === 'tenant' && num(r.cost) > 0 && splitFree(r.unitId); if (sf) return 'الشقة ' + sf.no + ' مقسمة ولا عقد عليها. اختر في «الوحدة» الوحدة الفرعية: ' + subUnits(sf).map(x => x.no).sort((a, b) => String(a).localeCompare(String(b), 'ar')).join('، ');
       if (r.charge && r.charge.ok && (num(r.cost) !== num(o.cost) || r.unitId !== o.unitId)) return 'التكلفة حُمّلت على المستأجر، فلا يتغير مبلغها أو وحدتها';
       const after = () => { if (canCharge(r)) setTimeout(() => maintCharge(r.id), 250); };
@@ -2308,6 +2312,11 @@ function peTerm(l) {
 }
 // مستند العقد أو السند أو الحجز كما يطبعه المحرك
 function peDoc(id) {
+  const doc = peDocBase(id);
+  if (doc && BC_DEF[doc.type]) doc.barcode = bcLetter(doc.type) + '-' + String(doc.number || '').replace(/^[^0-9]+/, '');
+  return doc;
+}
+function peDocBase(id) {
   const d = docGet(id); if (!d || !d.o) return null;
   const x = d.o, t = ten(x.tenantId) || {}, base = { number: d.no, date: d.date, printCount: d.printedN + 1, verify: { code: d.code }, status: d.status === 'cancelled' ? 'void' : undefined };
   const amt = (label, v) => ({ type: 'amount', label, value: num(v), words: tafq(v) }), where = docWhere(d);
@@ -2475,8 +2484,9 @@ function setPageTitle() {
   // شريط العنوان الذي لم يبقَ فيه إلا العنوان المخفي (للطباعة) يُخفى على الشاشة حتى لا يترك فراغاً فوق المحتوى
   if (h) { const bar = h.closest('.bar'); if (bar && bar.parentElement === $('#main')) { bar.classList.remove('bar-ttl'); bar.classList.toggle('bar-ttl', !bar.offsetHeight); } }
 }
-const LET_N = { in: 'سند القبض', out: 'سند الصرف', lease: 'عقد الإيجار', book: 'الحجز', doc: 'المستند اليدوي' };
-const lettersFields = () => `<div class="let-g">${Object.keys(LET_DEF).map(k => `<label class="field">${LET_N[k]}<input id="let_${k}" maxlength="10" value="${esc(letter(k))}" placeholder="${LET_DEF[k]}" autocomplete="off"><small class="n">التالي: ${esc(k === 'in' || k === 'out' ? nextNo(k) : k === 'lease' ? leaseNo() : k === 'book' ? bkNo() : docNo(letter(k), Object.values(S.docs)))}</small></label>`).join('')}</div>`;
+const LET_N = { in: 'سند القبض', out: 'سند الصرف', lease: 'عقد الإيجار', book: 'الحجز', maint: 'طلب الصيانة', doc: 'المستند اليدوي' };
+const lettersFields = () => `<div class="let-g">${Object.keys(LET_DEF).map(k => `<label class="field">${LET_N[k]}<input id="let_${k}" maxlength="10" value="${esc(letter(k))}" placeholder="${LET_DEF[k]}" autocomplete="off"><small class="n">التالي: ${esc(k === 'in' || k === 'out' ? nextNo(k) : k === 'lease' ? leaseNo() : k === 'book' ? bkNo() : k === 'maint' ? maintNo() : docNo(letter(k), Object.values(S.docs)))}</small></label>`).join('')}</div>
+  <h3 class="fsep">حروف الباركود: لابد أن تكون حروفاً إنجليزية</h3><div class="let-g">${Object.keys(BC_DEF).map(k => `<label class="field">${LET_N[{ receipt: 'in', payment: 'out', lease: 'lease', booking: 'book' }[k]]}<input id="bc_${k}" maxlength="6" dir="ltr" value="${esc(bcLetter(k))}" placeholder="${BC_DEF[k]}" autocomplete="off"></label>`).join('')}</div>`;
 function lettersSection() {
   return `<section class="card pad"><div class="bar to-foot"><h2 style="margin:0">حروف الأرقام</h2><button class="btn" data-act="letSave">حفظ الحروف</button></div>
     ${lettersFields()}</section>`;
@@ -2485,7 +2495,7 @@ function lettersSection() {
 async function saveLetters() {
   if (SY.ro) { toast('للمشاهدة فقط'); return false; }
   const no = {}, seen = {};
-  const used = { in: allTx().filter(t => t.kind === 'in'), out: allTx().filter(t => t.kind === 'out'), lease: Object.values(S.leases).filter(l => !l.bk), book: Object.values(S.leases).filter(l => l.bk), doc: Object.values(S.docs) };
+  const used = { in: allTx().filter(t => t.kind === 'in'), out: allTx().filter(t => t.kind === 'out'), lease: Object.values(S.leases).filter(l => !l.bk), book: Object.values(S.leases).filter(l => l.bk), maint: Object.values(S.maint), doc: Object.values(S.docs) };
   for (const k of Object.keys(LET_DEF)) {
     const v = (($('#let_' + k) || {}).value || '').trim() || LET_DEF[k];
     if (!LET_RE.test(v)) { toast(LET_N[k] + ': حروف أو أرقام فقط بلا مسافة ولا رموز (حتى 10)', 'err'); return false; }
@@ -2494,6 +2504,12 @@ async function saveLetters() {
     const other = v !== letter(k) && Object.keys(used).find(o => o !== k && used[o].some(x => String(x.no || '').startsWith(v + ' ')));
     if (other) { toast('«' + v + '» مستعمل في أرقام ' + LET_N[other] + '، اختر غيره', 'err'); return false; }
     no[k] = v;
+  }
+  no.bc = {};
+  for (const k of Object.keys(BC_DEF)) {
+    const el = $('#bc_' + k), v = (el ? el.value.trim() : bcLetter(k)) || BC_DEF[k];
+    if (!BC_RE.test(v)) { toast('حروف الباركود: لابد أن تكون حروفاً إنجليزية (حتى 6)', 'err'); return false; }
+    no.bc[k] = v;
   }
   try { await officePut({ pr: { ...peRaw(), no } }); } catch (e) { toast('تعذّر الحفظ: ' + e.message, 'err'); return false; }
   toast('تم الحفظ'); render(); return true;
@@ -3239,7 +3255,7 @@ function bkTable(ls) {
 function tabLeases(p) { const mv = isMv(p.id), ls = L('leases').filter(l => !isBk(l) && unit(l.unitId)?.propId === p.id); return `<div class="bar"><span class="mute">${ls.filter(l => leaseOn(l)).length} عقد ساري من ${ls.length}.</span>${mv ? '' : '<button class="btn" data-act="addLease">عقد جديد</button>'}</div>${leasesTable(ls)}`; }
 function maintTable(ms, showProp) {
   ms = ms.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.date.localeCompare(a.date));
-  return ms.length ? tableBox(['التاريخ', 'العقار / الوحدة', 'الطلب', 'البند', 'المنفذ', 'التكلفة', ...(isMaint() ? [] : ['على من']), 'الحالة', ''], ms.map(m => `<tr><td class="n">${esc(m.date)}</td><td>${m.unitId ? esc(unitLabel(unit(m.unitId))) : esc((prop(m.propId)?.name || '') + ' / عام')}${isMaint() ? mContact(m.unitId) : ''}</td><td>${esc(m.title)}</td><td>${esc(m.cat)}</td><td>${esc(m.vendor)}</td><td class="n">${m.cost ? kd(m.cost) : ''}</td>${isMaint() ? '' : '<td>' + maintWhoSt(m) + '</td>'}<td>${mst(m)}</td><td><div class="acts">${canCharge(m) ? `<button class="btn sm" data-act="mCharge" data-id="${esc(m.id)}">اعتماد على المستأجر</button>` : ''}<button class="btn sm alt" data-act="editMaint" data-id="${esc(m.id)}">تعديل</button></div></td></tr>`).join('')) : emptyBox('لا توجد طلبات صيانة.');
+  return ms.length ? tableBox(['الرقم', 'التاريخ', 'العقار / الوحدة', 'الطلب', 'البند', 'المنفذ', 'التكلفة', ...(isMaint() ? [] : ['على من']), 'الحالة', ''], ms.map(m => `<tr><td><bdi>${esc(m.no || '-')}</bdi></td><td class="n">${esc(m.date)}</td><td>${m.unitId ? esc(unitLabel(unit(m.unitId))) : esc((prop(m.propId)?.name || '') + ' / عام')}${isMaint() ? mContact(m.unitId) : ''}</td><td>${esc(m.title)}</td><td>${esc(m.cat)}</td><td>${esc(m.vendor)}</td><td class="n">${m.cost ? kd(m.cost) : ''}</td>${isMaint() ? '' : '<td>' + maintWhoSt(m) + '</td>'}<td>${mst(m)}</td><td><div class="acts">${canCharge(m) ? `<button class="btn sm" data-act="mCharge" data-id="${esc(m.id)}">اعتماد على المستأجر</button>` : ''}<button class="btn sm alt" data-act="editMaint" data-id="${esc(m.id)}">تعديل</button></div></td></tr>`).join('')) : emptyBox('لا توجد طلبات صيانة.');
 }
 function tabMaint(p) { const ms = L('maint').filter(m => m.propId === p.id); return `<div class="bar"><span class="mute">${ms.filter(m => m.status !== 'done').length} طلب مفتوح. عند إنجاز الطلب بتكلفة يُسجَّل سند صرف تلقائياً، وإن كانت على المستأجر تعتمدها فتُضاف لكشفه.</span><button class="btn" data-act="addMaint" data-id="${esc(p.id)}">طلب صيانة</button></div>${maintTable(ms, false)}`; }
 function txTable(tx) {
@@ -4867,6 +4883,7 @@ function seed() {
     .forEach(([p, u, title, cat]) => M.push({ id: uid(), propId: p.id, unitId: u ? u.id : '', title, cat, status: 'open', block: 'لا', date: addD(t, -1) }));
   // مثال سند صرف بوحدة ورقم شيك وبيان (0.11.8)
   X.push({ id: uid(), no: 'ص-' + String(si++).padStart(4, '0'), kind: 'out', cat: 'صيانة', amount: 85.5, date: addD(t, -3), method: 'شيك', propId: P[1].id, unitId: lkU.id, payee: 'مؤسسة الخليج للأدوات الصحية', ref: 'شيك 000123', note: 'إصلاح تسريب مياه المطبخ وتغيير خلاط', by: 'المحاسب' });
+  M.forEach((m, i) => m.no = letter('maint') + ' ' + (i + 1) + '/' + t.slice(0, 4));
   [['props', P], ['units', U], ['tenants', T], ['leases', LS2], ['txns', X.filter(x => x.date <= t)], ['maint', M]].forEach(([c, arr]) => arr.forEach(o => { o.demo = 1; S[c][o.id] = o; }));
   seedDocs(P, LS2, X.filter(x => x.date <= t), T);
   if (!CLOUD) seedUsers(P); C = null; persist(); toast('تمت إضافة بيانات تجريبية: ' + U.length + ' وحدة'); go('home');
