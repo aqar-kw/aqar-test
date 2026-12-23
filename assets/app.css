@@ -1220,3 +1220,8 @@ button.lrow:hover{background:var(--paper2)}
 @media (max-width:700px){.al-top{display:none}.al-mob{display:block}.dfbar .df-al{display:inline-flex}.dfbar .df-al.on{border-color:var(--text)}.dfbar .df-tog{display:inline-flex}.dfx:not(.open){display:none}.dfbar.dfx select,.dfx label{flex:1 1 100%;min-width:0}.dfx label input{flex:1;min-width:0}.dfbar input[type=search]{flex:1 1 140px}}
 @media (max-width:700px){.doc-g{grid-template-columns:minmax(0,1fr)}.dfbar .btn{flex:1 1 auto;min-width:70px}.dfbar select{flex:1 1 140px;min-width:0}}
 .docs-tbl select.tt-f{display:none}
+/* كل تنبيه مستند في صندوق مستقل، والحالة لا تتداخل مع النص */
+.doc-al-g{align-items:start;gap:16px}
+.doc-al .irow.i2{grid-template-columns:minmax(0,1fr);gap:4px;padding:10px 12px;margin:0 0 8px;border:1px solid var(--line);border-radius:8px}
+.doc-al .irow.i2>span:last-child{justify-self:start;white-space:nowrap}
+.doc-al .who2 b,.doc-al .who2 small{white-space:normal}
