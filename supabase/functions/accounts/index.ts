@@ -44,6 +44,9 @@ export function pwProblem(pw: unknown, strong: boolean): string | null {
   return null;
 }
 const GENERIC = 'بيانات الدخول غير صحيحة';
+const BUSY = 'الخادم مشغول الآن، حاول بعد دقيقة';
+// حد الطلبات أو عطل مؤقت في خدمة الدخول: كلمة السر لم تُجرَّب أصلاً، فلا تُعد محاولة خاطئة
+const isBusy = (e: { status?: number } | null | undefined) => !!e && (!e.status || e.status === 429 || e.status >= 500);
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -119,8 +122,9 @@ Deno.serve(async (req) => {
       if (!ident || !pw || pw.length > 200) return fail(GENERIC, 401);
       // الطلبات المستقلة معاً لا متتابعة. القفل يُفحص دائماً قبل تجربة كلمة السر
       const q = admin.from('profiles').select('id');
-      const [mode, { data: pr }] = await Promise.all([modeName(),
+      const [mode, { data: pr, error: pe }] = await Promise.all([modeName(),
         (byEmail ? q.ilike('email', ident.replace(/[%_\\]/g, '\\$&')) : q.eq('phone', ident)).limit(1).maybeSingle()]);
+      if (pe) return fail(BUSY, 503);
       const m = MODES[mode];
       const okLogins = async (dev: string | null) => {
         if (!pr?.id || !device) return 0;
@@ -128,12 +132,15 @@ Deno.serve(async (req) => {
         return (await (dev ? c.eq('device', dev) : c)).count ?? 0;
       };
       // بريد الدخول الحقيقي للحساب، وهل سبق الدخول من هذا الجهاز
-      const [locked, authEmail, seen, any] = await Promise.all([lockedOut(m, ident, ip, device),
-        pr?.id ? admin.auth.admin.getUserById(pr.id).then(({ data: u }) => u?.user?.email ?? null) : null,
+      const [locked, au, seen, any] = await Promise.all([lockedOut(m, ident, ip, device),
+        pr?.id ? admin.auth.admin.getUserById(pr.id) : null,
         okLogins(device), okLogins(null)]);
       if (locked) return json({ error: 'محاولات خاطئة كثيرة. حاول بعد ' + m.win + ' دقيقة', locked: true, minutes: m.win }, 429);
+      if (isBusy(au?.error)) return fail(BUSY, 503);
+      const authEmail = au?.data?.user?.email ?? null;
       const anon = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
       const { data: sg, error: se } = await anon.auth.signInWithPassword({ email: authEmail || ('x' + crypto.randomUUID() + '@none.invalid'), password: pw });
+      if (isBusy(se)) return fail(BUSY, 503);
       const ok = !!(authEmail && sg?.session && !se);
       const uid = ok ? sg.user!.id : (pr?.id ?? null);
       const newDevice = ok && !!device && !seen && any > 0;
