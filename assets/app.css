@@ -1176,3 +1176,6 @@ html:has(#drawer:not([hidden])),html:has(dialog[open]){overflow:hidden}
 .drawer,dialog .f-body{overscroll-behavior:contain}
 .tbl td[data-label="السند"]{white-space:nowrap}
 @media(min-width:701px){.tbl td[data-label="البيان"]{min-width:150px}}
+
+/* 0.18.1: كلام نافذة التأكيد أكبر (طلب المستخدم: «الكلام صغير لا أراه») */
+.cf-h span,.cf-amt small,.cf-amt .tafq,.cf-rows dt,.cf-rows dd,.cf-acts .btn{font-size:16px}
