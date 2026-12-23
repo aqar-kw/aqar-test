@@ -3740,7 +3740,7 @@ const DSTAT = { draft: ['ink', 'مسودة'], printed: ['vac', 'مطبوع با�
 const WHERE = { office: 'في أرشيف المكتب', tenant: 'سُلّم للمستأجر / العميل', digital: 'نسخة رقمية فقط', lost: 'مفقود / تالف' };
 const PDF_MAX = 5 * 1024 * 1024;
 const DF0 = () => ({ type: '', prop: '', unit: '', tenant: '', period: '', from: '', to: '', where: '', exp: '', q: '' });
-let dF = '', dFl = DF0(), dOpen = false, dqT = 0, tnTab = 'card', tnTabId = '', udTab = 'info', udUnit = '';
+let dF = '', dFl = DF0(), dOpen = false, alOpen = false, dqT = 0, tnTab = 'card', tnTabId = '', udTab = 'info', udUnit = '';
 const isMgr = () => isOwner();
 const canDocEdit = () => !!me() && me().role !== 'viewer';
 const DID = /^([lt])-(.+?)(?:-v(\d+))?$/;
@@ -3891,7 +3891,7 @@ function docRefresh(k) {
 document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.df === 'q') { dFl.q = e.target.value; clearTimeout(dqT); dqT = setTimeout(() => docRefresh('q'), 350); } });
 const docSort = ls => ls.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.no || '').localeCompare(String(a.no || ''), 'ar', { numeric: true }));
 // preset: ما يُملأ به نموذج «مستند جديد» من هذا التبويب
-function docsPanel(list, preset, compact) {
+function docsPanel(list, preset, compact, al) {
   const base = docVisible(list), fx = preset || {}, key = dfKey();
   const uniq = f => [...new Set(base.map(f).filter(Boolean))];
   const byName = (a, b) => String(a[1]).localeCompare(String(b[1]), 'ar', { numeric: true });
@@ -3906,8 +3906,8 @@ function docsPanel(list, preset, compact) {
     const tens = [...new Set(base.filter(d => !dFl.prop || d.propId === dFl.prop).map(d => d.tenantId).filter(id => id && ten(id)))].map(id => [id, ten(id).name]).sort(byName);
     const date = (k, name) => `<label>${name}<input type="date" data-df="${k}" value="${esc(dFl[k])}"></label>`;
     const n = dfCount();
-    more = `<div class="dfbar"><button type="button" class="btn sm alt df-tog" data-act="docFTog" aria-expanded="${dOpen}">فلترة${n ? ' (' + n + ')' : ''}</button><input type="search" data-df="q" value="${esc(dFl.q)}" placeholder="بحث بالرقم أو الاسم" aria-label="بحث بالرقم أو الاسم"><b class="df-n">${ls.length} نتيجة</b>${n || dF ? '<button type="button" class="btn sm alt" data-act="docFClr">مسح الفلاتر</button>' : ''}</div>
-    <div class="dfbar dfx${dOpen ? ' open' : ''}">${typeSel}${fx.propId ? '' : sel('prop', 'العقار', props)}${fx.unitId ? '' : sel('unit', 'الوحدة', units)}${fx.tenantId || !tens.length ? '' : sel('tenant', 'المستأجر', tens)}${sel('period', 'الفترة', [['month', 'هذا الشهر'], ['q3', 'آخر 3 أشهر'], ['year', 'هذه السنة'], ['range', 'من تاريخ إلى تاريخ']])}${dFl.period === 'range' ? date('from', 'من') + date('to', 'إلى') : ''}${sel('where', 'مكان الأصل', [...Object.entries(WHERE), ['none', 'غير محدد']])}${sel('exp', 'الصلاحية', [['late', 'منتهي'], ['soon', 'ينتهي خلال 30 يوماً']])}</div>`;
+    more = `<div class="dfbar"><button type="button" class="btn sm alt df-tog" data-act="docFTog" aria-expanded="${dOpen}">فلترة${n ? ' (' + n + ')' : ''}</button>${al && al.n ? `<button type="button" class="btn sm alt df-al${alOpen ? ' on' : ''}" data-act="docAlTog" aria-expanded="${alOpen}">التنبيهات (${al.n})</button>` : ''}<input type="search" data-df="q" value="${esc(dFl.q)}" placeholder="بحث بالرقم أو الاسم" aria-label="بحث بالرقم أو الاسم"><b class="df-n">${ls.length} نتيجة</b>${n || dF ? '<button type="button" class="btn sm alt" data-act="docFClr">مسح الفلاتر</button>' : ''}</div>
+    <div class="dfbar dfx${dOpen ? ' open' : ''}">${typeSel}${fx.propId ? '' : sel('prop', 'العقار', props)}${fx.unitId ? '' : sel('unit', 'الوحدة', units)}${fx.tenantId || !tens.length ? '' : sel('tenant', 'المستأجر', tens)}${sel('period', 'الفترة', [['month', 'هذا الشهر'], ['q3', 'آخر 3 أشهر'], ['year', 'هذه السنة'], ['range', 'من تاريخ إلى تاريخ']])}${dFl.period === 'range' ? date('from', 'من') + date('to', 'إلى') : ''}${sel('where', 'مكان الأصل', [...Object.entries(WHERE), ['none', 'غير محدد']])}${sel('exp', 'الصلاحية', [['late', 'منتهي'], ['soon', 'ينتهي خلال 30 يوماً']])}</div>${al && al.n && alOpen ? `<div class="al-mob">${al.html}</div>` : ''}`;
   }
   const add = canDocEdit() ? `<button type="button" class="btn gold" data-act="docNew" data-preset="${esc(JSON.stringify(preset || {}))}">+ مستند</button>` : '';
   const body = !ls.length ? '<p class="mute" style="margin:8px 0">لا توجد مستندات في هذا الفلتر.</p>'
@@ -3962,7 +3962,7 @@ function unarchive(c, id) {
 function vDocs() {
   const all = allDocs().filter(d => !isGuard() || myProps().some(p => p.id === d.propId));
   return `<div class="bar"><div><h1>المستندات</h1><span class="mute">${docVisible(all).filter(d => !d.hidden).length} مستنداً نشطاً. لا يُحذف أي مستند، بل يُلغى أو يُؤرشف.</span></div></div>
-  ${!dF && !dfCount() ? docAlertPanel(all) : ''}${docsPanel(all, {})}`;
+  ${!dF && !dfCount() ? `<div class="al-top">${docAlertPanel(all)}</div>` : ''}${docsPanel(all, {}, false, { n: Object.values(docAlerts(all)).reduce((a, x) => a + x.length, 0), html: docAlertPanel(all) })}`;
 }
 let docSel = '';
 function vDoc() {
@@ -4108,7 +4108,7 @@ function render() {
 }
 function route() {
   const h = location.hash.slice(1);
-  dF = ''; dFl = DF0(); dOpen = false;
+  dF = ''; dFl = DF0(); dOpen = false; alOpen = false;
   closePanels(); closeNav();
   if (!me()) { view = 'login'; propSel = null; closeDrawer(); render(); return; }
   if (isSA()) { view = ['admin', 'clients', 'security'].includes(h) ? h : 'admin'; propSel = null; closeDrawer(); render(); scrollTo(0, 0); return; }
@@ -4186,7 +4186,7 @@ document.addEventListener('click', e => {
   if (a.tagName === 'TR' && e.target.closest('button')) return;
   const id = a.dataset.id;
   const A = {
-    doc: () => { closeDrawer(); go('d-' + id); }, docF: () => { dF = id; docRefresh(); }, docFClr: () => { dF = ''; dFl = DF0(); docRefresh(); }, docFTog: () => { dOpen = !dOpen; docRefresh(); },
+    doc: () => { closeDrawer(); go('d-' + id); }, docF: () => { dF = id; docRefresh(); }, docFClr: () => { dF = ''; dFl = DF0(); docRefresh(); }, docFTog: () => { dOpen = !dOpen; docRefresh(); }, docAlTog: () => { alOpen = !alOpen; docRefresh(); },
     docNew: () => { closeDrawer(); docNew(JSON.parse(a.dataset.preset || '{}')); }, docView: () => docView(id, a.dataset.f), docZoom: () => a.parentElement.classList.toggle('big'), docOff: () => docOff(id, a.dataset.f),
     docSign: () => docSign(id), docCust: () => docCust(id), docData: () => docData(id), docVer: () => docVersion(id), docAdd: () => docAddendum(id), docArch: () => docReason(id, 'arch'), docVoid: () => docReason(id, 'void'),
     docUnarch: () => { docEdit(id, { arch: null }, 'استرجاع من الأرشيف', ''); toast('تم استرجاع المستند'); }, docPrint: () => docPrintGo(id), docEngine: () => docEngine(id),

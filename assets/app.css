@@ -1216,7 +1216,7 @@ button.lrow:hover{background:var(--paper2)}
 .dfbar input[type=search]{flex:0 1 240px;min-width:0}
 .dfbar label{display:flex;align-items:center;gap:6px;font-weight:600}
 .dfbar .df-n{white-space:nowrap}
-.dfbar .df-tog,.docs-tbl .tt-q{display:none}
-@media (max-width:700px){.dfbar .df-tog{display:inline-flex}.dfx:not(.open){display:none}.dfbar.dfx select,.dfx label{flex:1 1 100%;min-width:0}.dfx label input{flex:1;min-width:0}.dfbar input[type=search]{flex:1 1 140px}}
+.dfbar .df-tog,.dfbar .df-al,.al-mob,.docs-tbl .tt-q{display:none}
+@media (max-width:700px){.al-top{display:none}.al-mob{display:block}.dfbar .df-al{display:inline-flex}.dfbar .df-al.on{border-color:var(--text)}.dfbar .df-tog{display:inline-flex}.dfx:not(.open){display:none}.dfbar.dfx select,.dfx label{flex:1 1 100%;min-width:0}.dfx label input{flex:1;min-width:0}.dfbar input[type=search]{flex:1 1 140px}}
 @media (max-width:700px){.doc-g{grid-template-columns:minmax(0,1fr)}.dfbar .btn{flex:1 1 auto;min-width:70px}.dfbar select{flex:1 1 140px;min-width:0}}
 .docs-tbl select.tt-f{display:none}
