@@ -1,5 +1,5 @@
 /*
- * print-engine.js: محرك الطباعة المعياري (الإصدار 1.2.0)
+ * print-engine.js: محرك الطباعة المعياري (الإصدار 1.3.0)
  * مستقل عن أي نظام: يستقبل (إعدادات المنشأة org + بيانات المستند doc + تفضيلات الطباعة prefs) ويولّد صفحات جاهزة للطباعة.
  * لا يحتاج إلا print-engine.css بجانبه. لا مكتبات خارجية، وQR وCode 128 يُولَّدان هنا كـ SVG.
  *
@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -75,7 +75,7 @@ function defaults() {
     general: {
       accent: '#1B2733',
       logoShape: 'square', dense: true, highlight: 'bold', digits: 'west', neg: 'paren', dateFmt: 'dmy', smallFrac: true,
-      layout: 'multi', eco: false, watermark: 'auto', dual: false, copy1: 'نسخة للمكتب', copy2: 'نسخة للعميل',
+      layout: 'multi', eco: false, watermark: 'auto', dual: false, duplex: false, copy1: 'نسخة للمكتب', copy2: 'نسخة للعميل',
       stampMode: 'digital', stampSize: 24, stampOpacity: 85, thanks: 'شكراً لتعاملكم معنا'
     },
     sizes: Object.fromEntries(Object.keys(SIZES).map(k => [k, sizeDefaults(k)])),
@@ -712,10 +712,13 @@ function build(input) {
     if (lg && c.s.show.logo) { if (c.z.th) c.logoSrc = await monoLogo(lg, c.s.logo); else if (!await imgReady(lg)) { c.s.show.logo = false; c.warn('logo', 'تعذّر تحميل الشعار'); } }
     if (stampOn(c)) await Promise.all([c.org.stamp, c.org.signature].map(safeImg).filter(Boolean).map(imgReady));
     const one = copy => c.z.th ? layoutThermal(c, m.box, copy) : c.z.lb ? layoutLabel(c, m.box) : c.z.env ? layoutEnvelope(c, m.box) : layoutPaged(c, m.box, copy);
-    const dual = c.g.dual && !c.z.lb && !c.z.env, pages = dual ? [...one(c.g.copy1), ...one(c.g.copy2)] : one('');
+    const dual = c.g.dual && !c.z.lb && !c.z.env, duplex = c.g.duplex && isPaged(c.size), pages = one(dual ? c.g.copy1 : '');
+    // الطباعة على وجهين: النسخة الثانية تبدأ على ورقة جديدة، لا على ظهر الأولى
+    if (dual && duplex && pages.length % 2) pages.push(el(`<div class="print-page pe-blank-page" style="${esc(pageStyle(c))}"></div>`));
+    if (dual) pages.push(...one(c.g.copy2));
     if (c.z.th) pages.forEach(p => { p.style.height = c.hMm + 'mm'; });
     m.box.textContent = '';
-    return { pages, warnings: c.warnings, note: c.note || '', size: c.size, sizeName: c.z.n, widthMm: c.z.w, heightMm: c.z.h || c.hMm, copies: dual ? 2 : 1, code: c.code };
+    return { pages, warnings: c.warnings, note: c.note || '', duplexHint: duplex ? `للطباعة على وجهين: اخترها من نافذة الطباعة مع القلب على الحافة ${c.z.land ? 'القصيرة' : 'الطويلة'}` : '', size: c.size, sizeName: c.z.n, widthMm: c.z.w, heightMm: c.z.h || c.hMm, copies: dual ? 2 : 1, code: c.code };
   });
   queue = job.catch(() => {}); return job;
 }
@@ -850,7 +853,7 @@ function mountSettings(target, opts) {
         + cImg('logo', 'صورة الشعار', rect ? 'المقاس الأنسب: 600 × 240 بكسل (2.5:1)' : 'المقاس الأنسب: 512 × 512 بكسل (1:1)') + cImg('stamp', 'صورة الختم', 'PNG بخلفية شفافة') + cImg('signature', 'صورة التوقيع', 'PNG بخلفية شفافة') + cRng(g + 'stampSize', 'مقاس الختم', RANGES.stampSize, 1, 'مم') + cRng(g + 'stampOpacity', 'وضوح الختم', RANGES.stampOpacity, 5, '%') + cSel('@target', 'المعاينة والاختبار', [['paper', 'نسخة ورقية'], ['digital', 'نسخة رقمية PDF']])))
       + sec('اللون', grid(`<div class="ui-c"><span class="lb">لون الرؤوس والخطوط</span><input type="color" data-p="general.accent" value="${esc(prefs.general.accent)}" aria-label="لون الرؤوس"></div>`))
       + sec('الأرقام والتواريخ', grid(cSel(g + 'digits', 'نظام الأرقام', [['west', '0123456789'], ['hindi', '٠١٢٣٤٥٦٧٨٩']], 'في الطباعة فقط. الباركود وQR والأرقام المرجعية تبقى 0-9 دائماً.') + cSel(g + 'neg', 'الأرقام السالبة', [['paren', 'أقواس (150)'], ['minus', 'ناقص -150']]) + cSel(g + 'dateFmt', 'التاريخ', [['dmy', 'DD/MM/YYYY'], ['ymd', 'YYYY/MM/DD']]) + cSel(g + 'highlight', 'تمييز البيانات المتغيرة', [['none', 'بدون تمييز'], ['bold', 'عريض'], ['dot', 'عريض مع خط منقّط']])) + cSw(g + 'smallFrac', 'كسر المبلغ بخط أصغر'))
-      + sec('الصفحات والمظهر', grid(cSel(g + 'layout', 'المستندات الطويلة', [['multi', 'صفحات متعددة مريحة'], ['single', 'صفحة واحدة مضغوطة']], 'المضغوطة تصغّر خط المتن حتى 8، وتنبّهك إن لم يتسع المحتوى') + cSel(g + 'watermark', 'العلامة المائية', [['auto', 'حسب حالة المستند'], ['none', 'بدون'], ['draft', WM.draft], ['void', WM.void], ['copy', WM.copy]])) + cSw(g + 'dense', 'مسافات مصغّرة') + cSw(g + 'eco', 'أبيض وأسود / توفير الحبر') + cSw(g + 'dual', 'الطباعة بنسختين') + (prefs.general.dual ? grid(cTxt(g + 'copy1', 'وسم النسخة الأولى') + cTxt(g + 'copy2', 'وسم النسخة الثانية')) : ''))
+      + sec('الصفحات والمظهر', grid(cSel(g + 'layout', 'المستندات الطويلة', [['multi', 'صفحات متعددة مريحة'], ['single', 'صفحة واحدة مضغوطة']], 'المضغوطة تصغّر خط المتن حتى 8، وتنبّهك إن لم يتسع المحتوى') + cSel(g + 'watermark', 'العلامة المائية', [['auto', 'حسب حالة المستند'], ['none', 'بدون'], ['draft', WM.draft], ['void', WM.void], ['copy', WM.copy]])) + cSw(g + 'dense', 'مسافات مصغّرة') + cSw(g + 'eco', 'أبيض وأسود / توفير الحبر') + cSw(g + 'duplex', 'تجهيز للطباعة على وجهين', 'تشغيل الوجهين نفسه من نافذة الطباعة أو الطابعة. هذا الخيار يبدأ كل نسخة على ورقة جديدة، ويذكّرك باتجاه القلب.') + cSw(g + 'dual', 'الطباعة بنسختين') + (prefs.general.dual ? grid(cTxt(g + 'copy1', 'وسم النسخة الأولى') + cTxt(g + 'copy2', 'وسم النسخة الثانية')) : ''))
       + sec('تخصيص حسب نوع المستند', `<table class="ui-dt"><thead><tr><th>المستند</th><th>المقاس</th><th>الصفحات</th><th>الإطار</th><th>النسختان</th></tr></thead><tbody>${Object.entries(DOC_TYPES).map(([k, n]) => { const o = (f, l, a) => `<td><select data-p="docTypes.${k}.${f}" aria-label="${n}: ${l}" title="${l}">${a.map(([v, t]) => `<option value="${v}"${prefs.docTypes[k][f] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></td>`; return `<tr><td><b>${n}</b></td>${o('size', 'المقاس', Object.entries(SIZES).map(([a, b]) => [a, b.n]))}${o('layout', 'الصفحات', [['', 'صفحات: العام'], ['multi', 'متعددة'], ['single', 'واحدة']])}${o('frame', 'الإطار', [['', 'إطار: العام'], ['modern', 'عصري'], ['classic', 'كلاسيكي']])}${o('dual', 'النسختان', [['', 'نسختان: العام'], ['on', 'نعم'], ['off', 'لا']])}</tr>`; }).join('')}</tbody></table>`, 'كل نوع مستند يفتح على مقاسه تلقائياً');
   }
   const draw = keep => {
@@ -871,9 +874,9 @@ function mountSettings(target, opts) {
       try {
         const r = await build({ org, doc: docs[st.doc], prefs, size: st.size, target: st.target, count: 2, sample: true }); if (my !== seq) return;
         st.last = r; const y = stage.scrollTop; stage.textContent = '';
-        r.pages.forEach(p => { const w = D.createElement('div'); w.className = 'wrap'; w.appendChild(p); stage.appendChild(w); }); fit(); stage.scrollTop = y;
-        const all = r.warnings.map(w => w.msg).concat(r.note || []); $('.ui-warn').hidden = !all.length; $('.ui-warn').innerHTML = all.map(m => `<div><i></i><span>${esc(m)}</span></div>`).join('');
-        $('.ui-info').textContent = `${r.sizeName} · ${r.pages.length === 1 ? 'صفحة واحدة' : r.pages.length === 2 ? 'صفحتان' : r.pages.length + (r.pages.length < 11 ? ' صفحات' : ' صفحة')}`; if (r.copies === 2) $('.ui-info').textContent += ' (نسختان)';
+        r.pages.forEach(p => { const w = D.createElement('div'); w.className = 'wrap'; w.appendChild(p); if (p.matches('.pe-blank-page')) w.insertAdjacentHTML('beforeend', '<span class="bl">ظهر الورقة فارغ</span>'); stage.appendChild(w); }); fit(); stage.scrollTop = y;
+        const all = r.warnings.map(w => [w.msg, '']).concat([r.note, r.duplexHint].filter(Boolean).map(m => [m, 'ok'])), n = r.pages.filter(p => !p.matches('.pe-blank-page')).length; $('.ui-warn').hidden = !all.length; $('.ui-warn').innerHTML = all.map(([m, k]) => `<div class="${k}"><i></i><span>${esc(m)}</span></div>`).join('');
+        $('.ui-info').textContent = `${r.sizeName} · ${n === 1 ? 'صفحة واحدة' : n === 2 ? 'صفحتان' : n + (n < 11 ? ' صفحات' : ' صفحة')}`; if (r.copies === 2) $('.ui-info').textContent += ' (نسختان)';
       } catch (e) { if (my === seq) { $('.ui-warn').hidden = false; $('.ui-warn').textContent = 'تعذّرت المعاينة: ' + e.message; } }
     }, now ? 0 : 120);
   };
