@@ -249,6 +249,10 @@ tfoot td{font-weight:700;background:var(--paper2)}
 .drawer{position:fixed;top:0;bottom:0;left:0;width:440px;max-width:100%;background:var(--card);z-index:41;overflow-y:auto;box-shadow:0 0 30px rgba(0,0,0,.25)}
 .dh{background:var(--c);color:#fff;padding:16px 18px;display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .dh .x{width:40px;height:40px;border-radius:6px;border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff;font-size:var(--fs-h1)}
+/* 0.18.4: رجوع للشقة الأم أعلى بطاقة الفرعية، وX في الجوال فقط (بالكمبيوتر يُغلق بالضغط خارج البطاقة) */
+.dh-acts{display:flex;gap:8px;flex-shrink:0}
+.dh .bk-up{width:70px;height:40px;border-radius:6px;border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff;font:inherit;font-weight:700;cursor:pointer}
+@media (min-width:701px){.drawer .dh .x{display:none}}
 .dh big{display:block;font-size:var(--fs-display);font-weight:700;line-height:1.2}
 .db{padding:16px 18px;display:flex;flex-direction:column;gap:14px}
 .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
