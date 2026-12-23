@@ -4352,8 +4352,11 @@ function vDoc() {
     + f('الأرشفة', d.arch ? esc(d.arch.reason + ' · ' + d.arch.by + ' · ' + whenTxt(d.arch.at)) : '') + f('النسخة الأحدث', d.next ? link(d.next) : '') + f('النسخة السابقة', d.prev ? link(d.prev) : '') + f('ملحق لـ', d.parent ? link(d.parent) : '') + f('ملاحظات', d.note ? esc(d.note) : '');
   // بيانات السند نفسه في أعلى صفحة مستنده (المبلغ والبند والبيان وعلى من)
   const tx = d.src === 't' ? d.o : null, mn = tx && tx.kind === 'out' ? L('maint').find(q => q.txnId === tx.id) : null;
+  // اسم من تحمّل التكلفة: من المستحق المضاف على العقد عند الاعتماد، وإلا عقد الوحدة
+  const mLs = mn ? L('leases').filter(l => (l.extras || []).some(e => e.maintId === mn.id && !e.void)) : [], mL = mLs.length ? mLs : mn && mn.unitId && maintWho(mn) === 'tenant' && costLease(mn.unitId) ? [costLease(mn.unitId)] : [];
+  const payer = [...new Set(mL.map(l => ten(l.tenantId)?.name).filter(Boolean))].join('، ');
   const money = !tx ? '' : f('المبلغ', '<b style="font-size:var(--fs-h2)">' + kdc(tx.amount) + '</b>') + f('البند', esc(tx.cat || '')) + f('البيان', esc(tx.note || (mn && mn.title) || ''))
-    + f('على من', mn ? (mn.charge && mn.charge.ok ? 'المستأجر (اعتُمد ' + kdc(mn.charge.amount) + ')' : maintWho(mn) === 'tenant' ? 'المستأجر (بانتظار الاعتماد)' : 'المالك') : '') + f('طريقة الدفع', esc(tx.method || '')) + f('رقم مرجعي / شيك', tx.ref ? esc(tx.ref) : '');
+    + f('على من', !mn ? '' : mn.charge && mn.charge.ok ? esc(payer || 'المستأجر') + ' · مستأجر (اعتُمد ' + kdc(mn.charge.amount) + ')' : maintWho(mn) === 'tenant' ? esc(payer || 'المستأجر') + ' · مستأجر (بانتظار الاعتماد)' : 'المالك') + f('طريقة الدفع', esc(tx.method || '')) + f('رقم مرجعي / شيك', tx.ref ? esc(tx.ref) : '');
   const adds = Object.values(S.docs).filter(x => x.parent === d.id).map(x => docGet(x.id));
   const files = d.files.map(x => `<div class="dfile${x.off ? ' off' : ''}"><button type="button" class="dthumb" data-act="docView" data-id="${esc(d.id)}" data-f="${esc(x.id)}" title="عرض">${x.type === 'application/pdf' ? '<b>PDF</b>' : `<img alt="${esc(x.name)}" data-thumb="${esc(d.id + '|' + x.id)}">`}</button><span><b>${esc(x.name)}</b><small>${esc([x.by, x.at ? whenTxt(x.at) : '', x.size ? Math.round(x.size / 1024) + ' ك.ب' : ''].filter(Boolean).join(' · '))}</small>${x.off ? st('info', 'استُبعد') : ''}</span>${edit && live && !lockedF && !x.legacy && !x.off ? `<button type="button" class="btn sm alt" data-act="docOff" data-id="${esc(d.id)}" data-f="${esc(x.id)}">استبعاد</button>` : ''}</div>`).join('');
   const active = d.files.filter(x => !x.off).length;
