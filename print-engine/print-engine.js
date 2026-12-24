@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.19.0';
+const VERSION = '1.20.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -118,7 +118,7 @@ function defaults() {
 }
 const ENUMS = {
   logoShape: ['auto', ...Object.keys(LOGO_R)], highlight: ['none', 'bold', 'dot'], digits: ['west', 'hindi'], neg: ['paren', 'minus'], dateFmt: ['dmy', 'ymd'], dateCal: ['greg', 'hijri', 'both'],
-  layout: ['multi', 'single'], watermark: ['auto', 'none', 'draft', 'void', 'copy'], stampMode: ['digital', 'always']
+  layout: ['multi', 'single'], watermark: ['auto', 'none', 'logo', 'both'], stampMode: ['digital', 'always']
 };
 const RANGES = { headSize: [12, 24], bodySize: [8, 18], footSize: [6, 12], stampSize: [12, 45], stampOpacity: [20, 100], headWeight: [400, 700], bodyWeight: [400, 700] };
 const clamp = (v, r) => Math.min(r[1], Math.max(r[0], v));
@@ -385,8 +385,7 @@ function context({ org, doc, prefs, size, target, sample, vars }) {
   const vr = doc.verify || {};
   c.code = vr.code || verifyCode(doc);
   c.qr = vr.url || (org.verifyUrl ? org.verifyUrl + encodeURIComponent(c.code) : [c.code, c.barcode, String(doc.date || '')].filter(Boolean).join(' '));
-  const st = g.watermark === 'auto' ? doc.status : g.watermark;
-  c.wm = WM[st] || '';
+  c.wm = g.watermark === 'auto' || g.watermark === 'both' ? WM[doc.status] || '' : ''; // كلمة الحالة من المستند نفسه، لا تُختار يدوياً
   return c;
 }
 const barcodeHtml = (c, dot) => {
@@ -533,7 +532,7 @@ function titleHtml(c) {
 const stacked = c => logoBox(c).stack;
 /* الشعار باهتاً في وسط المتن خلف الكلام */
 function logoWm(c) {
-  const y = c.s.sty.body || {}, src = y.wm && safeImg(c.org.logo);
+  const y = c.s.sty.body || {}, src = (y.wm || c.g.watermark === 'logo' || c.g.watermark === 'both') && safeImg(c.org.logo);
   return src ? `<div class="pe-lwm" style="opacity:${(y.wo || 8) / 100}"><img src="${esc(src)}" alt="" style="width:${y.wz || 50}%"></div>` : '';
 }
 function headHtml(c) {
@@ -1263,7 +1262,7 @@ function mountSettings(target, opts) {
   function elPanel(b, z, L, paged, f) {
     const key = st.sel, sz = prefs.sizes[st.size], Y = `${b}sty.${key}.`, zone = ZONES[key], it = item(), e = elOf(key), sw = (x, n) => cSw(b + 'show.' + x, n || SHOW[x]);
     if (key === 'body') return grid(cSel(b + 'bodyFont', 'الخط', f) + cRng(b + 'bodySize', 'الحجم', RANGES.bodySize, .5, 'pt') + cSel(b + 'bodyWeight', 'الوزن', WEIGHTS) + (T && !z.th ? cTc(Y) : '')
-      + cRng(Y + 'ts', 'خط الجداول', STY.ts, .5, 'pt', 'تلقائياً أصغر من المتن بنقطتين', Math.max(STY.ts[0], sz.bodySize - 2)) + cRng(Y + 'lh', 'تباعد السطور', STY.lh, .05, 'سطر', '', z.th ? (prefs.general.dense ? 1.2 : 1.35) : prefs.general.dense ? 1.3 : 1.6) + (paged ? cBg(Y) : '')) + (paged ? sw('frame', 'إطار حول المتن') + cSw(Y + 'wm', 'الشعار علامة مائية خلف الكلام', org.logo ? '' : 'ارفع الشعار أولاً من عنصر «الشعار»') + (get(Y + 'wm') ? grid(cRng(Y + 'wo', 'الوضوح', STY.wo, 1, '%', '', 8) + cRng(Y + 'wz', 'العرض', STY.wz, 5, '%', '', 50)) : '') : '');
+      + cRng(Y + 'ts', 'خط الجداول', STY.ts, .5, 'pt', 'تلقائياً أصغر من المتن بنقطتين', Math.max(STY.ts[0], sz.bodySize - 2)) + cRng(Y + 'lh', 'تباعد السطور', STY.lh, .05, 'سطر', '', z.th ? (prefs.general.dense ? 1.2 : 1.35) : prefs.general.dense ? 1.3 : 1.6) + (paged ? cBg(Y) : '')) + (paged ? sw('frame', 'إطار حول المتن') + cSw(Y + 'wm', 'الشعار علامة مائية خلف الكلام', org.logo ? '' : 'ارفع الشعار أولاً من عنصر «الشعار»') + (get(Y + 'wm') || /logo|both/.test(prefs.general.watermark) ? grid(cRng(Y + 'wo', 'الوضوح', STY.wo, 1, '%', '', 8) + cRng(Y + 'wz', 'العرض', STY.wz, 5, '%', '', 50)) : '') : '');
     const heads = key === 'head' ? `<div class="ui-c"><span class="lb">أشكال جاهزة${tip('يرتب عناصر الرأس في هذا المقاس، ثم تعدّل عليه كما تريد. ويمكنك التراجع.')}</span><div class="ui-tpl">${Object.entries(HEADS).map(([k, h]) => `<button type="button" data-head="${k}">${headIcon(k)}<span>${h.n}</span></button>`).join('')}</div></div>` : '';
     if (zone) return `${sw(zone[2], 'إظهار')}${sz.show[zone[2]] ? heads + (paged ? grid(cRng(b + zone[3], DIMS[zone[3]][0], L[zone[3]], .5, 'مم') + cLine(Y, key) + (key === 'head' ? '' : cSel(b + 'footFont', 'خط التذييل', f) + cRng(b + 'footSize', 'حجم الخط', RANGES.footSize, .5, 'pt')) + cBg(Y)) : grid(cLine(Y, key))) : ''}`;
     if (!e) return '';
@@ -1379,7 +1378,7 @@ function mountSettings(target, opts) {
       ['look', sec('اللون', grid(`<div class="ui-c"><span class="lb">لون الرؤوس والخطوط</span><input type="color" data-p="general.accent" value="${esc(prefs.general.accent)}" aria-label="لون الرؤوس"></div>`))],
       ['look', T ? colorsSec() : ''],
       ['num', sec('الأرقام والتواريخ', grid(cSel(g + 'digits', 'نظام الأرقام', [['west', '0123456789'], ['hindi', '٠١٢٣٤٥٦٧٨٩']], 'في الطباعة فقط. الباركود وQR والأرقام المرجعية تبقى 0-9 دائماً.') + cSel(g + 'neg', 'الأرقام السالبة', [['paren', 'أقواس (150)'], ['minus', 'ناقص -150']]) + cSel(g + 'dateFmt', 'التاريخ', [['dmy', 'DD/MM/YYYY'], ['ymd', 'YYYY/MM/DD']]) + cSel(g + 'highlight', 'تمييز البيانات المتغيرة', [['none', 'بدون تمييز'], ['bold', 'عريض'], ['dot', 'عريض مع خط منقّط']])) + cSw(g + 'smallFrac', 'كسر المبلغ بخط أصغر'))],
-      ['look', sec('الصفحات والمظهر', grid(cSel(g + 'layout', 'المستندات الطويلة', [['multi', 'صفحات متعددة مريحة'], ['single', 'صفحة واحدة مضغوطة']], 'المضغوطة تصغّر خط المتن حتى 8، وتنبّهك إن لم يتسع المحتوى') + cSel(g + 'watermark', 'العلامة المائية', [['auto', 'حسب حالة المستند'], ['none', 'بدون'], ['draft', WM.draft], ['void', WM.void], ['copy', WM.copy]])) + cSw(g + 'dense', 'مسافات مصغّرة') + cSw(g + 'eco', 'أبيض وأسود / توفير الحبر') + cSw(g + 'duplex', 'تجهيز للطباعة على وجهين', 'تشغيل الوجهين نفسه من نافذة الطباعة أو الطابعة. هذا الخيار يبدأ كل نسخة على ورقة جديدة، ويذكّرك باتجاه القلب.') + cSw(g + 'dual', 'الطباعة بنسختين') + (prefs.general.dual ? cSw(g + 'twoUp', 'النسختان على ورقة A4 واحدة', 'للمقاس A5 العرضي: أصل وصورة على ورقة واحدة تُقص من المنتصف') + grid(cTxt(g + 'copy1', 'وسم النسخة الأولى') + cTxt(g + 'copy2', 'وسم النسخة الثانية')) : ''))],
+      ['look', sec('الصفحات والمظهر', grid(cSel(g + 'layout', 'المستندات الطويلة', [['multi', 'صفحات متعددة مريحة'], ['single', 'صفحة واحدة مضغوطة']], 'المضغوطة تصغّر خط المتن حتى 8، وتنبّهك إن لم يتسع المحتوى') + cSel(g + 'watermark', 'العلامة المائية', [['auto', 'حسب حالة المستند'], ['none', 'بدون'], ['logo', 'شعار الشركة'], ['both', 'حالة المستند وشعار الشركة']], 'الشعار باهت خلف المتن، ووضوحه وعرضه من «إعدادات المتن». مع «شعار الشركة» وحده أو «بدون» لا تُطبع «ملغي» على المستند الملغى.')) + cSw(g + 'dense', 'مسافات مصغّرة') + cSw(g + 'eco', 'أبيض وأسود / توفير الحبر') + cSw(g + 'duplex', 'تجهيز للطباعة على وجهين', 'تشغيل الوجهين نفسه من نافذة الطباعة أو الطابعة. هذا الخيار يبدأ كل نسخة على ورقة جديدة، ويذكّرك باتجاه القلب.') + cSw(g + 'dual', 'الطباعة بنسختين') + (prefs.general.dual ? cSw(g + 'twoUp', 'النسختان على ورقة A4 واحدة', 'للمقاس A5 العرضي: أصل وصورة على ورقة واحدة تُقص من المنتصف') + grid(cTxt(g + 'copy1', 'وسم النسخة الأولى') + cTxt(g + 'copy2', 'وسم النسخة الثانية')) : ''))],
       ['docs', sec('تخصيص حسب نوع المستند', `<table class="ui-dt"><thead><tr><th>المستند</th><th>المقاس</th><th>الصفحات</th><th>الإطار</th><th>النسختان</th></tr></thead><tbody>${types.map(k => [k, DOC_TYPES[k]]).map(([k, n]) => { const o = (f, l, a) => `<td><select data-p="docTypes.${k}.${f}" aria-label="${n}: ${l}" title="${l}">${a.map(([v, t]) => `<option value="${v}"${prefs.docTypes[k][f] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></td>`; return `<tr><td><b>${n}</b></td>${o('size', 'المقاس', tabs.flatMap(x => x[2]).map(a => [a, SIZES[a].n]))}${o('layout', 'الصفحات', [['', 'صفحات: العام'], ['multi', 'متعددة'], ['single', 'واحدة']])}${o('frame', 'الإطار', [['', 'إطار: العام'], ['modern', 'عصري'], ['classic', 'كلاسيكي']])}${o('dual', 'النسختان', [['', 'نسختان: العام'], ['on', 'نعم'], ['off', 'لا']])}</tr>`; }).join('')}</tbody></table>`, 'كل نوع مستند يفتح على مقاسه تلقائياً')]
     ];
     if (!T) return all.map(x => x[1]).join('');
