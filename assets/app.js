@@ -1149,7 +1149,7 @@ function txMaintInfo(x) { const m = x.kind === 'out' && L('maint').find(q => q.t
 function txnInfo(id) {
   const x = S.txns[id]; if (!x) return;
   if (x.void) { toast('هذا السند ملغى: ' + x.void.reason); return; }
-  if (S.docs['t-' + id] && S.docs['t-' + id].signed) { closeDrawer(); go('d-t-' + id); return; }
+  if (S.docs['t-' + id] && S.docs['t-' + id].signed) { closeDrawer(); go('d-' + lastDoc('t-' + id)); return; }
   openForm({ title: withNo(x.kind === 'in' ? 'سند قبض' : 'سند صرف', x.no) + ' · ' + kdc(x.amount) + ' · ' + x.date, values: x, saveText: 'حفظ', deleteText: 'إلغاء السند', extra: x.void ? null : { text: 'طباعة السند', fn: () => { closeDrawer(); showReceipt(id); } }, fields: [
     ...txMaintInfo(x),
     { k: 'method', label: 'طريقة الدفع', type: 'select', opts: methOpts(x.method) }, { k: 'ref', label: 'رقم مرجعي / شيك' }, { k: 'bank', label: 'اسم البنك (للشيك)' }, ...(x.kind === 'in' ? [{ k: 'manualNo', label: 'رقم الإيصال اليدوي' }] : []), { k: 'note', label: 'البيان', type: 'textarea' }],
@@ -1623,7 +1623,7 @@ async function pickOrg(id) {
   await loadMembers();
   const started = syStart(o, { ro: o.role === 'viewer' || trialOver(o), exp: trialOver(o), role: o.role });
   if (trialNote(o)) setTimeout(() => toast(trialNote(o), 'err'), 1200);
-  AU.step = 'in'; qc = { ...QC0 }; closePanels(); MC = {}; route(); dbWatch(); loadContacts();
+  AU.step = 'in'; qc = { ...QC0 }; closePanels(); MC = {}; route(); dbWatch(); loadContacts(); setTimeout(photoMigrate, 20000);
   if (await started && !o.demo && o.role !== 'maint' && hasDemo()) { const n = purgeDemo(); if (n) setTimeout(() => toast('حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية'), 800); }
 }
 async function loadMembers() {
@@ -3758,7 +3758,7 @@ function tabInfo(p) {
 
 /* ---------- لوحة تفاصيل الوحدة ---------- */
 let dRe = null; // 0.17.4: بطاقة مفتوحة تتحدث مع كل رسم للصفحة
-function openDrawer(html, re) { dRe = re || null; const was = !$('#drawer').hidden; $('#drawer').innerHTML = html; $('#drawer').hidden = false; $('#drawerBg').hidden = false; if (!was) zmIn($('#drawer')); enhanceTables($('#drawer')); }
+function openDrawer(html, re) { dRe = re || null; const was = !$('#drawer').hidden; $('#drawer').classList.remove('wide'); $('#drawer').innerHTML = html; $('#drawer').hidden = false; $('#drawerBg').hidden = false; if (!was) zmIn($('#drawer')); enhanceTables($('#drawer')); }
 // حركة النوافذ (0.10.7، اقتراح المستخدم): النافذة تكبر من الزر الذي فُتحت منه، وتصغر راجعة إليه عند الإغلاق
 const ZM = { el: null, r: null };
 const zmRect = () => { const e = ZM.el; if (e && e.isConnected && e.offsetParent) { const r = e.getBoundingClientRect(); if (r.width) return r; } return ZM.r; };
@@ -3867,13 +3867,14 @@ async function mountAssistant() {
     const { createChat } = await import('./vendor/n8n-chat/chat.bundle.es.js');
     if (!astOn() || astWho() !== astKey) { astMounted = false; return; }
     const u = me();
+    const sig = docAlerts(docVisible(allDocs())), nC = sig.unsigned.filter(d => sigKind(d) === 'c').length + sig.resign.length, nV = sig.unsigned.filter(d => sigKind(d) === 'voucher').length;
     astChat = createChat({
       webhookUrl: AST.webhook,
       webhookConfig: { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-qayam-token': AST.token || '' } },
       target: '#aqarAssistant', mode: 'window', loadPreviousSession: true, showWelcomeScreen: false,
       // هوية السائل مع كل رسالة: يسجّلها المسار، ويقيّد بها البحث في البيانات حين يأتي دور أسئلة البيانات
       metadata: { app: 'aqar', version: CFG.version, userId: AU.user?.id || U.cur, userName: u.name || '', phone: u.phone || AU.prof?.phone || '', role: u.role, roleName: ROLES[u.role] || '', orgId: AU.org?.id || '', orgName: AU.org?.name || '' },
-      initialMessages: ['مرحباً 👋', 'أنا مساعد النظام الذكي. اسألني عن أي خطوة لا تعرف كيف تتمّها.', 'لإرسال ملاحظة أو اقتراح عن النظام، ابدأ رسالتك بكلمة «ملاحظة» وسأسجّلها لصاحب النظام.'],
+      initialMessages: ['مرحباً 👋', ...(nC || nV ? ['عندك ' + [nC && 'عقود غير موقّعة: ' + nC, nV && 'سندات صرف بلا توقيع: ' + nV].filter(Boolean).join('، ') + '. تجدها في «المستندات ← التنبيهات».'] : []), 'أنا مساعد النظام الذكي. اسألني عن أي خطوة لا تعرف كيف تتمّها.', 'لإرسال ملاحظة أو اقتراح عن النظام، ابدأ رسالتك بكلمة «ملاحظة» وسأسجّلها لصاحب النظام.'],
       i18n: { en: { title: 'مساعد النظام الذكي', subtitle: 'اسأل عن أي شيء في النظام.', footer: '', getStarted: 'محادثة جديدة', inputPlaceholder: 'اكتب سؤالك…', closeButtonTooltip: 'إغلاق' } }
     });
     const root = $('#aqarAssistant');
@@ -3962,7 +3963,7 @@ function leaseText(l) {
     'ثانياً: الطرف الثاني (المستأجر): ' + [t.name || '', co ? 'شركة' : t.civil ? idL(t.civil) + ' ' + t.civil : '', t.nat ? 'الجنسية ' + t.nat : '', t.phone ? 'هاتف \u2066' + t.phone + '\u2069' : ''].filter(Boolean).join('، ') + '.',
   ];
   const meter = (pa || u).elec;
-  return { day, own, parties, clauses: d && d.signed && (d.snap || {}).clauses || clFill(l), meter: meter ? 'رقم عداد الكهرباء: ' + meter : '' };
+  return { day, own, parties, clauses: d && d.signed && (d.snap || {}).clauses || (d && d.clauses) || clFill(l), meter: meter ? 'رقم عداد الكهرباء: ' + meter : '' };
 }
 const leaseSignedOld = d => !!(d && d.signed && !(d.snap || {}).clauses);
 function clausesSection() {
@@ -4629,6 +4630,8 @@ function docGet(id) {
   v.title = d.title || DTYPES[d.type] || 'مستند';
   v.status = (d.void || (o && o.void && !o.void.arch)) ? 'cancelled' : d.next ? 'superseded' : d.signed ? 'signed' : v.printedN ? 'printed' : 'draft';
   v.hidden = v.status === 'cancelled' || v.status === 'superseded' || !!d.arch || !!(o && o.void);
+  // نسخة خلفت نسخة موقّعة ولم توقَّع بعد (تعديل أو استبدال)
+  v.resign = !!(d.redo && !d.signed && (v.status === 'draft' || v.status === 'printed'));
   return v;
 }
 function allDocs() {
@@ -4637,10 +4640,13 @@ function allDocs() {
   Object.values(S.txns).forEach(x => { if (!has('t-' + x.id)) out.push(docGet('t-' + x.id)); });
   return out.filter(Boolean);
 }
-const docVisible = list => isMgr() ? list : list.filter(d => !d.hidden);
-// آخر نسخة من مستند العقد
+// من يرفع ويستبعد (بند 35): المشاهد لا يرفع، والحارس سندات عقاراته فقط، والصيانة لا ترى العقود
+const canDocOn = d => canDocEdit() && !(isGuard() && !(d.src === 't' && (me().propIds || []).includes(d.propId))) && !(isMaint() && (d.src === 'l' || d.type === 'contract'));
+const docVisible = list => (isMgr() ? list : list.filter(d => !d.hidden)).filter(d => !(isMaint() && (d.src === 'l' || d.type === 'contract')) && !(isGuard() && !(me().propIds || []).includes(d.propId)));
+// آخر نسخة من أي مستند، وآخر نسخة من مستند العقد
+const lastDoc = id => { let n = 0; while (S.docs[id] && S.docs[id].next && n++ < 50) id = S.docs[id].next; return id; };
 function leaseDocId(lid) { let id = 'l-' + lid, n = 0; while (S.docs[id] && S.docs[id].next && n++ < 50) id = S.docs[id].next; return id; }
-const docSt = d => st(...DSTAT[d.status]) + (d.arch && d.status !== 'cancelled' ? ' ' + st(...DSTAT.archived) : '');
+const docSt = d => st(...(d.resign ? ['vac', 'بحاجة لتوقيع جديد'] : DSTAT[d.status])) + (d.arch && d.status !== 'cancelled' ? ' ' + st(...DSTAT.archived) : '');
 const custTxt = c => !c ? '' : WHERE[c.where] + (c.where === 'office' ? [c.file && ' · ملف ' + c.file, c.drawer && ' · درج ' + c.drawer, c.shelf && ' · رف ' + c.shelf].filter(Boolean).join('') : c.where === 'tenant' && c.to ? ' · ' + c.to : '');
 // كل تغيير على المستند يمر من هنا: يثبّت السجل ويضيف سطر تدقيق (لا يُحذف منه سطر)
 function docEdit(id, patch, act, note) {
@@ -4670,6 +4676,7 @@ const readURL = f => new Promise((res, rej) => { const r = new FileReader(); r.o
 async function docAddFiles(id, list) {
   const files = [...(list || [])]; if (!files.length) return;
   const v = docGet(id); if (!v || v.signed || v.status === 'cancelled') { toast('لا يُضاف ملف: المستند مقفل أو ملغي', 'err'); return; }
+  if (!canDocOn(v)) { toast('لا تملك صلاحية الرفع على هذا المستند', 'err'); return; }
   const out = []; toast('جارٍ تجهيز الملف…', 'info');
   for (const f of files) {
     const pdf = f.type === 'application/pdf';
@@ -4737,7 +4744,7 @@ function docMatch(d) {
 function docApply(list) {
   const k = dfKey(); let ls = docVisible(list);
   if (k === 'pf') ls = ls.filter(d => !d.hidden && (d.printedN || d.signed || d.files.length || !d.src));
-  else if (k === 'on') ls = ls.filter(d => !d.hidden); else if (k === 'wait') ls = ls.filter(d => !d.hidden && d.status === 'printed'); else if (k === 'off') ls = ls.filter(d => d.hidden);
+  else if (k === 'on') ls = ls.filter(d => !d.hidden); else if (k === 'wait') ls = ls.filter(d => !d.hidden && (d.status === 'printed' || d.resign)); else if (k === 'off') ls = ls.filter(d => d.hidden);
   return ls.filter(docMatch);
 }
 // إعادة رسم القائمة بعد تغيير فلتر مع إبقاء المؤشر في خانته
@@ -4770,11 +4777,12 @@ function docsPanel(list, preset, compact, al) {
   }
   const add = canDocEdit() ? `<button type="button" class="btn gold" data-act="docNew" data-preset="${esc(JSON.stringify(preset || {}))}">+ مستند</button>`
     + (compact ? '' : `<button type="button" class="btn alt" data-act="formNew" data-preset="${esc(JSON.stringify(preset || {}))}">+ نموذج ورقي</button><label class="btn alt" for="sigUp">رفع مستند موقّع</label>`) : '';
+  const zipBtn = !compact && (fx.tenantId || fx.propId) && base.some(d => d.files.length) ? `<button type="button" class="btn alt" data-act="docZip" data-preset="${esc(JSON.stringify(preset))}">تنزيل كل المرفقات</button>` : '';
   const body = !ls.length ? '<p class="mute" style="margin:8px 0">لا توجد مستندات في هذا الفلتر.</p>'
     : compact ? `<div class="slist">${ls.map(d => `<button type="button" class="lrow" data-act="doc" data-id="${esc(d.id)}"><span><b>${esc(d.title)} <bdi>${esc(d.no || '')}</bdi></b><br><small>${esc([dmy(d.date), docParty(d)].filter(Boolean).join(' · '))}</small></span>${docSt(d)}</button>`).join('')}</div>`
     : tableBox(['الرقم', 'المستند', 'الطرف', 'العقار / الوحدة', 'التاريخ', 'الحالة', 'مكان الأصل'], ls.slice(0, 600).map(d => `<tr class="click${d.hidden ? ' voided' : ''}" data-act="doc" data-id="${esc(d.id)}"><td class="n"><bdi>${esc(d.no || '')}</bdi></td><td><b>${esc(d.title)}</b></td><td>${esc(docParty(d))}</td><td>${esc(docWhere(d))}</td><td class="n">${esc(dmy(d.date))}</td><td>${docSt(d)}</td><td>${esc(custTxt(d.cust))}</td></tr>`).join(''), null, 'docs');
   const cut = !compact && ls.length > 600 ? `<p class="mute">يُعرض أحدث 600 من ${ls.length}. ضيّق القائمة بالفلاتر.</p>` : '';
-  return `${chips}${more}${add ? `<div class="bar">${add}</div>` : ''}${!compact && add ? '<input id="sigUp" type="file" accept="image/*,application/pdf" multiple hidden>' : ''}${cut}<div class="docs-tbl">${body}</div>`;
+  return `${chips}${more}${add || zipBtn ? `<div class="bar">${add}${zipBtn}</div>` : ''}${!compact && add ? '<input id="sigUp" type="file" accept="image/*,application/pdf" multiple hidden>' : ''}${cut}<div class="docs-tbl">${body}</div>`;
 }
 // ما يخص العقار نفسه: التراخيص وعقود الصيانة والتأمين ومحاضر البلدية وغيرها مما ليس لمستأجر
 const propDocs = pid => allDocs().filter(d => d.propId === pid && !d.src && !d.tenantId);
@@ -4790,11 +4798,12 @@ const SIG_G = [['c', 'عقود بلا نسخة موقّعة', ['contract', 'book
 const sigKind = d => (SIG_G.find(g => g[2].includes(d.type)) || ['o'])[0];
 function sigDue(d) {
   const c = sigCfg(), k = sigKind(d);
-  return d.status === 'printed' && !(k === 'receipt' && !c.rc) && daysFrom(d.printedAt) >= (k === 'voucher' || k === 'receipt' ? c.v : c.c);
+  return !d.resign && d.status === 'printed' && !(k === 'receipt' && !c.rc) && daysFrom(d.printedAt) >= (k === 'voucher' || k === 'receipt' ? c.v : c.c);
 }
 function docAlerts(list) {
   const ls = list.filter(d => !d.hidden && !isMv(d.propId));
   return {
+    resign: ls.filter(d => d.resign),
     unsigned: ls.filter(sigDue).sort((a, b) => String(a.printedAt).localeCompare(String(b.printedAt))),
     expiry: ls.filter(d => d.exp && d.exp <= addD(today(), 30)).sort((a, b) => a.exp.localeCompare(b.exp)),
     nowhere: ls.filter(d => !d.cust && (d.status === 'signed' || d.status === 'printed'))
@@ -4804,7 +4813,7 @@ function alertRows(a) {
   const row = (d, right) => `<button type="button" class="irow i2 irow-b" data-act="doc" data-id="${esc(d.id)}"><span class="who2"><b>${esc(d.title)} <bdi>${esc(d.no || '')}</bdi></b><small>${esc([docParty(d), docWhere(d)].filter(Boolean).join(' · '))}</small></span>${right}</button>`;
   const sec = (title, ls, right, list) => ls.length ? `<div class="doc-al"><h3>${title} (${ls.length})</h3>${ls.slice(0, 5).map(d => row(d, right(d))).join('')}${list ? `<button type="button" class="btn sm alt" data-act="docWait" data-id="${new Set(ls.map(d => d.type)).size === 1 ? ls[0].type : 'all'}">عرض القائمة</button>` : ''}</div>` : '';
   const waited = d => st('vac', 'منذ ' + daysFrom(d.printedAt) + ' يوم');
-  return SIG_G.map(([k, t]) => sec(t, a.unsigned.filter(d => sigKind(d) === k), waited, 1)).join('')
+  return sec('بحاجة لتوقيع جديد', a.resign, () => st('vac', 'بعد تعديل أو استبدال')) + SIG_G.map(([k, t]) => sec(t, a.unsigned.filter(d => sigKind(d) === k), waited, 1)).join('')
     + sec('مستندات أخرى بلا توقيع', a.unsigned.filter(d => sigKind(d) === 'o'), waited)
     + sec('انتهت صلاحيتها أو تنتهي خلال 30 يوماً', a.expiry, d => d.exp < today() ? st('late', 'منتهي ' + dmy(d.exp)) : st('vac', 'ينتهي ' + dmy(d.exp)))
     + sec('لم يُحدَّد مكان أصلها', a.nowhere, () => st('info', 'حدّد المكان'));
@@ -4883,6 +4892,73 @@ async function sigUpload(files) {
     onSave: v => { closeForm(); attach(v.id); return 'wait'; } });
 }
 
+const localMb = () => (Object.values(S.docs).reduce((a, d) => a + (d.files || []).reduce((b, f) => b + (f.data ? f.data.length : 0), 0), 0) / 1048576).toFixed(1);
+/* 18: الأصل من النظام بجانب النسخة المرفوعة */
+async function docCompare(id) {
+  const v = docGet(id), PE = window.PrintEngine; if (!v || !PE) return;
+  const files = v.files.filter(x => !x.off), doc = peDoc(id); if (!doc || !files.length) return;
+  openDrawer(`<div class="dh c-ok"><div><big style="font-size:var(--fs-h2)">مقارنة بالأصل</big><b>${esc(v.title + ' ' + (v.no || ''))}</b></div><button class="x" data-act="closeD" aria-label="إغلاق">×</button></div>
+  <div class="db"><div class="cmp-g"><section><h3>الأصل من النظام</h3><div class="cmp-sys"><div id="cmpSys"></div></div></section><section><h3>النسخة المرفوعة</h3><div id="cmpUp"></div></section></div></div>`);
+  $('#drawer').classList.add('wide');
+  const up = $('#cmpUp');
+  for (const f of files) {
+    const url = await docFileUrl(f); if (!up.isConnected) return;
+    up.insertAdjacentHTML('beforeend', !url ? '<p>تعذّر فتح الملف. تأكد من الاتصال.</p>' : f.type === 'application/pdf' ? `<p><a class="btn alt" href="${esc(url)}" target="_blank" rel="noopener">فتح ${esc(f.name)}</a></p>` : `<img src="${esc(url)}" alt="${esc(f.name)}">`);
+  }
+  try {
+    await peFiles(); const c = peCfg(), loc = docLoc(id), host = $('#cmpSys'); if (!host) return;
+    if (loc && loc.cur !== LOC.cur) c.org.currency = { label: curSym(loc.cur, loc.sy), decimals: CURS[loc.cur][2] };
+    const r = await PE.render(host, { org: c.org, prefs: c.prefs, doc, vars: peVars() });
+    host.style.zoom = Math.min(1, host.parentElement.clientWidth / (r.widthMm * 96 / 25.4));
+    host.style.width = r.widthMm + 'mm';
+  } catch (e) { toast('تعذّر عرض الأصل: ' + e.message, 'err'); }
+}
+/* 14: كل مرفقات عقار أو مستأجر في ملف مضغوط واحد (تخزين بلا ضغط، فالصور والـPDF مضغوطة أصلاً) */
+const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+function zipBlob(list) {
+  const enc = new TextEncoder(), parts = [], dir = []; let off = 0;
+  const rec = (sig, fields, name) => { const b = new DataView(new ArrayBuffer(fields.reduce((a, f) => a + f[0], 4))); b.setUint32(0, sig, true); let p = 4; for (const [n, v] of fields) { b[n === 2 ? 'setUint16' : 'setUint32'](p, v, true); p += n; } return [new Uint8Array(b.buffer), name].filter(Boolean); };
+  for (const f of list) {
+    const name = enc.encode(f.name); let c = 0xFFFFFFFF; for (const x of f.data) c = CRC[(c ^ x) & 255] ^ (c >>> 8); c = (c ^ 0xFFFFFFFF) >>> 0;
+    const common = [[2, 20], [2, 0x800], [2, 0], [2, 0], [2, 33], [4, c], [4, f.data.length], [4, f.data.length], [2, name.length], [2, 0]];
+    const head = rec(0x04034b50, common, name); parts.push(...head, f.data);
+    dir.push(...rec(0x02014b50, [[2, 20], ...common, [2, 0], [2, 0], [2, 0], [4, 0], [4, off]], name));
+    off += head.reduce((a, x) => a + x.length, 0) + f.data.length;
+  }
+  const size = dir.reduce((a, x) => a + x.length, 0);
+  return new Blob([...parts, ...dir, ...rec(0x06054b50, [[2, 0], [2, 0], [2, list.length], [2, list.length], [4, size], [4, off], [2, 0]])], { type: 'application/zip' });
+}
+async function docZip({ tenantId, propId }) {
+  const docs = docVisible(allDocs()).filter(d => tenantId ? d.tenantId === tenantId : d.propId === propId), out = [], seen = {}; let miss = 0;
+  const clean = x => String(x || '').replace(/[\\/:*?"<>|]+/g, ' ').trim();
+  toast('جارٍ تجهيز الملف…', 'info');
+  for (const d of docs) for (const f of d.files) {
+    try {
+      const data = f.data ? fetchData(f.data) : await (await fetch(await docFileUrl(f))).blob();
+      let name = clean(d.title + ' ' + (d.no || '')) + '/' + (f.off ? 'مستبعد ' : '') + clean(f.name);
+      if (seen[name]) name = name.replace(/(\.[^.]*)?$/, ' (' + ++seen[name] + ')$1'); else seen[name] = 1;
+      out.push({ name, data: new Uint8Array(await data.arrayBuffer()) });
+    } catch (e) { miss++; }
+  }
+  if (!out.length) { toast('لا توجد مرفقات يمكن تنزيلها', 'err'); return; }
+  const who = tenantId ? ten(tenantId)?.name : prop(propId)?.name, a = document.createElement('a');
+  a.href = URL.createObjectURL(zipBlob(out)); a.download = clean('مرفقات ' + (who || '') + ' ' + dmy(today())) + '.zip'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('نُزّل ' + out.length + ' ملف' + (miss ? '، وتعذّر ' + miss : ''), miss ? 'err' : undefined);
+}
+/* 10: صور الإيصالات اليدوية القديمة المحفوظة داخل السند تُنقل إلى مخزن الملفات، دفعة صغيرة كل دخول */
+let photoBusy = false;
+async function photoMigrate() {
+  if (photoBusy || !SY.on || SY.ro || !isMgr()) return; photoBusy = true;
+  for (const x of Object.values(S.txns).filter(x => !x.photoPath && x.photo && safeImg(x.photo) && !x.demo).slice(0, 10)) {
+    try {
+      const path = [SY.org, recProp('txns', x) || '_', x.id, uid() + '.jpg'].join('/');
+      const { error } = await SB.storage.from('docs').upload(path, fetchData(x.photo), { contentType: 'image/jpeg', upsert: false }); if (error) break;
+      save('txns', { ...(S.txns[x.id] || x), photo: undefined, photoPath: path });
+    } catch (e) { break; }
+  }
+  photoBusy = false;
+}
+
 /* ---- صفحة المستندات وصفحة المستند ---- */
 const ARCH_C = { props: 'عقار', units: 'وحدة', tenants: 'مستأجر' };
 function archSection() {
@@ -4930,16 +5006,18 @@ function vDoc() {
   const adds = Object.values(S.docs).filter(x => x.parent === d.id).map(x => docGet(x.id));
   const files = d.files.map(x => `<div class="dfile${x.off ? ' off' : ''}"><button type="button" class="dthumb" data-act="docView" data-id="${esc(d.id)}" data-f="${esc(x.id)}" title="عرض">${x.type === 'application/pdf' ? '<b>PDF</b>' : `<img alt="${esc(x.name)}" data-thumb="${esc(d.id + '|' + x.id)}">`}</button><span><b>${esc(x.name)}</b><small>${esc([x.by, x.at ? whenTxt(x.at) : '', x.size ? Math.round(x.size / 1024) + ' ك.ب' : ''].filter(Boolean).join(' · '))}</small>${x.off ? st('info', 'استُبعد') : ''}</span>${edit && live && !lockedF && !x.legacy && !x.off ? `<button type="button" class="btn sm alt" data-act="docOff" data-id="${esc(d.id)}" data-f="${esc(x.id)}">استبعاد</button>` : ''}</div>`).join('');
   const active = d.files.filter(x => !x.off).length;
-  const up = edit && live && !lockedF ? `<div class="acts"><label class="btn" for="docCam">تصوير بالكاميرا</label><input id="docCam" type="file" accept="image/*" capture="environment" hidden data-id="${esc(d.id)}"><label class="btn alt" for="docPick">اختيار صور أو PDF</label><input id="docPick" type="file" accept="image/*,application/pdf" multiple hidden data-id="${esc(d.id)}">${active ? `<button type="button" class="btn gold" data-act="docSign" data-id="${esc(d.id)}">اعتماد النسخة الموقّعة</button>` : ''}</div>` : lockedF ? `<p class="mute" style="margin:0">${st('ok', 'مقفل')} لا يُغيَّر الملف بعد الاعتماد. ${d.type === 'contract' || d.type === 'booking' ? 'أي تعديل يكون بنسخة محدّثة أو ملحق.' : ''}</p>` : '';
+  const up = canDocOn(d) && live && !lockedF ? `<div class="acts"><label class="btn" for="docCam">تصوير بالكاميرا</label><input id="docCam" type="file" accept="image/*" capture="environment" hidden data-id="${esc(d.id)}"><label class="btn alt" for="docPick">اختيار صور أو PDF</label><input id="docPick" type="file" accept="image/*,application/pdf" multiple hidden data-id="${esc(d.id)}">${active ? `<button type="button" class="btn gold" data-act="docSign" data-id="${esc(d.id)}">اعتماد النسخة الموقّعة</button>` : ''}</div>` : lockedF ? `<p class="mute" style="margin:0">${st('ok', 'مقفل')} لا يُغيَّر الملف بعد الاعتماد. ${d.type === 'contract' || d.type === 'booking' ? 'أي تعديل يكون بنسخة محدّثة أو ملحق.' : ''}</p>` : '';
   const log = [...(d.o ? [{ t: 'إنشاء', by: d.src === 'l' ? (d.o.created || {}).by : d.o.by, at: d.src === 'l' ? (d.o.created || {}).at : d.o.at || d.o.date }] : []), ...(d.log || [])].filter(x => x.at).reverse();
   const printable = (d.src || d.paras) && d.status !== 'superseded' && !(d.src === 't' && d.o && d.o.void);
   const acts = [
+    printable && d.files.some(x => !x.off) ? `<button type="button" class="btn alt" data-act="docCmp" data-id="${esc(d.id)}">مقارنة بالأصل</button>` : '',
     tx && !tx.void ? `<button type="button" class="btn alt" data-act="rcpt" data-id="${esc(tx.id)}">عرض السند</button>` : '',
     printable ? `<button type="button" class="btn" data-act="docPrint" data-id="${esc(d.id)}">${d.printedN ? 'إعادة طباعة' : 'طباعة'}</button>` : '',
     printable ? `<button type="button" class="btn alt" data-act="docPdf" data-id="${esc(d.id)}" title="نسخة للإرسال يظهر فيها الختم والتوقيع: اختر «حفظ كملف PDF» في نافذة الطباعة">نسخة PDF</button>` : '',
     edit && live ? `<button type="button" class="btn alt" data-act="docCust" data-id="${esc(d.id)}">مكان الأصل</button>` : '',
     edit && live && !d.src && !lockedF ? `<button type="button" class="btn alt" data-act="docData" data-id="${esc(d.id)}">تعديل البيانات</button>` : '',
     edit && live && d.src && !d.signed ? `<button type="button" class="btn alt" data-act="docData" data-id="${esc(d.id)}">تاريخ الانتهاء</button>` : '',
+    edit && isMgr() && live && d.signed ? `<button type="button" class="btn alt" data-act="docReplace" data-id="${esc(d.id)}">استبدال النسخة الموقّعة</button>` : '',
     edit && isMgr() && live && d.signed && d.type === 'contract' ? `<button type="button" class="btn alt" data-act="docVer" data-id="${esc(d.id)}">نسخة محدّثة</button>` : '',
     edit && isMgr() && live && d.signed ? `<button type="button" class="btn alt" data-act="docAdd" data-id="${esc(d.id)}">ملحق</button>` : '',
     edit && isMgr() && !d.arch && d.status !== 'cancelled' ? `<button type="button" class="btn alt" data-act="docArch" data-id="${esc(d.id)}">أرشفة</button>` : '',
@@ -4949,7 +5027,7 @@ function vDoc() {
   <div class="doc-g">
     ${money ? `<section class="card pad"><h2>${tx.kind === 'in' ? 'سند القبض' : 'سند الصرف'}</h2><dl class="facts" style="margin:0">${money}</dl></section>` : ''}
     <section class="card pad"><h2>المستند</h2><dl class="facts" style="margin:0">${facts}</dl>${adds.length ? `<h3>الملاحق</h3>${adds.map(x => `<button type="button" class="lrow" data-act="doc" data-id="${esc(x.id)}"><span>${esc(x.title + ' ' + (x.no || ''))}</span>${docSt(x)}</button>`).join('')}` : ''}</section>
-    <section class="card pad"><h2>النسخة الموقّعة والمرفقات</h2>${files || '<p class="mute" style="margin:0 0 8px">لم يُرفع ملف بعد.</p>'}${up}</section>
+    <section class="card pad"><h2>النسخة الموقّعة والمرفقات</h2>${files || '<p class="mute" style="margin:0 0 8px">لم يُرفع ملف بعد.</p>'}${!CLOUD && up ? `<p style="margin:0 0 8px">${st('vac', 'تُحفظ الملفات مصغّرة على هذا الجهاز وحده، والمساحة محدودة (المستعمل ' + localMb() + ' ميجا)')}</p>` : ''}${up}</section>
     <section class="card pad"><h2>مكان النسخة الأصلية</h2><p style="margin:0">${d.cust ? st(d.cust.where === 'lost' ? 'late' : d.cust.where === 'tenant' ? 'vac' : 'ok', custTxt(d.cust)) : st('info', 'لم يُحدَّد')}</p>${d.cust ? `<small class="mute">${esc([d.cust.on && 'بتاريخ ' + dmy(d.cust.on), d.cust.staff && 'سلّمه ' + d.cust.staff, d.cust.note].filter(Boolean).join(' · '))}</small>` : ''}</section>
     <section class="card pad doc-log"><h2>سجل التدقيق</h2>${log.length ? tableBox(['الحركة', 'التفاصيل', 'المستخدم', 'الوقت'], log.map(x => `<tr><td><b>${esc(x.t)}</b></td><td>${esc(x.n || '')}</td><td>${esc(x.by || '-')}</td><td class="n">${esc(whenTxt(x.at))}</td></tr>`).join(''), null, 'doclog') : '<p class="mute">لا حركات بعد.</p>'}</section>
   </div>`;
@@ -4993,7 +5071,7 @@ function docCust(id) {
 function docSign(id) {
   const d = docGet(id); if (!d || d.signed || !d.files.some(x => !x.off)) return;
   confirmOp({ op: 'edit', title: 'اعتماد النسخة الموقّعة', rows: [['المستند', withNo(d.title, d.no)], ['الملفات', String(d.files.filter(x => !x.off).length)], ['بعد الاعتماد', 'يُقفل: لا تغيير للملف ولا للبيانات ولا حذف']], okText: 'اعتماد وأرشفة',
-    onOk: () => { const s = stamp(); docEdit(id, { signed: { by: s.by, at: s.at }, ...(d.o && d.src === 'l' ? { snap: { ...leaseSnap(d), ...(isBk(d.o) ? {} : { clauses: clFill(d.o) }) } } : { loc: LOC, tpl: 2 }) }, 'اعتماد: موقّع ومؤرشف', ''); toast('تم اعتماد النسخة الموقّعة'); } });
+    onOk: () => { const s = stamp(); docEdit(id, { signed: { by: s.by, at: s.at }, ...(d.o && d.src === 'l' ? { snap: { ...leaseSnap(d), ...(isBk(d.o) ? {} : { clauses: d.clauses || clFill(d.o) }) } } : { loc: LOC, tpl: 2 }) }, 'اعتماد: موقّع ومؤرشف', ''); toast('تم اعتماد النسخة الموقّعة'); } });
 }
 const leaseSnap = d => ({ no: d.o.no || '', date: d.date, tenantId: d.tenantId, unitId: d.unitId, propId: d.propId, loc: docLoc(d.id) || LOC });
 function docVersion(id) {
@@ -5001,9 +5079,23 @@ function docVersion(id) {
   const nid = 'l-' + d.ref + '-v' + (d.ver + 1);
   confirmOp({ op: 'edit', title: 'نسخة محدّثة من العقد', rows: [['العقد', d.no], ['ما يحدث', 'تُصبح هذه النسخة «مستبدَلة» وتبقى محفوظة، وتُفتح نسخة جديدة تُعدَّل وتُطبع وتُوقَّع']], okText: 'إنشاء النسخة',
     onOk: () => { const snap = S.docs[id].snap || leaseSnap(d), s = stamp();
-      S.docs[nid] = { id: nid, src: 'l', ref: d.ref, ver: d.ver + 1, type: d.type, prev: id, files: [], code: dCode(nid), no: d.o.no || '', unitId: d.unitId, propId: d.propId, tenantId: d.tenantId, created: s, ...(d.o.demo ? { demo: 1 } : {}), log: [{ t: 'إنشاء نسخة محدّثة', n: 'بدل ' + d.no, by: s.by, at: s.at }] };
+      S.docs[nid] = { id: nid, src: 'l', ref: d.ref, ver: d.ver + 1, type: d.type, prev: id, files: [], redo: 'new', code: dCode(nid), no: d.o.no || '', unitId: d.unitId, propId: d.propId, tenantId: d.tenantId, created: s, ...(d.o.demo ? { demo: 1 } : {}), log: [{ t: 'إنشاء نسخة محدّثة', n: 'بدل ' + d.no, by: s.by, at: s.at }] };
       docEdit(id, { next: nid, snap }, 'استُبدل بنسخة أحدث', '');
       toast('أُنشئت النسخة الجديدة. عدّل العقد ثم اطبعه'); editLease(d.ref); } });
+}
+// استبدال النسخة الموقّعة (المالك والمدير، بسبب): لا تُمس القديمة، بل تصير «مستبدَلة» وتُرفع البديلة على نسخة جديدة
+function docReplace(id) {
+  const d = docGet(id); if (!d || !d.signed || d.next || !isMgr()) return;
+  openForm({ title: 'استبدال النسخة الموقّعة ' + (d.no || ''), saveText: 'متابعة', fields: [{ k: 'reason', label: 'سبب الاستبدال', type: 'textarea', req: 1 }],
+    onSave: v => {
+      if (!v.reason) return 'اكتب السبب';
+      const old = S.docs[id], s = stamp(), ver = (old.ver || 1) + 1, nid = d.src ? d.src + '-' + d.ref + '-v' + ver : uid();
+      if (S.docs[nid]) return 'النسخة موجودة، حدّث الصفحة';
+      const { signed, snap, next, files, log, tpl, cust, arch, ...keep } = old;
+      S.docs[nid] = { ...keep, id: nid, ver, prev: id, redo: 'replace', ...((snap || {}).clauses ? { clauses: snap.clauses } : {}), files: [], code: dCode(nid), created: s, log: [{ t: 'نسخة بديلة', n: v.reason, by: s.by, at: s.at }] };
+      docEdit(id, { next: nid }, 'استُبدلت النسخة الموقّعة', v.reason);
+      closeForm(); toast('بقيت النسخة القديمة محفوظة. ارفع البديلة ثم اعتمدها'); go('d-' + nid); return 'wait';
+    } });
 }
 function docAddendum(id) {
   const d = docGet(id); if (!d || !isMgr()) return;
@@ -5021,7 +5113,9 @@ function docReason(id, kind) {
 }
 function docOff(id, fid) {
   const d = S.docs[id]; if (!d || d.signed) return; const x = (d.files || []).find(f => f.id === fid); if (!x) return;
-  docEdit(id, { files: d.files.map(f => f.id === fid ? { ...f, off: 1 } : f) }, 'استبعاد مرفق', x.name); toast('استُبعد الملف وبقي محفوظاً');
+  if (!isMgr()) { toast('استبعاد الملف للمالك والمدير فقط', 'err'); return; }
+  openForm({ title: 'استبعاد ' + x.name, saveText: 'استبعاد', fields: [{ k: 'reason', label: 'السبب', type: 'textarea', req: 1 }],
+    onSave: v => { if (!v.reason) return 'اكتب السبب'; docEdit(id, { files: d.files.map(f => f.id === fid ? { ...f, off: 1 } : f) }, 'استبعاد مرفق', x.name + ' · ' + v.reason); toast('استُبعد الملف وبقي محفوظاً'); } });
 }
 const VIEWS = { docs: vDocs, doc: () => docHtml(docSel, vDoc), tenant: vTenant, admin: vAdmin, clients: vClients, login: vLogin, collect: () => qc.rcpt && S.txns[qc.rcpt] ? docHtml('t-' + qc.rcpt, vCollect) : vCollect(), home: vHome, add: vAdd, prop: vProp, tenants: vTenants, leases: vLeases, money: vMoney, maint: vMaint, statements: vStatements, leasedoc: () => docHtml(leaseDocId(ldId), vLeaseDoc), bkdoc: () => docHtml(leaseDocId(bkdId), vBkDoc), settings: vSettings, setup: vSetup, imp: vImp, guide: vGuide, security: vSecurity };
 // بطاقات الوحدات: إن لم يتسع الدور لكل وحداته بعرض 132 بكسل للبطاقة، تُوزَّع على صفوف متساوية (8 = 4+4، 6 = 3+3)
@@ -5131,9 +5225,9 @@ document.addEventListener('click', e => {
   // فتح الإشعار يعلّمه مقروءاً ويغلق القائمة
   if (a.dataset.nk) { ntfMark([a.dataset.nk]); setTimeout(closePanels, 0); }
   const A = {
-    doc: () => { closeDrawer(); go('d-' + id); }, docF: () => { dF = id; docRefresh(); }, docFClr: () => { dF = ''; dFl = DF0(); docRefresh(); }, docFTog: () => { dOpen = !dOpen; docRefresh(); }, docAlTog: () => { alOpen = !alOpen; docRefresh(); },
+    doc: () => { closeDrawer(); go('d-' + (/^[lt]-/.test(id) ? lastDoc(id) : id)); }, docF: () => { dF = id; docRefresh(); }, docFClr: () => { dF = ''; dFl = DF0(); docRefresh(); }, docFTog: () => { dOpen = !dOpen; docRefresh(); }, docAlTog: () => { alOpen = !alOpen; docRefresh(); },
     docNew: () => { closeDrawer(); docNew(JSON.parse(a.dataset.preset || '{}')); }, docView: () => docView(id, a.dataset.f), docZoom: () => a.parentElement.classList.toggle('big'), docOff: () => docOff(id, a.dataset.f),
-    docSign: () => docSign(id), docCust: () => docCust(id), docData: () => docData(id), docVer: () => docVersion(id), docAdd: () => docAddendum(id), docArch: () => docReason(id, 'arch'), docVoid: () => docReason(id, 'void'),
+    docSign: () => docSign(id), docCust: () => docCust(id), docData: () => docData(id), docVer: () => docVersion(id), docReplace: () => docReplace(id), docCmp: () => docCompare(id), docZip: () => docZip(JSON.parse(a.dataset.preset || '{}')), docAdd: () => docAddendum(id), docArch: () => docReason(id, 'arch'), docVoid: () => docReason(id, 'void'),
     docUnarch: () => { docEdit(id, { arch: null }, 'استرجاع من الأرشيف', ''); toast('تم استرجاع المستند'); }, docPrint: () => peDocPrint(id), docPdf: () => peDocPrint(id, 'digital'),
     tnTab: () => { tnTab = id; render(); }, fmK: () => { fmKind = id; render(); }, stKt: () => { stK = id; stId = ''; render(); }, dTab: () => { dTab = id; render(); scrollTo(0, 0); }, udTab: () => { udTab = id; unitDrawer(a.dataset.u); }, unarch: () => unarchive(a.dataset.c, id),
     theme: () => setTheme(isDark() ? 'light' : 'dark'), setTheme: () => setTheme(id),
@@ -5405,6 +5499,9 @@ function seedDocs(P, leases, txns, tenants) {
   if (inP[0]) { const l = inP[0]; src('l-' + l.id, 'l', l.id, 'contract', l, { printed: { n: 2, first: iso(30), last: iso(29) }, signed: { by, at: iso(28) }, snap: { no: l.no || '', date: l.start, tenantId: l.tenantId, unitId: l.unitId, propId: P[1].id, loc: LOC }, files: [file('عقد إيجار موقّع', 28)], cust: { where: 'office', file: '12', drawer: '2', shelf: 'أ', on: addD(t, -28) },
     log: [{ t: 'طباعة', n: 'رقم 1', by, at: iso(30) }, { t: 'إعادة طباعة', n: 'رقم 2', by, at: iso(29) }, { t: 'رفع مرفق', by, at: iso(28) }, { t: 'اعتماد: موقّع ومؤرشف', by, at: iso(28) }, { t: 'مكان الأصل', n: 'في أرشيف المكتب', by, at: iso(28) }] }, 40); }
   if (inP[1]) { const l = inP[1]; src('l-' + l.id, 'l', l.id, 'contract', l, { printed: { n: 1, first: iso(12), last: iso(12) }, log: [{ t: 'طباعة', n: 'رقم 1', by, at: iso(12) }] }, 12); }
+  // عقد عُدّل بعد توقيعه: النسخة القديمة محفوظة والجديدة بحاجة لتوقيع (0.41.0)
+  if (inP[2]) { const l = inP[2], nid = 'l-' + l.id + '-v2'; src('l-' + l.id, 'l', l.id, 'contract', l, { next: nid, printed: { n: 1, first: iso(60), last: iso(60) }, signed: { by, at: iso(59) }, snap: { no: l.no || '', date: l.start, tenantId: l.tenantId, unitId: l.unitId, propId: P[1].id, loc: LOC }, files: [file('عقد إيجار موقّع', 59)], log: [{ t: 'اعتماد: موقّع ومؤرشف', by, at: iso(59) }, { t: 'استُبدل بنسخة أحدث', by, at: iso(4) }] }, 60);
+    src(nid, 'l', l.id, 'contract', l, { ver: 2, prev: 'l-' + l.id, redo: 'new', log: [{ t: 'إنشاء نسخة محدّثة', by, at: iso(4) }] }, 4); }
   const v = txns.find(x => x.kind === 'out' && x.ref);
   if (v) src('t-' + v.id, 't', v.id, 'voucher', v, { printed: { n: 1, first: iso(3), last: iso(3) }, signed: { by, at: iso(2) }, loc: LOC, files: [file('سند صرف موقّع', 2)], cust: { where: 'office', file: '7', drawer: '1', on: addD(t, -2) }, log: [{ t: 'طباعة', n: 'رقم 1', by, at: iso(3) }, { t: 'اعتماد: موقّع ومؤرشف', by, at: iso(2) }] }, 3);
   // سند صرف طُبع ولم تُرفع نسخته الموقّعة (يظهر في تنبيهات غير الموقّع)

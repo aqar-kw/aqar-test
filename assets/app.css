@@ -1297,3 +1297,12 @@ img.tb-av{object-fit:cover;flex:none}
 body.acc-on .main{padding:0;gap:0}
 .acc-host{--ae-ink:var(--ink);--ae-btn:var(--btn);--ae-accent:var(--accent);--ae-paper:var(--paper);--ae-paper2:var(--paper2);--ae-card:var(--card);--ae-line:var(--line);--ae-text:var(--text);--ae-sel:var(--sel)}
 .acc-host>p{padding:14px;margin:0}
+
+/* مقارنة النسخة الموقّعة بالأصل */
+.drawer.wide{width:980px}
+.cmp-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.cmp-g h3{margin:0 0 6px}
+.cmp-g img{width:100%;display:block;margin-bottom:8px;border:1px solid var(--line)}
+.cmp-sys{overflow:hidden}
+@media (max-width:900px){.cmp-g{grid-template-columns:minmax(0,1fr)}}
+.drawer.wide .dh .x{display:block}

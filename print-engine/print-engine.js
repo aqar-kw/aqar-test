@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.14.0';
+const VERSION = '1.14.1';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -443,7 +443,7 @@ function shapeHtml(c, i) {
   return `<div class="pe-it g-shape${i.zone === 'body' ? ' al-' + i.align : ''}" data-i="${i.id}" style="${css}${y.bg && !mono && ['rect', 'oval'].includes(i.shape) ? `;background:${y.bg}` : ''}${free ? ';max-height:100%' : ''}"></div>`;
 }
 /* الإطار حول عنصر: يُرسم خلفه على مقاسه الظاهر، ولا يغيّر مكان شيء. x وy إزاحة العنصر الآن، ليتبعه الإطار أثناء السحب */
-const frameOf = (c, key) => { const y = c.s.sty[key] || {}; return !c.z.th && y.fs ? { p: y.fp === undefined ? 1 : y.fp, w: y.fw || .75, r: y.fr || 0, ls: y.fs, col: c.g.eco ? '#000' : y.fc || '#111111' } : null; };
+const frameOf = (c, key) => { const y = c.s.sty[key] || {}; return !c.z.th && y.fs ? { p: Math.max(y.fp === undefined ? 1 : y.fp, key === 'qr' ? 1.5 : 0), /* بياض QR */ w: y.fw || .75, r: y.fr || 0, ls: y.fs, col: c.g.eco ? '#000' : y.fc || '#111111' } : null; };
 const outRect = (n, k) => { const a = elRect(n), p = (+n.dataset.fp || 0) * k; return p ? { left: a.left - p, right: a.right + p, top: a.top - p, bottom: a.bottom + p, width: a.width + 2 * p, height: a.height + 2 * p } : a; };
 const markFrame = (c, n, key) => { const f = frameOf(c, key); if (f) n.dataset.fp = +(f.p + f.w * .3528).toFixed(2); };
 function drawFrame(c, n, key, zone, k, x, y) {
@@ -536,7 +536,7 @@ function headHtml(c) {
   const stack = stacked(c);
   const code = c.s.show.code ? `<div class="pe-code"${sx(c, 'code')}>${esc(c.code)}</div>` : '';
   const side = c.z.land || c.size === 'A5' || c.s.hd - c.s.qr < 7;
-  return `<header class="pe-head${!c.g.eco && (c.s.sty.head || {}).bg ? ' bgd' : ''}"${zoneStyle(c, 'head')}><div class="pe-brand${stack ? ' stack' : ''}">${logoHtml(c)}${orgHtml(c)}</div><div class="pe-mid">${titleHtml(c)}${barcodeHtml(c)}</div><div class="pe-end"><div class="pe-qrbox${side ? ' side' : ''}">${side ? code + qrHtml(c) : qrHtml(c) + code}</div></div>${itemsHtml(c, 'head')}</header>`;
+  return `<header class="pe-head${!c.g.eco && (c.s.sty.head || {}).bg ? ' bgd' : ''}${itemsOf(c, 'head').some(i => isShape(i) && (c.s.sty[i.id] || {}).bg) ? ' shq' : ''}"${zoneStyle(c, 'head')}><div class="pe-brand${stack ? ' stack' : ''}">${logoHtml(c)}${orgHtml(c)}</div><div class="pe-mid">${titleHtml(c)}${barcodeHtml(c)}</div><div class="pe-end"><div class="pe-qrbox${side ? ' side' : ''}">${side ? code + qrHtml(c) : qrHtml(c) + code}</div></div>${itemsHtml(c, 'head')}</header>`;
 }
 const stampText = c => `<bdi class="pe-date" dir="ltr">${dg(c, `${p2(c.now.getHours())}:${p2(c.now.getMinutes())}`)}</bdi>`;
 const countText = c => c.s.show.count && c.count > 1 ? `<b>${text(c, c.L.reprint)} <bdi dir="ltr">#${dg(c, c.count)}</bdi></b>` : '';
@@ -1226,7 +1226,7 @@ function mountSettings(target, opts) {
   }
   const arrowsRow = grp => `<div class="ui-hd">${[['1,0', 'يمين', 'M9 5l7 7-7 7'], ['0,-1', 'أعلى', 'M5 15l7-7 7 7'], ['0,1', 'أسفل', 'M5 9l7 7 7-7'], ['-1,0', 'يسار', 'M15 5l-7 7 7 7']].map(([v, n, d]) => `<button type="button" class="pe-btn ar" data-mv="${v}" title="${n} 1 مم" aria-label="تحريك إلى ${n}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></button>`).join('')}<button type="button" class="pe-btn w70" data-a="posone" title="${grp ? 'يرجع العناصر المختارة إلى مكانها الأصلي' : 'يرجع هذا العنصر إلى مكانه الأصلي'}">إرجاع</button></div>`;
   /* مقاس العنصر كما هو في المعاينة، لتبدأ منه خانات العرض والارتفاع */
-  const cFrame = Y => { const on = get(Y + 'fs'); return cSel(Y + 'fs', 'إطار حول العنصر', [['', 'بدون'], ...STROKES], 'يُرسم على مقاس العنصر ويتحرك معه', '') + (on ? cRng(Y + 'fw', 'سماكة الإطار', FRAME_R.fw, .25, 'pt', '', .75) + cRng(Y + 'fp', 'المسافة حول العنصر', FRAME_R.fp, .5, 'مم', '', 1) + cRng(Y + 'fr', 'استدارة الزوايا', FRAME_R.fr, .5, 'مم', '', 0) + cCol(Y + 'fc', 'لون الإطار', '#111111') : ''); };
+  const cFrame = Y => { const on = get(Y + 'fs'); return cSel(Y + 'fs', 'إطار حول العنصر', [['', 'بدون'], ...STROKES], 'يُرسم على مقاس العنصر ويتحرك معه', '') + (on ? cRng(Y + 'fw', 'سماكة الإطار', FRAME_R.fw, .25, 'pt', '', .75) + cRng(Y + 'fp', 'المسافة حول العنصر', [st.sel === 'qr' ? 1.5 : 0, FRAME_R.fp[1]], .5, 'مم', '', st.sel === 'qr' ? 1.5 : 1) + cRng(Y + 'fr', 'استدارة الزوايا', FRAME_R.fr, .5, 'مم', '', 0) + cCol(Y + 'fc', 'لون الإطار', '#111111') : ''); };
   const natural = key => { const w = pages()[0], n = w && find(w, key), g = n && n.dataset.g ? n.dataset.g.split(',').map(Number) : [0, 0, 30, 6]; return [g[2], g[3]].map(v => Math.ceil((v - 2 * (n && +n.dataset.fp || 0)) * 2) / 2); };
   function elPanel(b, z, L, paged, f) {
     const key = st.sel, sz = prefs.sizes[st.size], Y = `${b}sty.${key}.`, zone = ZONES[key], it = item(), e = elOf(key), sw = (x, n) => cSw(b + 'show.' + x, n || SHOW[x]);
