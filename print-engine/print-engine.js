@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.20.0';
+const VERSION = '1.21.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -577,7 +577,11 @@ function signHtml(c, b) {
   if (b.stamp !== false) cells.push({ label: c.L.stamp, img: on && safeImg(c.org.stamp), st: 1 });
   if (c.stateStamp) cells.push({ label: c.L.state, ust: c.stateStamp, name: c.stateStamp.date ? date(c, c.stateStamp.date) : '', html: 1 });
   const mm = m => ` style="width:${m[0]}mm;height:${m[1]}mm"`;
-  return `<div class="pe-sign" style="--cols:${cells.length}">${cells.map(i => `<div class="pe-sg"><b>${text(c, i.label)}</b>${i.img ? `<img${i.us ? ` class="us${i.um ? ' mm' : ''}${i.ust ? ' by' : ''}"${i.um ? mm(i.um) : ''}` : ''} src="${esc(i.img)}" alt="">` : ''}${i.ust ? `<img class="ust${i.us ? ' by' : ''}"${mm(i.ust.mm)} src="${esc(i.ust.src)}" alt="">` : ''}${i.st ? '' : `<div class="ln">${i.html ? i.name || '&nbsp;' : i.name ? text(c, i.name) : '&nbsp;'}</div>`}</div>`).join('')}</div>`;
+  /* الختم بمقاسه الحقيقي: خانته تتسع له ويضيق غيرها. وإن لم يتسع السطر للجميع انتقلت خانات لسطر ثانٍ، ولا يصغر ختم */
+  const need = cells.map(i => i.ust ? i.ust.mm[0] + 3.5 : 0), room = c.z.w - 2 * c.z.mx - (c.s.show.frame ? 5 : 0), gaps = 3 * (cells.length - 1), other = 22;
+  const wide = need.some(n => n > (room - gaps) / cells.length), wrap = wide && need.reduce((a, n) => a + (n || other), gaps) > room;
+  const cols = wide && !wrap ? `;grid-template-columns:${need.map(n => `minmax(${n ? n + 'mm' : 0},1fr)`).join(' ')}` : '';
+  return `<div class="pe-sign${wrap ? ' wrap' : ''}" style="--cols:${cells.length}${cols}">${cells.map((i, x) => `<div class="pe-sg"${wrap ? ` style="flex-basis:${need[x] || other}mm"` : ''}><b>${text(c, i.label)}</b>${i.img ? `<img${i.us ? ` class="us${i.um ? ' mm' : ''}${i.ust ? ' by' : ''}"${i.um ? mm(i.um) : ''}` : ''} src="${esc(i.img)}" alt="">` : ''}${i.ust ? `<img class="ust${i.us ? ' by' : ''}"${mm(i.ust.mm)} src="${esc(i.ust.src)}" alt="">` : ''}${i.st ? '' : `<div class="ln">${i.html ? i.name || '&nbsp;' : i.name ? text(c, i.name) : '&nbsp;'}</div>`}</div>`).join('')}</div>`;
 }
 function amountHtml(c, b) { return `<div class="pe-amt"><span>${text(c, b.label || 'المبلغ')}</span><span class="val pe-v">${money(c, b.value, { cur: 1 })}</span>${b.words ? `<span class="words">${text(c, b.words)}</span>` : ''}</div>`; }
 /* فقرة قابلة للقسمة: words قطع HTML لا يُقطع داخلها وسم */
