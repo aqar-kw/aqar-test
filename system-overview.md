@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.31.0 · **Last updated:** 2026-12-24
+> **Covers version:** 0.32.0 · **Last updated:** 2026-12-24
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -251,6 +251,9 @@ Attach this file or paste its text, then copy the question you need.
 3. Which step in collection or maintenance takes you the longest?
 4. What would stop you from moving your data to a system like this?
 5. Who works with you, and what should each of them not see?
+
+## 0.31.0 notes
+- Paper forms (`assets/forms.js`): eviction undertakings, unit handover, receipt-book pledge, lawyer and complaint letters, stored as documents with fixed text. Signed-document upload identifies the document by its QR code where the browser supports BarcodeDetector.
 
 ## 0.29.0 notes
 - Unsigned-document alerts split by contracts and payment vouchers, with a per-organization delay (`print_cfg.sig`).
