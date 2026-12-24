@@ -49,6 +49,7 @@ c = sub1(c, r"storageKey: '[^']*'", f"storageKey: '{q(a.storage_key)}'", 'storag
 if a.name:
     c = sub1(c, r"brandName: '[^']*'", f"brandName: '{q(a.name)}'", 'brandName')
     c = sub1(c, r"brandMark: '[^']*'", "brandMark: ''", 'brandMark')
+    c = sub1(c, r"logoFull: '[^']*'", "logoFull: ''", 'logoFull')  # الاسم مرسوم داخله
 if a.sub: c = sub1(c, r"brandSub: '[^']*'", f"brandSub: '{q(a.sub)}'", 'brandSub')
 old_assist = re.search(r"webhook: '([^']*)'", c).group(1)
 if a.assistant_webhook:

@@ -1550,8 +1550,9 @@ async function subSave(b) {
 const subCard = () => SUBD.ok ? `<section class="card pad"><h2>وصف النظام</h2><p class="mute">السطر الذي تحت «${esc(CFG.brandMark || CFG.brandName || '')}» في شاشة الدخول والشريط العلوي، ويراه كل العملاء. اتركه فارغاً ليرجع «${esc(CFG.brandSub || '')}».</p>
     <form class="la-row" id="subForm" novalidate><input type="text" id="subTxt" maxlength="40" value="${esc(subTxt())}" placeholder="${esc(CFG.brandSub || '')}" aria-label="وصف النظام"><button type="submit" class="btn">حفظ</button></form></section>` : '';
 function loginSplit(inner) {
-  const name = CFG.brandMark || CFG.brandName || 'كراء تك', logo = CFG.logo || '';
-  return `<div class="login-split"><div class="login-brand">${logo ? `<img class="lh-logo" src="${esc(logo)}" alt="">` : ''}<div class="lh-name">${esc(name)}</div>${subTxt() ? `<div class="lh-sub">${esc(subTxt())}</div>` : ''}
+  const name = CFG.brandMark || CFG.brandName || 'كراء تك', logo = CFG.logo || '', full = CFG.logoFull || '';
+  const mark = full ? `<img class="lh-full" src="${esc(full)}" alt="${esc(name)}">` : `${logo ? `<img class="lh-logo" src="${esc(logo)}" alt="">` : ''}<div class="lh-name">${esc(name)}</div>`;
+  return `<div class="login-split"><div class="login-brand">${mark}${subTxt() ? `<div class="lh-sub">${esc(subTxt())}</div>` : ''}
     <div class="lh-tag">كل دينار… من العقد إلى الإيصال</div>
     <ul class="lh-pts">${LOGIN_PTS.map(([i, t]) => `<li>${svg(ICON[i], 22)}<span>${t}</span></li>`).join('')}</ul>
     <div class="lh-tail">لكل عقار ووحدة ومستأجر، وكل عملية موثقة باسم صاحبها ووقتها.</div></div>

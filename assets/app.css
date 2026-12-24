@@ -764,6 +764,7 @@ body.r-login{padding-bottom:24px}
 .login-split{display:flex;min-height:min(620px,calc(100vh - 150px));max-width:893px;margin:12px auto;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--card)}
 .login-brand{flex:1 1 50%;background:var(--ink);color:#fff;display:flex;flex-direction:column;justify-content:center;padding:40px 48px;gap:6px}
 .login-brand .lh-logo{height:72px;max-width:200px;object-fit:contain;align-self:flex-start;margin-bottom:10px}
+.login-brand .lh-full{height:112px;max-width:100%;object-fit:contain;align-self:flex-start;margin-bottom:14px}
 .login-brand .lh-name{font-size:var(--fs-hero);font-weight:900;color:#fff}
 .login-brand .lh-sub{font-size:var(--fs-h2);font-weight:700;color:#fff;line-height:1.4}
 .login-brand .lh-tag{font-size:var(--fs-h1);font-weight:800;color:#F3DC94;line-height:1.5;margin-top:4px}
@@ -791,6 +792,7 @@ body.r-login{padding-bottom:24px}
   .login-brand .lh-tag{font-size:var(--fs-h2)}
   .login-brand .lh-pts,.login-brand .lh-tail{display:none}
   .login-brand .lh-logo{height:48px}
+  .login-brand .lh-full{height:72px}
 }
 /* ===== 0.8.0 البنية العامة من نظام الصرف ===== */
 h1{font-size:var(--fs-h1)}h2{font-size:var(--fs-h2)}
@@ -1263,6 +1265,7 @@ body.r-login .main{max-width:none;min-height:calc(100vh - var(--top-h) - 24px);m
   body.r-login .main{min-height:0;padding:10px;justify-content:flex-start}
   .login-brand{flex:0 0 auto;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:12px;row-gap:0;padding:10px 14px}
   .login-brand .lh-logo{grid-row:1/4;height:44px;margin:0;align-self:center}
+  .login-brand .lh-full{grid-row:1/3;height:60px;margin:0;align-self:center}
   .login-brand .lh-name{font-size:var(--fs-h1);line-height:1.35}
   .login-brand .lh-sub{font-size:var(--fs-label);line-height:1.35}
   .login-brand .lh-tag{font-size:var(--fs-h3);line-height:1.35;margin:0}
