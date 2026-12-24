@@ -1,6 +1,6 @@
 /* سلّم أحجام الخط من نظام الصرف (0.8.0): كل مقاس في النظام واحد من هذه */
-:root{--fs-xs:13px;--fs-hint:14px;--fs-label:14px;--fs-body:14px;--fs-h3:15px;--fs-h2:18px;--fs-h1:22px;--fs-display:26px;--fs-hero:32px}
-@media (max-width:760px){:root{--fs-h2:17px;--fs-h1:20px;--fs-display:24px;--fs-hero:26px}}
+:root{--fs-xs:calc(13px + var(--ae-fz,0px));--fs-hint:calc(14px + var(--ae-fz,0px));--fs-label:calc(14px + var(--ae-fz,0px));--fs-body:calc(14px + var(--ae-fz,0px));--fs-h3:calc(15px + var(--ae-fz,0px));--fs-h2:calc(18px + var(--ae-fz,0px));--fs-h1:calc(22px + var(--ae-fz,0px));--fs-display:calc(26px + var(--ae-fz,0px));--fs-hero:calc(32px + var(--ae-fz,0px))}
+@media (max-width:760px){:root{--fs-h2:calc(17px + var(--ae-fz,0px));--fs-h1:calc(20px + var(--ae-fz,0px));--fs-display:calc(24px + var(--ae-fz,0px));--fs-hero:calc(26px + var(--ae-fz,0px))}}
 /* ===== الألوان: نفس أسماء المتغيرات في الثيمين ===== */
 :root{
   --paper:#F7F6F2; --paper2:#FAF9F6; --card:#FFFFFF; --line:#E3E0D6; --text:#2C2B27; --muted:var(--text);

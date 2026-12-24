@@ -7,6 +7,9 @@
 //   add_member    مدير المنشأة يضيف موظفاً بدوره وعقاراته
 //   set_password  مدير المنشأة يغيّر كلمة سر موظف لا ينتمي لمنشأة أخرى
 //   change_password المستخدم يغيّر كلمة سره، ويتحقق الخادم من الحالية
+//   phone_code    المستخدم يطلب تغيير جواله: كلمة السر الحالية ثم رمز إلى بريده المؤكد
+//   change_phone  يغيّر الجوال بعد كلمة السر والرمز معاً
+//   set_phone     مدير المنشأة يغيّر جوال موظف لا ينتمي لمنشأة أخرى
 //   login         الدخول عبر الخادم بالجوال أو البريد: قفل بعد المحاولات الخاطئة ورسالة خطأ واحدة وسجل دخول
 //   set_mode      صاحب النظام يبدّل وضع الأمان: dev (تطوير سهل) أو prod (تشغيل مشدد)
 import { createClient } from 'npm:@supabase/supabase-js@2';
@@ -125,7 +128,7 @@ Deno.serve(async (req) => {
 
   try {
     const act = String(b.action || '');
-    if (act === 'status') { const [m, sa] = await Promise.all([modeName(), saCount()]); return json({ ready: sa > 0, mode: m, idle: MODES[m].idle, strong: MODES[m].strongPw }); }
+    if (act === 'status') { const [m, sa] = await Promise.all([modeName(), saCount()]); return json({ ready: sa > 0, mode: m, idle: MODES[m].idle, strong: MODES[m].strongPw, phone: true }); }
 
     if (act === 'login') {
       const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim().slice(0, 64) || null;
@@ -206,28 +209,57 @@ Deno.serve(async (req) => {
       return json({ ok: true, org_id: org, existing_user: !u.created });
     }
 
-    // S12: تغيير كلمة السر يتحقق من الحالية ويطبق شروط القوة في الخادم
-    if (act === 'change_password') {
-      const m = MODES[await modeName()];
-      const pp = pwProblem(b.password, m.strongPw); if (pp) return fail(pp);
-      const { data: u } = await admin.auth.admin.getUserById(caller.id);
-      const { data: pr } = await admin.from('profiles').select('phone').eq('id', caller.id).maybeSingle();
-      const email = u?.user?.email; if (!email) return fail('تعذّر تغيير كلمة السر');
+    // S12: كلمة السر الحالية تُفحص في الخادم مع القفل نفسه. يعيد رداً بالرفض أو بيانات الحساب
+    const anonClient = () => createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
+    const checkOwn = async (m: typeof MODES[string]): Promise<Response | { email: string; phone: string }> => {
+      const { data: u } = await admin.auth.admin.getUserById(caller!.id);
+      const { data: pr } = await admin.from('profiles').select('phone').eq('id', caller!.id).maybeSingle();
+      const email = u?.user?.email; if (!email) return fail('تعذّر التحقق من حسابك');
       const ident = String(pr?.phone || email), ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim().slice(0, 64) || null;
       const device = String(b.device || '').replace(/[^\w-]/g, '').slice(0, 64) || null;
       if (await lockedOut(m, ident, ip, device)) return json({ error: 'محاولات خاطئة كثيرة. حاول بعد ' + m.win + ' دقيقة', locked: true }, 429);
-      const anon = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false, autoRefreshToken: false } });
-      const { data: sg, error: se } = await anon.auth.signInWithPassword({ email, password: String(b.old ?? '') });
+      const anon = anonClient(), { data: sg, error: se } = await anon.auth.signInWithPassword({ email, password: String(b.old ?? '') });
       if (isBusy(se)) return fail(BUSY, 503);
       if (se || !sg?.session) {
-        await admin.from('login_attempts').insert({ ident, ip, ok: false, ua: String(req.headers.get('user-agent') || '').slice(0, 300), device, user_id: caller.id });
+        await admin.from('login_attempts').insert({ ident, ip, ok: false, ua: String(req.headers.get('user-agent') || '').slice(0, 300), device, user_id: caller!.id });
         return fail('كلمة السر الحالية غير صحيحة', 401);
       }
       await anon.auth.signOut({ scope: 'local' });
+      return { email, phone: String(pr?.phone || '') };
+    };
+    if (act === 'change_password') {
+      const m = MODES[await modeName()];
+      const pp = pwProblem(b.password, m.strongPw); if (pp) return fail(pp);
+      const own = await checkOwn(m); if (own instanceof Response) return own;
       const { error } = await admin.auth.admin.updateUserById(caller.id, { password: String(b.password) });
       if (error) return fail('تعذّر تغيير كلمة السر');
       await audit(null, 'change_password', 'profiles', caller.id);
       return json({ ok: true });
+    }
+
+    // الجوال اسم الدخول، فتغييره يحتاج كلمة السر ورمزاً يصل إلى البريد المؤكد
+    const phoneTaken = async (uid: string) => !!(await admin.from('profiles').select('id').eq('phone', phone).neq('id', uid).limit(1).maybeSingle()).data;
+    if (act === 'phone_code' || act === 'change_phone') {
+      if (!phone) return fail('رقم الجوال غير صحيح');
+      const own = await checkOwn(MODES[await modeName()]); if (own instanceof Response) return own;
+      if (/@phone\./i.test(own.email)) return fail('أضف بريداً إلى حسابك أولاً، أو اطلب من مدير منشأتك تغيير الرقم', 403);
+      if (own.phone === phone) return fail('هذا رقمك الحالي');
+      if (await phoneTaken(caller.id)) return fail('هذا الجوال مسجّل لحساب آخر');
+      const anon = anonClient();
+      if (act === 'phone_code') {
+        // قالب الاستعادة هو الذي يعرض رمزاً من 6 أرقام، فلا يحتاج قالباً جديداً في الإعدادات
+        const { error } = await anon.auth.resetPasswordForEmail(own.email);
+        if (error) return fail(/rate|seconds|many/i.test(error.message) ? 'طلبت رموزاً كثيرة. انتظر قليلاً ثم حاول' : 'تعذّر إرسال الرمز');
+        return json({ ok: true });
+      }
+      const { data: v, error: ve } = await anon.auth.verifyOtp({ email: own.email, token: String(b.code || '').replace(/\D/g, ''), type: 'recovery' });
+      if (ve || v?.user?.id !== caller.id) return fail('الرمز غير صحيح أو انتهت صلاحيته', 401);
+      await anon.auth.signOut({ scope: 'local' });
+      const { error } = await admin.from('profiles').update({ phone }).eq('id', caller.id);
+      if (error) return fail(error.code === '23505' ? 'هذا الجوال مسجّل لحساب آخر' : 'تعذّر تغيير رقم الجوال');
+      await admin.auth.admin.updateUserById(caller.id, { user_metadata: { phone } });
+      await audit(null, 'change_phone', 'profiles', caller.id, { from: own.phone, to: phone });
+      return json({ ok: true, phone });
     }
 
     // الإجراءات التالية لمدير المنشأة
@@ -258,17 +290,33 @@ Deno.serve(async (req) => {
       return json({ ok: true, existing_user: !u.created });
     }
 
-    if (act === 'set_password') {
-      const uid = String(b.user_id || '');
-      const pp = pwProblem(b.password, MODES[await modeName()].strongPw); if (pp) return fail(pp);
+    if (act === 'set_password' || act === 'set_phone') {
+      const uid = String(b.user_id || ''), isPw = act === 'set_password';
+      if (isPw) { const pp = pwProblem(b.password, MODES[await modeName()].strongPw); if (pp) return fail(pp); } else if (!phone) return fail('رقم الجوال غير صحيح');
       const { data: ms } = await admin.from('memberships').select('org_id').eq('user_id', uid);
       if (!ms?.length || !ms.some(x => x.org_id === org_id)) return fail('المستخدم ليس في منشأتك', 404);
-      const { data: pr } = await admin.from('profiles').select('is_super_admin').eq('id', uid).maybeSingle();
-      if (!caller.sa && (ms.some(x => x.org_id !== org_id) || pr?.is_super_admin)) return fail('هذا المستخدم مرتبط بمنشأة أخرى، ويغيّر كلمة سره بنفسه', 403);
-      const { error } = await admin.auth.admin.updateUserById(uid, { password: String(b.password) });
-      if (error) return fail('تعذّر تغيير كلمة السر');
-      await audit(org_id, 'set_password', 'profiles', uid);
-      return json({ ok: true });
+      const { data: pr } = await admin.from('profiles').select('is_super_admin, phone').eq('id', uid).maybeSingle();
+      if (!caller.sa && (ms.some(x => x.org_id !== org_id) || pr?.is_super_admin)) return fail('هذا المستخدم مرتبط بمنشأة أخرى، ويغيّر ' + (isPw ? 'كلمة سره' : 'رقمه') + ' بنفسه', 403);
+      if (isPw) {
+        const { error } = await admin.auth.admin.updateUserById(uid, { password: String(b.password) });
+        if (error) return fail('تعذّر تغيير كلمة السر');
+        await audit(org_id, 'set_password', 'profiles', uid);
+        return json({ ok: true });
+      }
+      if (await phoneTaken(uid)) return fail('هذا الجوال مسجّل لحساب آخر');
+      // حساب بلا بريد حقيقي: بريده الداخلي مبني على الجوال، فيتغيّر معه أولاً، ويرجع إن فشل حفظ الجوال
+      const { data: u } = await admin.auth.admin.getUserById(uid), old = u?.user?.email;
+      if (!old) return fail('تعذّر تغيير رقم الجوال');
+      const inner = /@phone\./i.test(old);
+      const { error: ae } = await admin.auth.admin.updateUserById(uid, { ...(inner ? { email: emailOf(phone!), email_confirm: true } : {}), user_metadata: { phone } });
+      if (ae) return fail('تعذّر تغيير رقم الجوال');
+      const { error } = await admin.from('profiles').update({ phone, ...(inner ? { email: emailOf(phone!) } : {}) }).eq('id', uid);
+      if (error) {
+        await admin.auth.admin.updateUserById(uid, { ...(inner ? { email: old, email_confirm: true } : {}), user_metadata: { phone: pr?.phone } });
+        return fail(error.code === '23505' ? 'هذا الجوال مسجّل لحساب آخر' : 'تعذّر تغيير رقم الجوال');
+      }
+      await audit(org_id, 'set_phone', 'profiles', uid, { from: pr?.phone, to: phone });
+      return json({ ok: true, phone });
     }
     return fail('إجراء غير معروف');
   } catch (e) {

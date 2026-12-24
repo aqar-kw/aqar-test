@@ -1,5 +1,5 @@
 /*
- * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.3.0)
+ * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.4.0)
  * صفحة حساب واحدة لأي نظام. لا يعرف قاعدة البيانات: النظام يمرر بيانات المستخدم ودوال الحفظ (adapter)،
  * والقسم الذي لا دالة له لا يظهر. لا يحتاج إلا account-engine.css بجانبه. الشرح في README.md.
  *
@@ -19,7 +19,7 @@
   W.AccountEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 const cssUrl = SELF ? SELF.replace(/account-engine\.js/, 'account-engine.css') : 'account-engine.css';
@@ -52,10 +52,16 @@ const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 const st = (c, t) => `<span class="st ${c}">${t}</span>`;
 
 /* ===== 2) تفضيلات الجهاز والأصوات ===== */
-const PREF0 = { notify: 3, ok: true, err: true, width: null, msg: 'n' };
+const PREF0 = { notify: 3, ok: true, err: true, width: null, msg: 'n', font: 0, quiet: null };
 let prefKey = 'account-engine';
 function prefs(key) { try { return { ...PREF0, ...JSON.parse(store.get((key || prefKey) + '-prefs') || '{}') }; } catch (e) { return { ...PREF0 }; } }
-function setPref(k, v) { const p = prefs(); p[k] = v; store.set(prefKey + '-prefs', JSON.stringify(p)); }
+function setPref(k, v) { const p = prefs(); p[k] = v; store.set(prefKey + '-prefs', JSON.stringify(p)); if (k === 'font') applyFont(); }
+// حجم الخط: زيادة بالبكسل على كل المقاسات، يقرؤها النظام في CSS: calc(14px + var(--ae-fz, 0px))
+const FONTS = [[0, 'عادي'], [2, 'كبير'], [4, 'أكبر']];
+const applyFont = () => { if (D) D.documentElement.style.setProperty('--ae-fz', (+prefs().font || 0) + 'px'); };
+// وقت الهدوء [من، إلى] بالدقائق من أول اليوم، وقد يمر بمنتصف الليل
+const isQuiet = (t = new Date()) => { const q = prefs().quiet; if (!q) return false; const n = t.getHours() * 60 + t.getMinutes(); return q[0] < q[1] ? n >= q[0] && n < q[1] : n >= q[0] || n < q[1]; };
+const hm = m => two(Math.floor(m / 60)) + ':' + two(m % 60);
 const LEVELS = [[3, 'عالٍ', 1], [2, 'متوسط', .5], [1, 'منخفض', .16], [0, 'صامت', 0]];
 // مدة ظهور الرسائل: [النجاح، الخطأ] بالمللي ثانية، و0 = حتى يغلقها المستخدم
 const MSGS = { n: ['عادية: النجاح 6 ثوانٍ والخطأ 30', 6000, 30000], l: ['أطول: النجاح 12 ثانية والخطأ 60', 12000, 60000], x: ['حتى أغلقها بنفسي', 0, 0] };
@@ -67,10 +73,11 @@ function holdMsg(el, err, hide) {
   clearTimeout(el._ht); if (!(W.matchMedia && W.matchMedia('(hover:hover)').matches && el.matches(':hover'))) run(ms);
 }
 // مفتاح النظام على هذا الجهاز، لمن يستعمل الأصوات قبل فتح الصفحة
-const use = key => { prefKey = key; };
+const use = key => { prefKey = key; applyFont(); };
 let actx = null; const lastSnd = {};
 function sound(kind, force) {
   const p = prefs(), g = (LEVELS.find(l => l[0] === +p.notify) || LEVELS[0])[2];
+  if (kind === 'notify' && !force && isQuiet()) return false;
   if (kind === 'notify' ? !g : (!force && !p[kind])) return false;
   // قبل أول لمسة يمنع المتصفح الصوت، ولو طُلب لتأخر حتى اللمسة
   const ua = (W.navigator || {}).userActivation; if (ua && !ua.hasBeenActive) return false;
@@ -160,17 +167,18 @@ function zip(files) { // حاوية ZIP بلا ضغط، تكفي ملف Excel ص
   const size = dir.reduce((s, x) => s + x.length, 0);
   return new Blob([...out, ...dir, head(0x06054b50, [[0, 2], [0, 2], [files.length, 2], [files.length, 2], [size, 4], [off, 4], [0, 2]])], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
-function toXlsx(rows) {
+// heads: أرقام صفوف العناوين بعد الأول، لملف فيه أكثر من جدول
+function toXlsx(rows, name = 'سجل الدخول', heads = []) {
   const x = s => esc(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ''), X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', M = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', P = 'http://schemas.openxmlformats.org/package/2006/';
   const xf = (f, b) => `<xf numFmtId="0" fontId="${f}" fillId="${b}" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="right" vertical="center" readingOrder="2"/></xf>`;
   const fill = c => `<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/></patternFill></fill>`;
   return zip([
     ['[Content_Types].xml', `${X}<Types xmlns="${P}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
     ['_rels/.rels', `${X}<Relationships xmlns="${P}relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
-    ['xl/workbook.xml', `${X}<workbook xmlns="${M}" xmlns:r="${R}"><sheets><sheet name="سجل الدخول" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+    ['xl/workbook.xml', `${X}<workbook xmlns="${M}" xmlns:r="${R}"><sheets><sheet name="${x(name)}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
     ['xl/_rels/workbook.xml.rels', `${X}<Relationships xmlns="${P}relationships"><Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${R}/styles" Target="styles.xml"/></Relationships>`],
     ['xl/styles.xml', `${X}<styleSheet xmlns="${M}"><fonts count="2"><font><sz val="12"/><name val="Arial"/></font><font><b/><sz val="13"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill('1B2733')}${fill('EEF2F6')}</fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3">${xf(0, 0)}${xf(1, 2)}${xf(0, 3)}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
-    ['xl/worksheets/sheet1.xml', `${X}<worksheet xmlns="${M}"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews><cols><col min="1" max="${rows[0].length}" width="24" customWidth="1"/></cols><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.map((c, j) => `<c r="${String.fromCharCode(65 + j)}${i + 1}" s="${!i ? 1 : i % 2 ? 0 : 2}" t="inlineStr"><is><t xml:space="preserve">${x(c)}</t></is></c>`).join('')}</row>`).join('')}</sheetData></worksheet>`]
+    ['xl/worksheets/sheet1.xml', `${X}<worksheet xmlns="${M}"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews><cols><col min="1" max="${Math.max(...rows.map(r => r.length))}" width="24" customWidth="1"/></cols><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.map((c, j) => `<c r="${String.fromCharCode(65 + j)}${i + 1}" s="${!i || heads.includes(i) ? 1 : i % 2 ? 0 : 2}" t="inlineStr"><is><t xml:space="preserve">${x(c)}</t></is></c>`).join('')}</row>`).join('')}</sheetData></worksheet>`]
   ]);
 }
 function printRows(title, rows) {
@@ -316,12 +324,12 @@ function supabase(c, o = {}) {
   const auth = async (p, msg) => { const { data, error } = await p; if (error) fail(error, msg); return data; };
   const row = r => ({ at: r.at, ok: r.ok, ua: r.ua, device: r.device, ip: r.ip, name: r.full_name || r.name });
   const a = {
-    load: async () => { const r = await rpc('acc_me'); return { photo: r.photo, idleMin: r.idle_min, idleCap: r.idle_cap }; },
+    load: async () => { const r = await rpc('acc_me'); return { photo: r.photo, idleMin: r.idle_min, idleCap: r.idle_cap, nameEn: r.name_en, quiet: r.quiet, pwAt: r.pw_at, closeAt: r.close_at, signed: r.signed }; },
     save: p => rpc('acc_save', { p }, 'تعذّر الحفظ، ولم يتغير شيء'),
     getSign: () => rpc('acc_sign_get'),
     getLogins: async () => (await rpc('acc_logins', { p_limit: 200 }) || []).map(row),
     sendEmailCode: async email => { const { error } = await c.auth.updateUser({ email }); if (error) fail(/registered|exists|already/i.test(error.message) ? { message: 'هذا البريد مستعمل في حساب آخر' } : error, 'تعذّر إرسال الرمز'); },
-    verifyEmailCode: async (email, token) => { await auth(c.auth.verifyOtp({ email, token, type: 'email_change' }), 'الرمز غير صحيح أو انتهت صلاحيته'); if (o.afterEmail) await o.afterEmail(email); },
+    verifyEmailCode: async (email, token) => { await auth(c.auth.verifyOtp({ email, token, type: 'email_change' }), 'الرمز غير صحيح أو انتهت صلاحيته'); if (o.devices) c.rpc('acc_activity_tag').then(() => { }, () => { }); if (o.afterEmail) await o.afterEmail(email); },
     signOutOthers: () => auth(c.auth.signOut({ scope: 'others' }), 'تعذّر الخروج من الأجهزة الأخرى'),
     signOutAll: () => auth(c.auth.signOut({ scope: 'global' }), 'تعذّر الخروج من كل الأجهزة')
   };
@@ -335,12 +343,15 @@ function supabase(c, o = {}) {
     const t = (await r.json()).access_token; fetch(o.url + '/auth/v1/logout?scope=local', { method: 'POST', headers: { ...H, Authorization: 'Bearer ' + t } }).catch(() => { });
     const { error } = await c.auth.updateUser({ password, current_password: old });
     if (error) fail(/different|same/i.test(error.message) ? { message: 'اختر كلمة سر مختلفة عن الحالية' } : error, 'تعذّر تغيير كلمة السر');
+    if (o.devices) c.rpc('acc_activity_tag').then(() => { }, () => { });
   };
   // تحتاج sql/002_devices_activity.sql، ومعها AccountEngine.sessionWatch
   if (o.devices) Object.assign(a, {
     getDevices: async () => (await rpc('acc_devices') || []).map(d => ({ ...d, createdAt: d.created_at, seenAt: d.seen_at })),
     endDevices: ids => rpc('acc_devices_end', { p_ids: ids }, 'تعذّر الخروج من الأجهزة'),
-    nameDevice: (device, name) => rpc('acc_device_name', { p_device: device, p_name: name }, 'تعذّر حفظ الاسم')
+    nameDevice: (device, name) => rpc('acc_device_name', { p_device: device, p_name: name }, 'تعذّر حفظ الاسم'),
+    getActivity: async () => (await rpc('acc_activity', { p_limit: 300 }) || []).map(x => ({ ...x, device_name: x.name })),
+    closeAccount: (on, note) => rpc('acc_close_request', { p_on: on, p_note: note || null }, 'تعذّر إرسال الطلب')
   });
   if (o.google) a.linkGoogle = () => auth(c.auth.linkIdentity({ provider: 'google', options: { redirectTo: W.location.origin + W.location.pathname } }), 'ربط Google غير مفعّل بعد في إعدادات الخادم');
   if (o.orgLogins) a.getOrgLogins = async () => (await rpc(o.orgLogins.fn, o.orgLogins.args) || []).map(row);
@@ -354,14 +365,25 @@ function supabase(c, o = {}) {
 
 /* ===== 9) الصفحة ===== */
 const TITLES = { me: 'بياناتي', security: 'الأمان', alerts: 'الإشعارات والأصوات', view: 'العرض', sign: 'التوقيع والختم' };
+// ترتيب التبويبات الثابتة واحد في كل نظام، وتبويبات النظام الخاصة بعدها
+const FIXED = ['me', 'sign', 'alerts', 'view', 'security'];
+// أنواع «سجل نشاطي»، والأول مجموعته في التصفية
+const KIND = {
+  password: ['sec', () => 'تغيير كلمة السر'], email: ['sec', () => 'تغيير البريد'], phone: ['sec', () => 'تغيير رقم الهاتف'],
+  new_device: ['dev', () => 'دخول من جهاز جديد'], devices_out: ['dev', d => 'إخراج أجهزة أخرى' + (+d > 1 ? ` (${d})` : '')], reject_device: ['dev', () => 'إخراج جهاز لا تعرفه'],
+  admin_out: ['dev', () => 'أخرجك المدير من أجهزتك'], user_out: ['dev', d => 'إخراج مستخدم من أجهزته' + (d ? ': ' + d : '')],
+  name: ['info', () => 'تعديل الاسم'], photo: ['info', () => 'تغيير الصورة'], sign: ['info', () => 'تغيير التوقيع'], stamp: ['info', () => 'تغيير الختم'], idle: ['info', () => 'تغيير مدة الخروج التلقائي'],
+  close_on: ['info', () => 'طلب إغلاق الحساب'], close_off: ['info', () => 'إلغاء طلب إغلاق الحساب']
+};
+const kindTxt = r => KIND[r.kind] ? KIND[r.kind][1](r.detail) : r.kind;
 function mount(host, o) {
   const A = o.adapter || {}, user = { ...(o.user || {}) }, custom = o.custom || [], pwo = o.password || {};
-  prefKey = o.storageKey || prefKey;
+  prefKey = o.storageKey || prefKey; applyFont();
   const root = shadow(host), ae = D.createElement('div'); root.appendChild(ae); ae.style.visibility = 'hidden';
   const link = root.querySelector('link'), shown = () => { ae.style.visibility = ''; }; link.onload = link.onerror = shown; setTimeout(shown, 3000);
   if (o.font) host.style.setProperty('--ae-font', o.font);
   let dead = false, tab = '', saving = false, theme = o.theme, idleCap = (o.idle || {}).cap || 60, signState = '', push = { s: '', ev: [] }, waiting = !!A.load;
-  const logs = { mine: { get: A.getLogins, title: 'آخر عمليات دخولك' }, org: { get: A.getOrgLogins, title: o.orgLogTitle || 'سجل دخول المستخدمين' } };
+  const logs = { mine: { get: A.getLogins, title: 'آخر عمليات دخولك' }, org: { get: A.getOrgLogins, title: o.orgLogTitle || 'سجل دخول المستخدمين' }, act: { get: A.getActivity, title: 'سجل نشاطي' } };
   Object.values(logs).forEach(l => Object.assign(l, { rows: null, f: '', q: '', asc: false, page: 0, size: 5 }));
 
   // base ما في الخادم، وdraft ما غيّره المستخدم ولم يُحفظ. المفاتيح: name، photo، f:حقل، c:قسم:حقل
@@ -371,20 +393,21 @@ function mount(host, o) {
   const dirty = () => Object.keys(draft).length > 0;
   function set(k, v) { if (same(v, base[k])) delete draft[k]; else draft[k] = v; if (errs[k]) { delete errs[k]; const m = ae.querySelector(`[data-msg="${CSS.escape(k)}"]`); if (m) { m.textContent = ''; m.parentNode.querySelectorAll('.bad').forEach(x => x.classList.remove('bad')); } } foot(); }
   function setBase() {
-    base.name = user.name || ''; base.photo = user.photo || null; base.idleMin = user.idleMin || null;
+    base.name = user.name || ''; base.nameEn = user.nameEn || ''; base.photo = user.photo || null; base.idleMin = user.idleMin || null;
     for (const f of o.fields || []) base['f:' + f.k] = (user.fields || {})[f.k];
     for (const c of custom) for (const [k, v] of Object.entries(c.values || {})) base[`c:${c.id}:${k}`] = v;
   }
   setBase();
 
   const has = {
-    me: () => true, sign: () => !!(o.sign && A.save && A.getSign), alerts: () => !!A.push || o.sounds !== false, view: () => !!(o.themes || o.widths || o.install),
-    security: () => !!(A.changePassword || A.getDevices || A.signOutOthers || A.signOutAll || A.getLogins || A.getOrgLogins || (o.idle && A.save))
+    me: () => true, sign: () => !!(o.sign && A.save && A.getSign), alerts: () => !!A.push || o.sounds !== false, view: () => true,
+    security: () => !!(A.changePassword || A.getDevices || A.signOutOthers || A.signOutAll || A.getLogins || A.getOrgLogins || A.getActivity || A.closeAccount || (o.idle && A.save))
   };
   const names = { ...TITLES, ...(o.titles || {}) };
   if (!A.push && !(o.titles || {}).alerts) names.alerts = 'الأصوات والرسائل';
   const own = custom.filter(c => !c.into);
-  const order = (o.tabs || ['me', ...own.map(c => c.id), 'sign', 'alerts', 'view', 'security']).filter(t => has[t] ? has[t]() : own.some(c => c.id === t));
+  const order = [...FIXED.filter(t => has[t]() && (!o.tabs || o.tabs.includes(t))), ...(o.tabs ? o.tabs.filter(t => own.some(c => c.id === t)) : own.map(c => c.id))];
+  const ownHead = `<h3 class="own">${esc('خاص بـ' + (o.systemName ? `«${o.systemName}»` : 'هذا النظام'))}</h3>`;
   own.forEach(c => { names[c.id] = c.title; });
   tab = order.includes(o.tab) ? o.tab : order[0];
 
@@ -419,21 +442,32 @@ function mount(host, o) {
   }
   const grid = (defs, pre) => `<div class="grid">${defs.map(d => field(d, pre)).join('')}</div>`;
 
+  // ما ينقص الحساب: كل زر يفتح ما ينقص، ويختفي السطر عند اكتماله
+  function missHtml() {
+    if (waiting) return ''; const b = (a, id, t) => `<button type="button" class="btn alt s" data-a="${a}" data-id="${id}">${t}</button>`;
+    const m = [A.sendEmailCode && !user.email && b('email', '', 'البريد'),
+      A.save && o.photo !== false && !val('photo') && '<label class="btn alt s pick">الصورة<input type="file" accept="image/*" data-pic="photo" aria-label="إضافة صورة"></label>',
+      has.sign() && user.signed === false && !draft.signature && b('go', 'sign', 'التوقيع')].filter(Boolean);
+    return m.length ? `<div class="miss">${st('warn', 'ينقص حسابك')}${m.join('')}</div>` : '';
+  }
+
   /* ----- التبويبات ----- */
   const V = {
     me() {
       const ph = val('photo'), noPhoto = o.photo === false;
       const pic = noPhoto ? '' : `<div class="who">${isImg(ph) ? `<img class="av" src="${esc(ph)}" alt="صورتك">` : `<span class="av" aria-hidden="true">${esc((val('name') || '؟').trim().charAt(0))}</span>`}
         ${A.save ? `<div class="row"><label class="btn alt pick">${ico('up')}${ph ? 'تغيير الصورة' : 'إضافة صورة'}<input type="file" accept="image/*" data-pic="photo"></label>${ph ? `<button type="button" class="btn del sq" data-a="clear" data-id="photo" title="حذف الصورة" aria-label="حذف الصورة">${ico('trash')}</button>` : ''}${tip('تُقص الصورة مربعة من وسطها وتُصغَّر تلقائياً.')}</div>` : ''}</div>`;
-      const info = [...(o.info || [])]; if (user.phone) info.push(['رقم الهاتف', user.phone, 'ltr']);
-      const orgs = o.orgs && o.orgs.length > 1 && o.onSwitchOrg;
-      return `<section class="card">${pic}<div class="grid">${field({ k: 'name', label: o.nameLabel || 'الاسم', max: 120, off: () => o.nameLocked }, '')}
-        ${info.map(([l, v, dir]) => `<div class="f half fact"><div class="lab">${esc(l)}</div><b${dir ? ' class="ltr"' : ''}>${esc(v || '—')}</b></div>`).join('')}
+      const info = o.info || [], orgs = o.orgs && o.orgs.length > 1 && o.onSwitchOrg, row = (t, help, v, btn) => `<div class="line"><div class="kv"><div class="lab">${esc(t)}${tip(help)}</div>${v}</div>${btn}</div>`;
+      const mail = A.sendEmailCode || user.email, phoneBtn = !A.changePhone ? '' : user.email ? '<button type="button" class="btn alt" data-a="phone">تغيير الرقم</button>' : '';
+      const own = info.length || orgs || (o.fields || []).length;
+      return `${missHtml()}<section class="card">${pic}<div class="grid">${field({ k: 'name', label: o.nameLabel || 'الاسم', max: 120, off: () => o.nameLocked }, '')}
+        ${o.nameEn ? field({ k: 'nameEn', label: 'الاسم بالإنجليزية (اختياري)', max: 120, dir: 'ltr', ph: 'Name in English' }, '') : ''}</div></section>
+      ${user.phone || mail ? `<section class="card">${user.phone ? row('رقم الهاتف', A.changePhone ? user.email ? 'رقم الهاتف هو اسم دخولك. تغييره يحتاج كلمة السر ورمزاً يصل إلى بريدك.' : 'رقم الهاتف هو اسم دخولك. لتغييره بنفسك أضف بريداً أولاً، أو اطلب ذلك من المدير.' : '', `<b class="ltr note">${esc(user.phone)}</b>`, phoneBtn) : ''}
+        ${mail ? row('البريد الإلكتروني', o.emailHelp || 'يُؤكَّد برمز من 6 أرقام يصلك على البريد. ويصلك عليه رمز استعادة كلمة السر.', user.email ? `<b class="ltr note">${esc(user.email)}</b>` : st('warn', 'لم تُضف بريداً بعد'), A.sendEmailCode ? `<button type="button" class="btn alt" data-a="email">${user.email ? 'تغيير البريد' : 'إضافة بريد'}</button>` : '') : ''}
+        ${mail && A.linkGoogle ? `<div class="line"><div class="kv"><div class="lab">حساب Google</div>${user.google ? st('ok', 'مربوط') : 'الدخول بضغطة بدل كلمة السر'}</div>${user.google ? '' : '<button type="button" class="btn alt" data-a="google">ربط</button>'}</div>` : ''}</section>` : ''}
+      ${own ? `${ownHead}<section class="card"><div class="grid">${info.map(([l, v, dir]) => `<div class="f half fact"><div class="lab">${esc(l)}</div><b${dir ? ' class="ltr"' : ''}>${esc(v || '—')}</b></div>`).join('')}
         ${orgs ? `<div class="f"><div class="lab"><label for="org">المنشأة</label></div><select class="in" id="org">${o.orgs.map(x => `<option value="${esc(x.id)}"${x.current ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>` : ''}
-        ${(o.fields || []).map(d => field(d, 'f:')).join('')}</div></section>
-      ${A.sendEmailCode || user.email ? `<section class="card">${head('البريد الإلكتروني', o.emailHelp || 'يُؤكَّد برمز من 6 أرقام يصلك على البريد. ويصلك عليه رمز استعادة كلمة السر.')}
-        <div class="row" style="flex-wrap:wrap"><div style="flex:1 1 180px;min-width:0">${user.email ? `<b class="ltr note">${esc(user.email)}</b>` : st('warn', 'لم تُضف بريداً بعد')}</div>
-        ${A.sendEmailCode ? `<button type="button" class="btn alt" data-a="email">${user.email ? 'تغيير البريد' : 'إضافة بريد'}</button>` : ''}${A.linkGoogle ? (user.google ? st('ok', 'مربوط بحساب Google') : '<button type="button" class="btn alt m" data-a="google">ربط حساب Google</button>') : ''}</div></section>` : ''}`;
+        ${(o.fields || []).map(d => field(d, 'f:')).join('')}</div></section>` : ''}`;
     },
     sign() {
       if (!signState) loadSign();
@@ -457,6 +491,8 @@ function mount(host, o) {
       if (o.sounds !== false) h += `<section class="card">${head('الأصوات', 'تُحفظ فوراً على هذا الجهاز.')}
         <div class="line"><div class="t"><label for="lv">الإشعارات</label></div><select class="in" id="lv">${LEVELS.map(l => `<option value="${l[0]}"${l[0] === +p.notify ? ' selected' : ''}>${l[1]}</option>`).join('')}</select><button type="button" class="btn alt s" data-a="play" data-id="notify">${ico('play')}تجربة</button></div>
         ${[['ok', 'نجاح الحفظ'], ['err', 'رسائل الخطأ']].map(([k, t]) => `<div class="line"><label class="chk" style="flex:1"><input type="checkbox" data-snd="${k}"${p[k] ? ' checked' : ''}>${t}</label><button type="button" class="btn alt s" data-a="play" data-id="${k}">${ico('play')}تجربة</button></div>`).join('')}</section>`;
+      if (o.sounds !== false || A.push) h += `<section class="card">${head('وقت الهدوء', 'بين الوقتين لا يصدر صوت للإشعارات' + (A.push ? ' ولا تصلك إشعارات الجهاز' : '') + '. تجدها في القائمة كالعادة.' + (o.quiet ? ' يسري على كل أجهزتك.' : ' يُحفظ على هذا الجهاز.'))}
+        <div class="row" style="flex-wrap:wrap;gap:0 14px"><label class="chk"><input type="checkbox" id="qon"${p.quiet ? ' checked' : ''}>تفعيل</label>${p.quiet ? `<div class="row qt"><label for="q0">من</label><input class="in" type="time" id="q0" value="${hm(p.quiet[0])}"><label for="q1">إلى</label><input class="in" type="time" id="q1" value="${hm(p.quiet[1])}"></div>` : ''}</div></section>`;
       h += `<section class="card">${head('مدة الرسائل', 'المدة التي تبقى فيها رسائل مثل «تم الحفظ» ورسائل الخطأ ظاهرة. على كل رسالة × لإغلاقها، ولا تختفي والمؤشر عليها. تُحفظ فوراً على هذا الجهاز.')}
         <div class="line"><select class="in" id="ms" aria-label="مدة الرسائل" style="flex:1 1 auto;width:auto;min-width:0">${Object.entries(MSGS).map(([k, m]) => `<option value="${k}"${k === p.msg ? ' selected' : ''}>${m[0]}</option>`).join('')}</select><button type="button" class="btn alt s" data-a="msgTry">تجربة</button></div></section>`;
       return h;
@@ -464,16 +500,19 @@ function mount(host, o) {
     view() {
       const w = o.widths && { presets: [1000, 1200, 1400, 1600], min: 820, max: 2400, ...o.widths }, cur = +(prefs().width ?? (w && w.def)) || 0;
       return `${o.themes ? `<section class="card">${head('الثيم')}<div class="ths">${o.themes.list.map(([k, t, c]) => `<button type="button" class="${k === o.themes.value ? 'on' : ''}" aria-pressed="${k === o.themes.value}" data-a="theme" data-id="${esc(k)}"><i style="background:${esc(c)}"></i>${esc(t)}</button>`).join('')}</div></section>` : ''}
+      <section class="card">${head('حجم الخط', 'يكبر الكلام في كل صفحات النظام على هذا الجهاز وحده.')}<div class="seg">${FONTS.map(([v, t]) => `<button type="button" class="${+prefs().font === v ? 'on' : ''}" aria-pressed="${+prefs().font === v}" data-a="font" data-id="${v}">${t}</button>`).join('')}</div></section>
       ${w ? `<section class="card">${head('عرض الصفحات على الكمبيوتر', 'يُحفظ على هذا الجهاز وحده، ولا يغيّر شيئاً على الهاتف.')}<div class="seg">${[...w.presets, 0].map(v => `<button type="button" class="${cur === v ? 'on' : ''}" aria-pressed="${cur === v}" data-a="width" data-id="${v}">${v ? v + ' بكسل' : 'كامل الشاشة'}</button>`).join('')}</div>
         <div class="row" style="margin-top:8px;max-width:340px"><label for="wd"><b>عرض آخر</b></label><input class="in" id="wd" dir="ltr" inputmode="numeric" placeholder="${w.min} - ${w.max}" value="${cur && !w.presets.includes(cur) ? cur : ''}"><button type="button" class="btn alt s" data-a="widthIn">تطبيق</button></div></section>` : ''}
       ${o.install ? `<section class="card">${head('التطبيق', 'أيقونة على شاشة الجهاز تفتح النظام مباشرة.')}<button type="button" class="btn alt m" data-a="install">تثبيت التطبيق</button></section>` : ''}`;
     },
     security() {
       const cap = idleCap, idle = o.idle && A.save, min = (o.idle || {}).min || 5, def = Math.min((o.idle || {}).def ?? 30, cap);
-      return `${A.changePassword || idle ? `<section class="card"><div class="grid">${A.changePassword ? '<div class="f half"><div class="lab">كلمة السر</div><button type="button" class="btn alt w" data-a="pass">تغيير كلمة السر</button></div>' : ''}
+      return `${A.changePassword || idle ? `<section class="card"><div class="grid">${A.changePassword ? '<div class="f half"><div class="lab">كلمة السر</div><button type="button" class="btn alt w" data-a="pass">تغيير كلمة السر</button>' + (user.pwAt ? `<div class="note" style="margin-top:3px">آخر تغيير: <span class="ltr">${when(user.pwAt).slice(0, 10)}</span></div>` : '') + '</div>' : ''}
         ${idle ? field({ k: 'idleMin', label: 'الخروج بعد (دقيقة)', half: 1, type: 'number', max: 4, ph: def ? String(def) : 'بلا خروج', help: `يخرج حسابك بعد هذه المدة بلا نشاط. من ${min} إلى ${cap}، وإن تركتها فارغة ${def ? `فهي ${def}` : 'فلا خروج تلقائي'}.` }, '') : ''}</div></section>` : ''}
       ${A.getDevices ? `<section class="card" data-devs>${devHtml()}</section>` : A.signOutOthers || A.signOutAll ? `<section class="card">${head('الأجهزة', 'إن فقدت جهازاً أو شككت أن أحداً يعرف كلمة سرك: غيّرها، ثم اخرج من الأجهزة الأخرى. قد يحتاج الخروج حتى ساعة ليكتمل على جهاز مفتوح.')}<div class="row" style="flex-wrap:wrap">${A.signOutOthers ? '<button type="button" class="btn alt m" data-a="others">خروج الأجهزة الأخرى</button>' : ''}${A.signOutAll ? '<button type="button" class="btn del" data-a="allOut">خروج من الكل</button>' : ''}</div></section>` : ''}
-      ${['mine', 'org'].filter(k => logs[k].get).map(k => `<section class="card" data-log="${k}">${logHtml(k)}</section>`).join('')}`;
+      ${['act', 'mine', 'org'].filter(k => logs[k].get).map(k => `<section class="card" data-log="${k}">${logHtml(k)}</section>`).join('')}
+      <section class="card">${head('بياناتي', 'ملف Excel فيه بياناتك وأجهزتك وسجل دخولك ونشاطك.' + (A.closeAccount ? ' وطلب الإغلاق يصل إلى المدير ولا يحذف شيئاً، وتستطيع إلغاءه.' : ''))}${user.closeAt ? `<p style="margin-bottom:8px">${st('warn', 'طلبت إغلاق الحساب')} <span class="ltr">${when(user.closeAt)}</span></p>` : ''}
+        <div class="row" style="flex-wrap:wrap"><button type="button" class="btn alt" data-a="mine">تنزيل بياناتي</button>${A.closeAccount ? user.closeAt ? '<button type="button" class="btn alt" data-a="closeOff">إلغاء طلب الإغلاق</button>' : '<button type="button" class="btn del" data-a="closeOn">طلب إغلاق الحساب</button>' : ''}</div></section>`;
     }
   };
 
@@ -507,7 +546,7 @@ function mount(host, o) {
   const drawDevs = () => { const e = ae.querySelector('[data-devs]'); if (e) e.innerHTML = devHtml(); };
   async function endDevs(ids, count) {
     try { const n = await A.endDevices(ids); toast(n === 0 ? 'لا توجد أجهزة أخرى داخلة' : `خرج ${devicesTxt(count)} من حسابك`); devs.pick.clear(); } catch (e) { toast(errText(e), true); }
-    return loadDevs();
+    if (logs.act.rows) { logs.act.rows = null; drawLog('act'); } return loadDevs();
   }
   function devNameDlg(key, from) {
     const d = devs.rows.find(x => x.key === key); if (!d) return;
@@ -519,25 +558,41 @@ function mount(host, o) {
   const thisDev = r => !!(o.deviceId && r.device === o.deviceId);
   function logRows(k) {
     const l = logs[k], q = l.q.trim();
-    return (l.rows || []).filter(r => (!l.f || (l.f === 'ok') === !!r.ok) && (!q || [r.name, r.ip, deviceName(r.ua)].some(x => String(x || '').includes(q)))).sort((a, b) => (new Date(a.at) - new Date(b.at)) * (l.asc ? 1 : -1));
+    return (l.rows || []).filter(r => (!l.f || (k === 'act' ? (KIND[r.kind] || [])[0] === l.f : (l.f === 'ok') === !!r.ok)) && (!q || [r.name, r.ip, deviceName(r.ua)].some(x => String(x || '').includes(q)))).sort((a, b) => (new Date(a.at) - new Date(b.at)) * (l.asc ? 1 : -1));
   }
   function logHtml(k) {
-    const l = logs[k], org = k === 'org';
+    const l = logs[k], org = k === 'org', act = k === 'act', F = act ? [['', 'كل النشاط'], ['sec', 'الدخول وكلمة السر'], ['dev', 'الأجهزة'], ['info', 'البيانات']] : [['', 'كل النتائج'], ['ok', 'ناجح'], ['no', 'خاطئ']];
     if (l.bad) return `${head(l.title)}<p>${st('bad', 'تعذّر تحميل السجل')}</p><button type="button" class="btn alt" data-a="logRe" data-id="${k}" style="margin-top:8px">إعادة المحاولة</button>`;
     if (!l.rows) { loadLog(k); return `${head(l.title)}<p role="status">جارٍ التحميل…</p>`; }
     const rows = logRows(k), pages = Math.max(1, Math.ceil(rows.length / l.size)); l.page = Math.min(l.page, pages - 1);
     const part = rows.slice(l.page * l.size, (l.page + 1) * l.size), at = l.page * l.size;
-    return `${head(l.title)}<div class="tools"><select class="in" data-lf="${k}" aria-label="النتيجة">${[['', 'كل النتائج'], ['ok', 'ناجح'], ['no', 'خاطئ']].map(([v, t]) => `<option value="${v}"${v === l.f ? ' selected' : ''}>${t}</option>`).join('')}</select>${org ? `<input class="in" data-lq="${k}" placeholder="بحث بالاسم" aria-label="بحث" value="${esc(l.q)}">` : ''}
+    return `${head(l.title)}<div class="tools"><select class="in" data-lf="${k}" aria-label="تصفية">${F.map(([v, t]) => `<option value="${v}"${v === l.f ? ' selected' : ''}>${t}</option>`).join('')}</select>${org ? `<input class="in" data-lq="${k}" placeholder="بحث بالاسم" aria-label="بحث" value="${esc(l.q)}">` : ''}
       <select class="in" data-lx="${k}" aria-label="تصدير"><option value="">تصدير</option><option value="xlsx">Excel</option><option value="csv">CSV</option><option value="pdf">طباعة أو PDF</option></select></div>
-      ${part.length ? `<table class="log${org ? ' org' : ''}"><thead><tr><th><button type="button" data-a="logSort" data-id="${k}" title="ترتيب">الوقت ${l.asc ? '▲' : '▼'}</button></th>${org ? '<th>المستخدم</th>' : ''}<th>النتيجة</th><th>الجهاز</th><th>العنوان</th></tr></thead><tbody>${part.map(r => `<tr><td class="ltr" style="text-align:right">${when(r.at)}</td>${org ? `<td><b>${esc(r.name || '')}</b></td>` : ''}<td>${r.ok ? st('ok', 'ناجح') : st('bad', 'خاطئ')}</td><td>${esc(deviceName(r.ua))}${thisDev(r) ? ' <b>(هذا الجهاز)</b>' : ''}</td><td><span class="ltr">${esc(r.ip || '')}</span></td></tr>`).join('')}</tbody></table>
-      <div class="pager"><button type="button" class="btn alt s" data-a="logPrev" data-id="${k}"${l.page ? '' : ' disabled'}>السابق</button><button type="button" class="btn alt s" data-a="logNext" data-id="${k}"${l.page < pages - 1 ? '' : ' disabled'}>التالي</button><span>${at + 1} إلى ${at + part.length} من ${rows.length}</span><span class="sp"></span><select class="in" data-ls="${k}" aria-label="عدد الصفوف">${[5, 10, 20, 50, 100].map(n => `<option${n === l.size ? ' selected' : ''}>${n}</option>`).join('')}</select></div>` : '<p class="empty">لا توجد عمليات دخول هنا.</p>'}`;
+      ${part.length ? `<table class="log${org ? ' org' : act ? ' act' : ''}"><thead><tr><th><button type="button" data-a="logSort" data-id="${k}" title="ترتيب">الوقت ${l.asc ? '▲' : '▼'}</button></th>${org ? '<th>المستخدم</th>' : ''}<th>${act ? 'ما حدث' : 'النتيجة'}</th><th>الجهاز</th><th>العنوان</th></tr></thead><tbody>${part.map(r => `<tr><td class="ltr" style="text-align:right">${when(r.at)}</td>${org ? `<td><b>${esc(r.name || '')}</b></td>` : ''}<td>${act ? `<b>${esc(kindTxt(r))}</b>` : r.ok ? st('ok', 'ناجح') : st('bad', 'خاطئ')}</td><td>${esc(r.device_name || (act && !r.ua ? '' : deviceName(r.ua)))}${thisDev(r) ? ' <b>(هذا الجهاز)</b>' : ''}</td><td><span class="ltr">${esc(r.ip || '')}</span></td></tr>`).join('')}</tbody></table>
+      <div class="pager"><button type="button" class="btn alt s" data-a="logPrev" data-id="${k}"${l.page ? '' : ' disabled'}>السابق</button><button type="button" class="btn alt s" data-a="logNext" data-id="${k}"${l.page < pages - 1 ? '' : ' disabled'}>التالي</button><span>${at + 1} إلى ${at + part.length} من ${rows.length}</span><span class="sp"></span><select class="in" data-ls="${k}" aria-label="عدد الصفوف">${[5, 10, 20, 50, 100].map(n => `<option${n === l.size ? ' selected' : ''}>${n}</option>`).join('')}</select></div>` : `<p class="empty">${act ? 'لا يوجد نشاط مسجل هنا.' : 'لا توجد عمليات دخول هنا.'}</p>`}`;
   }
   const drawLog = k => { const e = ae.querySelector(`[data-log="${k}"]`); if (e) e.innerHTML = logHtml(k); };
   function loadLog(k) { const l = logs[k]; if (l.busy) return; l.busy = true; l.bad = false; Promise.resolve().then(l.get).then(r => { l.rows = r || []; }, () => { l.bad = true; }).then(() => { l.busy = false; if (!dead) drawLog(k); }); }
+  const logTable = k => [['الوقت', ...(k === 'org' ? ['المستخدم'] : []), k === 'act' ? 'ما حدث' : 'النتيجة', 'الجهاز', 'العنوان'], ...logRows(k).map(r => [when(r.at), ...(k === 'org' ? [r.name] : []), k === 'act' ? kindTxt(r) : r.ok ? 'ناجح' : 'خاطئ', r.device_name || (k === 'act' && !r.ua ? '' : deviceName(r.ua)), r.ip || ''])];
   function exportLog(k, type) {
-    const l = logs[k], org = k === 'org', rows = [['الوقت', ...(org ? ['المستخدم'] : []), 'النتيجة', 'الجهاز', 'العنوان'], ...logRows(k).map(r => [when(r.at), ...(org ? [r.name] : []), r.ok ? 'ناجح' : 'خاطئ', deviceName(r.ua), r.ip || ''])];
+    const l = logs[k], rows = logTable(k), file = k === 'act' ? 'سجل-نشاطي' : 'سجل-الدخول';
     if (type === 'pdf') return printRows(l.title, rows);
-    save(`سجل-الدخول.${type}`, type === 'csv' ? new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8' }) : toXlsx(rows));
+    save(`${file}.${type}`, type === 'csv' ? new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8' }) : toXlsx(rows, l.title));
+  }
+  // كل ما في الحساب في ملف واحد: البيانات ثم الأجهزة ثم السجلات. بلا الصور والتوقيع
+  async function myData() {
+    const get = async f => f ? (await f()) || [] : [], [dv, lg, ac] = await Promise.all([get(A.getDevices), get(A.getLogins), get(A.getActivity)]);
+    logs.mine.rows = lg; if (A.getActivity) logs.act.rows = ac;
+    const keep = ['mine', 'act'].map(k => [k, logs[k].f, logs[k].q]); keep.forEach(([k]) => { logs[k].f = logs[k].q = ''; });
+    const rows = [['البيان', 'القيمة'], ['الاسم', user.name], ...(o.nameEn ? [['الاسم بالإنجليزية', user.nameEn]] : []), ['رقم الهاتف', user.phone], ['البريد الإلكتروني', user.email],
+      ...(o.info || []).map(([k, v]) => [k, v]), ...(o.fields || []).map(d => [d.label, typeof base['f:' + d.k] === 'boolean' ? (base['f:' + d.k] ? 'نعم' : 'لا') : base['f:' + d.k]]),
+      ...(o.idle ? [['الخروج بعد (دقيقة)', user.idleMin || 'حسب النظام']] : []), ...(user.pwAt ? [['آخر تغيير لكلمة السر', when(user.pwAt)]] : []), ['تاريخ الملف', when(new Date())]], heads = [];
+    const add = (title, t) => { rows.push([]); heads.push(rows.length); rows.push([title]); heads.push(rows.length); rows.push(...t); };
+    if (A.getDevices) add('الأجهزة المسجلة', [['الجهاز', 'النوع', 'وقت الدخول', 'آخر نشاط', 'العنوان'], ...dv.map(d => [d.name || deviceName(d.ua), deviceName(d.ua), when(d.createdAt), when(d.seenAt), d.ip || ''])]);
+    if (A.getActivity) add(logs.act.title, logTable('act'));
+    if (A.getLogins) add(logs.mine.title, logTable('mine'));
+    keep.forEach(([k, f, q]) => { logs[k].f = f; logs[k].q = q; });
+    save(`بيانات-حسابي-${new Date().toISOString().slice(0, 10)}.xlsx`, toXlsx(rows.map(r => r.map(c => c == null ? '' : c)), 'بيانات حسابي', heads));
   }
 
   /* ----- تحميل عند الحاجة ----- */
@@ -547,7 +602,7 @@ function mount(host, o) {
   /* ----- الرسم ----- */
   function cards(t) {
     const c = custom.filter(x => x.id === t || x.into === t);
-    return (V[t] ? V[t]() : '') + c.map(x => `<section class="card">${head(x.title, x.help)}${x.note ? `<p class="note" style="margin-bottom:8px">${esc(x.note)}</p>` : ''}${x.fields ? grid(x.fields, `c:${x.id}:`) : ''}${x.render ? `<slot name="c-${esc(x.id)}"></slot>` : ''}</section>`).join('');
+    return (V[t] ? V[t]() : '') + (c.length && !(t === 'me' && ((o.info || []).length || (o.fields || []).length)) ? ownHead : '') + c.map(x => `<section class="card">${head(x.title, x.help)}${x.note ? `<p class="note" style="margin-bottom:8px">${esc(x.note)}</p>` : ''}${x.fields ? grid(x.fields, `c:${x.id}:`) : ''}${x.render ? `<slot name="c-${esc(x.id)}"></slot>` : ''}</section>`).join('');
   }
   function panel() {
     const p = ae.querySelector('.panel'), f = root.activeElement, k = f && f.dataset && f.dataset.k, pos = k && f.selectionStart;
@@ -576,6 +631,7 @@ function mount(host, o) {
   function validate() {
     for (const k in errs) delete errs[k];
     if ('name' in draft && String(draft.name).trim().length < 2) errs.name = 'اكتب الاسم';
+    if (draft.nameEn && !/^[A-Za-z][A-Za-z .'-]{1,119}$/.test(String(draft.nameEn).trim())) errs.nameEn = 'اكتب الاسم بحروف إنجليزية';
     if ('idleMin' in draft && draft.idleMin != null && draft.idleMin !== '') { const n = +draft.idleMin, min = (o.idle || {}).min || 5; if (!Number.isInteger(n) || n < min || n > idleCap) errs.idleMin = `المدة من ${min} إلى ${idleCap} دقيقة`; }
     const run = (defs, pre) => {
       const v = all(pre); if (!Object.keys(draft).some(k => k.startsWith(pre))) return;
@@ -608,7 +664,7 @@ function mount(host, o) {
     saving = false;
     // ما كُتب أثناء الحفظ يبقى تغييراً لم يُحفظ
     for (const k in sent) { base[k] = k === 'idleMin' ? ch.idleMin : typeof sent[k] === 'string' ? sent[k].trim() : sent[k]; if (k in draft && same(draft[k], sent[k])) delete draft[k]; }
-    user.name = base.name; user.photo = base.photo; user.idleMin = base.idleMin;
+    user.name = base.name; user.nameEn = base.nameEn; if ('signature' in ch) user.signed = !!ch.signature; user.photo = base.photo; user.idleMin = base.idleMin;
     if (dead) return true;
     open(tab); foot(); toast('تم الحفظ'); if (o.onSaved) o.onSaved(ch); return true;
   }
@@ -623,12 +679,31 @@ function mount(host, o) {
       buttons: [{ text: 'تغيير', cls: 'm', act: async h => {
         const [a, b, c] = ['p0', 'p1', 'p2'].map(i => h.$('#' + i).value), e = !a ? 'اكتب كلمة السر الحالية' : passProblem(b, pwo) || (b !== c ? 'كلمتا السر غير متطابقتين' : a === b ? 'اختر كلمة سر مختلفة عن الحالية' : '');
         if (e) { h.$('.err').textContent = e; return sound('err'); }
-        if (await run(h, () => A.changePassword(a, b))) { h.close(); toast(A.getDevices || A.signOutOthers ? 'تغيّرت كلمة السر. يُنصح بالخروج من الأجهزة الأخرى' : 'تغيّرت كلمة السر'); }
+        if (await run(h, () => A.changePassword(a, b))) { h.close(); user.pwAt = new Date().toISOString(); logs.act.rows = null; if (!dead) panel(); toast('تغيّرت كلمة السر'); await afterPass(from); }
       } }, { text: 'إلغاء', cls: 'alt' }],
       onOpen: h => {
         h.el.addEventListener('click', e => { const b = e.target.closest('[data-eye]'); if (b) { const i = h.$('#' + b.dataset.eye); i.type = i.type === 'password' ? 'text' : 'password'; } });
         h.$('#p1').addEventListener('input', e => { const [n, t, c] = passStrength(e.target.value, pwo), m = h.$('#pm'); m.hidden = !n; m.innerHTML = n ? `<div class="meter c-${c}">${[1, 2, 3, 4].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>${st(c, t)}` : ''; });
       } });
+  }
+  // بعد تغيير كلمة السر: الأجهزة الداخلة تبقى داخلة، فنسأل
+  async function afterPass(from) {
+    if (A.getDevices) { await loadDevs(); const n = (devs.rows || []).filter(d => !d.current).length; if (!n || dead) return; if (await ask('الأجهزة الأخرى', `ما زال حسابك مفتوحاً على ${devicesTxt(n)}. هل تُخرجها ليُطلب الدخول بكلمة السر الجديدة؟`, 'خروج منها', 'del', from)) await endDevs(null, n); return; }
+    if (A.signOutOthers && !dead) act.others('', from);
+  }
+  function phoneDlg(from) {
+    const code = (pw, ph) => codeBox({ title: 'تأكيد الرقم الجديد', from, text: `<p>أرسلنا رمزاً من 6 أرقام إلى بريدك <b class="ltr">${esc(user.email)}</b>. قد يكون عنوان الرسالة «استعادة كلمة السر». افحص البريد المزعج أيضاً.</p>`,
+      check: async c => { const n = await A.changePhone(pw, ph, c); user.phone = n || ph; }, resend: () => A.sendPhoneCode(pw, ph), done: () => { if (!dead) panel(); toast('تغيّر رقم الهاتف. ادخل به من الآن'); if (o.onPhone) o.onPhone(user.phone); } });
+    dlg({ title: 'تغيير رقم الهاتف', from, body: `<div><div class="lab"><label for="ph">الرقم الجديد</label></div><input class="in" id="ph" type="tel" dir="ltr" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="${esc(o.phonePh || '')}"></div><div><div class="lab"><label for="p0">كلمة السر الحالية</label></div><input class="in" id="p0" type="password" dir="ltr" autocomplete="current-password" maxlength="72"></div>${ERR}`,
+      buttons: [{ text: 'إرسال الرمز', cls: 'm', act: async h => {
+        const ph = digits(h.$('#ph').value).trim(), pw = h.$('#p0').value, e = ph.replace(/\D/g, '').length < 7 ? 'اكتب الرقم صحيحاً' : !pw ? 'اكتب كلمة السر الحالية' : '';
+        if (e) { h.$('.err').textContent = e; return sound('err'); }
+        if (await run(h, () => A.sendPhoneCode(pw, ph))) { h.close(); code(pw, ph); }
+      } }, { text: 'إلغاء', cls: 'alt' }] });
+  }
+  function closeDlg(from) {
+    dlg({ title: 'طلب إغلاق الحساب', from, body: `<p>يصل الطلب إلى المدير ليغلق حسابك. لا يُحذف شيء، ويبقى حسابك يعمل حتى يغلقه.</p><div><div class="lab"><label for="cn">السبب (اختياري)</label></div><input class="in" id="cn" maxlength="300"></div>${ERR}`,
+      buttons: [{ text: 'إرسال الطلب', cls: 'del m', act: async h => { if (await run(h, () => A.closeAccount(true, h.$('#cn').value.trim()))) { h.close(); user.closeAt = new Date().toISOString(); logs.act.rows = null; panel(); toast('أُرسل الطلب إلى المدير'); } } }, { text: 'إلغاء', cls: 'alt' }] });
   }
   function emailDlg(from) {
     dlg({ title: user.email ? 'تغيير البريد' : 'إضافة بريد', from, body: `<div><div class="lab"><label for="em">البريد الجديد</label></div><input class="in" id="em" type="email" dir="ltr" autocomplete="email" maxlength="200" placeholder="name@example.com"></div>${ERR}`,
@@ -639,12 +714,16 @@ function mount(host, o) {
       } }, { text: 'إلغاء', cls: 'alt' }] });
   }
   function codeDlg(em, from) {
+    codeBox({ title: 'تأكيد البريد', from, text: `<p>أرسلنا رمزاً من 6 أرقام إلى <b class="ltr">${esc(em)}</b>. افحص البريد المزعج أيضاً.</p>`, check: c => A.verifyEmailCode(em, c), resend: () => A.sendEmailCode(em),
+      done: () => { user.email = em; logs.act.rows = null; if (!dead) panel(); toast('تم تأكيد البريد'); if (o.onEmail) o.onEmail(em); } });
+  }
+  function codeBox({ title, text, from, check, resend, done }) {
     let t = null, n = 60;
-    const h = dlg({ title: 'تأكيد البريد', from, body: `<p>أرسلنا رمزاً من 6 أرقام إلى <b class="ltr">${esc(em)}</b>. افحص البريد المزعج أيضاً.</p><input class="in" id="cd" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="10" aria-label="الرمز" placeholder="000000">${ERR}`,
+    const h = dlg({ title, from, body: `${text}<input class="in" id="cd" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="10" aria-label="الرمز" placeholder="000000">${ERR}`,
       buttons: [{ text: 'تأكيد', act: async x => {
         const c = digits(x.$('#cd').value).replace(/\D/g, ''); if (c.length !== 6) { x.$('.err').textContent = 'الرمز 6 أرقام'; return sound('err'); }
-        if (await run(x, () => A.verifyEmailCode(em, c))) { x.close(); user.email = em; if (!dead) panel(); toast('تم تأكيد البريد'); if (o.onEmail) o.onEmail(em); }
-      } }, { text: 'إعادة الإرسال', cls: 'alt', act: async x => { if (n > 0) { x.$('.err').textContent = `أعد الإرسال بعد ${n} ثانية`; return; } if (await run(x, () => A.sendEmailCode(em))) { x.busy(false); n = 60; } } }, { text: 'إلغاء', cls: 'alt s' }], sticky: true });
+        if (await run(x, () => check(c))) { x.close(); done(); }
+      } }, { text: 'إعادة الإرسال', cls: 'alt', act: async x => { if (n > 0) { x.$('.err').textContent = `أعد الإرسال بعد ${n} ثانية`; return; } if (await run(x, resend)) { x.busy(false); n = 60; } } }, { text: 'إلغاء', cls: 'alt s' }], sticky: true });
     t = setInterval(() => { n--; }, 1000); h.onClose = () => clearInterval(t);
   }
   function drawDlg(k, from) {
@@ -669,7 +748,10 @@ function mount(host, o) {
 
   /* ----- الأحداث ----- */
   const act = {
-    save: doSave, undo, email: (id, b) => emailDlg(b), pass: (id, b) => passDlg(b), draw: (id, b) => drawDlg(id, b), resign: () => { signState = ''; panel(); },
+    save: doSave, undo, email: (id, b) => emailDlg(b), pass: (id, b) => passDlg(b), phone: (id, b) => phoneDlg(b), go: id => open(id),
+    font: id => { setPref('font', +id); panel(); },
+    mine: async (id, b) => { b.disabled = true; try { await myData(); toast('نُزّل ملف بياناتك'); } catch (e) { toast(errText(e), true); } b.disabled = false; },
+    closeOn: (id, b) => closeDlg(b), closeOff: async (id, b) => { b.disabled = true; try { await A.closeAccount(false); user.closeAt = null; logs.act.rows = null; toast('أُلغي طلب الإغلاق'); } catch (e) { toast(errText(e), true); } panel(); }, draw: (id, b) => drawDlg(id, b), resign: () => { signState = ''; panel(); },
     clear: id => { set(id, null); panel(); },
     google: async () => { try { await A.linkGoogle(); } catch (e) { toast(errText(e), true); } },
     devRe: () => { devs.rows = null; loadDevs(); drawDevs(); }, devAll: () => { devs.all = true; drawDevs(); }, devName: (id, b) => devNameDlg(id, b),
@@ -701,6 +783,12 @@ function mount(host, o) {
     if (d.k) { set(d.k, read(t)); if (/check|select/.test(d.t)) panel(); return; }
     if (d.dev) { devs.pick[t.checked ? 'add' : 'delete'](d.dev); drawDevs(); return; }
     if (d.snd) { setPref(d.snd, t.checked); if (t.checked) sound(d.snd, true); return; }
+    if (/^q(on|0|1)$/.test(t.id)) {
+      const old = prefs().quiet, m = id => { const x = /^(\d\d):(\d\d)/.exec((ae.querySelector(id) || {}).value || ''); return x ? x[1] * 60 + +x[2] : null; };
+      const q = t.id === 'qon' ? (t.checked ? [1320, 420] : null) : [m('#q0'), m('#q1')];
+      if (q && (q[0] == null || q[1] == null)) return; if (q && q[0] === q[1]) { panel(); return toast('اختر وقتين مختلفين', true); }
+      setPref('quiet', q); panel(); if (o.quiet && A.save) try { await A.save({ quiet: q }); } catch (x) { setPref('quiet', old); if (!dead) panel(); toast(errText(x), true); } return;
+    }
     if (t.id === 'ms') { setPref('msg', t.value); return; }
     if (t.id === 'lv') { setPref('notify', +t.value); sound('notify'); return; }
     if (t.id === 'org') { if (dirty() && !(await ask('تبديل المنشأة', 'عندك تغييرات لم تُحفظ. تضيع إن بدّلت الآن.', 'تبديل', 'del'))) return panel(); for (const k in draft) delete draft[k]; foot(); return o.onSwitchOrg(t.value); }
@@ -712,7 +800,7 @@ function mount(host, o) {
   W.addEventListener('scroll', hideTip, { passive: true, capture: true });
 
   draw();
-  if (A.load) Promise.resolve().then(A.load).then(r => { r = r || {}; if (r.idleCap) idleCap = r.idleCap; delete r.idleCap; Object.assign(user, r); setBase(); }, () => { if (!dead) toast('تعذّر تحميل بعض بيانات حسابك', true); }).then(() => { waiting = false; if (!dead) { panel(); foot(); } });
+  if (A.load) Promise.resolve().then(A.load).then(r => { r = r || {}; if (r.idleCap) idleCap = r.idleCap; delete r.idleCap; if ('quiet' in r) { setPref('quiet', r.quiet || null); delete r.quiet; } Object.assign(user, r); setBase(); }, () => { if (!dead) toast('تعذّر تحميل بعض بيانات حسابك', true); }).then(() => { waiting = false; if (!dead) { panel(); foot(); } });
 
   return {
     open, save: doSave, undo, changePassword: () => { if (A.changePassword && open('security')) passDlg(); }, reloadDevices: () => { if (A.getDevices && devs.rows) loadDevs(); }, isDirty: dirty, get tab() { return tab; }, tabs: order.map(t => [t, names[t]]),
@@ -723,5 +811,5 @@ function mount(host, o) {
   };
 }
 
-return { VERSION, use, mount, supabase, webPush, idleWatch, sessionWatch, sound, prefs, setPref, holdMsg, LEVELS, passProblem, passStrength, deviceName, _: { toXlsx, toCsv, squarePhoto, fitImage } };
+return { VERSION, use, mount, supabase, webPush, idleWatch, sessionWatch, sound, prefs, setPref, holdMsg, isQuiet, LEVELS, passProblem, passStrength, deviceName, _: { toXlsx, toCsv, squarePhoto, fitImage } };
 });

@@ -8,14 +8,19 @@
 
   function memory(sign) { // يقوم مقام الخادم
     let pass = '12345678', on = false, ev = ['new'];
+    const acts = [['new_device', 6, UA.ip], ['photo', 30], ['sign', 52], ['devices_out', 80, '', '2'], ['password', 900], ['email', 1400]].map(([kind, h, ua, detail]) => ({ at: ago(h), kind, detail, ua: ua || navigator.userAgent, ip: '192.0.2.10' }));
+    const log = (kind, detail) => acts.unshift({ at: ago(0), kind, detail, ua: navigator.userAgent, ip: '192.0.2.10' });
     let devs = [['demo', '', navigator.userAgent, 0, 5, true], ['d2', 'هاتف المكتب', UA.an, 2, 70, true], ['d3', '', UA.pc, 30, 400, true], ['d4', '', UA.ip, 5, 6, false]]
       .map(([device, name, ua, seen, at, known], i) => ({ id: 's' + i, device, name, ua, ip: `192.0.2.${10 + i}`, seenAt: ago(seen), createdAt: ago(at), current: !i, known }));
     return {
       getDevices: async () => { await wait(300); return devs.map(d => ({ ...d })); },
-      endDevices: async ids => { await wait(300); const n = devs.length; devs = devs.filter(d => d.current || (ids && !ids.includes(d.id))); return n - devs.length; },
+      endDevices: async ids => { await wait(300); const n = devs.length; devs = devs.filter(d => d.current || (ids && !ids.includes(d.id))); if (n > devs.length) log('devices_out', String(n - devs.length)); return n - devs.length; },
+      getActivity: async () => { await wait(300); return acts.map(x => ({ ...x })); },
+      closeAccount: async on => { await wait(300); log(on ? 'close_on' : 'close_off'); },
+      sendPhoneCode: async (p, ph) => { await wait(400); if (p !== pass) throw new Error('كلمة السر الحالية غير صحيحة'); }, changePhone: async (p, ph, c) => { await wait(400); if (c !== '123456') throw new Error('الرمز غير صحيح. رمز التجربة 123456'); log('phone'); return ph; },
       nameDevice: async (k, name) => { await wait(200); devs.forEach(d => { if (d.device === k) d.name = name; }); },
       save: async () => { await wait(500); }, getSign: async () => { await wait(300); return { ...sign }; },
-      changePassword: async (a, b) => { await wait(500); if (a !== pass) throw new Error('كلمة السر الحالية غير صحيحة'); pass = b; },
+      changePassword: async (a, b) => { await wait(500); if (a !== pass) throw new Error('كلمة السر الحالية غير صحيحة'); pass = b; log('password'); },
       sendEmailCode: async () => { await wait(400); }, verifyEmailCode: async (e, c) => { await wait(400); if (c !== '123456') throw new Error('الرمز غير صحيح. رمز التجربة 123456'); },
       signOutOthers: () => wait(400), signOutAll: () => wait(400), getLogins: async () => { await wait(400); return logins(23); },
       push: { events: [], status: async () => on ? 'on' : 'off', enable: async () => { await wait(300); on = true; }, disable: async () => { await wait(300); on = false; }, getEvents: async () => ev, setEvents: async l => { ev = l; } }
@@ -27,13 +32,12 @@
       const a = memory({ mode: 'fixed' });
       a.push.events = [['new', 'طلب جديد'], ['approve', 'اعتماد مقبول'], ['reject', 'رفض طلب'], ['paid', 'تم الصرف']]; a.linkGoogle = async () => { await wait(300); throw new Error('ربط Google غير متاح في صفحة التجربة'); };
       return {
-        adapter: a, user: { name: 'معتمد تجريبي', phone: '+965 00000000', email: 'user@example.com', idleMin: 30 },
+        adapter: a, user: { name: 'معتمد تجريبي', phone: '+965 00000000', email: 'user@example.com', idleMin: 30, nameEn: 'Demo Approver', pwAt: ago(900), signed: true, photo: null }, systemName: 'نظام الصرف', nameEn: true,
         info: [['الدور', 'مدير إدارة'], ['الجهة التابع لها', 'إدارة المشاريع'], ['المدير المباشر', 'مدير تنفيذي تجريبي']],
         sign: { stamp: true, stamp2: true, mode: true, stamp2Label: 'ختم تأكيد الصرف' }, idle: { min: 5, cap: 60, def: 30 }, widths: {},
         tabs: ['me', 'benef', 'sign', 'paper', 'alerts', 'view', 'security'],
         custom: [
           { id: 'benef', title: 'بياناتي كمستفيد', help: 'تُستخدم تلقائياً عند طلبات مثل الراتب، فلا تكتبها في كل طلب.', values: {}, fields: [
-            { k: 'nameEn', label: 'الاسم بالإنجليزية', dir: 'ltr', ph: 'Name in English', req: 1 },
             { k: 'iban', label: 'رقم الآيبان', dir: 'ltr', ph: 'KW00 XXXX XXXX', max: 34, req: 1, check: v => /^[A-Z]{2}\d{2}[A-Z0-9 ]{11,30}$/i.test(v) ? '' : 'رقم الآيبان غير صحيح' },
             { k: 'civil', label: 'الرقم المدني', type: 'number', max: 12, half: 1, check: v => /^\d{12}$/.test(v) ? '' : 'الرقم المدني 12 رقماً' }] },
           { id: 'paper', title: 'الاعتماد الورقي', help: 'توقّع على الطلب المطبوع، ويسجّل اعتمادك في النظام أحد المسجِّلين بإرفاق الورقة الموقعة.', values: { on: false }, fields: [
@@ -45,7 +49,7 @@
       const a = memory({ mode: 'fixed' });
       a.push.events = [['late', 'إيجار متأخر'], ['end', 'عقد ينتهي'], ['mnt', 'طلب صيانة']]; a.getOrgLogins = async () => { await wait(500); return logins(40); };
       return {
-        adapter: a, user: { name: 'مدير تجريبي', phone: '+965 00000000', email: '' },
+        adapter: a, user: { name: 'مدير تجريبي', phone: '+965 00000000', email: '', pwAt: ago(900), signed: false }, systemName: 'نظام إدارة العقارات', nameEn: true,
         info: [['الدور', 'مدير المنشأة'], ['الاشتراك', 'تجربة مجانية']],
         orgs: [{ id: '1', name: 'مكتب تجريبي لإدارة العقارات', current: true }, { id: '2', name: 'مالك تجريبي' }], onSwitchOrg: () => start(),
         sign: {}, idle: { min: 5, cap: 120, def: 30 }, password: { min: 8, strong: true }, install: () => alert('في النظام الفعلي يظهر هنا تثبيت التطبيق'), orgLogTitle: 'سجل دخول مستخدمي المنشأة',

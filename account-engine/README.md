@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-# محرك «حسابي» المعياري (الإصدار 1.3.0)
+# محرك «حسابي» المعياري (الإصدار 1.4.0)
 
 صفحة حساب واحدة لأي نظام، بملفين: `account-engine.css` و`account-engine.js` في مجلد واحد. بلا مكتبات، ولا يتأثر بتصميم النظام ولا يؤثر عليه. و`sql/` ملف القاعدة، ويُطبَّق فقط عند ربط نظام يعمل على Supabase.
 
@@ -25,18 +25,33 @@ const page = AccountEngine.mount(element, {
 
 نظام بلا Supabase: مرّر `adapter` من عندك بالدوال أدناه.
 
+## الثابت والخاص
+
+الصفحة قسمان، حتى تتشابه في كل نظام:
+
+- **الثابت:** التبويبات `me` `sign` `alerts` `view` `security` بهذا الترتيب دائماً، وفيها الاسم بالعربية والإنجليزية، الصورة، الهاتف، البريد، التوقيع والختم، الأصوات ووقت الهدوء ومدة الرسائل، الثيم وحجم الخط والعرض والتثبيت، كلمة السر والخروج بعد، الأجهزة، سجل النشاط والدخول، بياناتي.
+- **الخاص:** ما يمرره النظام في `info` و`orgs` و`fields` و`custom`، ويظهر بعد الثابت تحت عنوان «خاص بـ» واسم النظام (`systemName`).
+
+| النظام | ما يضيفه |
+|---|---|
+| إدارة العقارات | الدور، المنشأة، الاشتراك، ووضع الأمان لصاحب النظام |
+| الصرف | الجهة والمدير المباشر، «بياناتي كمستفيد»، «الاعتماد الورقي»، ختم تأكيد الصرف |
+
 ## دوال الربط `adapter`
 
 كل دالة اختيارية، والقسم الذي لا دالة له لا يظهر. عند الخطأ ترمي `Error` برسالة عربية تظهر للمستخدم كما هي.
 
 | الدالة | ما يظهر بها |
 |---|---|
-| `load()` | يكمل بيانات المستخدم بعد الفتح: `{ photo, idleMin, idleCap }` |
+| `load()` | يكمل بيانات المستخدم بعد الفتح: `{ photo, idleMin, idleCap, nameEn, quiet, pwAt, closeAt, signed }`. ‏`signed: false` يُظهر «التوقيع» في «ينقص حسابك» |
 | `save(changes)` | زر الحفظ وتعديل الخانات. يصلها ما تغيّر فقط، في طلب واحد |
 | `getSign()` | التوقيع: `{ signature, stamp, stamp2, mode }` |
 | `sendEmailCode(email)` و`verifyEmailCode(email, code)` | إضافة البريد وتغييره |
 | `linkGoogle()` | ربط حساب Google (`user.google: true` = مربوط) |
-| `changePassword(old, new)` | تغيير كلمة السر |
+| `changePassword(old, new)` | تغيير كلمة السر، وبعدها سؤال عن إخراج الأجهزة الأخرى |
+| `sendPhoneCode(old, phone)` و`changePhone(old, phone, code)` | تغيير الهاتف: كلمة السر ثم رمز إلى البريد. الثانية تعيد الرقم الجديد. تحتاج دالة خادم من النظام، مثل `accounts` في العقارات |
+| `getActivity()` | «سجل نشاطي»: `[{ at, kind, detail, ua, device_name, ip }]` والأنواع في `KIND` |
+| `closeAccount(on, note)` | طلب إغلاق الحساب أو إلغاؤه. يقرأ المدير الطلبات بـ `acc_close_list` |
 | `getDevices()` | «الأجهزة المسجلة»: `[{ id, device, name, ua, ip, createdAt, seenAt, current, known }]`. جلسات الجهاز الواحد تظهر سطراً واحداً |
 | `endDevices(ids)` | خروج المحدد، و`null` = كل الأجهزة الأخرى. تعيد العدد |
 | `nameDevice(device, name)` | تسمية الجهاز |
@@ -44,7 +59,7 @@ const page = AccountEngine.mount(element, {
 | `getLogins()` و`getOrgLogins()` | سجل الدخول: `[{ at, ok, ua, device, ip, name }]` |
 | `push` | إشعارات الجهاز، من `AccountEngine.webPush(...)` |
 
-شكل `changes`: ‏`{ name, photo, idleMin, signature, stamp, stamp2, signMode, fields: {}, custom: { القسم: {} } }`. الصور نص data URL، و`null` تعني الحذف.
+شكل `changes`: ‏`{ name, nameEn, photo, idleMin, quiet, signature, stamp, stamp2, signMode, fields: {}, custom: { القسم: {} } }`. الصور نص data URL، و`null` تعني الحذف.
 
 استبدال دالة واحدة من الربط الجاهز: `{ ...AccountEngine.supabase(client, o), changePassword: myFn }`.
 
@@ -52,7 +67,10 @@ const page = AccountEngine.mount(element, {
 
 | الخيار | المعنى |
 |---|---|
-| `tabs` | التبويبات وترتيبها: `['me','sign','alerts','view','security']` ومعها معرّفات أقسامك. ما لا يُذكر يُخفى |
+| `systemName` | اسم النظام في عنوان القسم الخاص |
+| `tabs` | التبويبات الظاهرة ومعها معرّفات أقسامك. ما لا يُذكر يُخفى، والثابت ترتيبه واحد دائماً ثم الخاص بترتيبك |
+| `nameEn: true` و`quiet: true` | خانة الاسم بالإنجليزية، وحفظ وقت الهدوء في القاعدة ليسري على كل الأجهزة (تحتاجان `sql/002`) |
+| `phonePh` و`onPhone(phone)` | مثال رقم الهاتف، وما يُستدعى بعد تغييره |
 | `titles` | تغيير اسم تبويب: `{ sign: 'التوقيع' }` |
 | `tab` | التبويب الذي تُفتح عليه الصفحة |
 | `fields` | خانات إضافية في «بياناتي»، وقيمها في `user.fields` |
@@ -109,10 +127,13 @@ w.stop();                                   // عند الخروج العادي
 const s = AccountEngine.sessionWatch({ client, deviceId, onEnded: toLogin, onReject: () => page.changePassword() });
 s.stop();                                   // عند الخروج العادي
 AccountEngine.use('my-system');               // عند فتح النظام: مفتاح اختيارات هذا الجهاز
+AccountEngine.isQuiet();                    // هل الآن وقت الهدوء؟ و sound('notify') يراعيه وحده
 AccountEngine.sound('notify');              // أو 'ok' أو 'err': حسب اختيار المستخدم على هذا الجهاز
 AccountEngine.holdMsg(el, isError, hide);   // يخفي رسالة النظام بعد المدة التي اختارها المستخدم (النجاح 6 ثوانٍ والخطأ 30)، ويتوقف والمؤشر عليها
 AccountEngine.prefs('my-system').width;     // عرض الصفحات المختار، وnull = لم يختر
 ```
+
+**حجم الخط:** يضع المحرك `--ae-fz` (0 أو 2 أو 4 بكسل) على الصفحة كلها. ليكبر كلام النظام معه اكتب المقاسات هكذا: `font-size: calc(14px + var(--ae-fz, 0px))`.
 
 إشعارات الجهاز تحتاج في عامل الخدمة `sw.js`:
 

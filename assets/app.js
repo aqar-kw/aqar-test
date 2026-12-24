@@ -1721,7 +1721,7 @@ const emailOk = e => /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i.test(String(e 
 const realEmail = e => e && !/@phone\.aqar\.app$/i.test(e) ? e : '';
 // وضع الأمان كما يرسله الخادم
 let SEC = { mode: 'dev', idle: 0, strong: false };
-const setSec = s => { if (s && s.mode) { SEC = { mode: s.mode, idle: +s.idle || 0, strong: !!s.strong }; try { localStorage.setItem(LS0 + '-sec', JSON.stringify(SEC)); } catch (e) {} } };
+const setSec = s => { if (s && s.mode) { SEC = { mode: s.mode, idle: +s.idle || 0, strong: !!s.strong, phone: !!s.phone }; try { localStorage.setItem(LS0 + '-sec', JSON.stringify(SEC)); } catch (e) {} } };
 // 0.14.8: آخر إعدادات أمان محفوظة، حتى لا ينتظر الفتح رد خدمة الحسابات (ثانية إلى 6 ثوانٍ)
 function cachedSec() { try { const s = JSON.parse(localStorage.getItem(LS0 + '-sec') || 'null'); if (s && s.mode) { setSec(s); return true; } } catch (e) {} return false; }
 const COMMON_PW = ['12345678', '123456789', '1234567890', '87654321', '11111111', '00000000', '12341234', '11223344', 'password', 'password1', 'password123', 'qwerty123', 'qwertyuiop', 'abc12345', 'abcd1234', 'aa123456', 'a1234567', 'kuwait123', 'kuwait1234', 'q1w2e3r4', '1q2w3e4r', 'admin123', 'pass1234', 'asdf1234', 'zxcv1234'];
@@ -1796,16 +1796,26 @@ const lastAct = () => { try { return +localStorage.getItem(ACTK()) || 0; } catch
    تبويباتها في الشريط الداكن وأزرارها في الشريط السفلي كبقية الصفحات. وقاعدتها ملف 025. */
 const AE = window.AccountEngine;
 // me ما في القاعدة (الصورة ومدة الخمول)، وok هل طُبِّق ملف القاعدة 025، وph صور مستخدمي المنشأة لمديرها
-const ACC0 = () => ({ id: '', me: {}, ok: null, ph: {}, h: null, host: null, key: '', theme: '', idle: null, ses: null, dev: false });
+const ACC0 = () => ({ id: '', me: {}, ok: null, ph: {}, close: [], h: null, host: null, key: '', theme: '', idle: null, ses: null, dev: false });
 let ACC = ACC0(), aTab = 'me';
 const ACCK = () => LS0 + '-acc';
 function accCache(id) { try { const c = JSON.parse(localStorage.getItem(ACCK()) || 'null'); if (c && c.id === id) return c.me || {}; } catch (e) {} return {}; }
 function accKeep(me1) { ACC.me = me1; try { localStorage.setItem(ACCK(), JSON.stringify({ id: ACC.id, me: me1 })); } catch (e) {} }
+// صف acc_me كما تعرفه الصفحة. ما ليس في القاعدة القديمة يبقى غير معرّف فلا يظهر
+const accRow = r => ({ photo: r.photo, idleMin: r.idle_min, cap: r.idle_cap, nameEn: r.name_en, quiet: r.quiet, pwAt: r.pw_at, closeAt: r.close_at, signed: r.signed });
+// طلبات إغلاق الحساب التي تصل إلى المدير أو صاحب النظام
+async function accCloses() {
+  const id = ACC.id, r = await SB.rpc('acc_close_list'); if (r.error || ACC.id !== id) return; const l = r.data || [], was = ACC.close.map(x => x.user_id + x.at).join();
+  if (l.length) { const { data } = await SB.from('profiles').select('id,full_name,phone').in('id', l.map(x => x.user_id)); const m = Object.fromEntries((data || []).map(x => [x.id, x])); l.forEach(x => { x.name = (m[x.user_id] || {}).full_name || 'مستخدم'; x.phone = (m[x.user_id] || {}).phone || ''; }); }
+  if (ACC.id !== id || l.map(x => x.user_id + x.at).join() === was) return; ACC.close = l;
+  if (me()) { renderTools(); if (view !== 'security' && !formOpen()) render(); }
+}
+const closeOf = id => ACC.close.find(x => x.user_id === id);
 async function accLoad() {
   const id = ACC.id, { data, error } = await SB.rpc('acc_me'); if (ACC.id !== id) return;
   if (error) { ACC.ok = !/PGRST202|42883/.test(error.code || ''); return; }
   ACC.dev = 'pw_at' in (data || {}); // ملف القاعدة 027
-  const old = ACC.me.photo; ACC.ok = true; accKeep({ photo: data.photo, idleMin: data.idle_min, cap: data.idle_cap });
+  const old = ACC.me.photo; ACC.ok = true; accKeep(accRow(data)); if (ACC.dev) { AE.setPref('quiet', data.quiet || null); accCloses(); }
   if (old !== data.photo) renderBars1();
 }
 // صورة أو حروف الاسم
@@ -1852,25 +1862,27 @@ function accAdapter() {
     getLogins: async () => { const r = await SB.rpc('get_my_logins', { p_limit: 200 }); if (r.error) throw r.error; return r.data || []; },
     sendEmailCode: base.sendEmailCode, signOutOthers: base.signOutOthers,
     verifyEmailCode: async (em, code) => {
-      await base.verifyEmailCode(em, code); const r = await SB.rpc('sync_my_email'); if (r.error || !r.data) return;
+      await base.verifyEmailCode(em, code); if (ACC.dev) SB.rpc('acc_activity_tag').then(() => {}, () => {}); const r = await SB.rpc('sync_my_email'); if (r.error || !r.data) return;
       AU.prof = { ...AU.prof, email: r.data };
       if (r.data.toLowerCase() !== em) throw new Error('قُبل الرمز. بقي تأكيد بريدك القديم: افحص رسالة وصلت إليه، أو راجع الدعم الفني');
     },
     signOutAll: async () => { await syDrain(); endT = true; try { await base.signOutAll(); } catch (e) { endT = false; throw e; } },
     changePassword: async (old, password) => { try { await acctFn('change_password', { old, password, device: devId() }); } catch (e) { throw /محاولات/.test(e.message) ? new Error(lockMsg(e.message)) : e; } if (ACC.dev) SB.rpc('acc_activity_tag').then(() => {}, () => {}); }
   };
-  if (ACC.dev) for (const k of ['getDevices', 'endDevices', 'nameDevice']) a[k] = base[k];
+  if (ACC.dev) for (const k of ['getDevices', 'endDevices', 'nameDevice', 'getActivity', 'closeAccount']) a[k] = base[k];
+  if (SEC.phone) { const go = async (act, x) => { const phone = normPhone(x.phone); if (!phone) throw new Error('اكتب رقم الجوال صحيحاً مع مفتاح الدولة'); try { return await acctFn(act, { ...x, phone, device: devId() }); } catch (e) { throw /محاولات/.test(e.message) ? new Error(lockMsg(e.message)) : e; } };
+    a.sendPhoneCode = (old, phone) => go('phone_code', { old, phone }); a.changePhone = async (old, phone, code) => '+' + (await go('change_phone', { old, phone, code })).phone; }
   if (mgr) a.getOrgLogins = async () => { const r = await SB.rpc('get_login_log', { p_org: AU.org.id, p_limit: 200 }); if (r.error) throw r.error; return (r.data || []).map(x => ({ ...x, name: x.full_name })); };
   if (ACC.ok || isSA()) a.save = async ch => {
     const { custom, ...p } = ch;
     if (Object.keys(p).length) {
       if (!ACC.ok) throw new Error('حفظ بيانات الحساب يحتاج تحديث قاعدة البيانات (ملف 025)');
-      const r = await base.save(p); accKeep({ photo: r.photo, idleMin: r.idle_min, cap: r.idle_cap });
+      const r = await base.save(p); accKeep(accRow(r));
       if (p.name) { AU.prof = { ...AU.prof, full_name: p.name }; const u = U.list.find(x => x.id === U.cur); if (u) u.name = p.name; }
     }
     if (custom && custom.mode) { await acctFn('set_mode', { mode: custom.mode.mode }); setSec(await acctFn('status')); }
   };
-  if (ACC.ok) { a.load = async () => { await accLoad(); return { photo: ACC.me.photo, idleMin: ACC.me.idleMin, idleCap: ACC.me.cap }; }; a.getSign = base.getSign; }
+  if (ACC.ok) { a.load = async () => { await accLoad(); const { cap, ...x } = ACC.me; if (!ACC.dev) delete x.quiet; return { ...x, idleCap: cap }; }; a.getSign = base.getSign; }
   return a;
 }
 async function accMount() {
@@ -1882,12 +1894,13 @@ async function accMount() {
   ACC.host = host; ACC.key = accKey(); ACC.theme = curTheme();
   ACC.h = AE.mount(host, {
     adapter: accAdapter(), storageKey: LS0, deviceId: devId(), noTabs: true, noFoot: true, tab: aTab, theme: isDark() ? 'dark' : 'light',
-    user: { name: u.name, phone: p.phone ? '+' + p.phone : '', email: realEmail(p.email) || '', photo: ACC.me.photo, idleMin: ACC.me.idleMin },
+    user: { name: u.name, phone: p.phone ? '+' + p.phone : '', email: realEmail(p.email) || '', ...ACC.me },
+    systemName: 'نظام إدارة العقارات', nameEn: ACC.dev, quiet: ACC.dev, phonePh: 'مثال: 96500000000', onPhone: ph => { const d = ph.replace(/\D/g, ''); AU.prof = { ...AU.prof, phone: d }; const x = U.list.find(u => u.id === U.cur); if (x) x.phone = d; if (ACC.dev) SB.rpc('acc_activity_tag').then(() => {}, () => {}); },
     info: [['الدور', (isSA() ? 'صاحب النظام' : ROLES[u.role]) || ''], ...(CLOUD && AU.org ? [...(multi ? [] : [['المنشأة', AU.org.name]]), ['الاشتراك', orgTxt.textContent.replace(/(\d+)-(\d+)-(\d+)/, '$1/$2/$3')]] : [])],
     orgs: multi ? AU.orgs.map(o => ({ id: o.id, name: o.name, current: !!AU.org && o.id === AU.org.id })) : null,
     onSwitchOrg: id => { closePanels(); U = { list: [], cur: '' }; AU.step = 'orgs'; route(); pickOrg(id); },
     emailHelp: 'تدخل به بدل رقم الجوال، وتستعيد كلمة السر برمز يصلك عليه.' + (CFG.auth && CFG.auth.google ? ' وإن كان بريد Gmail تدخل به بزر Google.' : ''),
-    titles: { sign: 'التوقيع' }, sign: isSA() ? null : {}, orgLogTitle: 'سجل دخول مستخدمي المنشأة',
+    sign: isSA() ? null : { stamp: true, stampLabel: 'الختم الشخصي' }, orgLogTitle: 'سجل دخول مستخدمي المنشأة',
     idle: ACC.ok ? { min: 5, cap: ACC.me.cap || SEC.idle || 120, def: SEC.idle } : null, password: { min: 8, strong: SEC.strong },
     themes: { list: THEMES, value: curTheme(), set: setTheme }, widths: { presets: [1000, 1200, 1500, 1800], def: 1500, set: pageWidth }, install: standalone() ? null : installApp,
     custom: isSA() ? [{ id: 'mode', into: 'security', title: 'وضع الأمان للنظام كله', values: { mode: SEC.mode },
@@ -1994,6 +2007,7 @@ function vAdmin() {
     <div class="kpis"><div class="kpi">${st('ink', 'العملاء')}<b>${ready ? cs.length : '…'}</b></div><div class="kpi">${st('info', 'في التجربة')}<b>${cnt('trial')}</b></div><div class="kpi">${st('ok', 'مشتركون')}<b>${cnt('active')}</b></div><div class="kpi">${st('late', 'موقوف أو قراءة فقط')}<b>${cnt('readonly') + cnt('suspended') + cnt('grace')}</b></div></div>
     <section class="card pad"><div class="bar"><h2 style="margin:0">تجارب تنتهي خلال 14 يوماً</h2><a class="btn alt" href="#clients">كل العملاء</a></div>
     ${soon.length ? `<div class="ulist" style="margin-top:10px">${soon.map(c => `<button class="urow mrow" data-act="editClient" data-id="${esc(c.id)}"><span class="tb-av ink">${esc(initial(c.name))}</span><span class="mi"><b>${esc(c.name)}</b><small>التجربة حتى ${esc(dmy(String(c.trial_ends_at).slice(0, 10)))}${c.mgr ? ' · ' + esc(c.mgr.full_name || '') + ' · <bdi dir="ltr">' + esc(showPhone(c.mgr.phone)) + '</bdi>' : ''}</small></span></button>`).join('')}</div>` : `<p style="margin:10px 0 0">لا توجد تجارب قريبة الانتهاء.</p>`}</section>
+    ${ACC.close.length ? `<section class="card pad"><h2>طلبات إغلاق حساب</h2><div class="ulist">${ACC.close.map(c => `<div class="urow mrow"><span class="tb-av ink">${esc(initial(c.name))}</span><span class="mi"><b>${esc(c.name)}</b><small><bdi dir="ltr">${esc(showPhone(c.phone))}</bdi> · ${esc(dmy(String(c.at).slice(0, 10)))}${c.note ? ' · ' + esc(c.note) : ''}</small></span></div>`).join('')}</div></section>` : ''}
     ${secModeSection()}
     <section class="card pad"><h2>ساعات العمل على النظام</h2><p style="margin:0 0 8px">تظهر لك وحدك بجانب رقم الإصدار. ${esc(workTip())}</p>
     <div class="acts"><label class="field" style="flex-direction:row;align-items:center;gap:8px">تعديل يدوي (ساعات)<input id="workBase" type="text" inputmode="numeric" value="${workAdj() || ''}" style="width:100px"></label><button class="btn" data-act="saveWork">حفظ</button></div></section>
@@ -2039,7 +2053,7 @@ function cloudUsersSection() {
     <div class="ulist">${U.list.map(u => `<button class="urow mrow" data-act="editMember" data-id="${esc(u.id)}">${avatar(u.id, u.name, ' ink')}
       <span class="mi"><b>${esc(u.name)}${u.id === U.cur ? ' <small class="you">(أنت)</small>' : ''}</b><small>${esc(CROLES[u.role] || u.role)} · ${esc(CROLE_TIP[u.role] || '')}</small>
       ${u.role === 'guard' ? `<small>العقارات: ${esc((u.propIds || []).map(id => prop(id)?.name).filter(Boolean).join('، ') || '-')}</small>` : ''}<small><bdi dir="ltr">${esc(showPhone(u.phone))}</bdi></small></span>
-      <span class="ms">${u.active ? st('ok', 'فعّال') : st('late', 'موقوف')}</span></button>`).join('')}</div></section>`;
+      <span class="ms">${closeOf(u.id) ? st('vac', 'يطلب إغلاق حسابه') : ''}${u.active ? st('ok', 'فعّال') : st('late', 'موقوف')}</span></button>`).join('')}</div></section>`;
 }
 const memberProps = () => L('props').filter(p => isUuid(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 const roleOpts = () => Object.entries(CROLES).map(([v, t]) => ({ v, t: t + ' (' + CROLE_TIP[v] + ')' }));
@@ -2062,7 +2076,8 @@ function addMember() {
 }
 function editMember(id) {
   const o = U.list.find(x => x.id === id); if (!o) return; const self = id === U.cur;
-  openForm({ title: 'المستخدم: ' + o.name, values: { role: o.role, propIds: o.propIds, active: o.active ? '1' : '0' }, fields: [
+  openForm({ title: 'المستخدم: ' + o.name, values: { role: o.role, propIds: o.propIds, active: o.active ? '1' : '0', phone: o.phone ? '+' + o.phone : '' }, fields: [
+    ...(self || !SEC.phone ? [] : [{ k: 'phone', label: 'رقم الجوال (اسم الدخول)', type: 'tel', req: 1 }]),
     { k: 'role', label: 'الدور', type: 'select', opts: roleOpts(), req: 1, full: 1 },
     { k: 'active', label: 'الحالة', type: 'select', opts: [{ v: '1', t: 'فعّال' }, { v: '0', t: 'موقوف (لا يستطيع الدخول للمنشأة)' }], full: 1 },
     { k: 'password', label: 'كلمة سر جديدة (اتركها فارغة إن لم تغيّرها)', type: 'text', full: 1 },
@@ -2073,8 +2088,10 @@ function editMember(id) {
       if (self && (v.role !== 'manager' || v.active !== '1')) return 'لا يمكنك تغيير دورك أو إيقاف نفسك';
       if (v.role === 'guard' && !v.propIds.length) return 'اختر عقاراً واحداً على الأقل للحارس أو المندوب';
       if (v.password && v.password.length < 8) return 'كلمة السر 8 أحرف على الأقل';
+      const ph = 'phone' in v ? normPhone(v.phone) : ''; if (ph === null) return 'اكتب رقم الجوال صحيحاً مع مفتاح الدولة';
       formWait(true);
       (async () => {
+        if (ph && ph !== o.phone) await acctFn('set_phone', { org_id: AU.org.id, user_id: id, phone: ph });
         const { error } = await SB.from('memberships').update({ role: v.role, active: v.active === '1', prop_ids: v.role === 'guard' ? v.propIds : [] }).eq('id', o.mid);
         if (error) throw new Error('تعذّر الحفظ: ليست لديك صلاحية أو الحساب للقراءة فقط');
         if (v.password) await acctFn('set_password', { org_id: AU.org.id, user_id: id, password: v.password });
@@ -2146,12 +2163,13 @@ function notifs() {
   if (!isGuard()) {
     L('leases').filter(l => inMine(l) && !isBk(l) && l.end && l.end >= t && l.end <= addD(t, 60)).sort((a, b) => a.end.localeCompare(b.end)).forEach(l => out.push({ g: 'end', l }));
     L('maint').filter(m => m.status !== 'done' && ids.has(m.propId)).forEach(m => out.push({ g: 'mnt', m }));
+    ACC.close.forEach(c => out.push({ g: 'close', c }));
     L('units').filter(u => inDsp(u) && ids.has(u.propId) && u.dispute.hearing && u.dispute.hearing >= t && u.dispute.hearing <= addD(t, 3)).sort((a, b) => a.dispute.hearing.localeCompare(b.dispute.hearing)).forEach(u => out.push({ g: 'dsp', u }));
   }
   return out;
 }
 // المقروء (0.37.0، كنظام الصرف): يُحفظ على هذا الجهاز لكل مستخدم ومنشأة. مفتاح الإشعار فيه تاريخه، والمتأخر يُحفظ بمبلغه، فيعود غير مقروء إذا تغيّر الموعد أو زاد المبلغ
-const ntfKey = n => n.g === 'mnt' ? 'mnt:' + n.m.id : n.g === 'dsp' ? 'dsp:' + n.u.id + ':' + n.u.dispute.hearing : n.g === 'end' ? 'end:' + n.l.id + ':' + n.l.end : n.g === 'bkin' ? 'bkin:' + n.l.id + ':' + n.l.start : 'late:' + n.l.id;
+const ntfKey = n => n.g === 'close' ? 'close:' + n.c.user_id + ':' + n.c.at : n.g === 'mnt' ? 'mnt:' + n.m.id : n.g === 'dsp' ? 'dsp:' + n.u.id + ':' + n.u.dispute.hearing : n.g === 'end' ? 'end:' + n.l.id + ':' + n.l.end : n.g === 'bkin' ? 'bkin:' + n.l.id + ':' + n.l.start : 'late:' + n.l.id;
 const ntfLs = k => LS0 + '-ntf-' + k + '-' + (CLOUD ? (AU.user?.id || '') + '-' + (AU.org?.id || '') : U.cur || '');
 const ntfRead = () => { try { return JSON.parse(localStorage.getItem(ntfLs('read')) || '{}') || {}; } catch (e) { return {}; } };
 const ntfNew = (n, rd) => { const v = rd[ntfKey(n)]; return v == null || n.g === 'late' && n.a > v + EPS; };
@@ -2173,6 +2191,7 @@ function bellHtml() {
   const who = l => whoHtml(ten(l.tenantId)?.name, unit(l.unitId));
   return `<div class="ntf-h"><h3>الإشعارات</h3>${lv ? `<button type="button" class="ntf-i" data-act="ntfSnd" title="صوت الإشعارات: ${lv[1]}. اضغط لتغييره">${svg(lv[0] ? TI.snd : TI.mute, 20)}<span>${lv[1]}</span></button>` : ''}<button type="button" class="ntf-i x" data-act="ntfX" title="إغلاق" aria-label="إغلاق">×</button></div>
   ${ns.length ? '' : `<p class="ntf-e">${all.length ? 'لا توجد إشعارات غير مقروءة' : 'لا توجد إشعارات'}</p>`}
+  ${grp('close', 'طلبات إغلاق حساب', n => row(n, 'editMember', n.c.user_id, `<span>${esc(n.c.name)}${n.c.note ? `<br><small>${esc(n.c.note)}</small>` : ''}</span>${st('late', 'يطلب الإغلاق')}`))}
   ${grp('bkin', 'دخول ضيوف اليوم وغداً', n => row(n, 'bk', n.l.id, who(n.l) + st(...bkState(n.l).slice(0, 1), n.l.start === today() ? 'اليوم' : 'غداً')))}
   ${grp('late', 'متأخرات إيجار', n => row(n, 'qcOpen', n.l.id, who(n.l) + st('late', kd(n.a))))}
   ${grp('end', 'عقود تنتهي خلال 60 يوماً', n => row(n, 'unit', n.l.unitId, who(n.l) + st('vac', dmy(n.l.end))))}
@@ -2188,7 +2207,7 @@ function panelHtml(k) {
   return bellHtml();
 }
 let panelK = '';
-function openPanel(k) { ntfAll = new Set(); if (panelK === k) { closePanels(); return; } closePanels(); panelK = k; $('#tbPanel').innerHTML = panelHtml(k); $('#tbPanel').classList.toggle('p-acc', k === 'acc'); $('#tbPanel').classList.toggle('p-bell', k === 'bell'); $('#tbPanel').hidden = false; placeAcc(); renderTools(); }
+function openPanel(k) { ntfAll = new Set(); if (panelK === k) { closePanels(); return; } closePanels(); panelK = k; if (k === 'bell' && ACC.dev) accCloses(); $('#tbPanel').innerHTML = panelHtml(k); $('#tbPanel').classList.toggle('p-acc', k === 'acc'); $('#tbPanel').classList.toggle('p-bell', k === 'bell'); $('#tbPanel').hidden = false; placeAcc(); renderTools(); }
 // قائمة الحساب ملاصقة لبطاقة الحساب: بجانبها على الكمبيوتر، وفوقها على الجوال
 function placeAcc() { const pn = $('#tbPanel'), c = document.querySelector('.nav-user'); pn.style.bottom = '';
   if (panelK !== 'acc' || !c) return; const r = c.getBoundingClientRect(), wide = !matchMedia('(max-width:900px)').matches;
