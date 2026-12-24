@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.51.1 · **Last updated:** 2026-12-24
+> **Covers version:** 0.51.2 · **Last updated:** 2026-12-24
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -129,6 +129,7 @@ A web system for managing rental property. It runs in the browser and can be ins
 ### Platform and security
 
 - Full isolation between customers' data, and an audit log of every addition, change and deletion.
+- Passwords are stored keyed by a server-only secret (`app_config.pw_key`, file 032), so guessing against the public auth endpoint fails and every login goes through the lockout. Never change or delete that key: nobody could log in without it.
 - Temporary lockout after failed logins, new-device alerts ("not me" ends that device), and a device list with sign-out of selected devices, refused by the database at once.
 - Work continues offline, and changes are sent automatically once the connection returns.
 - Interactive first-run setup for a new client, and a short setup guide (`دليل-التشغيل.md`).
