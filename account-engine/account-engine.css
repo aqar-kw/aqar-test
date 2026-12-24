@@ -1,5 +1,5 @@
 /*
- * account-engine.css: محرك «حسابي» المعياري (الإصدار 1.7.1)
+ * account-engine.css: محرك «حسابي» المعياري (الإصدار 1.7.2)
  * يعمل مع account-engine.js وحده، وداخل Shadow DOM: لا يؤثر على تصميم النظام ولا يتأثر به.
  * الألوان متغيرات --ae-* يضعها النظام على العنصر، والخط في خيار font.
  */
@@ -42,7 +42,7 @@ h3{font-size:calc(15px + var(--ae-fz,0px));line-height:1.5}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
 .f{grid-column:span 2;min-width:0;display:block}
 .f.half{grid-column:span 1}
-.lab{display:flex;align-items:center;gap:4px;font-weight:700;margin-bottom:3px;min-height:24px}
+.lab{display:flex;align-items:center;gap:4px;font-weight:700;margin-bottom:3px;min-height:28px}
 .fact{min-width:0}
 .fact b{display:block;overflow-wrap:anywhere}
 .in{width:100%;height:40px;padding:0 10px;border:1px solid var(--line2);border-radius:6px;background:var(--card);font-size:calc(16px + var(--ae-fz,0px));text-align:right}
@@ -84,6 +84,15 @@ select.in{padding:0 6px}
 .foot .btn{border-color:rgba(255,255,255,.65)}
 .foot .btn.main{background:var(--accent);border-color:var(--accent);color:#1B2733}
 .foot .say{color:#fff;font-weight:600;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+
+/* صف أزرار أو خانات بعرض واحد (150، ويكبر مع حجم الخط). على الجوال: اثنان في الصف، والأول بعرض الصف إن كان العدد فردياً */
+.acts,.pair,.tools{--bw:calc(150px + var(--ae-fz,0px)*8)}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.grid.pair{grid-template-columns:repeat(2,minmax(0,var(--bw)));gap:0 8px}
+.pair .f{display:grid;grid-row:span 3;grid-template-rows:subgrid}
+.pair .lab{align-self:end;line-height:1.3}
+.acts .btn,.pair .btn,.pair .in{width:var(--bw);min-width:0;max-width:100%}
+.panel[data-tab=security] .f>select.in{max-width:calc(220px + var(--ae-fz,0px)*8)}
 
 /* ===== الحالة: نقطة ثم نص عريض باللون نفسه ===== */
 .st{display:inline-flex;align-items:center;gap:6px;font-weight:700;white-space:nowrap}
@@ -177,8 +186,14 @@ tbody tr:nth-child(even){background:var(--paper2)}
   .in{font-size:calc(14px + var(--ae-fz,0px))}
   .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
   .ths{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .tools .in{flex:0 0 var(--bw)}
 }
 @media (max-width:699px){
+  .acts{display:grid;grid-template-columns:repeat(2,minmax(0,var(--bw)))}
+  .acts .btn,.pair .btn,.pair .in{width:100%;padding-inline:4px}
+  .pair .in{padding-inline:10px}
+  .tools:not(:has(input)) .in{flex:1 1 0;max-width:var(--bw)}
+  .acts .btn:first-child:nth-last-child(odd):not(:only-child){grid-column:1/-1}
   .log thead{display:none}
   .log,.log tbody,.log tr,.log td{display:block}
   .log tr{display:grid;grid-template-columns:1fr auto;gap:0 10px;padding:6px 4px;border-bottom:1px solid var(--line)}
@@ -187,6 +202,5 @@ tbody tr:nth-child(even){background:var(--paper2)}
   .log.org td:nth-child(4){grid-column:span 2}
   .log td{border:0;padding:1px 0}
   .pager{gap:6px}
-  .pager .in{width:60px}
 }
 @media (prefers-reduced-motion:reduce){.dlg{animation:none}}

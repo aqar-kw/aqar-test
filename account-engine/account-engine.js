@@ -1,5 +1,5 @@
 /*
- * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.7.1)
+ * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.7.2)
  * صفحة حساب واحدة لأي نظام. لا يعرف قاعدة البيانات: النظام يمرر بيانات المستخدم ودوال الحفظ (adapter)،
  * والقسم الذي لا دالة له لا يظهر. لا يحتاج إلا account-engine.css بجانبه. الشرح في README.md.
  *
@@ -19,7 +19,7 @@
   W.AccountEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.7.1';
+const VERSION = '1.7.2';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 const cssUrl = SELF ? SELF.replace(/account-engine\.js/, 'account-engine.css') : 'account-engine.css';
@@ -623,12 +623,12 @@ function mount(host, o) {
     },
     security() {
       const cap = idleCap, idle = o.idle && A.save, min = (o.idle || {}).min || 5, def = Math.min((o.idle || {}).def ?? 30, cap);
-      return `${A.changePassword || idle ? `<section class="card"><div class="grid">${A.changePassword ? '<div class="f half"><div class="lab">كلمة السر</div><button type="button" class="btn alt w" data-a="pass">تغيير كلمة السر</button>' + (user.pwAt ? `<div class="note" style="margin-top:3px">آخر تغيير: <span class="ltr">${when(user.pwAt).slice(0, 10)}</span></div>` : '') + '</div>' : ''}
+      return `${A.changePassword || idle ? `<section class="card"><div class="grid pair">${A.changePassword ? '<div class="f half"><div class="lab">كلمة السر</div><button type="button" class="btn alt" data-a="pass">تغيير كلمة السر</button>' + (user.pwAt ? `<div class="note" style="margin-top:3px">آخر تغيير: <span class="ltr">${when(user.pwAt).slice(0, 10)}</span></div>` : '') + '</div>' : ''}
         ${idle ? field({ k: 'idleMin', label: 'الخروج بعد (دقيقة)', half: 1, type: 'number', max: 4, ph: def ? String(def) : 'بلا خروج', help: `يخرج حسابك بعد هذه المدة بلا نشاط. من ${min} إلى ${cap}، وإن تركتها فارغة ${def ? `فهي ${def}` : 'فلا خروج تلقائي'}.` }, '') : ''}</div></section>` : ''}
-      ${A.getDevices ? `<section class="card" data-devs>${devHtml()}</section>` : A.signOutOthers || A.signOutAll ? `<section class="card">${head('الأجهزة', 'إن فقدت جهازاً أو شككت أن أحداً يعرف كلمة سرك: غيّرها، ثم اخرج من الأجهزة الأخرى. قد يحتاج الخروج حتى ساعة ليكتمل على جهاز مفتوح.')}<div class="row" style="flex-wrap:wrap">${A.signOutOthers ? '<button type="button" class="btn alt m" data-a="others">خروج الأجهزة الأخرى</button>' : ''}${A.signOutAll ? '<button type="button" class="btn del" data-a="allOut">خروج من الكل</button>' : ''}</div></section>` : ''}
+      ${A.getDevices ? `<section class="card" data-devs>${devHtml()}</section>` : A.signOutOthers || A.signOutAll ? `<section class="card">${head('الأجهزة', 'إن فقدت جهازاً أو شككت أن أحداً يعرف كلمة سرك: غيّرها، ثم اخرج من الأجهزة الأخرى. قد يحتاج الخروج حتى ساعة ليكتمل على جهاز مفتوح.')}<div class="acts">${A.signOutOthers ? '<button type="button" class="btn alt" data-a="others">خروج الأجهزة الأخرى</button>' : ''}${A.signOutAll ? '<button type="button" class="btn del" data-a="allOut">خروج من الكل</button>' : ''}</div></section>` : ''}
       ${['act', 'mine', 'org'].filter(k => logs[k].get).map(k => `<section class="card" data-log="${k}">${logHtml(k)}</section>`).join('')}
       <section class="card">${head('بياناتي', 'ملف Excel فيه بياناتك وأجهزتك وسجل دخولك ونشاطك.' + (A.closeAccount ? ' وطلب الإغلاق يصل إلى المدير ولا يحذف شيئاً، وتستطيع إلغاءه.' : ''))}${user.closeAt ? `<p style="margin-bottom:8px">${st('warn', 'طلبت إغلاق الحساب')} <span class="ltr">${when(user.closeAt)}</span></p>` : ''}
-        <div class="row" style="flex-wrap:wrap"><button type="button" class="btn alt" data-a="mine">تنزيل بياناتي</button>${A.closeAccount ? user.closeAt ? '<button type="button" class="btn alt" data-a="closeOff">إلغاء طلب الإغلاق</button>' : '<button type="button" class="btn del" data-a="closeOn">طلب إغلاق الحساب</button>' : ''}</div></section>`;
+        <div class="acts"><button type="button" class="btn alt" data-a="mine">تنزيل بياناتي</button>${A.closeAccount ? user.closeAt ? '<button type="button" class="btn alt" data-a="closeOff">إلغاء طلب الإغلاق</button>' : '<button type="button" class="btn del" data-a="closeOn">طلب إغلاق الحساب</button>' : ''}</div></section>`;
     }
   };
 
@@ -657,7 +657,7 @@ function mount(host, o) {
     return `${h}<div class="devs">${rows.map(d => `<div class="dev"><label><input type="checkbox" data-dev="${esc(d.key)}"${d.current ? ' disabled' : ''}${devs.pick.has(d.key) ? ' checked' : ''} aria-label="${esc(devTitle(d))}"><span><b>${esc(devTitle(d))}</b> ${d.current ? st('ok', 'هذا الجهاز') : d.known ? '' : st('warn', 'جديد')}
       <small>${d.name ? `<i>${esc(deviceName(d.ua))}</i>` : ''}<i>نشاط: ${d.current ? 'الآن' : /^\d/.test(ago(d.seenAt)) ? `<span class="ltr">${ago(d.seenAt)}</span>` : ago(d.seenAt)}</i><i>دخول: <span class="ltr">${when(d.createdAt)}</span></i>${d.ip ? `<i>الشبكة: <span class="ltr">${esc(d.ip)}</span></i>` : ''}</small></span></label>${A.nameDevice && d.device ? `<button type="button" class="btn alt sq" data-a="devName" data-id="${esc(d.key)}" title="تسمية الجهاز" aria-label="تسمية ${esc(devTitle(d))}">${ico('pen')}</button>` : ''}</div>`).join('')}</div>
       ${n > rows.length ? `<button type="button" class="btn alt" data-a="devAll" style="margin-top:8px">عرض الكل (${n})</button>` : ''}
-      <div class="row" style="flex-wrap:wrap;margin-top:8px"><button type="button" class="btn m" data-a="devOut"${devs.pick.size ? '' : ' disabled'}>خروج المحدد${devs.pick.size ? ` (${devs.pick.size})` : ''}</button><button type="button" class="btn alt m" data-a="others"${others ? '' : ' disabled'}>كل الأجهزة الأخرى</button>${A.signOutAll ? '<button type="button" class="btn del" data-a="allOut">خروج من الكل</button>' : ''}</div>`;
+      <div class="acts" style="margin-top:8px"><button type="button" class="btn" data-a="devOut"${devs.pick.size ? '' : ' disabled'}>خروج المحدد${devs.pick.size ? ` (${devs.pick.size})` : ''}</button><button type="button" class="btn alt" data-a="others"${others ? '' : ' disabled'}>كل الأجهزة الأخرى</button>${A.signOutAll ? '<button type="button" class="btn del" data-a="allOut">خروج من الكل</button>' : ''}</div>`;
   }
   const drawDevs = () => { const e = ae.querySelector('[data-devs]'), h = e && devHtml(); if (e && e._h !== h) { e._h = h; const f = root.activeElement, k = f && f.dataset && f.dataset.dev; e.innerHTML = h; if (k) { const n = e.querySelector(`[data-dev="${CSS.escape(k)}"]`); if (n) n.focus({ preventScroll: true }); } } };
   // القائمة المفتوحة تتحدث وحدها كل 10 ثوانٍ، فيظهر الجهاز الجديد ويختفي المُخرَج بلا إعادة تحميل
@@ -728,6 +728,7 @@ function mount(host, o) {
   }
   function panel() {
     const p = ae.querySelector('.panel'), f = root.activeElement, k = f && f.dataset && f.dataset.k, pos = k && f.selectionStart;
+    p.dataset.tab = tab;
     p.innerHTML = waiting && tab === 'me' && !user.name ? '<p role="status">جارٍ التحميل…</p>' : cards(tab);
     // محتوى القسم الخاص يبقى في صفحة النظام نفسها، فيأخذ شكل النظام
     for (const c of custom) if (c.render && (c.id === tab || c.into === tab) && !c._el) { c._el = D.createElement('div'); c._el.slot = 'c-' + c.id; host.appendChild(c._el); c.render(c._el, { user, toast, ask, get: x => val(`c:${c.id}:${x}`), set: (x, v) => set(`c:${c.id}:${x}`, v), save: doSave }); }
