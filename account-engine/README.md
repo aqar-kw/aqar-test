@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-# محرك «حسابي» المعياري (الإصدار 1.5.0)
+# محرك «حسابي» المعياري (الإصدار 1.6.0)
 
 صفحة حساب واحدة لأي نظام، بملفين: `account-engine.css` و`account-engine.js` في مجلد واحد. بلا مكتبات، ولا يتأثر بتصميم النظام ولا يؤثر عليه. و`sql/` ملف القاعدة، ويُطبَّق فقط عند ربط نظام يعمل على Supabase.
 
@@ -76,7 +76,7 @@ const page = AccountEngine.mount(element, {
 | `fields` | خانات إضافية في «بياناتي»، وقيمها في `user.fields` |
 | `custom` | أقسام خاصة بالنظام (أدناه) |
 | `photo: false` و`nameLocked: true` | بلا صورة، والاسم للقراءة فقط |
-| `sign` | `{ stamp, stamp2, mode, stampLabel, stamp2Label, help }`، و`stamp2Words: [['صُرف', 'out']]` للختم الجاهز، و`stamp2On: { def, opts: [[قيمة، اسم]] }` لمكان ظهوره |
+| `sign` | `{ stamp, stamp2, mode, stampLabel, stampText, stamp2Label, help }` (`stampText`: الاسم المقترح في «ختم جاهز» للختم الأول)، و`stamp2Words: [['صُرف', 'out']]` للختم الجاهز، و`stamp2On: { def, opts: [[قيمة، اسم]] }` لمكان ظهوره |
 | `idle` | `{ min, cap, def }` بالدقائق. `def: 0` = لا خروج تلقائي إلا لمن اختار مدة |
 | `password` | `{ min: 8, strong: true }`: ‏strong ترفض السهلة وتشترط حروفاً وأرقاماً |
 | `themes` | `{ list: [[مفتاح، اسم، لون]], value, set(key) }` |
@@ -148,7 +148,7 @@ self.addEventListener('notificationclick', e => { e.notification.close(); e.wait
 
 - الجداول `account_profile` و`account_private` و`account_config` و`account_push` و`login_attempts` مغلقة على المتصفح. كل شيء بدوال `acc_*` التي تعمل على صاحب الجلسة وحده.
 - `acc_save` عملية واحدة: أي خطأ يلغي كل التغييرات. وسقف الخمول محفوظ ومطبق فيها، ويغيّره مدير النظام بـ `acc_set_idle_caps`.
-- مقاس التوقيع والختم يحتاج `sql/003_sign_opts.sql` بعد 002. الصورة تُحفظ PNG شفافة بأبعاد المساحة نفسها، فيكفي النظام أن يطبعها بعرض `opts` وارتفاعه.
+- مقاس التوقيع والختم يحتاج `sql/003_sign_opts.sql` بعد 002. الصورة تُحفظ PNG شفافة بأبعاد المساحة نفسها، فيكفي النظام أن يطبعها بعرض `opts` وارتفاعه. المقاسات المشهورة في `SIGN_SIZES` و`STAMP_SIZES`، والحدود في `MM_LIM`: العرض حتى 80 والارتفاع حتى 50 مم (التوقيع 25).
 - التوقيع والختم في `account_private` لصاحبهما فقط (`acc_sign_get`). طباعة توقيع شخص آخر تحتاج دالة خادم من النظام تتأكد أنه وقّع المستند نفسه.
 - **كلمة السر الحالية:** الربط الجاهز يتحقق منها قبل التغيير. وللمنع من الخادم أيضاً فعّل «Require current password when changing password» في إعدادات الدخول في Supabase، أو مرّر دالة خادم مثل نظام العقارات.
 - **سجل الدخول:** يقرأ من `login_attempts`، ويملؤه خادم النظام عند كل محاولة دخول. إن لم يكتب النظام فيه بقي السجل فارغاً.

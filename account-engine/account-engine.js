@@ -1,5 +1,5 @@
 /*
- * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.5.0)
+ * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.6.0)
  * صفحة حساب واحدة لأي نظام. لا يعرف قاعدة البيانات: النظام يمرر بيانات المستخدم ودوال الحفظ (adapter)،
  * والقسم الذي لا دالة له لا يظهر. لا يحتاج إلا account-engine.css بجانبه. الشرح في README.md.
  *
@@ -19,7 +19,7 @@
   W.AccountEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 const cssUrl = SELF ? SELF.replace(/account-engine\.js/, 'account-engine.css') : 'account-engine.css';
@@ -157,8 +157,13 @@ async function fitImage(file, w = 600, h = 300) {
 
 /* التوقيع والختم بمقاسهما على الورق: [العرض، الارتفاع] بالمليمتر */
 const SIGN_MM = { signature: [40, 12], stamp: [30, 30], stamp2: [40, 15] };
-const SIGN_SIZES = { sign: [[30, 9], [40, 12], [50, 15]], sq: [[20, 20], [25, 25], [30, 30], [35, 35], [40, 40]], rect: [[38, 14], [47, 18], [58, 22], [60, 40]] };
-const MM_LIM = { sign: [[15, 70], [8, 20]], stamp: [[12, 70], [10, 45]] };
+// المقاسات المشهورة: [العرض، الارتفاع، الشكل، الاسم]. الأختام بمقاسات أجهزة الأختام المتداولة
+const SIGN_SIZES = [[30, 9, 'rect', 'صغير'], [40, 12, 'rect', 'متوسط'], [50, 15, 'rect', 'كبير'], [60, 18, 'rect', 'عريض']];
+const STAMP_SIZES = [[38, 14, 'rect', 'صغير، 3 أسطر'], [47, 18, 'rect', 'متوسط، 4 أسطر'], [58, 22, 'rect', 'كبير، 5 أسطر'], [70, 25, 'rect', 'عريض، 6 أسطر'], [60, 40, 'rect', 'ختم عنوان كبير'],
+  [30, 30, 'round', 'دائري صغير'], [40, 40, 'round', 'دائري متوسط'], [45, 45, 'round', 'دائري كبير'], [50, 50, 'round', 'دائري أكبر'], [30, 30, 'sq', 'مربع صغير'], [40, 40, 'sq', 'مربع كبير'], [45, 30, 'oval', 'بيضاوي متوسط'], [55, 35, 'oval', 'بيضاوي كبير']];
+const FORMS = { rect: 'مستطيل', round: 'دائري', sq: 'مربع', oval: 'بيضاوي' };
+const MM_LIM = { sign: [[15, 80], [8, 25]], stamp: [[10, 80], [10, 50]] };
+const sizeOpts = (list, sel) => { const one = (x, i) => `<option value="${i}"${i === sel ? ' selected' : ''}>${esc(x[3])}: ${x[0]} × ${x[1]} مم</option>`, by = [...new Set(list.map(x => x[2]))]; return by.length < 2 ? list.map(one).join('') : by.map(f => `<optgroup label="${FORMS[f]}">${list.map((x, i) => x[2] === f ? one(x, i) : '').join('')}</optgroup>`).join(''); };
 const mmOf = (opts, k) => { const v = (opts || {})[k]; return Array.isArray(v) && v[0] > 0 && v[1] > 0 ? [+v[0], +v[1]] : SIGN_MM[k]; };
 const lum = (r, g, b) => r * .299 + g * .587 + b * .114;
 // نوع الملف من محتواه لا من اسمه
@@ -225,12 +230,18 @@ const paint = (g, c, p, s) => { g.imageSmoothingQuality = 'high'; g.drawImage(c,
 function bake(c, mm, p) {
   for (let s = 12; ; s *= .8) { const z = canvas(Math.round(mm[0] * s), Math.round(mm[1] * s)); paint(z.getContext('2d'), c, p || placeIn(c, mm), s); const u = z.toDataURL('image/png'); if (u.length < 390000 || s < 3) return u; }
 }
-// ختم جاهز بكلمة، لمن لا يملك صورة ختم
-function wordStamp(text, color, mm) {
-  const s = 16, c = canvas(mm[0] * s, mm[1] * s), g = c.getContext('2d', { willReadFrequently: true }), box = (o, lw) => { g.lineWidth = lw; g.beginPath(); g.roundRect ? g.roundRect(o, o, c.width - 2 * o, c.height - 2 * o, 22 - o / 2) : g.rect(o, o, c.width - 2 * o, c.height - 2 * o); g.stroke(); };
-  g.strokeStyle = g.fillStyle = color; box(8, 10); box(24, 4); g.direction = 'rtl'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  let f = Math.round(c.height * .56); const font = () => { g.font = `700 ${f}px "Times New Roman",serif`; }; font(); while (g.measureText(text).width > c.width - 80 && f > 20) { f -= 4; font(); }
-  const m = g.measureText(text); g.fillText(text, c.width / 2, c.height / 2 + ((m.actualBoundingBoxAscent || 0) - (m.actualBoundingBoxDescent || 0)) / 2); return c;
+// ختم جاهز لمن لا يملك صورة ختم: كلمة أو اسم يلتف على أسطر، وسطر ثانٍ أصغر. form: rect أو round أو sq أو oval
+function wordStamp(text, color, mm, form = 'rect', sub = '') {
+  const s = 16, w = mm[0] * s, h = mm[1] * s, c = canvas(w, h), g = c.getContext('2d', { willReadFrequently: true }), arc = form === 'round' || form === 'oval', u = Math.min(w, h);
+  const ring = (o, lw) => { g.lineWidth = lw; g.beginPath(); if (arc) g.ellipse(w / 2, h / 2, w / 2 - o, h / 2 - o, 0, 0, 7); else if (g.roundRect) g.roundRect(o, o, w - 2 * o, h - 2 * o, 22 - o / 2); else g.rect(o, o, w - 2 * o, h - 2 * o); g.stroke(); };
+  g.strokeStyle = g.fillStyle = color; ring(8, 10); ring(arc ? 8 + u * .05 : 24, 4); g.direction = 'rtl'; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  const W0 = arc ? w * .74 : w - 84, H0 = arc ? h * .56 : h - 76, words = String(text).trim().split(/\s+/), font = f => { g.font = `700 ${f}px "Times New Roman",serif`; };
+  const wrap = f => { font(f); const out = ['']; for (const x of words) { const t = out[out.length - 1], n = t ? t + ' ' + x : x; if (t && g.measureText(n).width > W0) out.push(x); else out[out.length - 1] = n; } return out; };
+  const size = (f, l) => l.length * f * 1.12 + (sub ? f * .78 : 0); let f = Math.round(H0 * (words.length > 1 || sub ? .6 : .92)), lines = wrap(f);
+  while (f > 14 && (size(f, lines) > H0 || lines.some(l => g.measureText(l).width > W0) || lines.length > 4)) { f -= 2; lines = wrap(f); }
+  let y = (h - size(f, lines)) / 2; for (const l of lines) { font(f); g.fillText(l, w / 2, y + f * .84); y += f * 1.12; }
+  if (sub) { let q = f * .6; font(q); while (q > 10 && g.measureText(sub).width > W0 * (arc ? .8 : 1)) { q -= 1; font(q); } g.fillText(sub, w / 2, y + q * .95); }
+  return c;
 }
 
 /* ===== 5) تصدير السجل: Excel وCSV وطباعة، من اليمين إلى اليسار ===== */
@@ -557,15 +568,15 @@ function mount(host, o) {
     sign() {
       if (!signState) loadSign();
       if (signState !== 'ok') return `<section class="card">${head(names.sign)}${signState === 'bad' ? `<p>${st('bad', 'تعذّر تحميل التوقيع')}</p><button type="button" class="btn alt" data-a="resign" style="margin-top:8px">إعادة المحاولة</button>` : '<p role="status">جارٍ التحميل…</p>'}</section>`;
-      const s = o.sign === true ? { stamp: true } : o.sign, opts = val('signOpts'), on = s.stamp2On, ks = [['signature', 'التوقيع'], s.stamp && ['stamp', s.stampLabel || 'الختم'], s.stamp2 && (opts || !on) && ['stamp2', s.stamp2Label || 'الختم الثاني']].filter(Boolean), wide = Math.max(...ks.map(([k]) => mmOf(opts, k)[0]));
+      const s = o.sign === true ? { stamp: true } : o.sign, opts = val('signOpts'), on = s.stamp2On, ks = [['signature', 'التوقيع'], s.stamp && ['stamp', s.stampLabel || 'الختم'], s.stamp2 && (opts || !on) && ['stamp2', s.stamp2Label || 'الختم الثاني']].filter(Boolean), zoom = m => Math.min(2, 130 / m[0], 60 / m[1]), wide = Math.max(...ks.map(([k]) => { const m = mmOf(opts, k); return m[0] * zoom(m); }));
       const box = ([k, t]) => {
         const v = val(k), m = mmOf(opts, k), bk = v && backSeen(v), b = (a, x, i) => `<button type="button" class="btn alt s" data-a="${a}" data-id="${k}">${i ? ico(i) : ''}${x}</button>`;
-        return `<div class="sg"><div class="sgw" style="width:${wide}mm"><div class="sbox" style="width:${m[0]}mm;aspect-ratio:${m[0]}/${m[1]}">${isImg(v) ? `<img src="${esc(v)}" alt="${esc(t)}">` : 'لا يوجد'}</div></div>
+        return `<div class="sg"><div class="sgw" style="width:${wide}mm"><div class="sbox" style="width:${m[0] * zoom(m)}mm;aspect-ratio:${m[0]}/${m[1]}">${isImg(v) ? `<img src="${esc(v)}" alt="${esc(t)}">` : 'لا يوجد'}</div></div>
           <div class="sgi"><div class="row wrap"><b>${esc(t)}</b><span>${opts ? 'على الورق ' : ''}<bdi dir="ltr">${m[0]} × ${m[1]}</bdi> مم</span>${bk ? st('bad', 'له خلفية تغطي ما تحتها') : ''}</div>
-          <div class="row wrap">${k === 'signature' ? b('draw', 'رسم', 'pen') : ''}${k === 'stamp2' && s.stamp2Words ? b('ready', 'ختم جاهز', 'pen') : ''}<label class="btn alt s pick">${ico('up')}رفع<input type="file" accept="image/*" data-pic="${k}" title="رفع صورة ${esc(t)}" aria-label="رفع صورة ${esc(t)}"></label>${v ? `${b('fit', bk ? 'تفريغ الخلفية' : 'ضبط')}<button type="button" class="btn del sq" data-a="clear" data-id="${k}" title="حذف ${esc(t)}" aria-label="حذف ${esc(t)}">${ico('trash')}</button>` : ''}
+          <div class="row wrap">${k === 'signature' ? b('draw', 'رسم', 'pen') : ''}${k === 'stamp' || k === 'stamp2' && s.stamp2Words ? b('ready', 'ختم جاهز', 'pen') : ''}<label class="btn alt s pick">${ico('up')}رفع<input type="file" accept="image/*" data-pic="${k}" title="رفع صورة ${esc(t)}" aria-label="رفع صورة ${esc(t)}"></label>${v ? `${b('fit', bk ? 'تفريغ الخلفية' : 'ضبط')}<button type="button" class="btn del sq" data-a="clear" data-id="${k}" title="حذف ${esc(t)}" aria-label="حذف ${esc(t)}">${ico('trash')}</button>` : ''}
           ${k === 'stamp2' && on && v ? `<label class="row">يظهر على<select class="in" data-son>${on.opts.map(([a, x]) => `<option value="${a}"${a === ((opts || {}).stamp2On || on.def) ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>` : ''}</div></div></div>`;
       };
-      return `<section class="card">${head(names.sign, s.help || 'محفوظ لك وحدك، ولا يُرسل إلى أجهزة بقية المستخدمين. المساحة المنقطة هي المقاس الفعلي على الورق، وتُحفظ الصورة بخلفية شفافة.')}
+      return `<section class="card">${head(names.sign, s.help || 'محفوظ لك وحدك، ولا يُرسل إلى أجهزة بقية المستخدمين. المقاس بالمليمتر هو مقاس الورق، والصورة هنا مكبّرة للوضوح، وتُحفظ الصورة بخلفية شفافة.')}
         <div class="signs">${ks.map(box).join('')}</div>
         ${s.mode ? `<div class="grid" style="margin-top:10px">${field({ k: 'signMode', label: 'طريقة التوقيع عند الاعتماد', type: 'select', opts: [['fixed', 'التوقيع المحفوظ تلقائياً'], ['manual', 'توقيع يدوي كل مرة']] }, '')}</div>` : ''}</section>`;
     },
@@ -846,58 +857,64 @@ function mount(host, o) {
     if (/PDF|SVG|HEIC/.test(kind)) throw new Error(`ملف ${kind} لا يُقبل هنا. احفظه صورة PNG أو JPG ثم ارفعه`);
     const src = file ? toCanvas(await readImage(file)) : await loadSrc(val(k)), bk = backOf(src); if (!inkBox(src)) throw new Error('الصورة فارغة');
     let mm = [...mmOf(val('signOpts'), k)], clean = bk.has && !bk.dark, deg = 40, work = src, lock = true, sure = false, p = null, k0 = 1;
-    const shape = () => sg ? 'sign' : mm[0] === mm[1] ? 'sq' : 'rect', redo = () => { work = clean ? clearBack(src, deg) : src; };
+    const list = sg ? SIGN_SIZES : STAMP_SIZES, at0 = () => list.findIndex(x => x[0] === mm[0] && x[1] === mm[1]); let pick = at0(), form = pick < 0 ? 'rect' : list[pick][2];
+    const redo = () => { work = clean ? clearBack(src, deg) : src; };
     const auto = how => { p = placeIn(work, mm, how); k0 = placeIn(work, mm).kx; };
     redo();
-    // صورة مرفوعة شكلها غير شكل المساحة: يُختار أقرب مقاس لشكلها
-    if (file && !sg) { const b = inkBox(work), q = b ? b.w / b.h : 1, rect = q > 1.4; if (rect !== (mm[0] !== mm[1])) mm = rect ? [...SIGN_SIZES.rect.slice(0, 3).concat([[60, 40]]).sort((x, y) => Math.abs(x[0] / x[1] - q) - Math.abs(y[0] / y[1] - q))[0]] : [30, 30]; }
+    // أول صورة ولم يُختر لها مكان بعد: يُختار أقرب مقاس مشهور لشكلها
+    if (file && !sg && !(val('signOpts') || {})[k]) { const b = inkBox(work), q = b ? b.w / b.h : 1, d = x => Math.abs(Math.log(x[0] / x[1] / q)); pick = q < 1.25 ? 5 : list.reduce((m, x, i) => x[2] !== 'oval' && d(x) < d(list[m]) ? i : m, 1); mm = list[pick].slice(0, 2); form = list[pick][2]; }
     auto(); if (!file && !clean && Math.abs(src.width / src.height - mm[0] / mm[1]) < .03) p = { kx: mm[0] / src.width, ky: mm[1] / src.height, x: mm[0] / 2, y: mm[1] / 2 };
     const rng = (id, t, a, b, u) => `<label class="rng"><b>${t}</b><input type="range" id="${id}" min="${a}" max="${b}"><output id="${id}o" data-u="${u}"></output></label>`;
     dlg({ title: 'ضبط ' + t0, from, wide: true, sticky: true, body: `<div class="stage"><p aria-hidden="true"></p><canvas aria-label="معاينة ${esc(t0)} فوق سند. اسحب لتحريكه" tabindex="0"></canvas></div><div class="says" role="status"></div>
-      <div class="row wrap">${sg ? '' : '<div class="seg"><button type="button" data-sh="sq">مربع أو دائري</button><button type="button" data-sh="rect">مستطيل</button></div>'}<label class="row"><b>المقاس</b><select class="in" id="fs"></select></label></div>
-      <div class="two" id="own">${rng('mw', 'عرض المساحة', ...lim[0], 'مم')}${rng('mh', 'ارتفاعها', ...lim[1], 'مم')}</div>
+      <h3>1. ${sg ? 'مكان التوقيع' : 'مكان الختم'} على الورق</h3>
+      <div class="row wrap"><select class="in" id="fs" aria-label="مقاس مشهور" style="flex:1 1 210px"></select><label class="row num"><b>العرض</b><input class="in" id="mw" inputmode="decimal" dir="ltr" maxlength="4"></label><label class="row num"><b>الارتفاع</b><input class="in" id="mh" inputmode="decimal" dir="ltr" maxlength="4"></label><span>مم</span></div>
+      <h3>2. ${sg ? 'التوقيع' : 'الختم'} داخل المكان: اسحبه في المعاينة، وغيّر حجمه</h3>
+      <div class="two">${rng('sx', 'الحجم', 30, 300, '%')}${rng('sy', 'الارتفاع', 30, 300, '%')}<label class="chk"><input type="checkbox" id="lk" checked>العرض والارتفاع معاً</label></div>
       <div class="row wrap"><button type="button" class="btn alt s" data-f="fit">ملء تلقائي</button><button type="button" class="btn alt s" data-f="w">ملء العرض</button><button type="button" class="btn alt s" data-f="h">ملء الارتفاع</button></div>
-      <div class="two">${rng('sx', 'عرض الصورة', 30, 300, '%')}${rng('sy', 'ارتفاعها', 30, 300, '%')}</div><label class="chk"><input type="checkbox" id="lk" checked>العرض والارتفاع معاً (يحفظ شكل الصورة)</label>
       <div class="two"><label class="chk"><input type="checkbox" id="cl">تفريغ الخلفية</label>${rng('dg', 'درجة التفريغ', 0, 100, '%')}</div>${ERR}`,
       buttons: [{ text: 'اعتماد', cls: 'm', act: h => {
         const out = bake(work, mm, p); if (h.bad && !sure) { sure = true; h.$('.err').textContent = 'للصورة خلفية ستغطي ما تحتها على المستند. اضغط «اعتماد» مرة ثانية لاستعمالها كما هي.'; return sound('err'); }
         backs.set(out, h.bad); h.close(); setSign(k, out, mm);
       } }, { text: 'إلغاء', cls: 'alt' }],
       onOpen: h => {
-        const c = h.$('.stage canvas'), g = c.getContext('2d'), tx = h.$('.stage p'), stage = h.$('.stage'); let s = 1, ox = 0, oy = 0, own = false;
+        const c = h.$('.stage canvas'), g = c.getContext('2d'), tx = h.$('.stage p'), stage = h.$('.stage'); let s = 1, ox = 0, oy = 0;
         tx.textContent = 'استلمنا من السيد / محمد أحمد مبلغاً وقدره مئة وخمسون ديناراً كويتياً فقط لا غير، وذلك عن إيجار الشقة رقم 12 لشهر ديسمبر 2026، نقداً بموجب هذا السند. '.repeat(12);
+        const setN = (id, v) => { const e = h.$('#' + id); if (root.activeElement !== e) e.value = v; };
         const setR = (id, v) => { h.$('#' + id).value = v; const q = h.$(`#${id}o`); q.textContent = `${Math.round(v)} ${q.dataset.u}`; };
         function draw() {
           const w = stage.clientWidth, H = stage.clientHeight; s = Math.min(w / (mm[0] * 1.2), H / (mm[1] * 1.25), 9); ox = (w - mm[0] * s) / 2; oy = (H - mm[1] * s) / 2; tx.style.fontSize = 3.6 * s + 'px';
           const R = Math.min(3, W.devicePixelRatio || 1); c.width = w * R; c.height = H * R; g.setTransform(R, 0, 0, R, 0, 0); g.clearRect(0, 0, w, H);
           g.save(); g.beginPath(); g.rect(ox, oy, mm[0] * s, mm[1] * s); g.clip(); g.translate(ox, oy); paint(g, work, p, s); g.restore();
           g.save(); g.globalAlpha = .18; g.beginPath(); g.rect(0, 0, w, H); g.rect(ox, oy, mm[0] * s, mm[1] * s); g.clip('evenodd'); g.translate(ox, oy); paint(g, work, p, s); g.restore();
-          g.strokeStyle = '#2E5F8A'; g.lineWidth = 1.5; g.setLineDash([6, 4]); g.strokeRect(ox, oy, mm[0] * s, mm[1] * s); g.setLineDash([]);
+          g.strokeStyle = '#2E5F8A'; g.lineWidth = 1.5; g.setLineDash([6, 4]); g.strokeRect(ox, oy, mm[0] * s, mm[1] * s); if (/round|oval/.test(form)) { g.globalAlpha = .5; g.beginPath(); g.ellipse(ox + mm[0] * s / 2, oy + mm[1] * s / 2, mm[0] * s / 2, mm[1] * s / 2, 0, 0, 7); g.stroke(); g.globalAlpha = 1; } g.setLineDash([]);
         }
         function say() {
           h.bad = clean ? backOf(work).has : bk.has; const b = inkBox(work), ppm = 1 / Math.max(p.kx, p.ky), out = b && (p.x + (b.x - work.width / 2) * p.kx < -.3 || p.y + (b.y - work.height / 2) * p.ky < -.3 || p.x + (b.x + b.w - work.width / 2) * p.kx > mm[0] + .3 || p.y + (b.y + b.h - work.height / 2) * p.ky > mm[1] + .3);
           h.$('.says').innerHTML = [file && st('info', `نوع الملف: ${kind || 'صورة'}${/JPG|BMP/.test(kind) ? '، لا يحفظ الشفافية' : bk.has ? '، بخلفية' : '، بخلفية شفافة'}`), !b && st('bad', 'اختفت الصورة. قلّل درجة التفريغ'), h.bad ? st('bad', 'لها خلفية تغطي ما تحتها على المستند') : b && bk.has && st('ok', 'فُرّغت الخلفية، ويظهر ما تحتها'), out && st('warn', 'جزء من الصورة خارج المساحة ولن يُطبع'), b && ppm < 5 && st('warn', 'الصورة صغيرة، وقد تُطبع مشوشة بهذا المقاس')].filter(Boolean).join('');
         }
         function ui() {
-          const sh = own ? null : shape(), list = SIGN_SIZES[sg ? 'sign' : own === 'sq' || sh === 'sq' ? 'sq' : 'rect'], hit = !own && list.some(x => x[0] === mm[0] && x[1] === mm[1]);
-          h.el.querySelectorAll('[data-sh]').forEach(b => { const on = b.dataset.sh === (own || shape()); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-          const nm = ['صغير', 'متوسط', 'كبير']; h.$('#fs').innerHTML = list.map((x, i) => `<option value="${x}"${hit && x[0] === mm[0] && x[1] === mm[1] ? ' selected' : ''}>${sg ? nm[i] + ' ' : ''}${x[0]} × ${x[1]} مم</option>`).join('') + `<option value="own"${hit ? '' : ' selected'}>مقاس حر</option>`;
-          h.$('#own').hidden = hit; setR('mw', mm[0]); setR('mh', mm[1]); setR('sx', p.kx / k0 * 100); setR('sy', p.ky / k0 * 100); h.$('#cl').checked = clean; setR('dg', deg); h.$('#dg').closest('label').hidden = !clean; draw(); say(); sure = false; h.$('.err').textContent = '';
+          h.$('#fs').innerHTML = sizeOpts(list, pick) + `<option value=""${pick < 0 ? ' selected' : ''}>مقاس حر: ${mm[0]} × ${mm[1]} مم</option>`; setN('mw', mm[0]); setN('mh', mm[1]);
+          h.$('#sy').closest('label').hidden = lock; h.$('#sx').previousElementSibling.textContent = lock ? 'الحجم' : 'العرض';
+          setR('sx', p.kx / k0 * 100); setR('sy', p.ky / k0 * 100); h.$('#cl').checked = clean; setR('dg', deg); h.$('#dg').closest('label').hidden = !clean; draw(); say(); sure = false; h.$('.err').textContent = '';
         }
         const resize = n => { mm = n; auto(); ui(); };
         h.el.addEventListener('click', e => {
-          const b = e.target.closest('[data-sh],[data-f]'); if (!b) return;
-          if (b.dataset.f) { auto(b.dataset.f); return ui(); }
-          own = false; resize(b.dataset.sh === 'sq' ? [30, 30] : [47, 18]);
+          const b = e.target.closest('[data-f]'); if (b) { auto(b.dataset.f); ui(); }
         });
-        h.$('#fs').addEventListener('change', e => { const v = e.target.value; if (v === 'own') { own = shape(); return ui(); } own = false; resize(v.split(',').map(Number)); });
+        h.$('#fs').addEventListener('change', e => { if (e.target.value === '') { h.$('#mw').focus(); return; } pick = +e.target.value; form = list[pick][2]; resize(list[pick].slice(0, 2)); });
+        // العرض والارتفاع يُكتبان بحرية. ما خرج عن الحد يُصحَّح عند ترك الخانة
+        ['mw', 'mh'].forEach((id, i) => {
+          const num = () => +digits(h.$('#' + id).value).replace(/[٫,]/, '.');
+          h.$('#' + id).addEventListener('input', () => { const v = Math.round(num() * 2) / 2; if (!(v >= lim[i][0] && v <= lim[i][1]) || v === mm[i]) return; const n = [...mm]; n[i] = v; mm = n; pick = at0(); if (pick >= 0) form = list[pick][2]; else if (mm[0] !== mm[1] && (form === 'round' || form === 'sq')) form = 'rect'; resize(mm); });
+          h.$('#' + id).addEventListener('change', () => { const v = num(), n = Math.min(lim[i][1], Math.max(lim[i][0], v || mm[i])); if (n !== v) toast(`${i ? 'الارتفاع' : 'العرض'} من ${lim[i][0]} إلى ${lim[i][1]} مم`, true); const m = [...mm]; m[i] = Math.round(n * 2) / 2; h.$('#' + id).value = m[i]; if (m[i] !== mm[i]) { mm = m; pick = at0(); resize(mm); } });
+        });
+        stage.addEventListener('wheel', e => { e.preventDefault(); const f = e.deltaY < 0 ? 1.04 : 1 / 1.04, r = p.kx * f / k0; if (r < .3 || r > 3) return; p.kx *= f; p.ky *= f; ui(); }, { passive: false });
         let tm = null; h.el.addEventListener('input', e => {
           const id = e.target.id, v = +e.target.value;
-          if (id === 'mw' || id === 'mh') { own = own || shape(); const sq = own === 'sq', n = sq ? [Math.min(v, lim[1][1]), Math.min(v, lim[1][1])] : id === 'mw' ? [v, mm[1]] : [mm[0], v]; resize(n); }
-          else if (id === 'sx' || id === 'sy') { const r = v / 100 * k0; if (lock) p.kx = p.ky = r; else p[id === 'sx' ? 'kx' : 'ky'] = r; ui(); }
+          if (id === 'sx' || id === 'sy') { const r = v / 100 * k0; if (lock) p.kx = p.ky = r; else p[id === 'sx' ? 'kx' : 'ky'] = r; ui(); }
           else if (id === 'dg') { deg = v; setR('dg', v); clearTimeout(tm); tm = setTimeout(() => { if (h.closed) return; redo(); ui(); }, 120); }
         });
-        h.$('#lk').addEventListener('change', e => { lock = e.target.checked; if (lock) { p.ky = p.kx; ui(); } });
+        h.$('#lk').addEventListener('change', e => { lock = e.target.checked; if (lock) p.ky = p.kx; ui(); });
         h.$('#cl').addEventListener('change', e => { clean = e.target.checked; redo(); auto(); ui(); });
         let at = null; c.addEventListener('pointerdown', e => { e.preventDefault(); c.focus({ preventScroll: true }); try { c.setPointerCapture(e.pointerId); } catch (_) { } at = [e.clientX, e.clientY, p.x, p.y]; });
         c.addEventListener('pointermove', e => { if (!at) return; p.x = at[2] + (e.clientX - at[0]) / s; p.y = at[3] + (e.clientY - at[1]) / s; draw(); });
@@ -906,11 +923,17 @@ function mount(host, o) {
         const ro = W.ResizeObserver && new ResizeObserver(() => { if (stage.clientWidth) draw(); }); if (ro) ro.observe(stage); ui();
       } });
   }
-  function readyDlg(from) {
-    const s = o.sign, w = s.stamp2Words, mm = val('stamp2') ? mmOf(val('signOpts'), 'stamp2') : SIGN_MM.stamp2;
-    dlg({ title: 'ختم جاهز', from, body: `<div class="row"><select class="in" id="rw" aria-label="الكلمة">${w.map((x, i) => `<option value="${i}">${esc(x[0])}</option>`).join('')}<option value="">كلمة أخرى</option></select><input type="color" class="colr" id="rc" value="#B23A2E" aria-label="لون الختم"></div><input class="in" id="rt" maxlength="24" placeholder="اكتب الكلمة" aria-label="كلمة الختم" hidden><div class="sbox" style="width:60mm;max-width:100%;aspect-ratio:${mm[0]}/${mm[1]};margin:auto"><img alt="معاينة الختم"></div>${ERR}`,
-      buttons: [{ text: 'اعتماد', cls: 'm', act: h => { const i = h.$('#rw').value, t = i ? w[i][0] : h.$('#rt').value.trim(); if (!t) { h.$('.err').textContent = 'اكتب كلمة الختم'; return sound('err'); } h.close(); setSign('stamp2', bake(wordStamp(t, h.$('#rc').value, mm), mm), mm, i && w[i][1] ? { stamp2On: w[i][1] } : null); } }, { text: 'إلغاء', cls: 'alt' }],
-      onOpen: h => { const show = () => { const i = h.$('#rw').value; h.$('#rt').hidden = !!i; h.$('.sbox img').src = wordStamp(i ? w[i][0] : h.$('#rt').value.trim() || '…', h.$('#rc').value, mm).toDataURL(); }; ['input', 'change'].forEach(v => h.el.addEventListener(v, show)); show(); } });
+  function readyDlg(k, from) {
+    const s = o.sign === true ? {} : o.sign, two = k === 'stamp2', w = two ? s.stamp2Words : [], cur = val(k) && mmOf(val('signOpts'), k), i0 = STAMP_SIZES.findIndex(x => cur ? x[0] === cur[0] && x[1] === cur[1] : x[0] === (two ? 47 : 40) && x[2] === (two ? 'rect' : 'round'));
+    dlg({ title: 'ختم جاهز: ' + (two ? s.stamp2Label || 'الختم الثاني' : s.stampLabel || 'الختم'), from, body: `${two ? `<select class="in" id="rw" aria-label="الكلمة">${w.map((x, i) => `<option value="${i}">${esc(x[0])}</option>`).join('')}<option value="">كلمة أخرى</option></select>` : ''}
+      <input class="in" id="rt" maxlength="60" placeholder="${two ? 'اكتب الكلمة' : 'اسم الشركة أو الاسم'}" aria-label="${two ? 'كلمة الختم' : 'الاسم على الختم'}" value="${two ? '' : esc(s.stampText || '')}"><input class="in" id="r2" maxlength="40" placeholder="سطر ثانٍ (اختياري): المسمى أو المدينة" aria-label="السطر الثاني"${two ? ' hidden' : ''}>
+      <div class="row"><select class="in" id="rs" aria-label="الشكل والمقاس">${sizeOpts(STAMP_SIZES, Math.max(0, i0))}</select><input type="color" class="colr" id="rc" value="${two ? '#B23A2E' : '#1B3F9C'}" aria-label="لون الختم"></div><div class="sbox rprev"><img alt="معاينة الختم"></div>${ERR}`,
+      buttons: [{ text: 'اعتماد', cls: 'm', act: h => { const r = h.get(); if (!r.t) { h.$('.err').textContent = two ? 'اكتب كلمة الختم' : 'اكتب الاسم على الختم'; return sound('err'); } h.close(); setSign(k, bake(r.c(), r.mm), r.mm, r.on ? { stamp2On: r.on } : null); } }, { text: 'إلغاء', cls: 'alt' }],
+      onOpen: h => {
+        h.get = () => { const i = two ? h.$('#rw').value : '', z = STAMP_SIZES[+h.$('#rs').value], mm = z.slice(0, 2), t = i ? w[i][0] : h.$('#rt').value.trim(), sub = two ? '' : h.$('#r2').value.trim(); return { t, mm, on: i && w[i][1], c: () => wordStamp(t || '…', h.$('#rc').value, mm, z[2], sub) }; };
+        const show = () => { const r = h.get(), b = h.$('.rprev'), q = Math.min(2, 75 / r.mm[0], 45 / r.mm[1]); if (two) h.$('#rt').hidden = !!h.$('#rw').value; b.style.width = r.mm[0] * q + 'mm'; b.style.aspectRatio = r.mm.join('/'); b.querySelector('img').src = r.c().toDataURL(); };
+        ['input', 'change'].forEach(v => h.el.addEventListener(v, show)); show();
+      } });
   }
 
   /* ----- الأحداث ----- */
@@ -918,7 +941,7 @@ function mount(host, o) {
     save: doSave, undo, email: (id, b) => emailDlg(b), pass: (id, b) => passDlg(b), phone: (id, b) => phoneDlg(b), go: id => open(id),
     font: id => { setPref('font', +id); panel(); },
     mine: async (id, b) => { b.disabled = true; try { await myData(); toast('نُزّل ملف بياناتك'); } catch (e) { toast(errText(e), true); } b.disabled = false; },
-    closeOn: (id, b) => closeDlg(b), closeOff: async (id, b) => { b.disabled = true; try { await A.closeAccount(false); user.closeAt = null; logs.act.rows = null; toast('أُلغي طلب الإغلاق'); } catch (e) { toast(errText(e), true); } panel(); }, draw: (id, b) => drawDlg(id, b), ready: (id, b) => readyDlg(b), fit: async (id, b) => { try { await fitDlg(id, null, b); } catch (e) { toast(errText(e), true); } }, resign: () => { signState = ''; panel(); },
+    closeOn: (id, b) => closeDlg(b), closeOff: async (id, b) => { b.disabled = true; try { await A.closeAccount(false); user.closeAt = null; logs.act.rows = null; toast('أُلغي طلب الإغلاق'); } catch (e) { toast(errText(e), true); } panel(); }, draw: (id, b) => drawDlg(id, b), ready: (id, b) => readyDlg(id, b), fit: async (id, b) => { try { await fitDlg(id, null, b); } catch (e) { toast(errText(e), true); } }, resign: () => { signState = ''; panel(); },
     clear: id => { set(id, null); panel(); },
     google: async () => { try { await A.linkGoogle(); } catch (e) { toast(errText(e), true); } },
     devRe: () => { devs.rows = null; loadDevs(); drawDevs(); }, devAll: () => { devs.all = true; drawDevs(); }, devName: (id, b) => devNameDlg(id, b),

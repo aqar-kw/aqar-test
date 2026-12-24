@@ -34,7 +34,7 @@
       return {
         adapter: a, user: { name: 'معتمد تجريبي', phone: '+965 00000000', email: 'user@example.com', idleMin: 30, nameEn: 'Demo Approver', pwAt: ago(900), signed: true, photo: null }, systemName: 'نظام الصرف', nameEn: true,
         info: [['الدور', 'مدير إدارة'], ['الجهة التابع لها', 'إدارة المشاريع'], ['المدير المباشر', 'مدير تنفيذي تجريبي']],
-        sign: { stamp: true, stamp2: true, mode: true, stamp2Label: 'ختم تأكيد الصرف' }, idle: { min: 5, cap: 60, def: 30 }, widths: {},
+        sign: { stamp: true, stampText: 'شركة المثال للإدارة', stamp2: true, mode: true, stamp2Label: 'ختم تأكيد الصرف' }, idle: { min: 5, cap: 60, def: 30 }, widths: {},
         tabs: ['me', 'benef', 'sign', 'paper', 'alerts', 'view', 'security'],
         custom: [
           { id: 'benef', title: 'بياناتي كمستفيد', help: 'تُستخدم تلقائياً عند طلبات مثل الراتب، فلا تكتبها في كل طلب.', values: {}, fields: [
@@ -52,7 +52,7 @@
         adapter: a, user: { name: 'مدير تجريبي', phone: '+965 00000000', email: '', pwAt: ago(900), signed: false }, systemName: 'نظام إدارة العقارات', nameEn: true,
         info: [['الدور', 'مدير المنشأة'], ['الاشتراك', 'تجربة مجانية']],
         orgs: [{ id: '1', name: 'مكتب تجريبي لإدارة العقارات', current: true }, { id: '2', name: 'مالك تجريبي' }], onSwitchOrg: () => start(),
-        sign: { stamp: true, stampLabel: 'الختم الشخصي', stamp2: true, stamp2Label: 'ختم الحالة', stamp2Words: [['صُرف', 'out'], ['مدفوع', 'in'], ['استُلم', 'in']], stamp2On: { def: 'out', opts: [['out', 'سندات الصرف'], ['in', 'سندات القبض'], ['all', 'الاثنين']] } }, idle: { min: 5, cap: 120, def: 30 }, password: { min: 8, strong: true }, install: () => alert('في النظام الفعلي يظهر هنا تثبيت التطبيق'), orgLogTitle: 'سجل دخول مستخدمي المنشأة',
+        sign: { stamp: true, stampText: 'شركة المثال للإدارة', stampLabel: 'الختم الشخصي', stamp2: true, stamp2Label: 'ختم الحالة', stamp2Words: [['صُرف', 'out'], ['مدفوع', 'in'], ['استُلم', 'in']], stamp2On: { def: 'out', opts: [['out', 'سندات الصرف'], ['in', 'سندات القبض'], ['all', 'الاثنين']] } }, idle: { min: 5, cap: 120, def: 30 }, password: { min: 8, strong: true }, install: () => alert('في النظام الفعلي يظهر هنا تثبيت التطبيق'), orgLogTitle: 'سجل دخول مستخدمي المنشأة',
         custom: [{ id: 'mode', into: 'security', title: 'وضع الأمان للنظام كله', help: 'لصاحب النظام فقط. مثال على قسم خاص داخل تبويب موجود.', values: { mode: 'dev' }, fields: [
           { k: 'mode', label: 'الوضع', type: 'select', opts: [['dev', 'تجربة وتطوير (سهل)'], ['prod', 'تشغيل فعلي (مشدد)']] }], confirm: v => v.mode === 'prod' ? 'يُطبَّق على كل المستخدمين: قفل أسرع وكلمة سر أقوى.' : '' }]
       };
