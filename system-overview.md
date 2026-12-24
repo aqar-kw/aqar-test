@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.49.1 · **Last updated:** 2026-12-24
+> **Covers version:** 0.50.0 · **Last updated:** 2026-12-24
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -61,7 +61,7 @@ A web system for managing rental property. It runs in the browser and can be ins
 | **Quick collection** | Find the tenant, collect, issue the receipt |
 | **Receipts and expenses** | All transactions, with filters and totals |
 | **Maintenance** | Requests, their status, cost and who pays |
-| **Statements** | Tenant, unit or property statement for any period, and a review report of documents awaiting signature |
+| **Statements** | Tenant, unit or property statement for any period, a review report of documents awaiting signature, and a rent tax report (collected and due) per period |
 | **Settings** | Three tabs, each with its own sections. Properties: properties (and Excel files), contract clauses and signing, archive. Users and support: users, support access, about. General (set once at the start): company name and logo, country, currency and tax, printing, number prefixes, backup |
 | **First-run setup** | Shown to the manager on first login: company name, country and currency, logo, document number prefixes, then next steps. Can be skipped and reopened from Settings |
 | **My account** | Name (Arabic and English) and photo, phone and email, signature and stamp, sounds and quiet hours, font size and page width, password, devices, idle sign-out, activity and login history, data download, account-closure request |

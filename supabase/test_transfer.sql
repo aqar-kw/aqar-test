@@ -22,7 +22,7 @@ insert into public.records(org_id,col,id,data) values
  (:'o1','tenants','t1','{"id":"t1","name":"مستأجر ١","civil":"280000000001","notes":"سر"}'),
  (:'o1','tenants','t2','{"id":"t2","name":"مستأجر ٢","phone":"+965 90000000","notes":"سر"}'),
  (:'o1','tenants','t3','{"id":"t3","name":"قديم"}'),
- (:'o1','leases','l1','{"id":"l1","no":"ع 1/2026","unitId":"u1a","tenantId":"t1","start":"2026-01-01","end":"2027-01-01","rent":100,"deposit":100,"extras":[{"id":"x","date":"2026-11-01","amount":5},{"id":"y","date":"2026-12-20","amount":7}]}'),
+ (:'o1','leases','l1','{"id":"l1","no":"ع 1/2026","unitId":"u1a","tenantId":"t1","start":"2026-01-01","end":"2027-01-01","rent":100,"deposit":100,"tax":{"r":5,"from":"2027-01-01","x":"سر"},"extras":[{"id":"x","date":"2026-11-01","amount":5},{"id":"y","date":"2026-12-20","amount":7}]}'),
  (:'o1','leases','l2','{"id":"l2","no":"ع 2/2026","unitId":"u2","tenantId":"t2","start":"2026-01-01","rent":200,"deposit":50,"depAt":"owner"}'),
  (:'o1','leases','l3','{"id":"l3","no":"ع 3/2026","unitId":"u3","tenantId":"t3","start":"2025-01-01","end":"2026-06-01","rent":200}'),
  (:'o1','leases','l4','{"id":"l4","no":"ح 5/2026","unitId":"u3","tenantId":"t1","start":"2026-12-24","end":"2026-12-25","rent":60,"bk":{"per":"d","inT":"16:00"}}'),
@@ -87,6 +87,7 @@ select count(*) = 4 from public.records where org_id=:'o2' and col='units' and p
 select a.data->>'parentId' = b.id and a.data->'dispute' = '{"stage":"محكمة"}' from public.records a, public.records b where a.org_id=:'o2' and b.org_id=:'o2' and a.data->>'no'='101أ' and b.data->>'no'='101';
 select count(*) = 3 from public.records where org_id=:'o2' and col='leases' and prop_id=:'np';
 select data->>'tenantId'='k1' and data->>'mgFrom'='2026-12-01' and data->>'prevDue'='25.000' and not data ? 'depAt' and jsonb_array_length(data->'extras')=1 from public.records where org_id=:'o2' and data->>'no'='ع 1/2026';
+select (data->'tax' = '{"r":5,"from":"2027-01-01"}') and (select count(*) = 1 from public.records where org_id=:'o2' and data ? 'tax') from public.records where org_id=:'o2' and data->>'no'='ع 1/2026';
 select data->>'prevPaid'='200.000' and data->>'depAt'='owner' from public.records where org_id=:'o2' and data->>'no'='ع 2/2026';
 select data->>'no'='ح 9/2026' and not data ? 'mgFrom' and data->'bk'->>'inT'='16:00' from public.records where org_id=:'o2' and data ? 'bk';
 select count(*) = 2 from public.records where org_id=:'o2' and col='tenants';

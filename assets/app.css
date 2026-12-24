@@ -1319,3 +1319,6 @@ body.acc-on .main{padding:0;gap:0}
 /* ضريبة الإيجار والتاريخ الهجري (0.48.0) */
 .tax-g{align-items:end}.tax-g .chk{height:40px}.tax-g .chk input{width:18px;flex:0 0 18px}.tax-n{margin:8px 0 0;font-size:var(--fs-hint)}
 small.hj{font-size:var(--fs-hint);font-weight:600;color:inherit;margin-inline-start:6px}
+/* تقرير الضريبة المحصّلة (0.50.0) */
+.tx-r .fsel{margin-bottom:10px}.tx-r .kpi b{font-size:20px;white-space:nowrap}
+@media (max-width:700px){.tx-r .kpis.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.tx-r .kpi b{font-size:17px}}
