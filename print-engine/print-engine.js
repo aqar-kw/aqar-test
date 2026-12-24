@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.15.0';
+const VERSION = '1.16.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -59,7 +59,7 @@ const FN = Object.keys(FONTS), FONT_KEYS = ['headFont', 'bodyFont', 'footFont'];
 const fontName = n => typeof n === 'string' && /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} ._-]{0,59}$/u.test(n) ? n : '';
 const DOC_TYPES = { lease: 'العقود', statement: 'الكشوف والتقارير', receipt: 'سندات القبض', payment: 'سندات الصرف', booking: 'الحجوزات', table: 'طباعة الجداول', invoice: 'الفواتير', order: 'طلبات المطاعم والمتاجر', request: 'طلبات الصرف', label: 'ملصقات الباركود', envelope: 'الأظرف' };
 const REF_PREFIX = { lease: 'LS', statement: 'ST', receipt: 'RC', payment: 'PV', booking: 'BK', table: 'TB', invoice: 'INV', order: 'OR', request: 'RQ', label: 'LB', envelope: 'EN' };
-const SHOW = { header: 'الرأس كله', title: 'العنوان', num: 'رقم المستند', date: 'التاريخ', logo: 'الشعار', name: 'اسم الشركة', sub: 'الوصف', reg: 'السجل التجاري', tax: 'الرقم الضريبي', barcode: 'الباركود Code 128', qr: 'رمز QR', code: 'كود التحقق', pages: 'ترقيم الصفحات', datetime: 'التاريخ والوقت', ftext: 'نص التذييل', footer: 'التذييل كله', frame: 'الإطار (كلاسيكي)', initials: 'التأشير المصغّر', usign: 'توقيع من سجّل المستند', count: 'عدّاد إعادة الطباعة', stamp: 'الختم والتوقيع الرقمي' };
+const SHOW = { header: 'الرأس كله', title: 'العنوان', num: 'رقم المستند', date: 'التاريخ', logo: 'الشعار', name: 'اسم الشركة', sub: 'الوصف', reg: 'السجل التجاري', tax: 'الرقم الضريبي', barcode: 'الباركود Code 128', qr: 'رمز QR', code: 'كود التحقق', pages: 'ترقيم الصفحات', datetime: 'التاريخ والوقت', ftext: 'نص التذييل', footer: 'التذييل كله', frame: 'الإطار (كلاسيكي)', initials: 'التأشير المصغّر', usign: 'توقيع من سجّل المستند', ustamp: 'الختم الشخصي وختم الحالة', count: 'عدّاد إعادة الطباعة', stamp: 'الختم والتوقيع الرقمي' };
 /* عناصر الصفحة التي تُحرَّك وتُنسَّق: المفتاح ← الاسم، مكانه في الصفحة، نطاقه، مفتاح إظهاره */
 const ELS = {
   title: ['العنوان', '.pe-title', 'head', 'title'], num: ['رقم المستند', '.e-num', 'head', 'num'], date: ['التاريخ', '.e-date', 'head', 'date'], logo: ['الشعار', '.pe-logo', 'head', 'logo'],
@@ -200,7 +200,7 @@ function importPrefs(text) {
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeImg = u => typeof u === 'string' && (/^(data:image\/(png|jpeg|webp|gif|svg\+xml)[;,]|blob:|https?:\/\/)/i.test(u) || !/^[a-z][a-z0-9+.-]*:/i.test(u)) ? u : '';
 const hindi = s => String(s).replace(/[0-9]/g, c => '٠١٢٣٤٥٦٧٨٩'[c]);
-const LABELS = { page: 'صفحة', of: 'من', no: 'الرقم', date: 'التاريخ', period: 'الفترة', reg: 'السجل التجاري', tax: 'الرقم الضريبي', printed: 'طُبع', reprint: 'نسخة معاد طباعتها', code: 'كود التحقق', start: 'تاريخ بداية العقد', term: 'مدة العقد', initials: 'التأشير', stamp: 'الختم', from: 'من', to: 'إلى' };
+const LABELS = { page: 'صفحة', of: 'من', no: 'الرقم', date: 'التاريخ', period: 'الفترة', reg: 'السجل التجاري', tax: 'الرقم الضريبي', printed: 'طُبع', reprint: 'نسخة معاد طباعتها', code: 'كود التحقق', start: 'تاريخ بداية العقد', term: 'مدة العقد', initials: 'التأشير', stamp: 'الختم', state: 'الحالة', from: 'من', to: 'إلى' };
 const WM = { draft: 'مسودة — غير معتمدة', void: 'ملغي', copy: 'نسخة طبق الأصل' };
 
 /* مدة بالعربية: 12 → سنة واحدة، 18 → سنة واحدة و6 أشهر */
@@ -573,9 +573,11 @@ function totalsHtml(c, b) {
 }
 function signHtml(c, b) {
   // user: خانة من سجّل المستند. توقيعه (doc.userSign) يُطبع على الورق أيضاً، ويسبق توقيع المنشأة
-  const on = stampOn(c), cells = b.items.map(i => { const us = i.user && c.userSign; return { ...i, us, name: us && i.userName || i.name, img: us || i.org && on && safeImg(c.org.signature) }; });
+  const on = stampOn(c), cells = b.items.map(i => { const us = i.user && c.userSign; return { ...i, us, um: us && c.userSignMm, ust: i.user && c.userStamp, name: us && i.userName || i.name, img: us || i.org && on && safeImg(c.org.signature) }; });
   if (b.stamp !== false) cells.push({ label: c.L.stamp, img: on && safeImg(c.org.stamp), st: 1 });
-  return `<div class="pe-sign" style="--cols:${cells.length}">${cells.map(i => `<div class="pe-sg"><b>${text(c, i.label)}</b>${i.img ? `<img${i.us ? ' class="us"' : ''} src="${esc(i.img)}" alt="">` : ''}${i.st ? '' : `<div class="ln">${i.name ? text(c, i.name) : '&nbsp;'}</div>`}</div>`).join('')}</div>`;
+  if (c.stateStamp) cells.push({ label: c.L.state, ust: c.stateStamp, name: c.stateStamp.date ? date(c, c.stateStamp.date) : '', html: 1 });
+  const mm = m => ` style="width:${m[0]}mm;height:${m[1]}mm"`;
+  return `<div class="pe-sign" style="--cols:${cells.length}">${cells.map(i => `<div class="pe-sg"><b>${text(c, i.label)}</b>${i.img ? `<img${i.us ? ` class="us${i.um ? ' mm' : ''}${i.ust ? ' by' : ''}"${i.um ? mm(i.um) : ''}` : ''} src="${esc(i.img)}" alt="">` : ''}${i.ust ? `<img class="ust${i.us ? ' by' : ''}"${mm(i.ust.mm)} src="${esc(i.ust.src)}" alt="">` : ''}${i.st ? '' : `<div class="ln">${i.html ? i.name || '&nbsp;' : i.name ? text(c, i.name) : '&nbsp;'}</div>`}</div>`).join('')}</div>`;
 }
 function amountHtml(c, b) { return `<div class="pe-amt"><span>${text(c, b.label || 'المبلغ')}</span><span class="val pe-v">${money(c, b.value, { cur: 1 })}</span>${b.words ? `<span class="words">${text(c, b.words)}</span>` : ''}</div>`; }
 /* فقرة قابلة للقسمة: words قطع HTML لا يُقطع داخلها وسم */
@@ -637,7 +639,7 @@ function pageStyle(c, body) {
     logo: logoBox(c).h + 'mm', logow: +logoBox(c).w.toFixed(3) + 'mm', qr: s.qr + 'mm', bcw: s.bcW + 'mm', bch: s.bcH + 'mm', g: d ? '1px' : '3px', gap: d ? '1.2mm' : '2.6mm', cp: d ? '.35mm' : '1mm',
     lh: (s.sty.body || {}).lh || (z.th ? (d ? 1.2 : 1.35) : d ? 1.3 : 1.6), lht: d ? 1.15 : 1.35, ...((s.sty.body || {}).ts && { 's-tb': s.sty.body.ts + 'pt' }), 'f-head': fam(s.headFont), 'f-body': fam(s.bodyFont), 'f-foot': fam(s.footFont),
     's-head': s.headSize + 'pt', 'w-head': s.headWeight, 's-body': b + 'pt', 'w-body': s.bodyWeight, 's-foot': s.footSize + 'pt', 's-hd': (c.size === 'A5' ? 7.5 : c.z.land ? 8 : 8.5) + 'pt', ac: eco ? '#000' : g.accent, act: eco ? '#000' : contrast(g.accent),
-    sgh: Math.max(z.w < 160 || z.land ? 18 : 22, stampOn(c) && (c.org.stamp || c.org.signature) ? g.stampSize + 1 : 0) + 'mm', stw: g.stampSize + 'mm', sto: g.stampOpacity / 100, wms: Math.min(z.w, z.h || z.w) * .3 + 'pt'
+    sgh: Math.max(z.w < 160 || z.land ? 18 : 22, c.signNeed || 0, stampOn(c) && (c.org.stamp || c.org.signature) ? g.stampSize + 1 : 0) + 'mm', stw: g.stampSize + 'mm', sto: g.stampOpacity / 100, wms: Math.min(z.w, z.h || z.w) * .3 + 'pt'
   };
   return Object.entries(v).map(([k, x]) => `--${k}:${x}`).join(';');
 }
@@ -1019,6 +1021,12 @@ function build(input) {
     // توقيع من سجّل المستند: يمرره النظام في doc.userSign، وفي شاشة الإعدادات مثال مكانه
     const us = safeImg(c.doc.userSign), uo = us && await imgReady(us); if (us && !uo) c.warn('sign', 'تعذّر تحميل توقيع من سجّل المستند');
     c.userSign = uo && c.s.show.usign ? c.z.th ? await monoLogo(us, SIGN_H) : us : '';
+    // المقاس الحقيقي بالمم كما حفظه صاحبه، والختم الشخصي بجانب التوقيع، وختم الحالة في خانته. لا أختام على الحراري: عرضه لا يكفي
+    const mmOk = m => Array.isArray(m) && m[0] >= 8 && m[0] <= 80 && m[1] >= 8 && m[1] <= 60 ? [+m[0], +m[1]] : null;
+    c.userSignMm = uo && !c.z.th && mmOk(c.doc.userSignMm);
+    const stp = async (o, m) => { const src = o && !c.z.th && c.s.show.ustamp && safeImg(o.src); if (!src) return null; if (!await imgReady(src)) { c.warn('sign', 'تعذّر تحميل الختم'); return null; } return { src, mm: mmOk(o.mm) || m, date: o.date }; };
+    c.userStamp = await stp(c.doc.userStamp, [30, 30]); c.stateStamp = c.wm && c.doc.status === 'void' ? null : await stp(c.doc.stateStamp, [40, 15]);
+    c.signNeed = Math.max(c.userSign && c.userSignMm ? c.userSignMm[1] + 8.4 : 0, c.userStamp ? c.userStamp.mm[1] + 1 : 0, c.stateStamp ? c.stateStamp.mm[1] + 8.4 : 0);
     for (const i of c.items.filter(x => x.kind === 'sign' && !(c.s.sty[x.id] || {}).off)) {
       const src = uo ? us : c.sample && SAMPLE_SIGN; if (!src) continue; const o = uo || await imgReady(src); if (!o) continue;
       const y = c.s.sty[i.id] || {}, q = (o.naturalWidth || 1) / (o.naturalHeight || 1), h = Math.min(y.s || SIGN_H, zoneH(c, i.zone)), w = Math.min(y.bw || h * q, c.z.w - 2 * c.z.mx); c.imgs[i.id] = { w: +w.toFixed(2), h: +(y.bw ? h : w / q).toFixed(2), src: c.z.th ? await monoLogo(src, h) : src };
@@ -1289,7 +1297,7 @@ function mountSettings(target, opts) {
     const tab = tabs.find(t => t[0] === st.tab), k = st.size, z = SIZES[k], b = `sizes.${k}.`, L = z.lim, paged = isPaged(k), f = FN.concat(prefs.fonts.map(x => x.name)).map(x => [x, x]);
     const seg = tab[2].length > 4 ? `<div class="ui-seg"><div class="ui-c" style="width:100%"><select data-size aria-label="المقاس">${tab[2].map(x => `<option value="${x}"${x === k ? ' selected' : ''}>${SIZES[x].n}</option>`).join('')}</select></div></div>` : tab[2].length > 1 ? `<div class="ui-seg">${tab[2].map(x => `<button type="button" class="pe-btn" data-size="${x}" aria-pressed="${x === k}">${SIZES[x].n.replace(' مم', '')}</button>`).join('')}</div>` : '';
     const keys = Object.keys(SHOW).filter(x => paged || (z.th ? !['pages', 'frame', 'initials'].includes(x) : z.lb ? ['name', 'barcode', 'qr'].includes(x) : ['logo', 'name', 'sub', 'reg', 'tax', 'barcode', 'frame'].includes(x) && x !== 'frame'));
-    const ui2 = paged || z.th, rest = ['initials', 'stamp', 'usign'];
+    const ui2 = paged || z.th, rest = ['initials', 'stamp', 'usign', 'ustamp'];
     return seg
       + (ui2 ? elSection(b, z, L, paged, f) : '')
       + (z.th ? sec('اتجاه الطباعة', cSel(b + 'reverse', 'ترتيب الإيصال', [['false', 'عادي (من الأعلى للأسفل)'], ['true', 'مقلوب (من الأسفل للأعلى)']], 'المقلوب يبدأ بعبارة الشكر والرموز وينتهي بالشعار. ومسافة القص 10 مم تبقى في نهاية الورقة.')) : '')

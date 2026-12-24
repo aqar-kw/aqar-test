@@ -1900,7 +1900,8 @@ async function accMount() {
     orgs: multi ? AU.orgs.map(o => ({ id: o.id, name: o.name, current: !!AU.org && o.id === AU.org.id })) : null,
     onSwitchOrg: id => { closePanels(); U = { list: [], cur: '' }; AU.step = 'orgs'; route(); pickOrg(id); },
     emailHelp: 'تدخل به بدل رقم الجوال، وتستعيد كلمة السر برمز يصلك عليه.' + (CFG.auth && CFG.auth.google ? ' وإن كان بريد Gmail تدخل به بزر Google.' : ''),
-    sign: isSA() ? null : { stamp: true, stampLabel: 'الختم الشخصي' }, orgLogTitle: 'سجل دخول مستخدمي المنشأة',
+    sign: isSA() ? null : { stamp: true, stampLabel: 'الختم الشخصي', stamp2: true, stamp2Label: 'ختم الحالة', stamp2Words: [['صُرف', 'out'], ['مدفوع', 'in'], ['استُلم', 'in']],
+      stamp2On: { def: 'out', opts: [['out', 'سندات الصرف'], ['in', 'سندات القبض'], ['all', 'الاثنين']] }, help: 'يُطبع التوقيع والختم الشخصي على السندات والحجوزات التي تسجّلها أنت، وختم الحالة مع التاريخ على السند غير الملغي. المساحة المنقطة هي المقاس الفعلي على الورق.' }, orgLogTitle: 'سجل دخول مستخدمي المنشأة',
     idle: ACC.ok ? { min: 5, cap: ACC.me.cap || SEC.idle || 120, def: SEC.idle } : null, password: { min: 8, strong: SEC.strong },
     themes: { list: THEMES, value: curTheme(), set: setTheme }, widths: { presets: [1000, 1200, 1500, 1800], def: 1500, set: pageWidth }, install: standalone() ? null : installApp,
     custom: isSA() ? [{ id: 'mode', into: 'security', title: 'وضع الأمان للنظام كله', values: { mode: SEC.mode },
@@ -2589,17 +2590,22 @@ function peDocBase(id) {
     { type: 'signatures', items: [{ label: 'الطرف الأول (المؤجر)', name: own, org: true }, { label: 'الطرف الثاني (المستأجر)', name: t.name || '' }] }] };
 }
 // target: 'digital' لنسخة PDF التي يظهر فيها الختم والتوقيع. كل طباعة تُسجَّل في سجل المستند
-/* توقيع من سجّل السند أو الحجز، من الخادم (doc_signature): يتأكد أنه سجّله ولم يغيّره غيره. بلا توقيع يُطبع كما كان. العقد يوقّعه المؤجر بيده */
+/* توقيع من سجّل السند أو الحجز وختمه بمقاسهما، وختم الحالة، من الخادم (doc_sign في ملف 028، وقبله doc_signature): يتأكد أنه سجّله ولم يغيّره غيره.
+   بلا توقيع يُطبع كما كان. العقد يوقّعه المؤجر بيده */
 async function peUserSign(id) {
-  const d = docGet(id); if (!CLOUD || !AU.org || !d || !d.o || !(d.src === 't' || d.src === 'l' && isBk(d.o))) return '';
-  const wait = new Promise(ok => setTimeout(() => ok({ late: 1 }), 6000));
-  const r = await Promise.race([SB.rpc('doc_signature', { p_org: AU.org.id, p_col: d.src === 't' ? 'txns' : 'leases', p_id: d.o.id }), wait]).catch(() => ({ late: 1 }));
+  const d = docGet(id); if (!d || !d.o || !(d.src === 't' || d.src === 'l' && isBk(d.o))) return {};
+  const ok = d.status !== 'cancelled', state = (src, mm) => ok && safeImg(src) ? { src, mm, date: d.o.date } : null, demo = () => d.src === 't' && d.o.demo && AE ? { stateStamp: state(AE._.wordStamp(d.o.kind === 'out' ? 'صُرف' : 'مدفوع', '#B23A2E', [40, 15]).toDataURL('image/png'), [40, 15]) } : {};
+  if (!CLOUD || !AU.org) return demo();
+  const wait = new Promise(ok => setTimeout(() => ok({ late: 1 }), 6000)), a = { p_org: AU.org.id, p_col: d.src === 't' ? 'txns' : 'leases', p_id: d.o.id };
+  const get = async () => { const r = await SB.rpc('doc_sign', a); if (!r.error || !/PGRST202|42883/.test(r.error.code)) return r; const o = await SB.rpc('doc_signature', a); return { ...o, data: o.data && { signature: o.data } }; };
+  const r = await Promise.race([get(), wait]).catch(() => ({ late: 1 }));
   if (r.late) toast('تعذّر تحميل التوقيع، فطُبع المستند بدونه', 'err');
-  return safeImg(r.data) ? r.data : '';
+  const x = r.data || {}, m = x.opts || {};
+  return { ...(x.stamp2 ? {} : demo()), ...(safeImg(x.signature) && { userSign: x.signature, userSignMm: m.signature }), ...(safeImg(x.stamp) && { userStamp: { src: x.stamp, mm: m.stamp } }), ...(x.stamp2 && { stateStamp: state(x.stamp2, m.stamp2) }) };
 }
 async function peDocPrint(id, target) {
   const doc = peDoc(id); if (!doc || peBusy) return;
-  peBusy = true; try { doc.userSign = await peUserSign(id); } finally { peBusy = false; }
+  peBusy = true; try { Object.assign(doc, await peUserSign(id)); } finally { peBusy = false; }
   pePrint(doc, { target, loc: docLoc(id), onPrint: () => {
     const x = S.txns[id.slice(2)]; if (id.startsWith('t-') && x && (!x.printed || !x.for) && !voucherOld(x)) { S.txns[x.id] = { ...x, printed: x.printed || stamp(), for: voucherFor(x) }; persist(); }
     if (canDocEdit() && !SY.ro) docPrinted(id);
@@ -2900,6 +2906,20 @@ const standalone = () => matchMedia('(display-mode: standalone)').matches || nav
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; });
 window.addEventListener('appinstalled', () => { instEvt = null; toast('تم تثبيت التطبيق'); });
 try { if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {})); } catch (e) {}
+/* ---------- صفحة مفتوحة من نسخة سابقة تحدّث نفسها: عند الرجوع إليها، أو في صفحة الدخول، أو بعد 5 دقائق بلا استعمال. لا تحديث مع نافذة مفتوحة أو تغيير لم يُحفظ ---------- */
+const UPD = { at: Date.now(), v: '', use: Date.now(), hid: 0 };
+['pointerdown', 'keydown'].forEach(e => addEventListener(e, () => { UPD.use = Date.now(); }, { capture: true, passive: true }));
+const updBusy = () => { const a = document.activeElement; return formOpen() || peBusy || (ACC.h && ACC.h.isDirty()) || !!PES.draft || !!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value) || !!document.querySelector('dialog[open],.print-page'); };
+async function updCheck(back) {
+  if (navigator.onLine === false) return;
+  if (!UPD.v && (back || Date.now() - UPD.at > 6e5)) { UPD.at = Date.now(); try { const r = await fetch('config.js?t=' + Date.now(), { cache: 'no-store' }), m = r.ok && /version:\s*'(\d+\.\d+\.\d+)'/.exec(await r.text()); if (m && m[1] !== CFG.version) UPD.v = m[1]; } catch (e) { return; } }
+  if (!UPD.v || updBusy() || !(back || !AU.user && CLOUD || Date.now() - UPD.use > 3e5)) return;
+  // محاولة كل 15 دقيقة على الأكثر، فلا تتكرر إعادة التحميل إن تأخر وصول الملفات
+  try { if (Date.now() - (+sessionStorage.getItem(LS0 + '-upd') || 0) < 9e5) return; sessionStorage.setItem(LS0 + '-upd', Date.now()); } catch (e) { return; }
+  location.reload();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) UPD.hid = Date.now(); else if (UPD.hid && Date.now() - UPD.hid > 3e4) updCheck(true); });
+setInterval(() => { if (!document.hidden) updCheck(); }, 60e3);
 async function installApp() {
   closePanels();
   if (instEvt) { instEvt.prompt(); try { await instEvt.userChoice; } catch (e) {} instEvt = null; return; }

@@ -1,5 +1,5 @@
 /*
- * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.4.0)
+ * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.5.0)
  * صفحة حساب واحدة لأي نظام. لا يعرف قاعدة البيانات: النظام يمرر بيانات المستخدم ودوال الحفظ (adapter)،
  * والقسم الذي لا دالة له لا يظهر. لا يحتاج إلا account-engine.css بجانبه. الشرح في README.md.
  *
@@ -19,7 +19,7 @@
   W.AccountEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.4.0';
+const VERSION = '1.5.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 const cssUrl = SELF ? SELF.replace(/account-engine\.js/, 'account-engine.css') : 'account-engine.css';
@@ -41,8 +41,15 @@ function deviceName(ua) {
   ua = String(ua || '');
   const os = /iPhone/.test(ua) ? 'آيفون' : /iPad/.test(ua) ? 'آيباد' : /Android/.test(ua) ? 'أندرويد' : /Windows/.test(ua) ? 'ويندوز' : /Mac OS/.test(ua) ? 'ماك' : /Linux/.test(ua) ? 'لينكس' : 'جهاز';
   const br = /Edg/.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
-  return os + (br ? ' · ' + br : '');
+  const m = /Android[^;)]*; ([^;)]+?)(?: Build\/[^;)]*)?[;)]/.exec(ua), model = m && !/^(K|wv|Mobile|Tablet|rv:.*)$/.test(m[1]) ? ' ' + m[1].slice(0, 30) : '';
+  return os + model + (br ? ' · ' + br : '');
 }
+// Chrome على أندرويد يخفي الطراز في userAgent (Android 10; K) ويعطيه عند السؤال. آيفون لا يعطيه لأي موقع
+let fullUa = null;
+const deviceUa = () => fullUa || (fullUa = (async () => {
+  const n = W.navigator || {}, ua = n.userAgent || ''; if (!/Android/.test(ua) || !n.userAgentData || !n.userAgentData.getHighEntropyValues) return ua;
+  try { const { model, platformVersion } = await n.userAgentData.getHighEntropyValues(['model', 'platformVersion']); return model ? ua.replace(/Android [^;)]*; K\b/, `Android ${parseInt(platformVersion, 10) || 10}; ${model.replace(/[^\w .+-]/g, '')}`) : ua; } catch (e) { return ua; }
+})());
 const ICON = {
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',
   eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', pen: '<path d="M4 20l1-5L16 4l4 4L9 19z"/>',
@@ -148,6 +155,84 @@ async function fitImage(file, w = 600, h = 300) {
   }
 }
 
+/* التوقيع والختم بمقاسهما على الورق: [العرض، الارتفاع] بالمليمتر */
+const SIGN_MM = { signature: [40, 12], stamp: [30, 30], stamp2: [40, 15] };
+const SIGN_SIZES = { sign: [[30, 9], [40, 12], [50, 15]], sq: [[20, 20], [25, 25], [30, 30], [35, 35], [40, 40]], rect: [[38, 14], [47, 18], [58, 22], [60, 40]] };
+const MM_LIM = { sign: [[15, 70], [8, 20]], stamp: [[12, 70], [10, 45]] };
+const mmOf = (opts, k) => { const v = (opts || {})[k]; return Array.isArray(v) && v[0] > 0 && v[1] > 0 ? [+v[0], +v[1]] : SIGN_MM[k]; };
+const lum = (r, g, b) => r * .299 + g * .587 + b * .114;
+// نوع الملف من محتواه لا من اسمه
+async function fileKind(file) {
+  const b = new Uint8Array(await file.slice(0, 16).arrayBuffer()), t = String.fromCharCode(...b);
+  return b[0] === 0x89 && t.slice(1, 4) === 'PNG' ? 'PNG' : b[0] === 0xFF && b[1] === 0xD8 ? 'JPG' : t.startsWith('GIF8') ? 'GIF' : t.startsWith('RIFF') && t.slice(8, 12) === 'WEBP' ? 'WEBP'
+    : t.startsWith('%PDF') ? 'PDF' : /^ftyp(hei|hev|mif|msf)/.test(t.slice(4)) ? 'HEIC' : t.startsWith('BM') ? 'BMP' : /svg/.test(file.type) ? 'SVG' : '';
+}
+function toCanvas(i, max = 1400) {
+  const w = i.naturalWidth || i.width, h = i.naturalHeight || i.height, k = Math.min(1, max / Math.max(w, h)), c = canvas(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)));
+  c.getContext('2d', { willReadFrequently: true }).drawImage(i, 0, 0, c.width, c.height); return c;
+}
+const loadSrc = src => new Promise((ok, no) => { const i = new Image(); if (!/^data:/.test(src)) i.crossOrigin = 'anonymous'; i.onload = () => ok(toCanvas(i)); i.onerror = () => no(new Error('تعذّرت قراءة الصورة')); i.src = src; });
+const pixels = c => c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height);
+/* هل للصورة خلفية تغطي ما تحتها؟ full: المرسوم كله مستطيل معتم (والهامش الشفاف حوله لا يُحسب). وإلا فبداخله مساحة فاتحة معتمة (قرص أبيض مثلاً) */
+function backOf(c) {
+  const { data: d, width: w, height: h } = pixels(c), on = i => d[i * 4 + 3] >= 200; let l = w, r = -1, t = h, b = -1, solid = 0, light = 0;
+  for (let i = 0; i < w * h; i++) { if (!on(i)) continue; solid++; const p = i * 4, x = i % w, y = (i / w) | 0; if (Math.min(d[p], d[p + 1], d[p + 2]) > 205) light++; if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
+  if (r < 0) return { has: false, full: false, bg: [255, 255, 255], dark: false };
+  const n = (r - l + 1) * (b - t + 1), full = solid > n * .97, edge = [[], [], []], mid = a => a.sort((x, y) => x - y)[a.length >> 1];
+  if (full) for (let y = t; y <= b; y++) for (let x = l; x <= r; x++) { if (x > l + 2 && x < r - 2 && y > t + 2 && y < b - 2) continue; const p = (y * w + x) * 4; if (d[p + 3] >= 200) for (let k = 0; k < 3; k++) edge[k].push(d[p + k]); }
+  const bg = full ? edge.map(mid) : [255, 255, 255]; return { has: full || light > Math.max(solid * .2, n * .02), full, bg, dark: lum(...bg) < 110 };
+}
+/* تفريغ الخلفية: لون الورقة يُقدَّر لكل منطقة (فالظل في صورة الهاتف لا يبقى)، وكل ما يشبهه يصير شفافاً، ويُزال أثره من حواف الحبر. deg من 0 إلى 100 */
+function clearBack(c, deg = 40) {
+  const im = pixels(c), d = im.data, w = c.width, h = c.height, g = backOf(c), B = Math.max(8, Math.round(Math.max(w, h) / 24)), gw = Math.ceil(w / B) + 1, gh = Math.ceil(h / B) + 1, grid = new Float32Array(gw * gh * 3), base = lum(...g.bg);
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+    // أفتح ربع في المنطقة هو الورق، إلا إن كانت كلها حبراً فتأخذ لون الحافة
+    const px = [], x0 = Math.max(0, x * B - B), x1 = Math.min(w, x * B + B), y0 = Math.max(0, y * B - B), y1 = Math.min(h, y * B + B);
+    for (let j = y0; j < y1; j += 2) for (let i = x0; i < x1; i += 2) { const p = (j * w + i) * 4; if (d[p + 3] > 200) px.push(p); }
+    px.sort((a, b) => lum(d[b], d[b + 1], d[b + 2]) - lum(d[a], d[a + 1], d[a + 2]));
+    const m = px.slice(0, Math.max(1, px.length >> 2)), v = [0, 1, 2].map(k => m.reduce((s, p) => s + d[p + k], 0) / (m.length || 1));
+    const good = px.length > 4 && !g.dark && Math.abs(lum(...v) - base) < 75 && Math.max(...v) - Math.min(...v) < Math.max(...g.bg) - Math.min(...g.bg) + 45; for (let k = 0; k < 3; k++) grid[(y * gw + x) * 3 + k] = good ? v[k] : g.bg[k];
+  }
+  const t0 = .04 + deg / 100 * .4, t1 = t0 + .22;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const p = (y * w + x) * 4; if (!d[p + 3]) continue;
+    const fx = x / B, fy = y / B, X = fx | 0, Y = fy | 0, u = fx - X, v = fy - Y, X1 = Math.min(gw - 1, X + 1), Y1 = Math.min(gh - 1, Y + 1), bg = [0, 0, 0]; let q = 0;
+    for (let k = 0; k < 3; k++) {
+      bg[k] = (grid[(Y * gw + X) * 3 + k] * (1 - u) + grid[(Y * gw + X1) * 3 + k] * u) * (1 - v) + (grid[(Y1 * gw + X) * 3 + k] * (1 - u) + grid[(Y1 * gw + X1) * 3 + k] * u) * v;
+      q = Math.max(q, g.dark ? Math.abs(bg[k] - d[p + k]) / 255 : (bg[k] - d[p + k]) / Math.max(60, bg[k]));
+    }
+    const a = Math.max(0, Math.min(1, (q - t0) / (t1 - t0)));
+    if (a > 0 && a < 1) for (let k = 0; k < 3; k++) d[p + k] = Math.max(0, Math.min(255, (d[p + k] - (1 - a) * bg[k]) / a));
+    d[p + 3] = Math.round(d[p + 3] * a);
+  }
+  const o = canvas(w, h); o.getContext('2d', { willReadFrequently: true }).putImageData(im, 0, 0); return o;
+}
+// حدود المرسوم فعلاً، وتُهمل النقاط المتناثرة
+function inkBox(c) {
+  const k = Math.min(1, 300 / Math.max(c.width, c.height)), s = canvas(Math.max(1, Math.round(c.width * k)), Math.max(1, Math.round(c.height * k))), g = s.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'; g.drawImage(c, 0, 0, s.width, s.height);
+  const d = g.getImageData(0, 0, s.width, s.height).data, W0 = s.width, H0 = s.height, on = (x, y) => x >= 0 && y >= 0 && x < W0 && y < H0 && d[(y * W0 + x) * 4 + 3] > 40; let l = W0, r = -1, t = H0, b = -1;
+  for (let y = 0; y < H0; y++) for (let x = 0; x < W0; x++) if (on(x, y)) { let n = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (on(x + i, y + j)) n++; if (n < 4) continue; if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > b) b = y; }
+  if (r < 0) return null; l = Math.max(0, l - 1); t = Math.max(0, t - 1); r = Math.min(W0, r + 2); b = Math.min(H0, b + 2);
+  const X = c.width / W0, Y = c.height / H0; return { x: l * X, y: t * Y, w: (r - l) * X, h: (b - t) * Y };
+}
+// الملء التلقائي: fit داخل المساحة كاملاً، w على العرض، h على الارتفاع. k: مليمتر لكل بكسل، وx وy مركز الصورة في المساحة
+function placeIn(c, mm, how = 'fit') {
+  const b = inkBox(c) || { x: 0, y: 0, w: c.width, h: c.height }, kw = mm[0] * .98 / b.w, kh = mm[1] * .98 / b.h, k = how === 'w' ? kw : how === 'h' ? kh : Math.min(kw, kh);
+  return { kx: k, ky: k, x: mm[0] / 2 - (b.x + b.w / 2 - c.width / 2) * k, y: mm[1] / 2 - (b.y + b.h / 2 - c.height / 2) * k };
+}
+const paint = (g, c, p, s) => { g.imageSmoothingQuality = 'high'; g.drawImage(c, (p.x - c.width * p.kx / 2) * s, (p.y - c.height * p.ky / 2) * s, c.width * p.kx * s, c.height * p.ky * s); };
+// الناتج: PNG شفاف بأبعاد المساحة نفسها، 300 نقطة في البوصة، ويُصغَّر إن تجاوز حد الحفظ
+function bake(c, mm, p) {
+  for (let s = 12; ; s *= .8) { const z = canvas(Math.round(mm[0] * s), Math.round(mm[1] * s)); paint(z.getContext('2d'), c, p || placeIn(c, mm), s); const u = z.toDataURL('image/png'); if (u.length < 390000 || s < 3) return u; }
+}
+// ختم جاهز بكلمة، لمن لا يملك صورة ختم
+function wordStamp(text, color, mm) {
+  const s = 16, c = canvas(mm[0] * s, mm[1] * s), g = c.getContext('2d', { willReadFrequently: true }), box = (o, lw) => { g.lineWidth = lw; g.beginPath(); g.roundRect ? g.roundRect(o, o, c.width - 2 * o, c.height - 2 * o, 22 - o / 2) : g.rect(o, o, c.width - 2 * o, c.height - 2 * o); g.stroke(); };
+  g.strokeStyle = g.fillStyle = color; box(8, 10); box(24, 4); g.direction = 'rtl'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  let f = Math.round(c.height * .56); const font = () => { g.font = `700 ${f}px "Times New Roman",serif`; }; font(); while (g.measureText(text).width > c.width - 80 && f > 20) { f -= 4; font(); }
+  const m = g.measureText(text); g.fillText(text, c.width / 2, c.height / 2 + ((m.actualBoundingBoxAscent || 0) - (m.actualBoundingBoxDescent || 0)) / 2); return c;
+}
+
 /* ===== 5) تصدير السجل: Excel وCSV وطباعة، من اليمين إلى اليسار ===== */
 function save(name, blob) { const a = D.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; D.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 // خلية تبدأ بعلامة معادلة تُحفظ كنص حتى لا ينفذها Excel
@@ -251,7 +336,7 @@ function idleWatch({ minutes, onTimeout, warnMs = 60000, key = prefKey, theme, e
 /* ===== 6ب) جلسة هذا الجهاز: تعمل مع sql/002_devices_activity.sql =====
  * نبضة كل دقيقة وعند الرجوع إلى الصفحة: تسجل الجهاز وآخر نشاطه، وتستدعي onEnded إن أُخرج من جهاز آخر أو من المدير،
  * وتنبّه إلى دخول من جهاز جديد: «أنا من دخل» أو «لست أنا» (يُخرجه ثم onReject لفتح تغيير كلمة السر). */
-function sessionWatch({ client, deviceId, onEnded, onReject, theme, toast = () => { }, every = 60000 }) {
+function sessionWatch({ client, deviceId, onEnded, onReject, theme, toast = () => { }, every = 30000 }) {
   let done = false, busy = null, last = 0, box = null; const later = new Set();
   const close = () => { if (box) { const b = box; box = null; b.h.close(); b.host.remove(); } };
   const stop = () => { done = true; close(); clearInterval(t); D.removeEventListener('visibilitychange', seen); };
@@ -259,7 +344,7 @@ function sessionWatch({ client, deviceId, onEnded, onReject, theme, toast = () =
   function check() {
     if (done) return Promise.resolve(false); if (busy) return busy; last = Date.now();
     busy = (async () => {
-      let r; try { r = await client.rpc('acc_beat', { p_device: deviceId, p_ua: (W.navigator || {}).userAgent || '' }); } catch (e) { r = { error: e || {} }; }
+      let r; try { r = await client.rpc('acc_beat', { p_device: deviceId, p_ua: await deviceUa() }); } catch (e) { r = { error: e || {} }; }
       busy = null; if (done) return false;
       if (r.error) { if (r.error.code === 'SESSION_ENDED') { end(); return false; } if (/PGRST202|42883/.test(r.error.code || '')) stop(); return null; }
       fresh((r.data || {}).fresh || []); return true;
@@ -472,10 +557,16 @@ function mount(host, o) {
     sign() {
       if (!signState) loadSign();
       if (signState !== 'ok') return `<section class="card">${head(names.sign)}${signState === 'bad' ? `<p>${st('bad', 'تعذّر تحميل التوقيع')}</p><button type="button" class="btn alt" data-a="resign" style="margin-top:8px">إعادة المحاولة</button>` : '<p role="status">جارٍ التحميل…</p>'}</section>`;
-      const s = o.sign === true ? { stamp: true } : o.sign, box = (k, t, draw) => { const v = val(k); return `<div><div class="lab">${esc(t)}</div><div class="sbox">${isImg(v) ? `<img src="${esc(v)}" alt="${esc(t)}">` : 'لا يوجد'}</div>
-        <div class="row">${draw ? `<button type="button" class="btn alt" data-a="draw" data-id="${k}">${ico('pen')}رسم</button>` : ''}<label class="btn alt pick">${ico('up')}رفع صورة<input type="file" accept="image/*" data-pic="${k}"></label>${v ? `<button type="button" class="btn del sq" data-a="clear" data-id="${k}" title="حذف ${esc(t)}" aria-label="حذف ${esc(t)}">${ico('trash')}</button>` : ''}</div></div>`; };
-      return `<section class="card">${head(names.sign, 'محفوظ لك وحدك، ولا يُرسل إلى أجهزة بقية المستخدمين. صورة PNG بخلفية شفافة تظهر أفضل في الطباعة.')}
-        <div class="signs">${box('signature', 'التوقيع', true)}${s.stamp ? box('stamp', s.stampLabel || 'الختم') : ''}${s.stamp2 ? box('stamp2', s.stamp2Label || 'الختم الثاني') : ''}</div>
+      const s = o.sign === true ? { stamp: true } : o.sign, opts = val('signOpts'), on = s.stamp2On, ks = [['signature', 'التوقيع'], s.stamp && ['stamp', s.stampLabel || 'الختم'], s.stamp2 && (opts || !on) && ['stamp2', s.stamp2Label || 'الختم الثاني']].filter(Boolean), wide = Math.max(...ks.map(([k]) => mmOf(opts, k)[0]));
+      const box = ([k, t]) => {
+        const v = val(k), m = mmOf(opts, k), bk = v && backSeen(v), b = (a, x, i) => `<button type="button" class="btn alt s" data-a="${a}" data-id="${k}">${i ? ico(i) : ''}${x}</button>`;
+        return `<div class="sg"><div class="sgw" style="width:${wide}mm"><div class="sbox" style="width:${m[0]}mm;aspect-ratio:${m[0]}/${m[1]}">${isImg(v) ? `<img src="${esc(v)}" alt="${esc(t)}">` : 'لا يوجد'}</div></div>
+          <div class="sgi"><div class="row wrap"><b>${esc(t)}</b><span>${opts ? 'على الورق ' : ''}<bdi dir="ltr">${m[0]} × ${m[1]}</bdi> مم</span>${bk ? st('bad', 'له خلفية تغطي ما تحتها') : ''}</div>
+          <div class="row wrap">${k === 'signature' ? b('draw', 'رسم', 'pen') : ''}${k === 'stamp2' && s.stamp2Words ? b('ready', 'ختم جاهز', 'pen') : ''}<label class="btn alt s pick">${ico('up')}رفع<input type="file" accept="image/*" data-pic="${k}" title="رفع صورة ${esc(t)}" aria-label="رفع صورة ${esc(t)}"></label>${v ? `${b('fit', bk ? 'تفريغ الخلفية' : 'ضبط')}<button type="button" class="btn del sq" data-a="clear" data-id="${k}" title="حذف ${esc(t)}" aria-label="حذف ${esc(t)}">${ico('trash')}</button>` : ''}
+          ${k === 'stamp2' && on && v ? `<label class="row">يظهر على<select class="in" data-son>${on.opts.map(([a, x]) => `<option value="${a}"${a === ((opts || {}).stamp2On || on.def) ? ' selected' : ''}>${esc(x)}</option>`).join('')}</select></label>` : ''}</div></div></div>`;
+      };
+      return `<section class="card">${head(names.sign, s.help || 'محفوظ لك وحدك، ولا يُرسل إلى أجهزة بقية المستخدمين. المساحة المنقطة هي المقاس الفعلي على الورق، وتُحفظ الصورة بخلفية شفافة.')}
+        <div class="signs">${ks.map(box).join('')}</div>
         ${s.mode ? `<div class="grid" style="margin-top:10px">${field({ k: 'signMode', label: 'طريقة التوقيع عند الاعتماد', type: 'select', opts: [['fixed', 'التوقيع المحفوظ تلقائياً'], ['manual', 'توقيع يدوي كل مرة']] }, '')}</div>` : ''}</section>`;
     },
     alerts() {
@@ -535,15 +626,17 @@ function mount(host, o) {
   const devTitle = d => d.name || deviceName(d.ua);
   function devHtml() {
     const h = head('الأجهزة المسجلة', 'كل جهاز دخل إلى حسابك وما زال داخلاً. اختر ما تريد ثم اضغط «خروج المحدد»: يتوقف الجهاز فوراً، ويعود إلى صفحة الدخول خلال دقيقة إن كان مفتوحاً. إن شككت أن أحداً يعرف كلمة سرك فغيّرها أيضاً.');
-    if (devs.bad) return `${h}<p>${st('bad', 'تعذّر تحميل الأجهزة')}</p><button type="button" class="btn alt" data-a="devRe" style="margin-top:8px">إعادة المحاولة</button>`;
+    if (devs.bad && !devs.rows) return `${h}<p>${st('bad', 'تعذّر تحميل الأجهزة')}</p><button type="button" class="btn alt" data-a="devRe" style="margin-top:8px">إعادة المحاولة</button>`;
     if (!devs.rows) { loadDevs(); return `${h}<p role="status">جارٍ التحميل…</p>`; }
     const n = devs.rows.length, rows = devs.all ? devs.rows : devs.rows.slice(0, 6), others = devs.rows.some(d => !d.current || d.ids.length > 1);
     return `${h}<div class="devs">${rows.map(d => `<div class="dev"><label><input type="checkbox" data-dev="${esc(d.key)}"${d.current ? ' disabled' : ''}${devs.pick.has(d.key) ? ' checked' : ''} aria-label="${esc(devTitle(d))}"><span><b>${esc(devTitle(d))}</b> ${d.current ? st('ok', 'هذا الجهاز') : d.known ? '' : st('warn', 'جديد')}
-      <small>${d.name ? `<i>${esc(deviceName(d.ua))}</i>` : ''}<i>نشاط: ${d.current ? 'الآن' : /^\d/.test(ago(d.seenAt)) ? `<span class="ltr">${ago(d.seenAt)}</span>` : ago(d.seenAt)}</i><i>دخول: <span class="ltr">${when(d.createdAt)}</span></i></small></span></label>${A.nameDevice && d.device ? `<button type="button" class="btn alt sq" data-a="devName" data-id="${esc(d.key)}" title="تسمية الجهاز" aria-label="تسمية ${esc(devTitle(d))}">${ico('pen')}</button>` : ''}</div>`).join('')}</div>
+      <small>${d.name ? `<i>${esc(deviceName(d.ua))}</i>` : ''}<i>نشاط: ${d.current ? 'الآن' : /^\d/.test(ago(d.seenAt)) ? `<span class="ltr">${ago(d.seenAt)}</span>` : ago(d.seenAt)}</i><i>دخول: <span class="ltr">${when(d.createdAt)}</span></i>${d.ip ? `<i>الشبكة: <span class="ltr">${esc(d.ip)}</span></i>` : ''}</small></span></label>${A.nameDevice && d.device ? `<button type="button" class="btn alt sq" data-a="devName" data-id="${esc(d.key)}" title="تسمية الجهاز" aria-label="تسمية ${esc(devTitle(d))}">${ico('pen')}</button>` : ''}</div>`).join('')}</div>
       ${n > rows.length ? `<button type="button" class="btn alt" data-a="devAll" style="margin-top:8px">عرض الكل (${n})</button>` : ''}
       <div class="row" style="flex-wrap:wrap;margin-top:8px"><button type="button" class="btn m" data-a="devOut"${devs.pick.size ? '' : ' disabled'}>خروج المحدد${devs.pick.size ? ` (${devs.pick.size})` : ''}</button><button type="button" class="btn alt m" data-a="others"${others ? '' : ' disabled'}>كل الأجهزة الأخرى</button>${A.signOutAll ? '<button type="button" class="btn del" data-a="allOut">خروج من الكل</button>' : ''}</div>`;
   }
-  const drawDevs = () => { const e = ae.querySelector('[data-devs]'); if (e) e.innerHTML = devHtml(); };
+  const drawDevs = () => { const e = ae.querySelector('[data-devs]'), h = e && devHtml(); if (e && e._h !== h) { e._h = h; const f = root.activeElement, k = f && f.dataset && f.dataset.dev; e.innerHTML = h; if (k) { const n = e.querySelector(`[data-dev="${CSS.escape(k)}"]`); if (n) n.focus({ preventScroll: true }); } } };
+  // القائمة المفتوحة تتحدث وحدها كل 10 ثوانٍ، فيظهر الجهاز الجديد ويختفي المُخرَج بلا إعادة تحميل
+  const devT = A.getDevices ? setInterval(() => { if (!D.hidden && tab === 'security' && devs.rows && !ae.querySelector('.ov') && ae.querySelector('[data-devs]')) loadDevs(); }, 10000) : 0;
   async function endDevs(ids, count) {
     try { const n = await A.endDevices(ids); toast(n === 0 ? 'لا توجد أجهزة أخرى داخلة' : `خرج ${devicesTxt(count)} من حسابك`); devs.pick.clear(); } catch (e) { toast(errText(e), true); }
     if (logs.act.rows) { logs.act.rows = null; drawLog('act'); } return loadDevs();
@@ -596,7 +689,11 @@ function mount(host, o) {
   }
 
   /* ----- تحميل عند الحاجة ----- */
-  function loadSign() { signState = 'wait'; Promise.resolve().then(A.getSign).then(r => { r = r || {}; base.signature = r.signature || null; base.stamp = r.stamp || null; base.stamp2 = r.stamp2 || null; base.signMode = r.mode || 'fixed'; signState = 'ok'; }, () => { signState = 'bad'; }).then(() => { if (!dead && tab === 'sign') panel(); }); }
+  // فحص الصورة المحفوظة مرة واحدة: هل لها خلفية؟
+  const backs = new Map();
+  function backSeen(v) { if (!backs.has(v)) { backs.set(v, false); loadSrc(v).then(c => { if (backOf(c).has) { backs.set(v, true); if (!dead && tab === 'sign') panel(); } }).catch(() => { }); } return backs.get(v); }
+  function setSign(k, url, mm, more) { set(k, url); if (base.signOpts) set('signOpts', { ...val('signOpts'), [k]: mm, ...more }); panel(); }
+  function loadSign() { signState = 'wait'; Promise.resolve().then(A.getSign).then(r => { r = r || {}; base.signature = r.signature || null; base.stamp = r.stamp || null; base.stamp2 = r.stamp2 || null; base.signMode = r.mode || 'fixed'; base.signOpts = r.opts || null; signState = 'ok'; }, () => { signState = 'bad'; }).then(() => { if (!dead && tab === 'sign') panel(); }); }
   async function loadPush() { push.s = push.s || 'wait'; let s = 'unsupported', ev = []; try { s = await A.push.status(); if (s === 'on' && (A.push.events || []).length) ev = await A.push.getEvents(); } catch (e) { } push = { s, ev }; if (!dead && tab === 'alerts') panel(); }
 
   /* ----- الرسم ----- */
@@ -728,7 +825,7 @@ function mount(host, o) {
   }
   function drawDlg(k, from) {
     dlg({ title: 'رسم التوقيع', from, wide: true, sticky: true, body: `<canvas class="pad" aria-label="مساحة الرسم"></canvas><div class="row"><label for="pc"><b>اللون</b></label><input type="color" class="colr" id="pc" value="#1B2733"><label for="pw"><b>السماكة</b></label><select class="in" id="pw"><option value="2">رفيع</option><option value="3.2" selected>متوسط</option><option value="5">غامق</option></select></div>${ERR}`,
-      buttons: [{ text: 'اعتماد', act: h => { const u = h.out(); if (!u) { h.$('.err').textContent = 'ارسم توقيعك أولاً'; return; } set(k, u); h.close(); panel(); } }, { text: 'مسح', cls: 'alt s', act: h => h.clear() }, { text: 'إلغاء', cls: 'alt s' }],
+      buttons: [{ text: 'اعتماد', act: h => { const c = h.out(); if (!c) { h.$('.err').textContent = 'ارسم توقيعك أولاً'; return; } const mm = mmOf(val('signOpts'), k); h.close(); setSign(k, bake(c, mm), mm); } }, { text: 'مسح', cls: 'alt s', act: h => h.clear() }, { text: 'إلغاء', cls: 'alt s' }],
       onOpen: h => {
         const c = h.$('.pad'), g = c.getContext('2d', { willReadFrequently: true }); c.width = Math.max(300, c.clientWidth * 2 || 1000); c.height = 400;
         let on = false, x = 0, y = 0, ink = false; g.lineCap = g.lineJoin = 'round';
@@ -738,12 +835,82 @@ function mount(host, o) {
         c.addEventListener('pointermove', e => { if (on) (e.getCoalescedEvents && e.getCoalescedEvents().length ? e.getCoalescedEvents() : [e]).forEach(to); });
         ['pointerup', 'pointercancel'].forEach(v => c.addEventListener(v, () => { on = false; }));
         h.clear = () => { g.clearRect(0, 0, c.width, c.height); ink = false; };
-        h.out = () => { // يُقص الفراغ حول التوقيع وتبقى الخلفية شفافة
-          if (!ink) return ''; const d = g.getImageData(0, 0, c.width, c.height).data; let l = c.width, r = 0, t = c.height, b = 0;
-          for (let i = 3, n = 0; i < d.length; i += 4, n++) if (d[i]) { const X = n % c.width, Y = (n / c.width) | 0; if (X < l) l = X; if (X > r) r = X; if (Y < t) t = Y; if (Y > b) b = Y; }
-          const w = r - l + 1, q = b - t + 1, s = Math.min(1, 600 / w, 300 / q), z = canvas(Math.max(1, Math.round(w * s)), Math.max(1, Math.round(q * s))); z.getContext('2d').drawImage(c, l, t, w, q, 0, 0, z.width, z.height); return z.toDataURL('image/png');
-        };
+        h.out = () => ink ? c : null; // القص والمقاس في bake
       } });
+  }
+
+  /* ضبط صورة التوقيع أو الختم: الشكل والمقاس والملء والتفريغ، فوق نص سند كما ستظهر على الورق */
+  async function fitDlg(k, file, from) {
+    const t0 = { signature: 'التوقيع', stamp: (o.sign || {}).stampLabel || 'الختم', stamp2: (o.sign || {}).stamp2Label || 'الختم الثاني' }[k], sg = k === 'signature', lim = MM_LIM[sg ? 'sign' : 'stamp'];
+    const kind = file ? await fileKind(file) : 'PNG';
+    if (/PDF|SVG|HEIC/.test(kind)) throw new Error(`ملف ${kind} لا يُقبل هنا. احفظه صورة PNG أو JPG ثم ارفعه`);
+    const src = file ? toCanvas(await readImage(file)) : await loadSrc(val(k)), bk = backOf(src); if (!inkBox(src)) throw new Error('الصورة فارغة');
+    let mm = [...mmOf(val('signOpts'), k)], clean = bk.has && !bk.dark, deg = 40, work = src, lock = true, sure = false, p = null, k0 = 1;
+    const shape = () => sg ? 'sign' : mm[0] === mm[1] ? 'sq' : 'rect', redo = () => { work = clean ? clearBack(src, deg) : src; };
+    const auto = how => { p = placeIn(work, mm, how); k0 = placeIn(work, mm).kx; };
+    redo();
+    // صورة مرفوعة شكلها غير شكل المساحة: يُختار أقرب مقاس لشكلها
+    if (file && !sg) { const b = inkBox(work), q = b ? b.w / b.h : 1, rect = q > 1.4; if (rect !== (mm[0] !== mm[1])) mm = rect ? [...SIGN_SIZES.rect.slice(0, 3).concat([[60, 40]]).sort((x, y) => Math.abs(x[0] / x[1] - q) - Math.abs(y[0] / y[1] - q))[0]] : [30, 30]; }
+    auto(); if (!file && !clean && Math.abs(src.width / src.height - mm[0] / mm[1]) < .03) p = { kx: mm[0] / src.width, ky: mm[1] / src.height, x: mm[0] / 2, y: mm[1] / 2 };
+    const rng = (id, t, a, b, u) => `<label class="rng"><b>${t}</b><input type="range" id="${id}" min="${a}" max="${b}"><output id="${id}o" data-u="${u}"></output></label>`;
+    dlg({ title: 'ضبط ' + t0, from, wide: true, sticky: true, body: `<div class="stage"><p aria-hidden="true"></p><canvas aria-label="معاينة ${esc(t0)} فوق سند. اسحب لتحريكه" tabindex="0"></canvas></div><div class="says" role="status"></div>
+      <div class="row wrap">${sg ? '' : '<div class="seg"><button type="button" data-sh="sq">مربع أو دائري</button><button type="button" data-sh="rect">مستطيل</button></div>'}<label class="row"><b>المقاس</b><select class="in" id="fs"></select></label></div>
+      <div class="two" id="own">${rng('mw', 'عرض المساحة', ...lim[0], 'مم')}${rng('mh', 'ارتفاعها', ...lim[1], 'مم')}</div>
+      <div class="row wrap"><button type="button" class="btn alt s" data-f="fit">ملء تلقائي</button><button type="button" class="btn alt s" data-f="w">ملء العرض</button><button type="button" class="btn alt s" data-f="h">ملء الارتفاع</button></div>
+      <div class="two">${rng('sx', 'عرض الصورة', 30, 300, '%')}${rng('sy', 'ارتفاعها', 30, 300, '%')}</div><label class="chk"><input type="checkbox" id="lk" checked>العرض والارتفاع معاً (يحفظ شكل الصورة)</label>
+      <div class="two"><label class="chk"><input type="checkbox" id="cl">تفريغ الخلفية</label>${rng('dg', 'درجة التفريغ', 0, 100, '%')}</div>${ERR}`,
+      buttons: [{ text: 'اعتماد', cls: 'm', act: h => {
+        const out = bake(work, mm, p); if (h.bad && !sure) { sure = true; h.$('.err').textContent = 'للصورة خلفية ستغطي ما تحتها على المستند. اضغط «اعتماد» مرة ثانية لاستعمالها كما هي.'; return sound('err'); }
+        backs.set(out, h.bad); h.close(); setSign(k, out, mm);
+      } }, { text: 'إلغاء', cls: 'alt' }],
+      onOpen: h => {
+        const c = h.$('.stage canvas'), g = c.getContext('2d'), tx = h.$('.stage p'), stage = h.$('.stage'); let s = 1, ox = 0, oy = 0, own = false;
+        tx.textContent = 'استلمنا من السيد / محمد أحمد مبلغاً وقدره مئة وخمسون ديناراً كويتياً فقط لا غير، وذلك عن إيجار الشقة رقم 12 لشهر ديسمبر 2026، نقداً بموجب هذا السند. '.repeat(12);
+        const setR = (id, v) => { h.$('#' + id).value = v; const q = h.$(`#${id}o`); q.textContent = `${Math.round(v)} ${q.dataset.u}`; };
+        function draw() {
+          const w = stage.clientWidth, H = stage.clientHeight; s = Math.min(w / (mm[0] * 1.2), H / (mm[1] * 1.25), 9); ox = (w - mm[0] * s) / 2; oy = (H - mm[1] * s) / 2; tx.style.fontSize = 3.6 * s + 'px';
+          const R = Math.min(3, W.devicePixelRatio || 1); c.width = w * R; c.height = H * R; g.setTransform(R, 0, 0, R, 0, 0); g.clearRect(0, 0, w, H);
+          g.save(); g.beginPath(); g.rect(ox, oy, mm[0] * s, mm[1] * s); g.clip(); g.translate(ox, oy); paint(g, work, p, s); g.restore();
+          g.save(); g.globalAlpha = .18; g.beginPath(); g.rect(0, 0, w, H); g.rect(ox, oy, mm[0] * s, mm[1] * s); g.clip('evenodd'); g.translate(ox, oy); paint(g, work, p, s); g.restore();
+          g.strokeStyle = '#2E5F8A'; g.lineWidth = 1.5; g.setLineDash([6, 4]); g.strokeRect(ox, oy, mm[0] * s, mm[1] * s); g.setLineDash([]);
+        }
+        function say() {
+          h.bad = clean ? backOf(work).has : bk.has; const b = inkBox(work), ppm = 1 / Math.max(p.kx, p.ky), out = b && (p.x + (b.x - work.width / 2) * p.kx < -.3 || p.y + (b.y - work.height / 2) * p.ky < -.3 || p.x + (b.x + b.w - work.width / 2) * p.kx > mm[0] + .3 || p.y + (b.y + b.h - work.height / 2) * p.ky > mm[1] + .3);
+          h.$('.says').innerHTML = [file && st('info', `نوع الملف: ${kind || 'صورة'}${/JPG|BMP/.test(kind) ? '، لا يحفظ الشفافية' : bk.has ? '، بخلفية' : '، بخلفية شفافة'}`), !b && st('bad', 'اختفت الصورة. قلّل درجة التفريغ'), h.bad ? st('bad', 'لها خلفية تغطي ما تحتها على المستند') : b && bk.has && st('ok', 'فُرّغت الخلفية، ويظهر ما تحتها'), out && st('warn', 'جزء من الصورة خارج المساحة ولن يُطبع'), b && ppm < 5 && st('warn', 'الصورة صغيرة، وقد تُطبع مشوشة بهذا المقاس')].filter(Boolean).join('');
+        }
+        function ui() {
+          const sh = own ? null : shape(), list = SIGN_SIZES[sg ? 'sign' : own === 'sq' || sh === 'sq' ? 'sq' : 'rect'], hit = !own && list.some(x => x[0] === mm[0] && x[1] === mm[1]);
+          h.el.querySelectorAll('[data-sh]').forEach(b => { const on = b.dataset.sh === (own || shape()); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+          const nm = ['صغير', 'متوسط', 'كبير']; h.$('#fs').innerHTML = list.map((x, i) => `<option value="${x}"${hit && x[0] === mm[0] && x[1] === mm[1] ? ' selected' : ''}>${sg ? nm[i] + ' ' : ''}${x[0]} × ${x[1]} مم</option>`).join('') + `<option value="own"${hit ? '' : ' selected'}>مقاس حر</option>`;
+          h.$('#own').hidden = hit; setR('mw', mm[0]); setR('mh', mm[1]); setR('sx', p.kx / k0 * 100); setR('sy', p.ky / k0 * 100); h.$('#cl').checked = clean; setR('dg', deg); h.$('#dg').closest('label').hidden = !clean; draw(); say(); sure = false; h.$('.err').textContent = '';
+        }
+        const resize = n => { mm = n; auto(); ui(); };
+        h.el.addEventListener('click', e => {
+          const b = e.target.closest('[data-sh],[data-f]'); if (!b) return;
+          if (b.dataset.f) { auto(b.dataset.f); return ui(); }
+          own = false; resize(b.dataset.sh === 'sq' ? [30, 30] : [47, 18]);
+        });
+        h.$('#fs').addEventListener('change', e => { const v = e.target.value; if (v === 'own') { own = shape(); return ui(); } own = false; resize(v.split(',').map(Number)); });
+        let tm = null; h.el.addEventListener('input', e => {
+          const id = e.target.id, v = +e.target.value;
+          if (id === 'mw' || id === 'mh') { own = own || shape(); const sq = own === 'sq', n = sq ? [Math.min(v, lim[1][1]), Math.min(v, lim[1][1])] : id === 'mw' ? [v, mm[1]] : [mm[0], v]; resize(n); }
+          else if (id === 'sx' || id === 'sy') { const r = v / 100 * k0; if (lock) p.kx = p.ky = r; else p[id === 'sx' ? 'kx' : 'ky'] = r; ui(); }
+          else if (id === 'dg') { deg = v; setR('dg', v); clearTimeout(tm); tm = setTimeout(() => { if (h.closed) return; redo(); ui(); }, 120); }
+        });
+        h.$('#lk').addEventListener('change', e => { lock = e.target.checked; if (lock) { p.ky = p.kx; ui(); } });
+        h.$('#cl').addEventListener('change', e => { clean = e.target.checked; redo(); auto(); ui(); });
+        let at = null; c.addEventListener('pointerdown', e => { e.preventDefault(); c.focus({ preventScroll: true }); try { c.setPointerCapture(e.pointerId); } catch (_) { } at = [e.clientX, e.clientY, p.x, p.y]; });
+        c.addEventListener('pointermove', e => { if (!at) return; p.x = at[2] + (e.clientX - at[0]) / s; p.y = at[3] + (e.clientY - at[1]) / s; draw(); });
+        ['pointerup', 'pointercancel'].forEach(v => c.addEventListener(v, () => { if (at) { at = null; ui(); } }));
+        c.addEventListener('keydown', e => { const m = { ArrowLeft: [-.5, 0], ArrowRight: [.5, 0], ArrowUp: [0, -.5], ArrowDown: [0, .5] }[e.key]; if (!m) return; e.preventDefault(); p.x += m[0]; p.y += m[1]; ui(); });
+        const ro = W.ResizeObserver && new ResizeObserver(() => { if (stage.clientWidth) draw(); }); if (ro) ro.observe(stage); ui();
+      } });
+  }
+  function readyDlg(from) {
+    const s = o.sign, w = s.stamp2Words, mm = val('stamp2') ? mmOf(val('signOpts'), 'stamp2') : SIGN_MM.stamp2;
+    dlg({ title: 'ختم جاهز', from, body: `<div class="row"><select class="in" id="rw" aria-label="الكلمة">${w.map((x, i) => `<option value="${i}">${esc(x[0])}</option>`).join('')}<option value="">كلمة أخرى</option></select><input type="color" class="colr" id="rc" value="#B23A2E" aria-label="لون الختم"></div><input class="in" id="rt" maxlength="24" placeholder="اكتب الكلمة" aria-label="كلمة الختم" hidden><div class="sbox" style="width:60mm;max-width:100%;aspect-ratio:${mm[0]}/${mm[1]};margin:auto"><img alt="معاينة الختم"></div>${ERR}`,
+      buttons: [{ text: 'اعتماد', cls: 'm', act: h => { const i = h.$('#rw').value, t = i ? w[i][0] : h.$('#rt').value.trim(); if (!t) { h.$('.err').textContent = 'اكتب كلمة الختم'; return sound('err'); } h.close(); setSign('stamp2', bake(wordStamp(t, h.$('#rc').value, mm), mm), mm, i && w[i][1] ? { stamp2On: w[i][1] } : null); } }, { text: 'إلغاء', cls: 'alt' }],
+      onOpen: h => { const show = () => { const i = h.$('#rw').value; h.$('#rt').hidden = !!i; h.$('.sbox img').src = wordStamp(i ? w[i][0] : h.$('#rt').value.trim() || '…', h.$('#rc').value, mm).toDataURL(); }; ['input', 'change'].forEach(v => h.el.addEventListener(v, show)); show(); } });
   }
 
   /* ----- الأحداث ----- */
@@ -751,7 +918,7 @@ function mount(host, o) {
     save: doSave, undo, email: (id, b) => emailDlg(b), pass: (id, b) => passDlg(b), phone: (id, b) => phoneDlg(b), go: id => open(id),
     font: id => { setPref('font', +id); panel(); },
     mine: async (id, b) => { b.disabled = true; try { await myData(); toast('نُزّل ملف بياناتك'); } catch (e) { toast(errText(e), true); } b.disabled = false; },
-    closeOn: (id, b) => closeDlg(b), closeOff: async (id, b) => { b.disabled = true; try { await A.closeAccount(false); user.closeAt = null; logs.act.rows = null; toast('أُلغي طلب الإغلاق'); } catch (e) { toast(errText(e), true); } panel(); }, draw: (id, b) => drawDlg(id, b), resign: () => { signState = ''; panel(); },
+    closeOn: (id, b) => closeDlg(b), closeOff: async (id, b) => { b.disabled = true; try { await A.closeAccount(false); user.closeAt = null; logs.act.rows = null; toast('أُلغي طلب الإغلاق'); } catch (e) { toast(errText(e), true); } panel(); }, draw: (id, b) => drawDlg(id, b), ready: (id, b) => readyDlg(b), fit: async (id, b) => { try { await fitDlg(id, null, b); } catch (e) { toast(errText(e), true); } }, resign: () => { signState = ''; panel(); },
     clear: id => { set(id, null); panel(); },
     google: async () => { try { await A.linkGoogle(); } catch (e) { toast(errText(e), true); } },
     devRe: () => { devs.rows = null; loadDevs(); drawDevs(); }, devAll: () => { devs.all = true; drawDevs(); }, devName: (id, b) => devNameDlg(id, b),
@@ -779,7 +946,8 @@ function mount(host, o) {
   ae.addEventListener('input', e => { const t = e.target; if (t.dataset.k) set(t.dataset.k, read(t)); if (t.dataset.lq) { const l = logs[t.dataset.lq], p = t.selectionStart; l.q = t.value; l.page = 0; drawLog(t.dataset.lq); const n = ae.querySelector(`[data-lq="${t.dataset.lq}"]`); n.focus(); n.setSelectionRange(p, p); } });
   ae.addEventListener('change', async e => {
     const t = e.target, d = t.dataset;
-    if (d.pic) { const f = t.files[0]; t.value = ''; if (!f) return; try { set(d.pic, d.pic === 'photo' ? await squarePhoto(f) : await fitImage(f)); panel(); } catch (x) { toast(errText(x), true); } return; }
+    if (d.pic) { const f = t.files[0]; t.value = ''; if (!f) return; try { if (d.pic !== 'photo') { await fitDlg(d.pic, f, t); return; } set(d.pic, await squarePhoto(f)); panel(); } catch (x) { toast(errText(x), true); } return; }
+    if ('son' in d) { set('signOpts', { ...val('signOpts'), stamp2On: t.value }); return; }
     if (d.k) { set(d.k, read(t)); if (/check|select/.test(d.t)) panel(); return; }
     if (d.dev) { devs.pick[t.checked ? 'add' : 'delete'](d.dev); drawDevs(); return; }
     if (d.snd) { setPref(d.snd, t.checked); if (t.checked) sound(d.snd, true); return; }
@@ -807,9 +975,9 @@ function mount(host, o) {
     // قبل الانتقال إلى صفحة أخرى داخل النظام: if (await page.canLeave()) ...
     canLeave: async () => !dirty() || ask('تغييرات لم تُحفظ', 'إن خرجت الآن يضيع ما غيّرته.', 'خروج بلا حفظ', 'del'),
     setTheme(t, name) { theme = t; if (o.themes) o.themes.value = name || t; draw(); }, update(u) { Object.assign(user, u); setBase(); for (const k in draft) if (same(draft[k], base[k])) delete draft[k]; panel(); foot(); },
-    destroy() { dead = true; W.removeEventListener('beforeunload', leave); W.removeEventListener('scroll', hideTip, true); custom.forEach(c => { if (c._el) { c._el.remove(); c._el = null; } }); root.innerHTML = ''; }
+    destroy() { dead = true; clearInterval(devT); W.removeEventListener('beforeunload', leave); W.removeEventListener('scroll', hideTip, true); custom.forEach(c => { if (c._el) { c._el.remove(); c._el = null; } }); root.innerHTML = ''; }
   };
 }
 
-return { VERSION, use, mount, supabase, webPush, idleWatch, sessionWatch, sound, prefs, setPref, holdMsg, isQuiet, LEVELS, passProblem, passStrength, deviceName, _: { toXlsx, toCsv, squarePhoto, fitImage } };
+return { VERSION, use, mount, supabase, webPush, idleWatch, sessionWatch, sound, deviceUa, prefs, setPref, holdMsg, isQuiet, LEVELS, passProblem, passStrength, deviceName, _: { toXlsx, toCsv, squarePhoto, fitImage, fileKind, toCanvas, loadSrc, backOf, clearBack, inkBox, placeIn, bake, wordStamp, SIGN_MM } };
 });

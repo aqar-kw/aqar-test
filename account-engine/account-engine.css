@@ -1,5 +1,5 @@
 /*
- * account-engine.css: محرك «حسابي» المعياري (الإصدار 1.4.0)
+ * account-engine.css: محرك «حسابي» المعياري (الإصدار 1.5.0)
  * يعمل مع account-engine.js وحده، وداخل Shadow DOM: لا يؤثر على تصميم النظام ولا يتأثر به.
  * الألوان متغيرات --ae-* يضعها النظام على العنصر، والخط في خيار font.
  */
@@ -98,8 +98,25 @@ select.in{padding:0 6px}
 .pick input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
 .pick:focus-within{outline:3px solid #5B93C7;outline-offset:2px}
 .signs{display:grid;gap:10px}
-.sbox{height:110px;border:1px dashed var(--line2);border-radius:6px;background:#fff;color:#2C2B27;display:flex;align-items:center;justify-content:center;margin-bottom:8px;padding:6px}
-.sbox img{max-width:100%;max-height:100%;object-fit:contain}
+.sg{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding-top:10px;border-top:1px solid var(--line)}
+.sg:first-child{border-top:0;padding-top:0}
+.sgw{flex:none;max-width:100%}
+.sgi{flex:1 1 250px;min-width:0;display:grid;gap:8px}
+.sgi select.in{width:auto}
+.row.wrap{flex-wrap:wrap}
+.sbox{max-width:100%;outline:1px dashed var(--line2);background:#fff;color:#2C2B27;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.sbox img{width:100%;height:100%;object-fit:contain}
+/* ضبط الصورة: المعاينة فوق نص سند */
+.stage{position:relative;height:clamp(130px,26vh,210px);overflow:hidden;background:#fff;border:1px solid var(--line2);border-radius:6px}
+.stage p{position:absolute;inset:0;color:#1B2733;line-height:1.55;font-family:"Times New Roman",serif;text-align:justify;padding:4px;overflow:hidden}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:move}
+.says{display:flex;flex-wrap:wrap;gap:2px 16px}
+.says .st{white-space:normal}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:4px 16px;align-items:center}
+.rng{display:flex;align-items:center;gap:8px;min-height:36px}
+.rng b{flex:none;min-width:86px;white-space:nowrap}
+.rng input{flex:1;min-width:0;accent-color:var(--info)}
+.rng output{flex:none;min-width:50px;font-weight:700;white-space:nowrap}
 .pad{display:block;width:100%;height:200px;background:#fff;border:2px solid var(--line2);border-radius:6px;touch-action:none;cursor:crosshair}
 .colr{width:60px;height:40px;padding:2px;border:1px solid var(--line2);border-radius:6px;background:var(--card)}
 
@@ -157,7 +174,6 @@ tbody tr:nth-child(even){background:var(--paper2)}
 @media (min-width:700px){
   .in{font-size:calc(14px + var(--ae-fz,0px))}
   .grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .signs{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
   .ths{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
 @media (max-width:699px){
@@ -170,6 +186,5 @@ tbody tr:nth-child(even){background:var(--paper2)}
   .log td{border:0;padding:1px 0}
   .pager{gap:6px}
   .pager .in{width:60px}
-  .sbox{height:80px}
 }
 @media (prefers-reduced-motion:reduce){.dlg{animation:none}}

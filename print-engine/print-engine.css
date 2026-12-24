@@ -1,5 +1,5 @@
 /*
- * print-engine.css: محرك الطباعة المعياري (الإصدار 1.15.0)
+ * print-engine.css: محرك الطباعة المعياري (الإصدار 1.16.0)
  * يعمل مع print-engine.js وحده، ولا يعتمد على أي ملف آخر في النظام.
  * كل القواعد تعمل داخل Shadow DOM، فلا تؤثر على تصميم النظام ولا يؤثر تصميمه عليها.
  * الأقسام: 1) الصفحة  2) الرأس  3) المحتوى  4) التذييل  5) الحراري  6) الملصق والظرف  7) الطباعة  8) صفحة الإعدادات
@@ -142,6 +142,10 @@
 .pe-sg .ln{margin-top:auto;border-top:.5pt dotted #111;padding-top:.5mm;font-size:.86em;position:relative;z-index:1}
 .pe-sg img{position:absolute;inset:0;margin:auto;object-fit:contain;width:var(--stw);height:var(--stw);max-width:94%;max-height:96%;opacity:var(--sto)}
 .pe-sg img.us{inset:4mm 0 4.2mm;width:auto;height:calc(var(--sgh) - 8.4mm);opacity:1}
+/* المقاس الحقيقي بالمم. ومع الختم: التوقيع يمين الخانة والختم يسارها، ويتداخلان إن ضاقت كما على الورق */
+.pe-sg img.ust{opacity:1}
+.pe-sg img.us.by{margin-right:1mm}
+.pe-sg img.ust.by{margin-left:1mm}
 .pe-note{border-inline-start:1.5pt solid var(--ac);padding-inline-start:2mm;font-size:.88em;overflow-wrap:anywhere}
 .pe-sp{height:var(--sp)}
 .pe-wm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:2;overflow:hidden}

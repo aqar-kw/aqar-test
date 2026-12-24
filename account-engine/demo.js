@@ -2,7 +2,7 @@
 // كلمة السر الحالية في التجربة: 12345678، ورمز البريد: 123456
 (function () {
   const wait = ms => new Promise(r => setTimeout(r, ms));
-  const UA = { ip: 'Mozilla/5.0 (iPhone) CriOS/131', pc: 'Mozilla/5.0 (Windows NT 10.0) Chrome/131 Safari/537', an: 'Mozilla/5.0 (Linux; Android 14) SamsungBrowser/27 Chrome/125' };
+  const UA = { ip: 'Mozilla/5.0 (iPhone) CriOS/131', pc: 'Mozilla/5.0 (Windows NT 10.0) Chrome/131 Safari/537', an: 'Mozilla/5.0 (Linux; Android 14; SM-S918B) SamsungBrowser/27 Chrome/125' };
   const ago = h => new Date(Date.now() - h * 36e5).toISOString();
   const logins = n => Array.from({ length: n }, (_, i) => ({ at: ago(i * 9 + 1), ok: i % 6 !== 3, ua: [navigator.userAgent, UA.pc, UA.an, UA.ip][i % 4], device: i % 4 ? 'other' : 'demo', ip: `192.0.2.${10 + i % 5}`, name: ['مدير تجريبي', 'محاسب تجريبي', 'حارس تجريبي'][i % 3] }));
 
@@ -52,7 +52,7 @@
         adapter: a, user: { name: 'مدير تجريبي', phone: '+965 00000000', email: '', pwAt: ago(900), signed: false }, systemName: 'نظام إدارة العقارات', nameEn: true,
         info: [['الدور', 'مدير المنشأة'], ['الاشتراك', 'تجربة مجانية']],
         orgs: [{ id: '1', name: 'مكتب تجريبي لإدارة العقارات', current: true }, { id: '2', name: 'مالك تجريبي' }], onSwitchOrg: () => start(),
-        sign: {}, idle: { min: 5, cap: 120, def: 30 }, password: { min: 8, strong: true }, install: () => alert('في النظام الفعلي يظهر هنا تثبيت التطبيق'), orgLogTitle: 'سجل دخول مستخدمي المنشأة',
+        sign: { stamp: true, stampLabel: 'الختم الشخصي', stamp2: true, stamp2Label: 'ختم الحالة', stamp2Words: [['صُرف', 'out'], ['مدفوع', 'in'], ['استُلم', 'in']], stamp2On: { def: 'out', opts: [['out', 'سندات الصرف'], ['in', 'سندات القبض'], ['all', 'الاثنين']] } }, idle: { min: 5, cap: 120, def: 30 }, password: { min: 8, strong: true }, install: () => alert('في النظام الفعلي يظهر هنا تثبيت التطبيق'), orgLogTitle: 'سجل دخول مستخدمي المنشأة',
         custom: [{ id: 'mode', into: 'security', title: 'وضع الأمان للنظام كله', help: 'لصاحب النظام فقط. مثال على قسم خاص داخل تبويب موجود.', values: { mode: 'dev' }, fields: [
           { k: 'mode', label: 'الوضع', type: 'select', opts: [['dev', 'تجربة وتطوير (سهل)'], ['prod', 'تشغيل فعلي (مشدد)']] }], confirm: v => v.mode === 'prod' ? 'يُطبَّق على كل المستخدمين: قفل أسرع وكلمة سر أقوى.' : '' }]
       };

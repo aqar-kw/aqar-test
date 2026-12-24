@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-# محرك «حسابي» المعياري (الإصدار 1.4.0)
+# محرك «حسابي» المعياري (الإصدار 1.5.0)
 
 صفحة حساب واحدة لأي نظام، بملفين: `account-engine.css` و`account-engine.js` في مجلد واحد. بلا مكتبات، ولا يتأثر بتصميم النظام ولا يؤثر عليه. و`sql/` ملف القاعدة، ويُطبَّق فقط عند ربط نظام يعمل على Supabase.
 
@@ -45,7 +45,7 @@ const page = AccountEngine.mount(element, {
 |---|---|
 | `load()` | يكمل بيانات المستخدم بعد الفتح: `{ photo, idleMin, idleCap, nameEn, quiet, pwAt, closeAt, signed }`. ‏`signed: false` يُظهر «التوقيع» في «ينقص حسابك» |
 | `save(changes)` | زر الحفظ وتعديل الخانات. يصلها ما تغيّر فقط، في طلب واحد |
-| `getSign()` | التوقيع: `{ signature, stamp, stamp2, mode }` |
+| `getSign()` | التوقيع: `{ signature, stamp, stamp2, mode, opts }`. ‏`opts`: المقاس بالمليمتر `{ signature: [40, 12], stamp: [30, 30], stamp2: [40, 15], stamp2On }`. بلا `opts` لا يُحفظ المقاس |
 | `sendEmailCode(email)` و`verifyEmailCode(email, code)` | إضافة البريد وتغييره |
 | `linkGoogle()` | ربط حساب Google (`user.google: true` = مربوط) |
 | `changePassword(old, new)` | تغيير كلمة السر، وبعدها سؤال عن إخراج الأجهزة الأخرى |
@@ -59,7 +59,7 @@ const page = AccountEngine.mount(element, {
 | `getLogins()` و`getOrgLogins()` | سجل الدخول: `[{ at, ok, ua, device, ip, name }]` |
 | `push` | إشعارات الجهاز، من `AccountEngine.webPush(...)` |
 
-شكل `changes`: ‏`{ name, nameEn, photo, idleMin, quiet, signature, stamp, stamp2, signMode, fields: {}, custom: { القسم: {} } }`. الصور نص data URL، و`null` تعني الحذف.
+شكل `changes`: ‏`{ name, nameEn, photo, idleMin, quiet, signature, stamp, stamp2, signMode, signOpts, fields: {}, custom: { القسم: {} } }`. الصور نص data URL، و`null` تعني الحذف.
 
 استبدال دالة واحدة من الربط الجاهز: `{ ...AccountEngine.supabase(client, o), changePassword: myFn }`.
 
@@ -76,7 +76,7 @@ const page = AccountEngine.mount(element, {
 | `fields` | خانات إضافية في «بياناتي»، وقيمها في `user.fields` |
 | `custom` | أقسام خاصة بالنظام (أدناه) |
 | `photo: false` و`nameLocked: true` | بلا صورة، والاسم للقراءة فقط |
-| `sign` | `{ stamp, stamp2, mode, stampLabel, stamp2Label }` |
+| `sign` | `{ stamp, stamp2, mode, stampLabel, stamp2Label, help }`، و`stamp2Words: [['صُرف', 'out']]` للختم الجاهز، و`stamp2On: { def, opts: [[قيمة، اسم]] }` لمكان ظهوره |
 | `idle` | `{ min, cap, def }` بالدقائق. `def: 0` = لا خروج تلقائي إلا لمن اختار مدة |
 | `password` | `{ min: 8, strong: true }`: ‏strong ترفض السهلة وتشترط حروفاً وأرقاماً |
 | `themes` | `{ list: [[مفتاح، اسم، لون]], value, set(key) }` |
@@ -148,6 +148,7 @@ self.addEventListener('notificationclick', e => { e.notification.close(); e.wait
 
 - الجداول `account_profile` و`account_private` و`account_config` و`account_push` و`login_attempts` مغلقة على المتصفح. كل شيء بدوال `acc_*` التي تعمل على صاحب الجلسة وحده.
 - `acc_save` عملية واحدة: أي خطأ يلغي كل التغييرات. وسقف الخمول محفوظ ومطبق فيها، ويغيّره مدير النظام بـ `acc_set_idle_caps`.
+- مقاس التوقيع والختم يحتاج `sql/003_sign_opts.sql` بعد 002. الصورة تُحفظ PNG شفافة بأبعاد المساحة نفسها، فيكفي النظام أن يطبعها بعرض `opts` وارتفاعه.
 - التوقيع والختم في `account_private` لصاحبهما فقط (`acc_sign_get`). طباعة توقيع شخص آخر تحتاج دالة خادم من النظام تتأكد أنه وقّع المستند نفسه.
 - **كلمة السر الحالية:** الربط الجاهز يتحقق منها قبل التغيير. وللمنع من الخادم أيضاً فعّل «Require current password when changing password» في إعدادات الدخول في Supabase، أو مرّر دالة خادم مثل نظام العقارات.
 - **سجل الدخول:** يقرأ من `login_attempts`، ويملؤه خادم النظام عند كل محاولة دخول. إن لم يكتب النظام فيه بقي السجل فارغاً.
