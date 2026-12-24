@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.16.0';
+const VERSION = '1.17.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -1167,13 +1167,20 @@ function mountSettings(target, opts) {
   const types = Object.keys(DOC_TYPES).filter(k => !opts.types || opts.types.includes(k)), docs = Object.fromEntries(Object.entries({ ...samples(), ...(opts.samples || {}) }).filter(([k, d]) => types.includes(d.type || k)));
   const tabs = TABS.map(([k, n, z]) => [k, n, z.filter(x => !(SIZES[x].lb && !types.includes('label') || SIZES[x].env && !types.includes('envelope')))]);
   const sampleFor = z => docs[SAMPLE_FOR[z]] ? SAMPLE_FOR[z] : docs.receipt && SIZES[z].th ? 'receipt' : Object.keys(docs)[0];
-  const st = { al: false, more: [], tab: 'A4', size: 'A4', doc: sampleFor('A4'), zoom: 'fit', target: 'paper', last: null, sel: '', pg: 0, add: false, late: false };
+  const st = { al: false, more: [], tab: 'A4', size: 'A4', doc: sampleFor('A4'), zoom: 'fit', target: 'paper', last: null, sel: '', pg: 0, add: false, late: false, pt: 'el', sub: 'place' };
+  // الترتيب الجديد (ui: 'tabs'): المقاس قائمة واحدة، واللوحة ثلاثة تبويبات، وإعدادات العنصر المختار ثلاثة
+  const T = opts.ui === 'tabs', tabOf = z => (tabs.find(t => t[2].includes(z)) || tabs[0])[0], isUi2 = z => isPaged(z) || !!SIZES[z].th;
   s.box.style.height = '100%';
   s.box.innerHTML = `<div class="pe-ui${opts.noFoot ? ' nofoot' : ''}" data-theme="${opts.theme === 'dark' ? 'dark' : 'light'}"><div class="ui-tabs" role="tablist">${tabs.map(([k, n]) => `<button type="button" role="tab" data-tab="${k}">${n}</button>`).join('')}</div>
 <div class="ui-set"></div>
 <div class="ui-pv"><div class="ui-bar"><select data-pv="doc" aria-label="المستند في المعاينة">${Object.keys(docs).map(k => `<option value="${esc(k)}">${esc(docs[k].title)}</option>`).join('')}</select><div class="ui-zoom">${[['50', '50%'], ['75', '75%'], ['100', '100%'], ['fit', 'ملاءمة']].map(([k, n]) => `<button type="button" class="pe-btn${k === 'fit' ? ' fit' : ''}" data-zoom="${k}"${k === 'fit' ? ' title="ملاءمة الشاشة"' : ''}>${n}</button>`).join('')}</div><div class="ui-un"><button type="button" class="pe-btn ic" data-a="undo" disabled title="تراجع عن آخر تعديل (Ctrl+Z)" aria-label="تراجع عن آخر تعديل (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l-5 5 5 5M4 11h11a5 5 0 0 1 0 10h-3"/></svg></button><button type="button" class="pe-btn ic" data-a="redo" disabled title="إعادة ما تراجعت عنه (Ctrl+Y)" aria-label="إعادة ما تراجعت عنه (Ctrl+Y)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l5 5-5 5M20 11H9a5 5 0 0 0 0 10h3"/></svg></button></div><span class="ui-info"></span><div class="ui-notes"><div class="ui-dirty" role="status" hidden><i></i><span>تعديلات لم تُحفظ</span></div><div class="ui-msg" role="status"></div></div></div><div class="ui-warn" hidden></div><div class="ui-stage"></div></div>
 <div class="ui-foot"><button type="button" class="pe-btn pri" data-a="save">حفظ</button><button type="button" class="pe-btn w150 gold" data-a="test" title="يطبع المستند الظاهر في المعاينة">طباعة صفحة اختبار</button><div class="ui-ex"><button type="button" class="pe-btn w150" data-a="export" title="ملف JSON لنقل التنسيق إلى نظام آخر">تصدير الإعدادات</button><button type="button" class="pe-btn w150" data-a="import">استيراد الإعدادات</button><button type="button" class="pe-btn w150 red" data-a="reset" title="استعادة الإعدادات الافتراضية">استعادة الافتراضي</button></div><button type="button" class="pe-btn w70 ui-more" data-a="more">المزيد</button><input type="file" accept="application/json,.json" data-file="prefs" hidden></div></div>`;
   const ui = s.box.firstElementChild, $ = q => ui.querySelector(q), set = $('.ui-set'), stage = $('.ui-stage'), msgEl = $('.ui-msg');
+  if (T) {
+    ui.classList.add('tabbed'); const top = $('.ui-tabs'), doc = $('[data-pv=doc]'); top.removeAttribute('role');
+    top.innerHTML = `<label><span>المقاس</span><select data-size aria-label="المقاس">${tabs.flatMap(t => t[2]).map(x => `<option value="${x}">${SIZES[x].n}</option>`).join('')}</select></label><label><span>المستند</span></label>`; top.lastElementChild.appendChild(doc);
+    $('[data-a=import]').insertAdjacentHTML('afterend', '<button type="button" class="pe-btn w150" data-a="copypos" title="ينسخ ترتيب هذا المقاس إلى باقي المقاسات">نسخ الترتيب</button>');
+  }
   // رسالة التعديلات تبقى ظاهرة حتى الحفظ، وباقي الرسائل تختفي وحدها
   const unsaved = on => { $('.ui-dirty').hidden = !on; };
   let msgT; const msg = (t, cls) => { clearTimeout(msgT); msgEl.className = 'ui-msg ' + (cls || '') + (t.length < 25 ? ' sm' : ''); msgEl.innerHTML = t ? `<i></i><span>${esc(t)}</span>` : ''; if (t) msgT = setTimeout(() => { msgEl.innerHTML = ''; }, 5000); };
@@ -1283,13 +1290,24 @@ function mountSettings(target, opts) {
     const where = it ? spot + (it.zone !== 'body' ? '' : sz.pos[key] && !z.th ? '' : cSel(P + 'at', 'الموضع', [['before', 'أول المتن'], ['sign', 'قبل التوقيع'], ['after', 'آخر المتن']], 'يأخذ سطره بين الكلام ولا يغطي شيئاً. اسحبه في المعاينة إن أردته في مكان ثابت.')) : spot;
     const onSel = paged && !(at === 'body' && !sz.pos[key]) ? cSel(Y + 'on', 'يظهر في', ON, at === 'body' ? 'العنصر المسحوب ثابت في مكانه. «إرجاع» يعيده بين الكلام.' : 'في مستند من صفحة واحدة تكون هي الأولى والأخيرة. ومكان العنصر يبقى فارغاً في الصفحات الأخرى.', at === 'body' && it.on || 'all') : '';
     const lv = (sz.sty[key] || {}).z || 0, layer = paged && shown(e, sz) && !(at === 'body' && !sz.pos[key]) ? `<div class="ui-al"><span>الطبقة: ${lv}${tip('الأعلى رقماً يظهر فوق غيره في المكان نفسه. وعند تساوي الرقم يبقى الشكل والإطار خلف الكلام. تحذير التداخل يبقى.')}</span>${[[1, 'إلى الأمام'], [-1, 'إلى الخلف']].map(([v, n]) => `<button type="button" class="pe-btn w105" data-layer="${v}"${lv === LAYERS[v > 0 ? 1 : 0] ? ' disabled' : ''}>${n}</button>`).join('')}</div>` : '';
-    return arrows + layer + show + grid(where + onSel + (typeof body === 'function' ? body() : body) + (paged && !isShape(it) ? cFrame(Y) : ''));
+    const inner = typeof body === 'function' ? body() : body, frame = paged && !isShape(it) ? cFrame(Y) : '';
+    if (!T) return arrows + layer + show + grid(where + onSel + inner + frame);
+    const parts = [['place', 'المكان', arrows + layer + grid(where + onSel)], ['shape', 'الشكل', grid(inner)], ['frame', 'الإطار', frame && grid(frame)]].filter(x => x[2]), cur = parts.find(x => x[0] === st.sub) || parts[0];
+    return show + `<div class="ui-pt sub" role="tablist">${parts.map(x => `<button type="button" role="tab" data-sub="${x[0]}" aria-selected="${x === cur}">${x[1]}</button>`).join('')}</div>` + cur[2];
   }
   function elSection(b, z, L, paged, f) {
     const sz = prefs.sizes[st.size], opt = (v, n, on) => `<option value="${v}"${v === st.sel && !st.al ? ' selected' : ''}>${st.al && all().includes(v) ? '✓ ' : ''}${esc(n)}${on ? '' : ' (مخفي)'}</option>`;
     const list = els().filter(e => (z.th ? e.key !== 'fpage' : e.key !== 'thanks') && (e.item ? !(e.item.of && (sz.sty[e.key] || {}).off) || e.key === st.sel : !movedTo(e.key, sz) || shown(e, sz)));
     const group = k => `<optgroup label="${PLACE.find(x => x[0] === k)[1]}">${st.al || z.th && k === 'head' ? '' : opt(k, ZONES[k][0], !ZONES[k][2] || sz.show[ZONES[k][2]])}${list.filter(e => e.zone === k).map(e => opt(e.key, e.name, shown(e, sz))).join('')}</optgroup>`;
+    const rows = k => { const own = list.filter(e => e.zone === k), zone = !st.al && !(z.th && k === 'head'), n = PLACE.find(x => x[0] === k)[1];
+      return (zone ? `<button type="button" class="ui-zone" data-pick="${k}" title="إعدادات ${ZONES[k][0]}"><b>${n}</b><span>إعدادات ${n}</span></button>` : `<div class="ui-zone"><b>${n}</b></div>`)
+        + `<div class="ui-els">${own.map(e => { const on = shown(e, sz), p = st.al && all().includes(e.key); return `<button type="button" data-pick="${esc(e.key)}"${p ? ' aria-pressed="true"' : ''}><span title="${esc(e.name)}">${esc(e.name)}</span><em class="${on ? '' : 'no'}"><i></i>${p ? 'مختار' : on ? 'ظاهر' : 'مخفي'}</em></button>`; }).join('')}</div>`; };
     const add = st.add ? `<div class="ui-pan ui-add"><select data-addz aria-label="مكان العنصر الجديد">${PLACE.map(([v, n]) => `<option value="${v}"${v === (ZONES[st.sel] ? st.sel : (elOf(st.sel) || {}).zone) ? ' selected' : ''}>في ${n}</option>`).join('')}</select>${[['text', 'نص'], ['image', 'صورة'], ['greg', 'تاريخ ميلادي'], ['hijri', 'تاريخ هجري']].map(([k, n]) => `<button type="button" class="pe-btn" data-add="${k}">${n}</button>`).join('')}${paged ? '<button type="button" class="pe-btn" data-a="addwm" title="الشعار شفافاً خلف كلام المتن">علامة مائية</button>' : ''}<select data-adds aria-label="رسم شكل"><option value="">رسم شكل…</option>${Object.entries(SHAPES).filter(x => !(z.th && x[0] === 'vline')).map(([k, n]) => `<option value="${k}">${n}</option>`).join('')}</select><select data-addk aria-label="نسخة من عنصر"><option value="">نسخة من عنصر…</option>${Object.keys(ELS).filter(k => k !== 'thanks' && k !== 'date' && !(z.th && k === 'fpage')).map(k => `<option value="${k}">${ELS[k][0]}</option>`).join('')}<option value="sign">${ITEM_KINDS.sign}</option></select></div>` : '';
+    if (T) {
+      const posall = Object.keys(sz.pos).length ? '<div class="ui-hd"><button type="button" class="pe-btn w150" data-a="posall" title="يرجع عناصر هذا المقاس إلى مكانها الأصلي">إرجاع كل المواضع</button></div>' : '', file = '<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-file="item" hidden>';
+      if (st.sel && !st.al) return `<div class="ui-eh"><button type="button" class="pe-btn w105" data-pick="">كل العناصر</button><b>${esc(nameOf(st.sel))}</b></div>` + elPanel(b, z, L, paged, f) + file;
+      return `<div class="ui-hd ui-3"><button type="button" class="pe-btn pri" data-a="additem" aria-expanded="${!!st.add}" aria-pressed="${!!st.add}">إضافة عنصر</button><button type="button" class="pe-btn" data-a="align" aria-pressed="${st.al}" title="محاذاة عنصرين أو أكثر، وتحريكها معاً">محاذاة</button></div>${paged && !st.al ? `<div class="ui-al"><span>ترتيب تلقائي${tip('يقترح ترتيباً للعناصر الظاهرة بلا تداخل، وكل ضغطة اقتراح آخر. لا يُظهر ولا يُخفي شيئاً، وسهم التراجع يرجع ترتيبك.')}</span>${[['head', 'الرأس'], ['body', 'المتن'], ['foot', 'التذييل']].map(([k, n]) => `<button type="button" class="pe-btn w70" data-auto="${k}">${n}</button>`).join('')}</div>` : ''}${add}${st.al ? `<div class="ui-pan">${alPanel()}</div>` : ''}${PLACE.map(x => rows(x[0])).join('')}${st.al ? '' : posall}${file}`;
+    }
     return sec('عناصر الصفحة', `<div class="ui-hd"><select data-hsel aria-label="العنصر"><option value="">اختر عنصراً</option>${group('head')}${group('body')}${group('foot')}</select></div><div class="ui-hd ui-3"><button type="button" class="pe-btn" data-a="additem" aria-expanded="${!!st.add}" aria-pressed="${!!st.add}">إضافة عنصر</button><button type="button" class="pe-btn" data-a="align" aria-pressed="${st.al}" title="محاذاة عنصرين أو أكثر، وتحريكها معاً">محاذاة</button><button type="button" class="pe-btn" data-a="copypos" title="${z.th ? 'ينسخ ترتيب هذا المقاس إلى المقاس الحراري الآخر' : 'ينسخ ترتيب هذا المقاس إلى باقي مقاسات الورق'}">نسخ الترتيب</button></div>${paged && !st.al && (!st.sel || ZONES[st.sel]) ? `<div class="ui-al"><span>ترتيب تلقائي${tip('يقترح ترتيباً للعناصر الظاهرة بلا تداخل، وكل ضغطة اقتراح آخر. لا يُظهر ولا يُخفي شيئاً، وسهم التراجع يرجع ترتيبك.')}</span>${[['head', 'الرأس'], ['body', 'المتن'], ['foot', 'التذييل']].map(([k, n]) => `<button type="button" class="pe-btn w70" data-auto="${k}">${n}</button>`).join('')}</div>` : ''}${add}${st.al ? `<div class="ui-pan">${alPanel()}</div>` : st.sel ? elPanel(b, z, L, paged, f) : ''}${Object.keys(sz.pos).length && !st.sel ? '<div class="ui-hd"><button type="button" class="pe-btn w150" data-a="posall" title="يرجع عناصر هذا المقاس إلى مكانها الأصلي">إرجاع كل المواضع</button></div>' : ''}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-file="item" hidden>`,
       'اختر العنصر من القائمة أو اضغط عليه في المعاينة، فيظهر حوله مربع تسحبه، وتحت القائمة كل إعداداته. والضغط على مكان فارغ من الرأس أو المتن أو التذييل يختاره كله. وسحب الرأس أو التذييل أعلى أو أسفل يغيّر ارتفاعه. وأثناء السحب تظهر خطوط يلتصق بها العنصر حين يستوي مع غيره. «محاذاة» لترتيب عنصرين أو أكثر معاً، و«نسخ الترتيب» ينقل ترتيب هذا المقاس إلى الباقي. ' + SHARED);
   }
@@ -1298,9 +1316,11 @@ function mountSettings(target, opts) {
     const seg = tab[2].length > 4 ? `<div class="ui-seg"><div class="ui-c" style="width:100%"><select data-size aria-label="المقاس">${tab[2].map(x => `<option value="${x}"${x === k ? ' selected' : ''}>${SIZES[x].n}</option>`).join('')}</select></div></div>` : tab[2].length > 1 ? `<div class="ui-seg">${tab[2].map(x => `<button type="button" class="pe-btn" data-size="${x}" aria-pressed="${x === k}">${SIZES[x].n.replace(' مم', '')}</button>`).join('')}</div>` : '';
     const keys = Object.keys(SHOW).filter(x => paged || (z.th ? !['pages', 'frame', 'initials'].includes(x) : z.lb ? ['name', 'barcode', 'qr'].includes(x) : ['logo', 'name', 'sub', 'reg', 'tax', 'barcode', 'frame'].includes(x) && x !== 'frame'));
     const ui2 = paged || z.th, rest = ['initials', 'stamp', 'usign', 'ustamp'];
-    return seg
-      + (ui2 ? elSection(b, z, L, paged, f) : '')
+    if (T && ui2 && st.pt === 'el') return elSection(b, z, L, paged, f);
+    return (T ? '' : seg)
+      + (ui2 && !T ? elSection(b, z, L, paged, f) : '')
       + (z.th ? sec('اتجاه الطباعة', cSel(b + 'reverse', 'ترتيب الإيصال', [['false', 'عادي (من الأعلى للأسفل)'], ['true', 'مقلوب (من الأسفل للأعلى)']], 'المقلوب يبدأ بعبارة الشكر والرموز وينتهي بالشعار. ومسافة القص 10 مم تبقى في نهاية الورقة.')) : '')
+      + (T && paged && L.hd ? sec('الارتفاعات', grid(cRng(b + 'hd', DIMS.hd[0], L.hd, .5, 'مم') + cRng(b + 'ft', DIMS.ft[0], L.ft, .5, 'مم')), 'باقي إعدادات الرأس والتذييل (الخط الفاصل والخلفية): تبويب «العناصر»، ثم «إعدادات الرأس» أو «إعدادات التذييل»') : '')
       + sec('الخطوط', grid(cSel(b + 'headFont', 'خط العناوين', f) + cSel(b + 'bodyFont', 'خط المتن', f)
         + (ui2 ? '' : cRng(b + 'headSize', 'حجم العنوان', RANGES.headSize, 1, 'pt')) + (ui2 ? '' : cRng(b + 'bodySize', 'حجم المتن', RANGES.bodySize, .5, 'pt'))
         + (ui2 ? '' : cSel(b + 'headWeight', 'وزن العنوان', WEIGHTS) + cSel(b + 'bodyWeight', 'وزن المتن', WEIGHTS)))
@@ -1323,7 +1343,10 @@ function mountSettings(target, opts) {
   }
   const draw = keep => {
     const y = set.scrollTop; ui.querySelectorAll('[data-tab]').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === st.tab));
-    set.innerHTML = st.tab === 'GN' ? generalTab() : sizeTab(); const t = set.querySelector('[data-p="@target"]'); if (t) t.value = st.target; set.scrollTop = keep ? y : 0; $('[data-pv=doc]').value = st.doc;
+    const gen = st.tab === 'GN', cur = gen ? 'gen' : isUi2(st.size) ? st.pt : 'page';
+    set.innerHTML = (T ? `<div class="ui-pt" role="tablist">${[['el', 'العناصر'], ['page', 'الصفحة'], ['gen', 'كل المقاسات']].filter(x => x[0] !== 'el' || gen || isUi2(st.size)).map(([k, n]) => `<button type="button" role="tab" data-pt="${k}" aria-selected="${k === cur}">${n}</button>`).join('')}</div>` : '') + (gen ? generalTab() : sizeTab());
+    if (T) { $('.ui-tabs [data-size]').value = st.size; $('[data-a=copypos]').disabled = gen || !isUi2(st.size); }
+    const t = set.querySelector('[data-p="@target"]'); if (t) t.value = st.target; set.scrollTop = keep ? y : 0; $('[data-pv=doc]').value = st.doc;
   };
 
   /* ترتيب الرأس: مربع حول العنصر المختار يُسحب بالفأرة أو الإصبع، وتُحفظ إزاحته في sizes.<المقاس>.pos */
@@ -1346,7 +1369,7 @@ function mountSettings(target, opts) {
     if (!key || ZONES[key]) return; const a = all(); if (a.includes(key)) a.splice(a.indexOf(key), 1); else { if (!a.length) st.pg = pg || 0; a.push(key); }
     st.sel = a[0] || ''; st.more = a.slice(1); draw(1); fit();
   };
-  const select = (key, pg) => { st.sel = key; st.more = []; st.al = false; st.pg = pg || 0; st.add = false; draw(1); fit(); const e = elOf(key), z = prefs.sizes[st.size];
+  const select = (key, pg) => { if (key) st.pt = 'el'; st.sel = key; st.more = []; st.al = false; st.pg = pg || 0; st.add = false; draw(1); if (T) set.scrollTop = 0; fit(); const e = elOf(key), z = prefs.sizes[st.size];
     // المختار من القائمة قد يكون خارج الظاهر (التذييل، وباركود الإيصال الحراري)
     if (boxEl) { const a = boxEl.getBoundingClientRect(), o = stage.getBoundingClientRect(); if (a.top < o.top) stage.scrollTop -= o.top - a.top + 12; else if (a.bottom > o.bottom) stage.scrollTop += a.bottom - o.bottom + 12; }
     else if (e && !e.item && shown(e, z) && st.last) msg(`«${e.name}» غير موجود في المستند الظاهر، أو لم يُكتب بعد`, 'err'); };
@@ -1490,7 +1513,7 @@ function mountSettings(target, opts) {
 
   const onInput = e => {
     const t = e.target, p = t.dataset.p;
-    if (t.dataset.size !== undefined && t.tagName === 'SELECT') { if (e.type === 'change') { st.size = t.value; st.doc = sampleFor(st.size); draw(); preview(1); } return; }
+    if (t.dataset.size !== undefined && t.tagName === 'SELECT') { if (e.type === 'change') { st.size = t.value; if (T) st.tab = tabOf(st.size); st.doc = sampleFor(st.size); draw(); preview(1); } return; }
     if (t.dataset.addz !== undefined) return;
     if (t.dataset.adds !== undefined) { if (e.type === 'change' && t.value) addShape(t.value); return; }
     if (t.dataset.addk !== undefined) { if (e.type === 'change' && t.value) { st.addZone = set.querySelector('[data-addz]').value; addCopy(t.value); } return; }
@@ -1515,7 +1538,7 @@ function mountSettings(target, opts) {
     if (/^items\.\d+\.zone$/.test(p)) { const i = item(); Object.values(prefs.sizes).forEach(z => { delete z.pos[i.id]; }); if (v === 'body') { i.at = i.at || 'after'; i.on = i.on || 'all'; } if (ZONES[v][2]) prefs.sizes[st.size].show[ZONES[v][2]] = true; if (GFX[i.kind]) makeRoom(i.kind, v, prefs.sizes[st.size].sty[i.id] || {}); draw(1); }
     // الملء يحتاج عرضاً وارتفاعاً، فيبدآن من المقاس الظاهر
     if (/\.fit$/.test(p)) { const y = prefs.sizes[st.size].sty[st.sel], g = natural(st.sel); if (y.fit) { y.bw = y.bw || g[0]; y.bh = y.bh || g[1]; } else delete y.fit; draw(1); }
-    if (t.tagName === 'SELECT') set.querySelectorAll(`select[data-p="${p}"]`).forEach(x => { x.value = t.value; }); if (/logoShape$|general\.dual$|\.show\.|\.cal$|\.wm$|\.line$|\.fs$/.test(p)) draw(1); if (/^items\./.test(p)) { const o = set.querySelector('[data-hsel] option:checked'); if (o) o.textContent = itemName(item()); }
+    if (t.tagName === 'SELECT') set.querySelectorAll(`select[data-p="${p}"]`).forEach(x => { x.value = t.value; }); if (/logoShape$|general\.dual$|\.show\.|\.cal$|\.wm$|\.line$|\.fs$/.test(p)) draw(1); if (/^items\./.test(p)) { const o = set.querySelector('[data-hsel] option:checked, .ui-eh b'); if (o) o.textContent = itemName(item()); }
     if (/^docTypes\./.test(p)) { const ty = p.split('.')[1]; if (docs[ty]) { st.doc = ty; st.size = prefs.docTypes[ty].size; $('[data-pv=doc]').value = ty; } }
     changed(p);
   };
@@ -1652,7 +1675,7 @@ function mountSettings(target, opts) {
     const id = nextId(), zone = ZONES[st.addZone] ? st.addZone : 'head';
     prefs.items.push({ id, zone, ...o, ...(o.kind !== 'image' && { color: '#111111', align: zone === 'body' && !isShape(o) ? 'right' : 'center' }), ...(zone === 'body' && { at: 'after', on: 'all' }) }); if (ZONES[zone][2]) prefs.sizes[st.size].show[ZONES[zone][2]] = true;
     if (y) Object.entries(prefs.sizes).forEach(([k, z]) => { z.sty[id] = k === st.size ? { ...y } : { off: true }; }); // النسخة تبدأ في هذا المقاس وحده
-    select(id); changed(); const t = set.querySelector('[data-p$=".text"]'); if (t && o.kind === 'text' && !y) { t.focus(); t.select(); }
+    if (T) st.sub = o.kind === 'text' && !y ? 'shape' : 'place'; select(id); changed(); const t = set.querySelector('[data-p$=".text"]'); if (t && o.kind === 'text' && !y) { t.focus(); t.select(); }
   }
   async function readFile(t) {
     if (t.dataset.file === 'font') { const l = [...t.files]; t.value = ''; return l.length ? readFonts(l) : undefined; }
@@ -1673,6 +1696,9 @@ function mountSettings(target, opts) {
   ui.addEventListener('click', async e => {
     const b = e.target.closest('button'), had = tipEl; hideTip(); if (!e.target.closest('.ui-ex') && !(b && b.dataset.a === 'more')) $('.ui-ex').classList.remove('open'); if (!b) return; const d = b.dataset;
     if (d.tip) { e.preventDefault(); if (had && had.src === b) return; tipEl = D.createElement('div'); tipEl.src = b; tipEl.className = 'ui-tip'; tipEl.textContent = d.tip; ui.appendChild(tipEl); const r = b.getBoundingClientRect(), w = tipEl.offsetWidth; tipEl.style.top = Math.min(r.bottom + 6, W.innerHeight - tipEl.offsetHeight - 8) + 'px'; tipEl.style.left = clamp(r.right - w, [8, Math.max(8, W.innerWidth - w - 8)]) + 'px'; return; }
+    if (d.pt) { if (d.pt === 'gen') st.tab = 'GN'; else { st.tab = tabOf(st.size); st.pt = d.pt; } st.al = false; st.more = []; st.add = false; if (d.pt !== 'el') st.sel = ''; draw(); return preview(1); }
+    if (d.sub) { st.sub = d.sub; return draw(1); }
+    if (d.pick !== undefined) return st.al && d.pick && !ZONES[d.pick] ? pick(d.pick) : select(d.pick);
     if (d.tab) { st.tab = d.tab; const t = tabs.find(x => x[0] === d.tab)[2]; if (t.length) { st.size = t[0]; st.doc = sampleFor(st.size); } draw(); b.scrollIntoView({ inline: 'nearest', block: 'nearest' }); return preview(1); }
     if (d.size) { st.size = d.size; st.doc = sampleFor(st.size); draw(); return preview(1); }
     if (d.a === 'additem') { st.add = !st.add; draw(1); return; }
@@ -1696,7 +1722,7 @@ function mountSettings(target, opts) {
     if (d.a === 'align') { st.al = !st.al; st.add = false; st.sel = ''; st.more = []; draw(1); return fit(); }
     if (d.unpick) return pick(d.unpick);
     if (d.al) return align(d.al);
-    if (d.a === 'copypos') { b.disabled = true; try { await copyLayout(); } catch (x) { msg('تعذّر النسخ: ' + x.message, 'err'); } b.disabled = false; return; }
+    if (d.a === 'copypos') { $('.ui-ex').classList.remove('open'); b.disabled = true; try { await copyLayout(); } catch (x) { msg('تعذّر النسخ: ' + x.message, 'err'); } b.disabled = false; return; }
     if (d.head) return headLayout(d.head);
     if (d.auto) { if (st.busy) return; st.busy = true; try { await autoLayout(d.auto); } catch (x) { msg('تعذّر الترتيب: ' + x.message, 'err'); } st.busy = false; return; }
     if (d.layer) { const y = prefs.sizes[st.size].sty, o = y[st.sel] = y[st.sel] || {}, v = clamp((o.z || 0) + +d.layer, LAYERS); if (v) o.z = v; else delete o.z; if (!Object.keys(o).length) delete y[st.sel]; draw(1); return changed(); }
