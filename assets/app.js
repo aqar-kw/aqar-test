@@ -1820,8 +1820,11 @@ async function doReset() {
   authErr(''); authBusy(true);
   const { data, error } = await SB.auth.verifyOtp({ email: AU.fEmail, token: code, type: 'recovery' });
   if (error || !data || !data.user) { authBusy(false); return authErr('الرمز غير صحيح أو انتهت صلاحيته'); }
-  const u2 = await SB.auth.updateUser({ password: p1 });
-  if (u2.error) { authBusy(false); await SB.auth.signOut(OUT1); return authErr(/same|different/i.test(u2.error.message) ? 'اختر كلمة سر مختلفة عن السابقة' : 'تعذّر تغيير كلمة السر، حاول مرة أخرى'); }
+  // الخادم هو من يحفظ كلمة السر (0.51.2)، والتغيير يُنهي الجلسة المؤقتة فيعيد جلسة جديدة
+  let j; try { j = await acctFn('reset_password', { password: p1 }); }
+  catch (e) { authBusy(false); await SB.auth.signOut(OUT1); return authErr(e.message); }
+  const ns = j.session ? await SB.auth.setSession(j.session) : null;
+  if (!ns || ns.error) { await SB.auth.signOut(OUT1); authBusy(false); AU.step = 'login'; route(); toast('تغيّرت كلمة السر. ادخل بها الآن', 'ok'); return; }
   saveRem(); touchAct(true); toast('تغيّرت كلمة السر ودخلت إلى حسابك');
   try { await afterLogin(data.user); } catch (e) { authBusy(false); authErr('تعذّر تحميل حسابك، حاول مرة أخرى'); }
 }

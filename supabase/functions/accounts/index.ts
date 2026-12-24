@@ -7,6 +7,7 @@
 //   add_member    مدير المنشأة يضيف موظفاً بدوره وعقاراته
 //   set_password  مدير المنشأة يغيّر كلمة سر موظف لا ينتمي لمنشأة أخرى
 //   change_password المستخدم يغيّر كلمة سره، ويتحقق الخادم من الحالية
+//   reset_password كلمة سر جديدة بعد رمز الاستعادة الذي وصل إلى البريد
 //   phone_code    المستخدم يطلب تغيير جواله: كلمة السر الحالية ثم رمز إلى بريده المؤكد
 //   change_phone  يغيّر الجوال بعد كلمة السر والرمز معاً
 //   set_phone     مدير المنشأة يغيّر جوال موظف لا ينتمي لمنشأة أخرى
@@ -68,6 +69,33 @@ async function tryPassword(email: string, password: string, ip: string | null) {
   return signIn(Deno.env.get('SUPABASE_ANON_KEY')!, {});
 }
 
+// كلمة السر المخزّنة في خدمة الدخول ليست ما يكتبه المستخدم بل ناتجه بمفتاح لا يعرفه إلا الخادم (app_config.pw_key من ملف 032).
+// فمن يعرف بريد المستخدم لا يستطيع تجربة كلمات السر على خدمة الدخول مباشرة متجاوزاً القفل. وبلا الملف 032 يبقى الدخول كما كان.
+// تحذير: تغيير pw_key أو حذفه يمنع دخول الجميع
+let pwKey = '';
+async function sealer(admin: any): Promise<(pw: string) => Promise<string>> {
+  if (!pwKey) {
+    const { data, error } = await admin.from('app_config').select('v').eq('k', 'pw_key').maybeSingle();
+    // العطل المؤقت لا يُعامل كأن المفتاح غير موجود
+    if (error) throw new Busy(BUSY);
+    pwKey = String(data?.v || '');
+  }
+  const k = pwKey;
+  return async pw => {
+    if (!k) return pw;
+    const te = new TextEncoder(), key = await crypto.subtle.importKey('raw', te.encode(k), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, te.encode(pw)));
+    return 'Aq1-' + btoa(String.fromCharCode(...mac)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  };
+}
+class Busy extends Error {}
+// يجرّب كلمة السر المحوّلة ثم المكتوبة كما هي (حساب من قبل الملف 032، أو استعادة من نسخة قديمة للصفحة) ويقول أيهما نجح
+async function tryBoth(seal: (pw: string) => Promise<string>, email: string, pw: string, ip: string | null) {
+  const sealed = await seal(pw), r = await tryPassword(email, sealed, ip);
+  if (!r.error || isBusy(r.error) || sealed === pw) return { ...r, raw: false };
+  return { ...await tryPassword(email, pw, ip), raw: true };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method !== 'POST') return fail('method', 405);
@@ -100,7 +128,7 @@ Deno.serve(async (req) => {
     const { data: ex } = await admin.from('profiles').select('id, full_name').eq('phone', phone).maybeSingle();
     if (ex) return { id: ex.id as string, created: false };
     const pp = pwProblem(password, MODES[await modeName()].strongPw); if (pp) throw new Error(pp);
-    const { data, error } = await admin.auth.admin.createUser({ email: innerEmail(), password, email_confirm: true, user_metadata: { full_name: name, phone } });
+    const { data, error } = await admin.auth.admin.createUser({ email: innerEmail(), password: await (await sealer(admin))(String(password)), email_confirm: true, user_metadata: { full_name: name, phone } });
     if (error || !data.user) throw new Error('تعذّر إنشاء المستخدم');
     const { error: e2 } = await admin.from('profiles').insert({ id: data.user.id, full_name: name, phone });
     if (e2) { await admin.auth.admin.deleteUser(data.user.id); throw new Error(e2.code === '23505' ? 'هذا الجوال مسجّل مسبقاً' : 'تعذّر حفظ بيانات المستخدم'); }
@@ -158,8 +186,14 @@ Deno.serve(async (req) => {
       if (locked) return json({ error: 'محاولات خاطئة كثيرة. حاول بعد ' + m.win + ' دقيقة', locked: true, minutes: m.win }, 429);
       if (isBusy(au?.error)) return fail(BUSY, 503);
       const authEmail = au?.data?.user?.email ?? null;
-      const { data: sg, error: se } = await tryPassword(authEmail || ('x' + crypto.randomUUID() + '@none.invalid'), pw, ip);
+      const seal = await sealer(admin), first = await tryBoth(seal, authEmail || ('x' + crypto.randomUUID() + '@none.invalid'), pw, ip);
+      let sg = first.data; const se = first.error;
       if (isBusy(se)) return fail(BUSY, 503);
+      // أول دخول بعد الملف 032: تُحوَّل كلمة السر ثم يُعاد الدخول بها، لأن التغيير يُنهي الجلسات. إن تعذّر يبقى الدخول الأول وتُعاد المحاولة لاحقاً
+      if (first.raw && !se && sg?.session) {
+        const { error: ue } = await admin.auth.admin.updateUserById(sg.user!.id, { password: await seal(pw) });
+        if (!ue) { const again = await tryPassword(authEmail!, await seal(pw), ip); if (again.error || !again.data?.session) return fail(BUSY, 503); sg = again.data; }
+      }
       const ok = !!(authEmail && sg?.session && !se);
       const uid = ok ? sg.user!.id : (pr?.id ?? null);
       const newDevice = ok && !!device && !seen && any > 0;
@@ -220,23 +254,39 @@ Deno.serve(async (req) => {
       const ident = String(pr?.phone || email), ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim().slice(0, 64) || null;
       const device = String(b.device || '').replace(/[^\w-]/g, '').slice(0, 64) || null;
       if (await lockedOut(m, ident, ip, device)) return json({ error: 'محاولات خاطئة كثيرة. حاول بعد ' + m.win + ' دقيقة', locked: true }, 429);
-      const anon = anonClient(), { data: sg, error: se } = await anon.auth.signInWithPassword({ email, password: String(b.old ?? '') });
+      const { data: sg, error: se } = await tryBoth(await sealer(admin), email, String(b.old ?? ''), ip);
       if (isBusy(se)) return fail(BUSY, 503);
       if (se || !sg?.session) {
         await admin.from('login_attempts').insert({ ident, ip, ok: false, ua: String(req.headers.get('user-agent') || '').slice(0, 300), device, user_id: caller!.id });
         return fail('كلمة السر الحالية غير صحيحة', 401);
       }
-      await anon.auth.signOut({ scope: 'local' });
+      await admin.auth.admin.signOut(sg.session.access_token, 'local');
       return { email, phone: String(pr?.phone || '') };
     };
     if (act === 'change_password') {
       const m = MODES[await modeName()];
       const pp = pwProblem(b.password, m.strongPw); if (pp) return fail(pp);
       const own = await checkOwn(m); if (own instanceof Response) return own;
-      const { error } = await admin.auth.admin.updateUserById(caller.id, { password: String(b.password) });
+      const { error } = await admin.auth.admin.updateUserById(caller.id, { password: await (await sealer(admin))(String(b.password)) });
       if (error) return fail('تعذّر تغيير كلمة السر');
       await audit(null, 'change_password', 'profiles', caller.id);
       return json({ ok: true });
+    }
+
+    // الصفحة تتحقق من رمز الاستعادة فتأخذ جلسة، وهنا تُقبل الجلسة التي بدأت برمز خلال آخر 10 دقائق فقط
+    if (act === 'reset_password') {
+      const pp = pwProblem(b.password, MODES[await modeName()].strongPw); if (pp) return fail(pp);
+      let amr: { method: string; timestamp: number }[] = [];
+      // الرمز نفسه تحققت منه خدمة الدخول أعلاه (caller)
+      try { amr = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))).amr || []; } catch { /* بلا بيانات */ }
+      if (!amr.some(a => (a.method === 'otp' || a.method === 'recovery') && a.timestamp * 1000 > Date.now() - 6e5)) return fail('اطلب رمزاً جديداً ثم حاول', 403);
+      const { data: u } = await admin.auth.admin.getUserById(caller.id), email = u?.user?.email;
+      if (!email) return fail('تعذّر تغيير كلمة السر');
+      const np = await (await sealer(admin))(String(b.password)), { error } = await admin.auth.admin.updateUserById(caller.id, { password: np });
+      if (error) return fail('تعذّر تغيير كلمة السر');
+      await audit(null, 'reset_password', 'profiles', caller.id);
+      const { data: sg } = await tryPassword(email, np, (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || null);
+      return json({ ok: true, session: sg?.session ? { access_token: sg.session.access_token, refresh_token: sg.session.refresh_token } : null });
     }
 
     // الجوال اسم الدخول، فتغييره يحتاج كلمة السر ورمزاً يصل إلى البريد المؤكد
@@ -300,7 +350,7 @@ Deno.serve(async (req) => {
       const { data: pr } = await admin.from('profiles').select('is_super_admin, phone').eq('id', uid).maybeSingle();
       if (!caller.sa && (ms.some(x => x.org_id !== org_id) || pr?.is_super_admin)) return fail('هذا المستخدم مرتبط بمنشأة أخرى، ويغيّر ' + (isPw ? 'كلمة سره' : 'رقمه') + ' بنفسه', 403);
       if (isPw) {
-        const { error } = await admin.auth.admin.updateUserById(uid, { password: String(b.password) });
+        const { error } = await admin.auth.admin.updateUserById(uid, { password: await (await sealer(admin))(String(b.password)) });
         if (error) return fail('تعذّر تغيير كلمة السر');
         await audit(org_id, 'set_password', 'profiles', uid);
         return json({ ok: true });
@@ -315,6 +365,7 @@ Deno.serve(async (req) => {
     }
     return fail('إجراء غير معروف');
   } catch (e) {
+    if (e instanceof Busy) return fail(BUSY, 503);
     return fail((e as Error).message || 'خطأ غير متوقع', 400);
   }
 });
