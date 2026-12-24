@@ -765,6 +765,7 @@ body.r-login{padding-bottom:24px}
 .login-brand{flex:1 1 50%;background:var(--ink);color:#fff;display:flex;flex-direction:column;justify-content:center;padding:40px 48px;gap:6px}
 .login-brand .lh-logo{height:72px;max-width:200px;object-fit:contain;align-self:flex-start;margin-bottom:10px}
 .login-brand .lh-name{font-size:var(--fs-hero);font-weight:900;color:#fff}
+.login-brand .lh-sub{font-size:var(--fs-h2);font-weight:700;color:#fff;line-height:1.4}
 .login-brand .lh-tag{font-size:var(--fs-h1);font-weight:800;color:#F3DC94;line-height:1.5;margin-top:4px}
 .login-brand .lh-pts{list-style:none;padding:0;margin:18px 0 6px;display:flex;flex-direction:column;gap:12px}
 .login-brand .lh-pts li{display:flex;align-items:center;gap:10px;font-size:var(--fs-h3);font-weight:700}
@@ -855,13 +856,13 @@ dialog::backdrop{background:rgba(20,20,20,.45)}
 .sec-f small{display:block;font-size:var(--fs-hint);color:var(--text);font-weight:600}
 .sec-f b{display:block;font-size:var(--fs-body);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
 .la-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.la-row select{height:40px;flex:0 1 300px;min-width:0;border:1px solid var(--line);border-radius:6px;padding:0 10px;background:var(--card);color:var(--text)}
+.la-row select,.la-row input{height:40px;box-sizing:border-box;flex:0 1 300px;min-width:0;border:1px solid var(--line);border-radius:6px;padding:0 10px;background:var(--card);color:var(--text)}
 .la-st{display:flex;flex-wrap:wrap;gap:4px 16px;margin:8px 0 0;font-size:var(--fs-label);font-weight:600}
 .sa-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:12px}
 .sa-two>.card{margin:0}
 .kpi[data-act]{text-align:start;font:inherit;color:inherit;cursor:pointer}
 .kpi[data-act]:hover{border-color:var(--info)}
-@media (max-width:700px){.la-row select{flex:1 1 100%}.kpis.sa-k.sa-k>.kpi{grid-column:auto}}
+@media (max-width:700px){.la-row select{flex:1 1 100%}.la-row input{flex:1 1 0}.kpis.sa-k.sa-k>.kpi{grid-column:auto}}
 @media (max-width:700px){.sec-f{grid-template-columns:1fr}.ph-row .ph-cc{width:100px}}
 .ph-ccw{position:relative;flex:0 0 auto;width:104px;display:flex;align-items:center;justify-content:space-between;gap:4px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 8px;direction:ltr;font-size:var(--fs-body);font-weight:600;color:var(--ink-text)}
 .ph-ccw::after{content:'';width:7px;height:7px;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg) translateY(-2px)}
@@ -1261,8 +1262,9 @@ body.r-login .main{max-width:none;min-height:calc(100vh - var(--top-h) - 24px);m
   body.r-login .topbar{display:none}
   body.r-login .main{min-height:0;padding:10px;justify-content:flex-start}
   .login-brand{flex:0 0 auto;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:12px;row-gap:0;padding:10px 14px}
-  .login-brand .lh-logo{grid-row:1/3;height:44px;margin:0;align-self:center}
+  .login-brand .lh-logo{grid-row:1/4;height:44px;margin:0;align-self:center}
   .login-brand .lh-name{font-size:var(--fs-h1);line-height:1.35}
+  .login-brand .lh-sub{font-size:var(--fs-label);line-height:1.35}
   .login-brand .lh-tag{font-size:var(--fs-h3);line-height:1.35;margin:0}
   .login-form{flex:0 0 auto;padding:12px 14px}
   .login-card{padding:0;border:0;max-width:440px}

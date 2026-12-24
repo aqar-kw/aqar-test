@@ -1532,9 +1532,26 @@ function editUser(id) {
 function loginAs(id) { U.cur = id; saveUsers(); qc = { ...QC0 }; closePanels(); if (isGuard()) go('collect'); else if (isMaint()) go('maint'); else go('home'); route(); }
 /* صفحة الدخول كنظام الصرف: نصفان، يمين لوحة الهوية الداكنة، ويسار صندوق الدخول؛ وعلى الجوال شريط داكن فوق الصندوق */
 const LOGIN_PTS = [['bld', 'العقارات والوحدات وحالاتها'], ['wallet', 'التحصيل والسندات والإيصالات'], ['chart', 'الكشوف والتقارير']];
+/* وصف النظام (0.57.0): السطر تحت الاسم في الشريط العلوي وشاشة الدخول. يحفظه صاحب النظام للجميع (036)، ونسخة الجهاز تمنع قفزة النص عند الفتح. بلا قيمة = CFG.brandSub */
+const SUBK = () => LS0 + '-sub', SUBD = { ok: false };
+const subTxt = () => { let t = SUBD.t; if (!SUBD.ok) try { t = localStorage.getItem(SUBK()); } catch (e) {} return t || CFG.brandSub || ''; };
+function subSet(t) {
+  SUBD.t = t || ''; try { t ? localStorage.setItem(SUBK(), t) : localStorage.removeItem(SUBK()); } catch (e) {}
+  $('#brandSub').textContent = subTxt(); const l = $('.lh-sub'); if (l) l.textContent = subTxt();
+}
+// قبل ملف القاعدة 036 لا تتغير الشاشات ولا تظهر الخانة
+async function subLoad() { const r = await SB.rpc('app_sub'); if (r.error) return; SUBD.ok = true; subSet(r.data); if (view === 'admin' && aTb === 'over' && !$('#subForm')) render(); }
+async function subSave(b) {
+  const i = $('#subTxt'), v = i.value.trim().replace(/\s+/g, ' '); b.disabled = true;
+  const r = await SB.rpc('sa_app_sub', { p_text: v === (CFG.brandSub || '') ? '' : v }); b.disabled = false;
+  if (r.error) { toast('تعذّر الحفظ: ' + (r.error.message || 'حاول مرة أخرى'), 'err'); return; }
+  subSet(r.data); i.value = subTxt(); toast('تم حفظ وصف النظام', 'ok');
+}
+const subCard = () => SUBD.ok ? `<section class="card pad"><h2>وصف النظام</h2><p class="mute">السطر الذي تحت «${esc(CFG.brandMark || CFG.brandName || '')}» في شاشة الدخول والشريط العلوي، ويراه كل العملاء. اتركه فارغاً ليرجع «${esc(CFG.brandSub || '')}».</p>
+    <form class="la-row" id="subForm" novalidate><input type="text" id="subTxt" maxlength="40" value="${esc(subTxt())}" placeholder="${esc(CFG.brandSub || '')}" aria-label="وصف النظام"><button type="submit" class="btn">حفظ</button></form></section>` : '';
 function loginSplit(inner) {
   const name = CFG.brandMark || CFG.brandName || 'كراء تك', logo = CFG.logo || '';
-  return `<div class="login-split"><div class="login-brand">${logo ? `<img class="lh-logo" src="${esc(logo)}" alt="">` : ''}<div class="lh-name">${esc(name)}</div>
+  return `<div class="login-split"><div class="login-brand">${logo ? `<img class="lh-logo" src="${esc(logo)}" alt="">` : ''}<div class="lh-name">${esc(name)}</div>${subTxt() ? `<div class="lh-sub">${esc(subTxt())}</div>` : ''}
     <div class="lh-tag">كل دينار… من العقد إلى الإيصال</div>
     <ul class="lh-pts">${LOGIN_PTS.map(([i, t]) => `<li>${svg(ICON[i], 22)}<span>${t}</span></li>`).join('')}</ul>
     <div class="lh-tail">لكل عقار ووحدة ومستأجر، وكل عملية موثقة باسم صاحبها ووقتها.</div></div>
@@ -1595,6 +1612,7 @@ async function cloudBoot() {
   let stored = false; try { stored = !!localStorage.getItem(LS0 + '-auth'); } catch (e) {}
   if (/[?&](code|error_description)=/.test(location.search)) stored = true;
   U = { list: [], cur: '' }; AU = { ...AU0, step: stored ? 'loading' : 'login' }; route();
+  subLoad().catch(() => {});
   try {
     const { data } = await SB.auth.getSession();
     // العودة من الدخول بحساب Google: تنظيف الرابط وإظهار أي خطأ
@@ -2128,7 +2146,7 @@ function vAdmin() {
     <div class="kpis sa-k">${kpi('', 'ink', 'العملاء')}${kpi('trial', 'info', 'في التجربة')}${kpi('active', 'ok', 'مشتركون')}${kpi('stop', 'late', 'موقوف أو محدود')}</div>
     <section class="card pad"><h2>تجارب تنتهي خلال 14 يوماً</h2><p class="mute">لتجربة النظام كعميل: افتح عميلاً تجريبياً برقم جوال آخر، ثم اخرج وادخل بذلك الرقم.</p>
     ${soon.length ? `<div class="ulist">${soon.map(c => `<button class="urow mrow" data-act="editClient" data-id="${esc(c.id)}"><span class="tb-av ink">${esc(initial(c.name))}</span><span class="mi"><b>${esc(c.name)}</b><small>التجربة حتى ${esc(dmy(String(c.trial_ends_at).slice(0, 10)))}${c.mgr ? ' · ' + esc(c.mgr.full_name || '') + ' · <bdi dir="ltr">' + esc(showPhone(c.mgr.phone)) + '</bdi>' : ''}</small></span></button>`).join('')}</div>` : `<p style="margin:0">${ready ? 'لا توجد تجارب قريبة الانتهاء.' : 'جارٍ التحميل…'}</p>`}</section>
-    ${ACC.close.length ? `<section class="card pad"><h2>طلبات إغلاق حساب</h2><div class="ulist">${ACC.close.map(c => `<div class="urow mrow"><span class="tb-av ink">${esc(initial(c.name))}</span><span class="mi"><b>${esc(c.name)}</b><small><bdi dir="ltr">${esc(showPhone(c.phone))}</bdi> · ${esc(dmy(String(c.at).slice(0, 10)))}${c.note ? ' · ' + esc(c.note) : ''}</small></span></div>`).join('')}</div></section>` : ''}`;
+    ${ACC.close.length ? `<section class="card pad"><h2>طلبات إغلاق حساب</h2><div class="ulist">${ACC.close.map(c => `<div class="urow mrow"><span class="tb-av ink">${esc(initial(c.name))}</span><span class="mi"><b>${esc(c.name)}</b><small><bdi dir="ltr">${esc(showPhone(c.phone))}</bdi> · ${esc(dmy(String(c.at).slice(0, 10)))}${c.note ? ' · ' + esc(c.note) : ''}</small></span></div>`).join('')}</div></section>` : ''}${subCard()}`;
 }
 // فلتر حالة العملاء، ومنه تفتح بطاقات اللوحة
 const CL_F = { '': ['الكل', () => true], trial: ['في التجربة', c => c.status === 'trial'], active: ['مشتركون', c => c.status === 'active'], stop: ['موقوف أو محدود', c => ['readonly', 'suspended', 'grace'].includes(c.status)] };
@@ -5479,7 +5497,7 @@ document.addEventListener('change', e => {
   const map = { fmProp: () => fmProp = v, fmMonth: () => fmMonth = v, fmVoid: () => fmVoid = v, fMs: () => fMs = v, stId: () => stId = v, stFrom: () => stFrom = v, stTo: () => stTo = v, rvProp: () => rvProp = v, txProp: () => txProp = v, txBy: () => txBy = v, txPer: () => { txPer = v; if (v) txSpan(v); }, txFrom: () => { txFrom = v; txPer = ''; }, txTo: () => { txTo = v; txPer = ''; } };
   if (map[id]) { map[id](); render(); const el = document.getElementById(id); if (el) el.focus(); }
 });
-document.addEventListener('submit', e => { if (e.target.id === 'addForm') { e.preventDefault(); createProp(); } if (e.target.id === 'authForm') { e.preventDefault(); doLogin(); } if (e.target.id === 'bootForm') { e.preventDefault(); doBoot(); } if (e.target.id === 'forgotForm') { e.preventDefault(); doForgot(); } if (e.target.id === 'resetForm') { e.preventDefault(); doReset(); } });
+document.addEventListener('submit', e => { if (e.target.id === 'addForm') { e.preventDefault(); createProp(); } if (e.target.id === 'authForm') { e.preventDefault(); doLogin(); } if (e.target.id === 'subForm') { e.preventDefault(); subSave(e.submitter || e.target.querySelector('button')); } if (e.target.id === 'bootForm') { e.preventDefault(); doBoot(); } if (e.target.id === 'forgotForm') { e.preventDefault(); doForgot(); } if (e.target.id === 'resetForm') { e.preventDefault(); doReset(); } });
 $('#drawerBg').addEventListener('click', closeDrawer);
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('#dlg').open) { if (!$('#drawer').hidden) closeDrawer(); else closePanels(); }
@@ -5812,7 +5830,7 @@ const PR_DEMO = n => ({ mode: 'text', logo: 'l', pg: 1, sz: { rcpt: 'A5L' }, hd:
 function applyConfig() {
   document.title = CFG.brandName || document.title;
   $('#brandName').textContent = CFG.brandMark || CFG.brandName || '';
-  $('#brandSub').textContent = CFG.brandSub || '';
+  $('#brandSub').textContent = subTxt();
   if (CFG.logo) { const lg = $('#logo'); lg.textContent = ''; lg.classList.add('has-img'); const im = new Image(); im.src = CFG.logo; im.alt = CFG.brandName || ''; lg.appendChild(im); }
   const c = CFG.colors || {}, rs = document.documentElement.style;
   if (c.ink) rs.setProperty('--ink', c.ink); if (c.accent) rs.setProperty('--accent', c.accent);

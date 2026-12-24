@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.56.1 · **Last updated:** 2026-12-24
+> **Covers version:** 0.57.0 · **Last updated:** 2026-12-24
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -66,7 +66,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 | **First-run setup** | Shown to the manager on first login: company name, country and currency, logo, document number prefixes, then next steps. Can be skipped and reopened from Settings |
 | **My account** | Name (Arabic and English) and photo, phone and email, signature and stamp, sounds and quiet hours, font size and page width, password, devices, idle sign-out, activity and login history, data download, account-closure request |
 | **Guide and AI assistant** | Built-in help, and an assistant that answers how-to questions |
-| **Platform owner dashboard** | Customers, their status, trial periods, the security mode, failed-login alerts, the failed-attempts log with the full mobile number (0.55.0) and a notification bell |
+| **Platform owner dashboard** | Customers, their status, trial periods, the security mode, failed-login alerts, the failed-attempts log with the full mobile number (0.55.0), a notification bell, and the editable system description shown under the product name (0.57.0) |
 
 **Unit status colors:** green is rented and paid, red is in arrears, orange is vacant, blue is under maintenance, purple is in a legal dispute.
 

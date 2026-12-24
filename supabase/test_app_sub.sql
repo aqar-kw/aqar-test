@@ -1,0 +1,23 @@
+-- فحص 036 على قاعدة محلية (ليس على قاعدة الموقع). كل سطر يجب أن يبدأ بـ ok
+begin;
+create or replace function pg_temp.chk(n text, v boolean) returns void language plpgsql as $$ begin raise notice '% %', case when v then 'ok  ' else 'FAIL' end, n; end $$;
+create or replace function pg_temp.as_user(n int) returns void language plpgsql as $$ begin perform set_config('request.jwt.claim.sub', 'f0000000-0000-0000-0000-00000000000' || n, true); end $$;
+create or replace function pg_temp.err(q text) returns text language plpgsql as $$ begin execute q; return ''; exception when others then return sqlerrm; end $$;
+insert into auth.users(id, email) select ('f0000000-0000-0000-0000-00000000000' || n)::uuid, 'p' || n || '@x.t' from generate_series(1, 2) n;
+insert into public.profiles(id, full_name, phone, is_super_admin) select id, 'س', case when email like 'p1%' then '96511110001' else '96511112222' end, email like 'p1%' from auth.users where id::text like 'f000%';
+set local role anon;
+select pg_temp.chk('قبل الدخول: فارغ = الافتراضي', public.app_sub() is null);
+select pg_temp.chk('زائر لا يحفظ', pg_temp.err($$select public.sa_app_sub('x')$$) <> '');
+select pg_temp.chk('زائر لا يقرأ الإعدادات', pg_temp.err('select * from public.app_config') <> '');
+set local role authenticated;
+select pg_temp.as_user(2);
+select pg_temp.chk('غير صاحب النظام مرفوض', pg_temp.err($$select public.sa_app_sub('x')$$) = 'هذا لصاحب النظام فقط');
+select pg_temp.as_user(1);
+select pg_temp.chk('الحفظ يقص المسافات', public.sa_app_sub('  نظام إدارة   الإيجارات ') = 'نظام إدارة الإيجارات');
+select pg_temp.chk('أكثر من 40 حرفاً مرفوض', pg_temp.err($$select public.sa_app_sub(repeat('س', 41))$$) <> '');
+set local role anon;
+select pg_temp.chk('يظهر قبل الدخول', public.app_sub() = 'نظام إدارة الإيجارات');
+set local role authenticated;
+select pg_temp.chk('الفارغ يرجع للافتراضي', public.sa_app_sub('') is null);
+select pg_temp.chk('وبعده لا قيمة محفوظة', public.app_sub() is null);
+rollback;
