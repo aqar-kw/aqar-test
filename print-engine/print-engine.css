@@ -1,5 +1,5 @@
 /*
- * print-engine.css: محرك الطباعة المعياري (الإصدار 1.13.1)
+ * print-engine.css: محرك الطباعة المعياري (الإصدار 1.14.0)
  * يعمل مع print-engine.js وحده، ولا يعتمد على أي ملف آخر في النظام.
  * كل القواعد تعمل داخل Shadow DOM، فلا تؤثر على تصميم النظام ولا يؤثر تصميمه عليها.
  * الأقسام: 1) الصفحة  2) الرأس  3) المحتوى  4) التذييل  5) الحراري  6) الملصق والظرف  7) الطباعة  8) صفحة الإعدادات
@@ -34,7 +34,7 @@
   flex:none;height:var(--hd);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);column-gap:2mm;align-items:start;
   border-bottom:.75pt solid var(--ac);line-height:1.12;font-size:var(--s-hd);
 }
-.pe-head,.pe-foot{position:relative}
+.pe-head,.pe-foot{position:relative;isolation:isolate}
 /* عنصر أضافه المستخدم: يبدأ من أعلى يمين نطاقه، ومكانه إزاحة من print-engine.js */
 .pe-it{position:absolute;top:0;right:0;font-size:10pt;font-weight:600;line-height:1.15;white-space:pre;font-family:var(--f-head)}
 .pe-foot .pe-it{font-size:var(--s-foot);font-family:var(--f-foot)}
@@ -48,6 +48,13 @@
 .pe-it.g-qr,.pe-it.g-barcode,.pe-it.g-logo,.pe-it.g-sign{line-height:0}
 .pe-it.g-qr,.pe-it.g-barcode{background:#fff}
 .pe-it.g-barcode{padding:0 3mm}
+/* الأشكال والإطارات خلف الكلام */
+.pe-it.g-shape{font-size:0;line-height:0;z-index:0}
+.pe-body .pe-it.g-shape{z-index:0;max-width:none}
+:is(.pe-head,.pe-foot) .g-shape{z-index:-1}
+.pe-fr{position:absolute;z-index:0;pointer-events:none}
+:is(.pe-head,.pe-foot) .pe-fr{z-index:-1}
+.pe-off{visibility:hidden}
 .pe-it.g-qr{padding:1.5mm} /* بياض الرمز: بدونه لا تقرؤه الكاميرا */
 .pe-flow .pe-it.g-barcode{padding-block:1mm}
 /* مربع نص حدد المستخدم عرضه أو ارتفاعه: النص يلتف داخله ويقف في وسط الارتفاع */
@@ -310,6 +317,7 @@
 .ui-sw+.ui-grid{margin-top:8px}
 .ui-add{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .ui-add select{width:105px;height:40px;border:1px solid var(--line);background:var(--card);border-radius:6px;padding:0 6px;text-align:right}
+.ui-add select[data-addk]{width:150px}
 .ui-up input[type=color]{width:70px;height:40px;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:3px}
 .ui-hd .ar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .ui-foot{grid-column:1/-1;display:flex;gap:8px;align-items:center;padding:8px 10px;background:var(--card);border-top:1px solid var(--line);position:relative}
