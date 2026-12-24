@@ -526,10 +526,11 @@ a.tel{color:var(--text);font-weight:700;text-decoration:none}
 .net-bar::after{content:'';position:absolute;top:0;bottom:0;width:45%;background:linear-gradient(90deg,#FFB400,#FFE082,#FFB400);box-shadow:0 0 6px 1px rgba(255,180,0,.9);animation:netmove .9s ease-in-out infinite}
 @keyframes netmove{0%{right:-45%}100%{right:100%}}
 /* ---------- الصفّان تحت الشريط العلوي (كنظام الصرف): داكن للتبويبات، وفاتح لسطر الملاحظة ---------- */
-:root{--sbt-h:0px;--sbn-h:0px}
+:root{--sbt-h:0px;--sbs-h:0px;--sbn-h:0px}
 body.sb-t{--sbt-h:40px}
 body.sb-n{--sbn-h:38px}
-body{padding-top:calc(var(--top-h) + var(--sbt-h) + var(--sbn-h))}
+body.sb-s{--sbs-h:40px}
+body{padding-top:calc(var(--top-h) + var(--sbt-h) + var(--sbs-h) + var(--sbn-h))}
 .subbar{position:fixed;top:var(--top-h);right:var(--side-w);left:0;z-index:24;box-shadow:0 1px 5px rgba(0,0,0,.13)}
 .subbar[hidden]{display:none}
 .sb-tabs{background:var(--ink);padding:4px 5px 0;display:flex;align-items:stretch;overflow-x:auto;scrollbar-width:thin;border-top:1px solid rgba(255,255,255,.08)}
@@ -538,6 +539,13 @@ body{padding-top:calc(var(--top-h) + var(--sbt-h) + var(--sbn-h))}
 .sb-tabs .tabs button{height:36px;padding:0 14px;font-size:var(--fs-label);font-weight:600;white-space:nowrap;color:#CFE3F2;background:transparent;border:0;border-radius:6px 6px 0 0;border-bottom:3px solid transparent}
 .sb-tabs .tabs button:hover{background:rgba(255,255,255,.09);color:#fff}
 .sb-tabs .tabs button.on{background:rgba(255,255,255,.14);color:#fff;border-bottom-color:#EEF5FC}
+/* الصف الثاني: أقسام التبويب المفتوح (الإعدادات) */
+.sb-sub{background:var(--info-bg,#EEF5FC);border-bottom:1px solid var(--info-line,#CFE0F1);height:40px;box-sizing:border-box;padding:0 5px;overflow-x:auto;scrollbar-width:none}
+.sb-sub::-webkit-scrollbar{display:none}
+.sb-sub:empty{display:none}
+.sb-sub .tabs{flex-wrap:nowrap;gap:2px;border:0;margin:0}
+.sb-sub .tabs button{height:39px;flex:none;padding:0 14px;font-size:var(--fs-label);white-space:nowrap;color:var(--text)}
+@media (max-width:640px){.sb-sub .tabs button{padding:0 9px}}
 .sb-note{background:var(--info-bg,#EEF5FC);border-bottom:1px solid var(--info-line,#CFE0F1);min-height:38px;padding:0 14px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:var(--fs-label);font-weight:700;color:var(--text)}
 .sb-note:empty{display:none}
 .sb-info{margin-inline-start:auto;align-self:center;min-width:0;flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff;font-size:var(--fs-hint);font-weight:600;padding:0 10px 4px}
