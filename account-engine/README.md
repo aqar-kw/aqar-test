@@ -1,0 +1,128 @@
+<div dir="rtl">
+
+# محرك «حسابي» المعياري (الإصدار 1.0.0)
+
+صفحة حساب واحدة لأي نظام، بملفين: `account-engine.css` و`account-engine.js` في مجلد واحد. بلا مكتبات، ولا يتأثر بتصميم النظام ولا يؤثر عليه. و`sql/` ملف القاعدة، ويُطبَّق فقط عند ربط نظام يعمل على Supabase.
+
+`index.html` و`demo.js` للتجربة فقط: المحرك نفسه بإعداد نظامين وبيانات مثال. كلمة السر الحالية فيها `12345678` ورمز البريد `123456`.
+
+## الإضافة لأي نظام
+
+1. انسخ المجلد `account-engine` إلى النظام، وأضف: `<script src="account-engine/account-engine.js"></script>`
+2. طبّق `sql/001_account_engine.sql` على قاعدة النظام (بعد نسخة احتياطية)، ثم اكتب دوال النظام الأربع الموضحة في آخره. وشغّل `sql/test_account_engine.sql` للتأكد من العزل.
+3. اعرض الصفحة:
+
+```js
+const page = AccountEngine.mount(element, {
+  user: { name: 'الاسم', phone: '+965 ...', email: '' },
+  info: [['الدور', 'محاسب'], ['الجهة', 'الإدارة المالية']],      // للقراءة فقط
+  adapter: AccountEngine.supabase(client, { url, key, vapidKey }),
+  storageKey: 'my-system', theme: 'light', idle: { min: 5, cap: 60, def: 30 }, sign: { stamp: true }
+});
+```
+
+4. قبل الانتقال إلى صفحة أخرى داخل النظام: `if (await page.canLeave()) page.destroy();`
+
+نظام بلا Supabase: مرّر `adapter` من عندك بالدوال أدناه.
+
+## دوال الربط `adapter`
+
+كل دالة اختيارية، والقسم الذي لا دالة له لا يظهر. عند الخطأ ترمي `Error` برسالة عربية تظهر للمستخدم كما هي.
+
+| الدالة | ما يظهر بها |
+|---|---|
+| `load()` | يكمل بيانات المستخدم بعد الفتح: `{ photo, idleMin, idleCap }` |
+| `save(changes)` | زر الحفظ وتعديل الخانات. يصلها ما تغيّر فقط، في طلب واحد |
+| `getSign()` | التوقيع: `{ signature, stamp, stamp2, mode }` |
+| `sendEmailCode(email)` و`verifyEmailCode(email, code)` | إضافة البريد وتغييره |
+| `linkGoogle()` | ربط حساب Google (`user.google: true` = مربوط) |
+| `changePassword(old, new)` | تغيير كلمة السر |
+| `signOutOthers()` و`signOutAll()` | الخروج من الأجهزة |
+| `getLogins()` و`getOrgLogins()` | سجل الدخول: `[{ at, ok, ua, device, ip, name }]` |
+| `push` | إشعارات الجهاز، من `AccountEngine.webPush(...)` |
+
+شكل `changes`: ‏`{ name, photo, idleMin, signature, stamp, stamp2, signMode, fields: {}, custom: { القسم: {} } }`. الصور نص data URL، و`null` تعني الحذف.
+
+استبدال دالة واحدة من الربط الجاهز: `{ ...AccountEngine.supabase(client, o), changePassword: myFn }`.
+
+## خيارات `mount`
+
+| الخيار | المعنى |
+|---|---|
+| `tabs` | التبويبات وترتيبها: `['me','sign','alerts','view','security']` ومعها معرّفات أقسامك. ما لا يُذكر يُخفى |
+| `titles` | تغيير اسم تبويب: `{ sign: 'التوقيع' }` |
+| `tab` | التبويب الذي تُفتح عليه الصفحة |
+| `fields` | خانات إضافية في «بياناتي»، وقيمها في `user.fields` |
+| `custom` | أقسام خاصة بالنظام (أدناه) |
+| `photo: false` و`nameLocked: true` | بلا صورة، والاسم للقراءة فقط |
+| `sign` | `{ stamp, stamp2, mode, stampLabel, stamp2Label }` |
+| `idle` | `{ min, cap, def }` بالدقائق |
+| `password` | `{ min: 8, strong: true }`: ‏strong ترفض السهلة وتشترط حروفاً وأرقاماً |
+| `themes` | `{ list: [[مفتاح، اسم، لون]], value, set(key) }` |
+| `widths` | `{ presets, min, max, set(px) }`، و0 = كامل الشاشة |
+| `sounds: false` | إخفاء الأصوات |
+| `install()` | زر تثبيت التطبيق |
+| `orgs` و`onSwitchOrg(id)` | قائمة المنشآت، تظهر لمن له أكثر من واحدة |
+| `deviceId` | معرّف هذا الجهاز لتمييزه في السجل |
+| `theme` | `'light'` أو `'dark'`، أو دالة تعيد أحدهما |
+| `font` | خط النظام. الافتراضي IBM Plex Sans Arabic إن كان محمّلاً في الصفحة |
+| `toast(msg, type)` | رسائل النظام بدل رسائل المحرك |
+| `noFoot: true` | إخفاء الشريط السفلي وتشغيل الحفظ من شريط النظام بـ `page.save()` و`page.undo()` و`onDirty(dirty, saving)` |
+| `onSaved` `onEmail` `onSignedOut` `onTab` | تُستدعى بعد الحدث |
+
+يعيد `mount`: ‏`open(tab)` `save()` `undo()` `isDirty()` `canLeave()` `setTheme(t)` `update(user)` `destroy()` `tabs`.
+
+الألوان متغيرات CSS على العنصر: `--ae-ink` الأشرطة، `--ae-btn` الأزرار، `--ae-accent` زر الحفظ، `--ae-paper` `--ae-card` `--ae-line` `--ae-text` `--ae-sel`، ولليلي `--ae-ink-d` و`--ae-btn-d`. والمواضع: `--ae-top` ارتفاع شريط النظام العلوي، `--ae-bottom` السفلي، `--ae-min` أقل ارتفاع للصفحة.
+
+## الأقسام الخاصة `custom`
+
+```js
+custom: [{
+  id: 'paper', title: 'الاعتماد الورقي', help: 'شرح يظهر خلف ⓘ',
+  into: 'security',                       // اختياري: داخل تبويب موجود بدل تبويب مستقل
+  values: { on: false },                  // القيم الحالية
+  fields: [
+    { k: 'on', label: 'تفعيل', type: 'check' },
+    { k: 'who', label: 'المسجِّل', type: 'select', opts: [['1', 'اسم']], show: v => v.on, req: 1, check: (x, v) => '' }
+  ],
+  validate: v => '',                      // رسالة خطأ أو فراغ
+  confirm: v => '',                       // سؤال تأكيد قبل الحفظ أو فراغ
+  render(el, api) { }                     // بدل fields: محتوى ترسمه أنت بشكل النظام، والحفظ بـ api.set(k, v)
+}]
+```
+
+أنواع الخانات: `text` `number` `tel` `email` `select` `check` `textarea` `info`. وخيارات الخانة: `half` نصف العرض، `help` شرح، `ph` مثال، `dir: 'ltr'`، `max`، `req`، `show(v)`، `off(v)`، `check(x, v)`.
+
+يصل القسم كاملاً في `changes.custom` إن تغيّرت فيه خانة واحدة.
+
+## خارج الصفحة
+
+```js
+// الخروج عند الخمول، بعد الدخول. النشاط مشترك بين نوافذ المتصفح، والتنبيه قبل الخروج بدقيقة
+const w = AccountEngine.idleWatch({ key: 'my-system', minutes: () => myMinutes, onTimeout: logout });
+w.stop();                                   // عند الخروج العادي
+AccountEngine.sound('notify');              // أو 'ok' أو 'err': حسب اختيار المستخدم على هذا الجهاز
+AccountEngine.prefs('my-system').width;     // عرض الصفحات المختار
+```
+
+إشعارات الجهاز تحتاج في عامل الخدمة `sw.js`:
+
+```js
+self.addEventListener('push', e => { const d = e.data ? e.data.json() : {}; e.waitUntil(self.registration.showNotification(d.title || '', { body: d.body, dir: 'rtl', lang: 'ar', tag: d.tag, data: d.url })); });
+self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil(clients.openWindow(e.notification.data || './')); });
+```
+
+والإرسال نفسه من خادم النظام (دالة ترسل إلى جدول `account_push`)، وليس جزءاً من المحرك.
+
+## القاعدة والأمان
+
+- الجداول `account_profile` و`account_private` و`account_config` و`account_push` و`login_attempts` مغلقة على المتصفح. كل شيء بدوال `acc_*` التي تعمل على صاحب الجلسة وحده.
+- `acc_save` عملية واحدة: أي خطأ يلغي كل التغييرات. وسقف الخمول محفوظ ومطبق فيها، ويغيّره مدير النظام بـ `acc_set_idle_caps`.
+- التوقيع والختم في `account_private` لصاحبهما فقط (`acc_sign_get`). طباعة توقيع شخص آخر تحتاج دالة خادم من النظام تتأكد أنه وقّع المستند نفسه.
+- **كلمة السر الحالية:** الربط الجاهز يتحقق منها قبل التغيير. وللمنع من الخادم أيضاً فعّل «Require current password when changing password» في إعدادات الدخول في Supabase، أو مرّر دالة خادم مثل نظام العقارات.
+- **سجل الدخول:** يقرأ من `login_attempts`، ويملؤه خادم النظام عند كل محاولة دخول. إن لم يكتب النظام فيه بقي السجل فارغاً.
+- الخروج من الأجهزة يوقف تجديد الجلسة. الجهاز المفتوح قد يبقى حتى تنتهي مدة رمزه (ساعة عادة).
+- عدّ وقت الخمول نفسه يعمل في المتصفح.
+- إن كان في النظام سياسة CSP فاسمح بـ `data:` في `img-src` و`'unsafe-inline'` في `style-src`.
+
+</div>
