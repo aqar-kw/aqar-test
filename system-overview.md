@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.50.0 · **Last updated:** 2026-12-24
+> **Covers version:** 0.51.0 · **Last updated:** 2026-12-24
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -218,7 +218,7 @@ Every suggestion should respect these rules:
 - If two devices edit the same lease or maintenance request at the same moment, only the last edit is kept.
 - A lease number can repeat across two devices, because it is sometimes typed by hand.
 - Receipt photos are stored inside the record itself. There is no file storage for attachments yet.
-- Notifications appear inside the system only and are not pushed to the phone.
+- Device notifications (web push, 0.51.0) cover late rent, ending leases and new maintenance requests. They need database file 031 and the `push` function, and have not yet been confirmed on a physical phone.
 - Printing has been tested on Chrome only, not yet on Safari or a physical thermal printer.
 - All front-end logic is in one large file.
 

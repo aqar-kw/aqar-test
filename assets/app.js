@@ -1571,11 +1571,12 @@ function normPhone(p) {
   return /^\d{10,15}$/.test(d) ? d : null;
 }
 const showPhone = p => { const d = String(p || ''); return d.startsWith('965') && d.length === 11 ? d.slice(3) : d; };
-async function acctFn(action, body = {}) {
+const acctFn = (action, body) => fnCall('accounts', action, body);
+async function fnCall(fn, action, body = {}) {
   const { data } = await SB.auth.getSession(), tok = data && data.session ? data.session.access_token : CFG.supabase.anonKey;
   // 0.17.1: الدالة تعمل بجوار القاعدة لا بجوار المستخدم (تخاطبها مرات متتالية، فكان الدخول من الكويت يمر بمومباي)
   const rg = CFG.supabase.functionRegion;
-  let r; try { r = await fetch(CFG.supabase.url + '/functions/v1/accounts' + (rg ? '?forceFunctionRegion=' + rg : ''), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.supabase.anonKey, Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action, ...body }) }); }
+  let r; try { r = await fetch(CFG.supabase.url + '/functions/v1/' + fn + (rg ? '?forceFunctionRegion=' + rg : ''), { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.supabase.anonKey, Authorization: 'Bearer ' + tok }, body: JSON.stringify({ action, ...body }) }); }
   catch (e) { throw new Error('تعذّر الاتصال بالخادم، تحقق من الإنترنت'); }
   let j = {}; try { j = await r.json(); } catch (e) {}
   if (!r.ok || j.error) throw new Error(j.error || 'تعذّر تنفيذ الطلب');
@@ -1833,7 +1834,7 @@ const lastAct = () => { try { return +localStorage.getItem(ACTK()) || 0; } catch
    تبويباتها في الشريط الداكن وأزرارها في الشريط السفلي كبقية الصفحات. وقاعدتها ملف 025. */
 const AE = window.AccountEngine;
 // me ما في القاعدة (الصورة ومدة الخمول)، وok هل طُبِّق ملف القاعدة 025، وph صور مستخدمي المنشأة لمديرها
-const ACC0 = () => ({ id: '', me: {}, ok: null, ph: {}, close: [], h: null, host: null, key: '', theme: '', idle: null, ses: null, dev: false });
+const ACC0 = () => ({ id: '', me: {}, ok: null, ph: {}, close: [], h: null, host: null, key: '', theme: '', idle: null, ses: null, dev: false, push: null });
 let ACC = ACC0(), aTab = 'me';
 const ACCK = () => LS0 + '-acc';
 function accCache(id) { try { const c = JSON.parse(localStorage.getItem(ACCK()) || 'null'); if (c && c.id === id) return c.me || {}; } catch (e) {} return {}; }
@@ -1848,6 +1849,16 @@ async function accCloses() {
   if (me()) { renderTools(); if (view !== 'security' && !formOpen()) render(); }
 }
 const closeOf = id => ACC.close.find(x => x.user_id === id);
+// إشعارات الجهاز (ملف 031 ودالة push): أنواعها حسب الدور كما في private.push_to
+const PUSH_EV = [['late', 'إيجار متأخر'], ['end', 'عقد ينتهي قريباً'], ['mnt', 'طلب صيانة جديد']];
+async function accPush() {
+  const id = ACC.id, r = await SB.rpc('acc_push_ready'); if (r.error || !r.data || ACC.id !== id) return;
+  ACC.push = AE.supabase(SB, { vapidKey: async () => (await fnCall('push', 'key')).key }).push;
+}
+const pushEv = () => isSA() || AU.sup || !AU.org ? [] : PUSH_EV.filter(e => isGuard() ? e[0] === 'late' : isMaint() ? e[0] === 'mnt' : true);
+// من الضغط على إشعار الجهاز: تُفتح قائمة الإشعارات، ومن لا قائمة له تكفيه صفحته
+let bellAsk = location.hash === '#bell';
+function bellOpen() { if (!me()) { bellAsk = true; return; } bellAsk = false; if (!(isGuard() || isSA() || isMaint()) && panelK !== 'bell') openPanel('bell'); }
 async function accLoad() {
   const id = ACC.id, { data, error } = await SB.rpc('acc_me'); if (ACC.id !== id) return;
   if (error) { ACC.ok = !/PGRST202|42883/.test(error.code || ''); return; }
@@ -1861,7 +1872,7 @@ async function accPhotos() { const id = ACC.id, r = await SB.rpc('acc_photos', {
 // مدة الخمول: ما اختاره المستخدم ضمن سقف وضع الأمان، وإلا مدة الوضع نفسه (0 = بلا خروج)
 const idleMins = me1 => { const own = +(me1 || ACC.me).idleMin || 0; return own ? (SEC.idle ? Math.min(own, SEC.idle) : own) : SEC.idle; };
 function accStart(user) {
-  accStopW(); ACC = { ...ACC0(), id: user.id, me: accCache(user.id) }; accLoad();
+  accStopW(); ACC = { ...ACC0(), id: user.id, me: accCache(user.id) }; if (AE) accPush().then(() => ACC.push && ACC.push.resume()).catch(() => {}); accLoad();
   if (AE) ACC.idle = AE.idleWatch({ key: LS0, minutes: () => idleMins(), theme: () => isDark() ? 'dark' : 'light', onTimeout: async () => { const n = idleMins(); await cloudLogout(); authErr('خرجت تلقائياً بعد ' + n + (n <= 10 ? ' دقائق' : ' دقيقة') + ' بلا نشاط، لحماية حسابك'); } });
   if (AE) ACC.ses = AE.sessionWatch({ client: SB, deviceId: devId(), theme: () => isDark() ? 'dark' : 'light', onEnded: accEnded, onReject: accPass, toast: t => toast(t, 'ok') });
 }
@@ -1907,6 +1918,7 @@ function accAdapter() {
     changePassword: async (old, password) => { try { await acctFn('change_password', { old, password, device: devId() }); } catch (e) { throw /محاولات/.test(e.message) ? new Error(lockMsg(e.message)) : e; } if (ACC.dev) SB.rpc('acc_activity_tag').then(() => {}, () => {}); }
   };
   if (ACC.dev) for (const k of ['getDevices', 'endDevices', 'nameDevice', 'getActivity', 'closeAccount']) a[k] = base[k];
+  if (ACC.push && pushEv().length) a.push = { ...ACC.push, events: pushEv() };
   if (SEC.phone) { const go = async (act, x) => { const phone = normPhone(x.phone); if (!phone) throw new Error('اكتب رقم الجوال صحيحاً مع مفتاح الدولة'); try { return await acctFn(act, { ...x, phone, device: devId() }); } catch (e) { throw /محاولات/.test(e.message) ? new Error(lockMsg(e.message)) : e; } };
     a.sendPhoneCode = (old, phone) => go('phone_code', { old, phone }); a.changePhone = async (old, phone, code) => '+' + (await go('change_phone', { old, phone, code })).phone; }
   if (mgr) a.getOrgLogins = async () => { const r = await SB.rpc('get_login_log', { p_org: AU.org.id, p_limit: 200 }); if (r.error) throw r.error; return (r.data || []).map(x => ({ ...x, name: x.full_name })); };
@@ -2976,7 +2988,7 @@ let instEvt = null;
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instEvt = e; });
 window.addEventListener('appinstalled', () => { instEvt = null; toast('تم تثبيت التطبيق'); });
-try { if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {})); } catch (e) {}
+try { if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); navigator.serviceWorker.addEventListener('message', e => { if (e.data === 'bell') bellOpen(); }); }); } catch (e) {}
 /* ---------- صفحة مفتوحة من نسخة سابقة تحدّث نفسها: عند الرجوع إليها، أو في صفحة الدخول، أو بعد 5 دقائق بلا استعمال. لا تحديث مع نافذة مفتوحة أو تغيير لم يُحفظ ---------- */
 const UPD = { at: Date.now(), v: '', use: Date.now(), hid: 0 };
 ['pointerdown', 'keydown'].forEach(e => addEventListener(e, () => { UPD.use = Date.now(); }, { capture: true, passive: true }));
@@ -5322,6 +5334,7 @@ function render() {
   const y = scrollY; mainLoc = ''; $('#main').innerHTML = (VIEWS[view] || vHome)(); $('#main').dataset.loc = mainLoc; enhanceTables($('#main')); setPageTitle(); fitCards(); tipify($('#main')); docThumbs(); peMount(); accMount(); scrollTo(0, y);
   if (dRe && !$('#drawer').hidden) { const d = $('#drawer'), top = d.scrollTop, more = !!d.querySelector('.dacts.open'); dRe(); d.scrollTop = top; if (more) d.querySelector('.dacts')?.classList.add('open'); }
   if (!$('#tbPanel').hidden && panelK) $('#tbPanel').innerHTML = panelHtml(panelK);
+  if (bellAsk && me()) setTimeout(bellOpen, 0);
 }
 function route() {
   const h = location.hash.slice(1);

@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-# محرك «حسابي» المعياري (الإصدار 1.6.0)
+# محرك «حسابي» المعياري (الإصدار 1.7.0)
 
 صفحة حساب واحدة لأي نظام، بملفين: `account-engine.css` و`account-engine.js` في مجلد واحد. بلا مكتبات، ولا يتأثر بتصميم النظام ولا يؤثر عليه. و`sql/` ملف القاعدة، ويُطبَّق فقط عند ربط نظام يعمل على Supabase.
 
@@ -142,7 +142,9 @@ self.addEventListener('push', e => { const d = e.data ? e.data.json() : {}; e.wa
 self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil(clients.openWindow(e.notification.data || './')); });
 ```
 
-والإرسال نفسه من خادم النظام (دالة ترسل إلى جدول `account_push`)، وليس جزءاً من المحرك.
+`vapidKey` نص المفتاح العام، أو دالة تجلبه من الخادم عند الضغط على «تفعيل الإشعارات». و`adapter.push.resume()` بعد كل دخول يربط الجهاز بالجلسة الجديدة.
+
+والإرسال نفسه من خادم النظام (دالة ترسل إلى جدول `account_push`)، وليس جزءاً من المحرك. مثال كامل بلا رسوم في نظام العقارات: `supabase/031_push_send.sql` (الطابور والمجدول ومن يصله ماذا) و`supabase/functions/push` (الإرسال، والمفاتيح تُنشأ وحدها أول مرة).
 
 ## القاعدة والأمان
 

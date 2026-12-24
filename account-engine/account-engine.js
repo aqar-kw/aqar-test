@@ -1,5 +1,5 @@
 /*
- * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.6.0)
+ * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.7.0)
  * صفحة حساب واحدة لأي نظام. لا يعرف قاعدة البيانات: النظام يمرر بيانات المستخدم ودوال الحفظ (adapter)،
  * والقسم الذي لا دالة له لا يظهر. لا يحتاج إلا account-engine.css بجانبه. الشرح في README.md.
  *
@@ -19,7 +19,7 @@
   W.AccountEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.6.0';
+const VERSION = '1.7.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 const cssUrl = SELF ? SELF.replace(/account-engine\.js/, 'account-engine.css') : 'account-engine.css';
@@ -383,7 +383,8 @@ function sessionWatch({ client, deviceId, onEnded, onReject, theme, toast = () =
 }
 
 /* ===== 7) إشعارات الجهاز (Web Push) =====
- * register(sub, ua) وremove(endpoint) يحفظان الاشتراك في الخادم. events أنواع اختيارية [[مفتاح، اسم]]. */
+ * register(sub, ua) وremove(endpoint) يحفظان الاشتراك في الخادم. events أنواع اختيارية [[مفتاح، اسم]].
+ * vapidKey نص أو دالة تجلبه من الخادم. getEvents ترجع null إن كان الاشتراك لغير هذا المستخدم. */
 function webPush({ vapidKey, register, remove, events, getEvents, setEvents, ready }) {
   const N = W.navigator || {}, can = () => 'serviceWorker' in N && 'PushManager' in W && 'Notification' in W;
   const reg = () => Promise.race([ready ? ready() : N.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('عامل الخدمة غير مشغّل في هذا الموقع')), 5000))]);
@@ -396,14 +397,25 @@ function webPush({ vapidKey, register, remove, events, getEvents, setEvents, rea
       if (ios && !(W.matchMedia('(display-mode: standalone)').matches || N.standalone)) return 'ios';
       if (!can()) return 'unsupported';
       if (W.Notification.permission === 'denied') return 'denied';
-      try { return await cur() ? 'on' : 'off'; } catch (e) { return 'unsupported'; }
+      let s; try { s = await cur(); } catch (e) { return 'unsupported'; }
+      // الاشتراك يبقى في المتصفح بعد دخول شخص آخر منه، والخادم هو من يعرف صاحبه
+      if (s && getEvents) try { if (await getEvents(s.endpoint) == null) return 'off'; } catch (e) { }
+      return s ? 'on' : 'off';
     },
     async enable() {
       if (await W.Notification.requestPermission() !== 'granted') throw new Error('لم يُسمح بالإشعارات');
-      const pm = (await reg()).pushManager, old = await pm.getSubscription();
-      const s = old || await pm.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(vapidKey) });
+      const pm = (await reg()).pushManager, key = bytes(typeof vapidKey === 'function' ? await vapidKey() : vapidKey);
+      let old = await pm.getSubscription(); const k0 = old && old.options && old.options.applicationServerKey;
+      // اشتراك بمفتاح خادم سابق لا يصله شيء، فيُستبدل
+      if (k0 && String(new Uint8Array(k0)) !== String(key)) { await old.unsubscribe(); old = null; }
+      const s = old || await pm.subscribe({ userVisibleOnly: true, applicationServerKey: key });
       // إن رفض الخادم الحفظ يُلغى الاشتراك الجديد، فلا يظهر «مفعّلة» وهي لا تصل
       try { await register(s.toJSON(), N.userAgent); } catch (e) { if (!old) await s.unsubscribe(); throw e; }
+    },
+    // بعد دخول جديد: يربط اشتراك هذا الجهاز بالجلسة الجديدة، إن كان مفعّلاً لهذا المستخدم من قبل
+    async resume() {
+      if (!can() || W.Notification.permission !== 'granted' || !getEvents) return;
+      const s = await cur(); if (s && await getEvents(s.endpoint) != null) await register(s.toJSON(), N.userAgent);
     },
     async disable() { const s = await cur(); if (!s) return; await remove(s.endpoint); await s.unsubscribe(); },
     async getEvents() { const s = await cur(); return s && getEvents ? (await getEvents(s.endpoint)) || [] : []; },
