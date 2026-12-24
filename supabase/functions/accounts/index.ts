@@ -34,6 +34,7 @@ export function normPhone(p: unknown): string | null {
 // لا يُكتب في profiles لأن مدير أي منشأة للمستخدم يقرؤه، ولا يحتاجه أحد غير هذه الدالة
 const innerEmail = () => 'u' + crypto.randomUUID().replaceAll('-', '') + '@phone.aqar.app';
 
+// الأعداد نفسها مكتوبة في push_login_fail (ملف 033) لإشعار صاحب النظام: من غيّرها هنا يغيّرها هناك
 // إعدادات كل وضع: عدد الأخطاء المسموح، ونافذة القفل بالدقائق، والخمول بالدقائق (0 = بلا)
 const MODES: Record<string, { idFails: number; ipFails: number; win: number; idle: number; strongPw: boolean }> = {
   dev: { idFails: 10, ipFails: 60, win: 5, idle: 0, strongPw: false },

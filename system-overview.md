@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.52.0 · **Last updated:** 2026-12-24
+> **Covers version:** 0.53.0 · **Last updated:** 2026-12-24
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -66,7 +66,7 @@ A web system for managing rental property. It runs in the browser and can be ins
 | **First-run setup** | Shown to the manager on first login: company name, country and currency, logo, document number prefixes, then next steps. Can be skipped and reopened from Settings |
 | **My account** | Name (Arabic and English) and photo, phone and email, signature and stamp, sounds and quiet hours, font size and page width, password, devices, idle sign-out, activity and login history, data download, account-closure request |
 | **Guide and AI assistant** | Built-in help, and an assistant that answers how-to questions |
-| **Platform owner dashboard** | Customers, their status, trial periods and the security mode |
+| **Platform owner dashboard** | Customers, their status, trial periods, the security mode and failed-login alerts |
 
 **Unit status colors:** green is rented and paid, red is in arrears, orange is vacant, blue is under maintenance, purple is in a legal dispute.
 
@@ -219,7 +219,7 @@ Every suggestion should respect these rules:
 - If two devices edit the same lease or maintenance request at the same moment, only the last edit is kept.
 - A lease number can repeat across two devices, because it is sometimes typed by hand.
 - Receipt photos are stored inside the record itself. There is no file storage for attachments yet.
-- Device notifications (web push, 0.51.0) cover late rent, ending leases and new maintenance requests. They need database file 031 and the `push` function, and have not yet been confirmed on a physical phone.
+- Device notifications (web push, 0.51.0) cover late rent, ending leases and new maintenance requests, plus failed-login alerts for the platform owner (0.53.0, file 033: every attempt, on lockout, daily summary or off). They need database file 031 and the `push` function, and have not yet been confirmed on a physical phone.
 - Printing has been tested on Chrome only, not yet on Safari or a physical thermal printer.
 - All front-end logic is in one large file.
 
