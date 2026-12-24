@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.22.0';
+const VERSION = '1.23.0';
 const D = W.document;
 
 /* ===== العملات والتفقيط =====
@@ -1105,9 +1105,19 @@ function ask(msg) {
   });
 }
 let cleanup;
+/* docs: عدة مستندات في طباعة واحدة، كل مستند بترقيم صفحاته وعدّاده. على الوجهين يبدأ كل مستند بورقة جديدة */
+async function buildAll(input) {
+  const ds = input.docs && input.docs.length ? input.docs : [input.doc], counts = ds.map(d => input.test ? 1 : nextCount(d)); let r;
+  for (let i = 0; i < ds.length; i++) {
+    const x = await build({ ...input, doc: ds[i], count: counts[i] }); if (!r) { r = x; continue; }
+    if (r.duplexHint && r.pages.length % 2) r.pages.push(el(`<div class="print-page pe-blank-page" style="width:${r.widthMm}mm;height:${r.heightMm}mm"></div>`));
+    r.pages.push(...x.pages); r.warnings.push(...x.warnings);
+  }
+  return { r, ds, counts };
+}
 /* target: 'paper' للورق، 'digital' لنسخة PDF (يظهر فيها الختم والتوقيع الرقميان) */
 async function print(input) {
-  const count = input.test ? 1 : nextCount(input.doc), r = await build({ ...input, count });
+  const { r, ds, counts } = await buildAll(input), doc = ds[0], count = counts[0];
   const ov = r.warnings.filter(w => w.code === 'overflow');
   if (ov.length && !(input.onWarning ? await input.onWarning(ov) : await ask(ov.map(w => w.msg).join('، ')))) return { ...r, printed: false };
   if (cleanup) cleanup();
@@ -1120,12 +1130,12 @@ body>*:not(#pe-print-host){display:none!important}#pe-print-host{display:block!i
   // نسختان على ورقة A4: كل ورقة صفحتان A5 عرضي، بينهما خط قص
   if (r.twoUp) s.box.append(el('<style>@media print{.print-page{break-after:auto!important;page-break-after:auto!important}.print-page:nth-of-type(2n){break-after:page!important;page-break-after:always!important}.print-page:last-of-type{break-after:auto!important;page-break-after:auto!important}.print-page:nth-of-type(odd){border-bottom:.2mm dashed #888}}</style>'));
   await Promise.all([...s.box.querySelectorAll('img')].map(i => i.decode ? i.decode().catch(() => {}) : 0));
-  const title = D.title; if (input.doc.number) D.title = `${input.doc.title || ''} ${String(input.doc.number).replace(/[\\/:*?"<>|]/g, '-')}`.trim();
+  const title = D.title; if (doc.number) D.title = `${doc.title || ''} ${String(doc.number).replace(/[\\/:*?"<>|]/g, '-')}`.trim();
   cleanup = () => { cleanup = null; h.remove(); st.remove(); D.title = title; W.removeEventListener('afterprint', late); };
   // بعض متصفحات الهاتف تعود قبل إغلاق نافذة الطباعة، فلا تُزال الصفحات فوراً
   const late = () => setTimeout(() => cleanup && cleanup(), 1500);
   W.addEventListener('afterprint', late);
-  if (!input.test) { saveCount(input.doc, count); if (input.onPrint) input.onPrint({ count, code: r.code, pages: r.pages.length }); }
+  if (!input.test) { ds.forEach((d, k) => saveCount(d, counts[k])); if (input.onPrint) input.onPrint({ count, code: r.code, pages: r.pages.length }); }
   W.print();
   return { ...r, printed: true, count };
 }

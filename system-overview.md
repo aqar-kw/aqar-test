@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.47.0 · **Last updated:** 2026-12-24
+> **Covers version:** 0.49.0 · **Last updated:** 2026-12-24
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -145,7 +145,7 @@ Status: 🟠 **Partly built** · 🔴 **Not built** · 🟣 **Postponed**
 | **Full lease clauses** | 🔴 **Not built** | The complete text of the original paper lease, editable by each office |
 | **Move-out and handover forms** | 🔴 **Not built** | Move-out declaration, handover checklist, meter readings, final settlement |
 | **Notices and claims** | 🔴 **Not built** | Monthly claim, reminder, payment warning, lawyer's letters |
-| **Transferring a property between management companies** | 🟠 **Partly built** | Built in 0.16.0 and 0.17.0: ending management, handover statement, Excel file, taking over existing leases, and direct transfer by code. Remaining: a new lease replacing the old one, and a notice to tenants |
+| **Transferring a property between management companies** | 🟢 **Built** | In 0.16.0, 0.17.0 and 0.49.0: ending management, handover statement, Excel file, taking over existing leases, direct transfer by code, a new lease that replaces and links to the old one, and printed notices to tenants |
 | **Reports** | 🔴 **Not built** | Arrears aging, monthly property report, net income per unit, owner statement with office commission |
 | **Checks** | 🔴 **Not built** | Post-dated and returned checks with due alerts. A check is only a payment method today |
 | **Workers and guards** | 🔴 **Not built** | Records, residency permits, salaries, advances and petty cash |
