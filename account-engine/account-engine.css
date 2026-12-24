@@ -1,5 +1,5 @@
 /*
- * account-engine.css: محرك «حسابي» المعياري (الإصدار 1.7.2)
+ * account-engine.css: محرك «حسابي» المعياري (الإصدار 1.7.3)
  * يعمل مع account-engine.js وحده، وداخل Shadow DOM: لا يؤثر على تصميم النظام ولا يتأثر به.
  * الألوان متغيرات --ae-* يضعها النظام على العنصر، والخط في خيار font.
  */
@@ -92,7 +92,7 @@ select.in{padding:0 6px}
 .pair .f{display:grid;grid-row:span 3;grid-template-rows:subgrid}
 .pair .lab{align-self:end;line-height:1.3}
 .acts .btn,.pair .btn,.pair .in{width:var(--bw);min-width:0;max-width:100%}
-.panel[data-tab=security] .f>select.in{max-width:calc(220px + var(--ae-fz,0px)*8)}
+.panel[data-pg=security] .f>select.in{max-width:calc(220px + var(--ae-fz,0px)*8)}
 
 /* ===== الحالة: نقطة ثم نص عريض باللون نفسه ===== */
 .st{display:inline-flex;align-items:center;gap:6px;font-weight:700;white-space:nowrap}

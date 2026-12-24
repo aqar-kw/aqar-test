@@ -1,5 +1,5 @@
 /*
- * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.7.2)
+ * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.7.3)
  * صفحة حساب واحدة لأي نظام. لا يعرف قاعدة البيانات: النظام يمرر بيانات المستخدم ودوال الحفظ (adapter)،
  * والقسم الذي لا دالة له لا يظهر. لا يحتاج إلا account-engine.css بجانبه. الشرح في README.md.
  *
@@ -19,7 +19,7 @@
   W.AccountEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.7.2';
+const VERSION = '1.7.3';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 const cssUrl = SELF ? SELF.replace(/account-engine\.js/, 'account-engine.css') : 'account-engine.css';
@@ -728,7 +728,7 @@ function mount(host, o) {
   }
   function panel() {
     const p = ae.querySelector('.panel'), f = root.activeElement, k = f && f.dataset && f.dataset.k, pos = k && f.selectionStart;
-    p.dataset.tab = tab;
+    p.dataset.pg = tab;
     p.innerHTML = waiting && tab === 'me' && !user.name ? '<p role="status">جارٍ التحميل…</p>' : cards(tab);
     // محتوى القسم الخاص يبقى في صفحة النظام نفسها، فيأخذ شكل النظام
     for (const c of custom) if (c.render && (c.id === tab || c.into === tab) && !c._el) { c._el = D.createElement('div'); c._el.slot = 'c-' + c.id; host.appendChild(c._el); c.render(c._el, { user, toast, ask, get: x => val(`c:${c.id}:${x}`), set: (x, v) => set(`c:${c.id}:${x}`, v), save: doSave }); }
