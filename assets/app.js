@@ -1999,11 +1999,12 @@ function laDraw() { if (view === 'admin' && isSA() && !formOpen() && !document.a
 // عدّاد الجرس، ونغمة عند زيادته بعد أول تحميل
 function laBell() { if (!isSA()) return; const n = ntfUnread(notifs()).length; if (AE && LA.n >= 0 && n > LA.n) AE.sound('notify'); LA.n = n; ntfDraw(); }
 const laCnt = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n % 100 >= 3 && n % 100 <= 10 ? n + ' ' + few : n + ' ' + many;
-const laWho = x => x.last4 ? 'رقم ينتهي بـ ' + x.last4 : 'بريد إلكتروني';
+// الرقم كاملاً (035) ليتصل بصاحبه، وقبل الملف آخر 4 أرقام. call: رابط اتصال في السجل، وفي الجرس نص لأن السطر كله زر
+const laWho = (x, call) => { const t = x.phone ? `<bdi dir="ltr">+${esc(x.phone)}</bdi>` : ''; return t ? (call ? `<a class="tel" href="tel:+${esc(x.phone)}" title="اتصال">${t}</a>` : t) : x.last4 ? 'رقم ينتهي بـ ' + esc(x.last4) : 'بريد إلكتروني'; };
 function laHtml() {
   const d = LA.id === ACC.id ? LA.d : null; if (!d) return '';
   const on = LA.s === 'on', can = on || LA.s === 'off', other = d.devices - (on ? 1 : 0);
-  return `<section class="card pad"><h2>إشعار الدخول الخاطئ</h2><p class="mute">يصلك على أجهزتك المفعّلة والنظام مغلق، بلا اسم ولا كلمة سر، وبآخر 4 أرقام من الجوال فقط. لا يصل جهازاً خرجت منه، وكل متصفح يستقبل لحساب واحد. الملخص اليومي بعد التاسعة صباحاً عن محاولات أمس. و«كل محاولة» حدها 30 إشعاراً في الساعة، ويبقى إشعار القفل.</p>
+  return `<section class="card pad"><h2>إشعار الدخول الخاطئ</h2><p class="mute">يصلك على أجهزتك المفعّلة والنظام مغلق، برقم الجوال كاملاً لتتصل بصاحبه، وبلا اسم ولا كلمة سر. الرقم يظهر على الشاشة المقفلة. لا يصل جهازاً خرجت منه، وكل متصفح يستقبل لحساب واحد. الملخص اليومي بعد التاسعة صباحاً عن محاولات أمس. و«كل محاولة» حدها 30 إشعاراً في الساعة، ويبقى إشعار القفل.</p>
     <div class="la-row"><select id="laMode" aria-label="متى يصلك الإشعار">${LA_M.map(([k, t]) => `<option value="${k}"${k === d.mode ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
     <p class="la-st">${on ? st('ok', 'مفعّلة على هذا الجهاز') : st('late', can ? 'غير مفعّلة على هذا الجهاز' : 'غير متاحة على هذا الجهاز بعد')}${other > 0 ? `<span>ومفعّلة على ${laCnt(other, 'جهاز آخر', 'جهازين آخرين', 'أجهزة أخرى', 'جهازاً آخر')}</span>` : ''}<span>آخر 24 ساعة: ${d.fails ? laCnt(d.fails, 'محاولة خاطئة واحدة', 'محاولتان خاطئتان', 'محاولات خاطئة', 'محاولة خاطئة') + ' على ' + laCnt(d.idents, 'حساب واحد', 'حسابين', 'حسابات', 'حساباً') : 'لا محاولات خاطئة'}</span></p></section>`;
 }
@@ -2015,7 +2016,7 @@ function laBtns() {
 function laLog() {
   const f = LA.id === ACC.id ? LA.f : null; if (!f) return '';
   if (!f.length) return emptyBox('لا توجد محاولات دخول خاطئة خلال 90 يوماً.', '');
-  return `<h2>المحاولات الخاطئة</h2>${tableBox(['التاريخ', 'الوقت', 'الحساب', 'التسجيل', 'الجهاز', 'النتيجة'], f.map(x => { const t = dtTxt(x.at).split(' '); return `<tr><td class="n">${esc(t[0])}</td><td class="n">${esc(t[1])}</td><td><b>${esc(laWho(x))}</b></td><td>${x.known ? 'مسجّل' : 'غير مسجّل'}</td><td>${esc(AE ? AE.deviceName(x.ua) : '')}</td><td>${x.lock ? st('late', 'قُفل الدخول') : st('vac', 'رُفضت')}</td></tr>`; }).join(''), '', 'loginFails')}`;
+  return `<h2>المحاولات الخاطئة</h2>${tableBox(['التاريخ', 'الوقت', 'الحساب', 'التسجيل', 'الجهاز', 'النتيجة'], f.map(x => { const t = dtTxt(x.at).split(' '); return `<tr><td class="n">${esc(t[0])}</td><td class="n">${esc(t[1])}</td><td><b>${laWho(x, true)}</b></td><td>${x.known ? 'مسجّل' : 'غير مسجّل'}</td><td>${esc(AE ? AE.deviceName(x.ua) : '')}</td><td>${x.lock ? st('late', 'قُفل الدخول') : st('vac', 'رُفضت')}</td></tr>`; }).join(''), '', 'loginFails')}`;
 }
 // إشعارات جرس صاحب النظام: محاولات آخر 7 أيام مجمّعة لكل حساب، وطلبات الإغلاق، والتجارب القريبة من نهايتها
 function saNotifs() {
@@ -2311,7 +2312,7 @@ function bellHtml() {
   const who = l => whoHtml(ten(l.tenantId)?.name, unit(l.unitId));
   return `<div class="ntf-h"><h3>الإشعارات</h3>${lv ? `<button type="button" class="ntf-i" data-act="ntfSnd" title="صوت الإشعارات: ${lv[1]}. اضغط لتغييره">${svg(lv[0] ? TI.snd : TI.mute, 20)}<span>${lv[1]}</span></button>` : ''}<button type="button" class="ntf-i x" data-act="ntfX" title="إغلاق" aria-label="إغلاق">×</button></div>
   ${ns.length ? '' : `<p class="ntf-e">${all.length ? 'لا توجد إشعارات غير مقروءة' : 'لا توجد إشعارات'}</p>`}
-  ${grp('bad', 'دخول خاطئ خلال 7 أيام', n => row(n, 'saGo', 'sec', `<span>${esc(laWho(n.b.x))}<br><small>${n.b.x.known ? '' : 'غير مسجّل · '}<span class="nw">${esc(dtTxt(n.b.x.at))}</span></small></span>${st(n.b.lock ? 'late' : 'vac', n.b.lock ? 'قُفل الدخول' : laCnt(n.b.n, 'محاولة واحدة', 'محاولتان', 'محاولات', 'محاولة'))}`))}
+  ${grp('bad', 'دخول خاطئ خلال 7 أيام', n => row(n, 'saGo', 'sec', `<span>${laWho(n.b.x)}<br><small>${n.b.x.known ? '' : 'غير مسجّل · '}<span class="nw">${esc(dtTxt(n.b.x.at))}</span></small></span>${st(n.b.lock ? 'late' : 'vac', n.b.lock ? 'قُفل الدخول' : laCnt(n.b.n, 'محاولة واحدة', 'محاولتان', 'محاولات', 'محاولة'))}`))}
   ${grp('trial', 'تجارب تنتهي خلال 14 يوماً', n => row(n, 'editClient', n.t.id, `<span>${esc(n.t.name)}</span>${st('vac', dmy(String(n.t.trial_ends_at).slice(0, 10)))}`))}
   ${grp('close', 'طلبات إغلاق حساب', n => row(n, isSA() ? 'saGo' : 'editMember', isSA() ? 'over' : n.c.user_id, `<span>${esc(n.c.name)}${n.c.note ? `<br><small>${esc(n.c.note)}</small>` : ''}</span>${st('late', 'يطلب الإغلاق')}`))}
   ${grp('bkin', 'دخول ضيوف اليوم وغداً', n => row(n, 'bk', n.l.id, who(n.l) + st(...bkState(n.l).slice(0, 1), n.l.start === today() ? 'اليوم' : 'غداً')))}
@@ -2601,7 +2602,8 @@ const peF = arr => arr.filter(a => a && a[1] !== '' && a[1] != null).map(([label
 const bidiD = s => String(s == null ? '' : s).replace(/\d{1,4}[-/]\d{1,2}[-/]\d{1,4}/g, '\u2066$&\u2069');
 // نص خلية جدول الشاشة إلى قيمة بنوعها، فتأخذ المبالغ والتواريخ تنسيق الطباعة
 function peCell(v) {
-  v = String(v == null ? '' : v).trim(); const m = /^(-?)([\d,]+\.\d+)(?: (.+))?$/.exec(v), d = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(v);
+  v = String(v == null ? '' : v).trim(); if (/^\+\d+$/.test(v)) return '\u200E' + v; // رقم هاتف: + على يساره
+  const m = /^(-?)([\d,]+\.\d+)(?: (.+))?$/.exec(v), d = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(v);
   if (!DEC) { const w = /^(-?)(\d{1,3}(?:,\d{3})+|\d+)(?: (.+))?$/.exec(v); if (w && (w[3] === CUR || (!w[3] && /,/.test(w[2])))) return { v: +(w[1] + w[2].replace(/,/g, '')), kind: w[3] ? 'money' : 'amount' }; }
   if (m && m[2].split('.')[1].length === DEC && (!m[3] || m[3] === CUR)) return { v: +(m[1] + m[2].replace(/,/g, '')), kind: m[3] ? 'money' : 'amount' };
   if (d) return { v: `${d[3]}-${d[2].padStart(2, '0')}-${d[1].padStart(2, '0')}`, kind: 'date' };
@@ -3196,7 +3198,7 @@ async function tblExport(box, heads, rows) {
     if (c.r === 0) cell.s = { ...base, font: { name: 'Times New Roman', sz: 16, bold: true } };
     else if (c.r === 1) cell.s = base;
     else if (c.r === 3) cell.s = { ...base, font: { name: 'Times New Roman', sz: 12, bold: true, color: { rgb: 'FFFFFF' } }, fill: { fgColor: { rgb: '1B2733' } }, border };
-    else if (c.r >= 4) { cell.s = { ...base, border, font: { name: 'Times New Roman', sz: 12, bold: c.r >= 4 + d.B.length } }; if (typeof cell.v === 'number' && String(d.B[c.r - 4] ? d.B[c.r - 4][c.c] : '').includes('.')) cell.z = '#,##0' + (DEC ? '.' + '0'.repeat(DEC) : ''); } });
+    else if (c.r >= 4) { cell.s = { ...base, border, font: { name: 'Times New Roman', sz: 12, bold: c.r >= 4 + d.B.length } }; if (/^\+\d+$/.test(cell.v)) cell.s.alignment = { ...base.alignment, readingOrder: 1 }; if (typeof cell.v === 'number' && String(d.B[c.r - 4] ? d.B[c.r - 4][c.c] : '').includes('.')) cell.z = '#,##0' + (DEC ? '.' + '0'.repeat(DEC) : ''); } });
   const wb = X.utils.book_new(); wb.Workbook = { Views: [{ RTL: true }] }; ws['!views'] = [{ RTL: true }];
   X.utils.book_append_sheet(wb, ws, 'البيانات');
   X.writeFile(wb, (d.title + ' - ' + dmy(today())).replace(/[\\/:*?"<>|]+/g, ' ') + '.xlsx');

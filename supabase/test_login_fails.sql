@@ -1,4 +1,4 @@
--- فحص 034 على قاعدة محلية (ليس على قاعدة الموقع). كل سطر يجب أن يبدأ بـ ok
+-- فحص 034 و035 على قاعدة محلية (ليس على قاعدة الموقع). كل سطر يجب أن يبدأ بـ ok
 begin;
 create or replace function pg_temp.chk(n text, v boolean) returns void language plpgsql as $$ begin raise notice '% %', case when v then 'ok  ' else 'FAIL' end, n; end $$;
 create or replace function pg_temp.err(q text) returns text language plpgsql as $$ begin execute q; return ''; exception when others then return sqlerrm; end $$;
@@ -14,7 +14,8 @@ create temp table r as select * from public.sa_login_fails();
 select pg_temp.chk('الخاطئة فقط خلال 90 يوماً، والأحدث أولاً', (select count(*) from r) = 12 and (select last4 is null and not known from r limit 1));
 select pg_temp.chk('القفل عند العاشرة وحدها', (select count(*) from r where lock) = 1 and (select lock from r where last4 = '2222' order by at desc limit 1));
 select pg_temp.chk('مسجّل وغير مسجّل، ومجموعة لكل حساب', (select bool_and(known) from r where last4 = '2222') and (select not known from r where last4 = '6666') and (select count(distinct grp) from r) = 3);
-select pg_temp.chk('لا رقم كامل ولا بريد ولا عنوان', not exists (select 1 from r where r::text ~ '9651111|@|1\.1\.1\.1'));
+select pg_temp.chk('الرقم كامل، والبريد بلا قيمة', (select bool_and(phone = '96511112222') from r where last4 = '2222') and (select phone is null from r limit 1));
+select pg_temp.chk('لا بريد ولا اسم ولا عنوان', not exists (select 1 from r where r::text ~ '@|1\.1\.1\.1'));
 select pg_temp.chk('الحد الأعلى', (select count(*) from public.sa_login_fails(3)) = 3);
 set local role anon; select pg_temp.chk('الزائر مرفوض', pg_temp.err('select * from public.sa_login_fails()') <> '');
 rollback;
