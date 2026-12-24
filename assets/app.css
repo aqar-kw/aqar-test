@@ -1306,3 +1306,13 @@ body.acc-on .main{padding:0;gap:0}
 .cmp-sys{overflow:hidden}
 @media (max-width:900px){.cmp-g{grid-template-columns:minmax(0,1fr)}}
 .drawer.wide .dh .x{display:block}
+/* تبويب «المراجعة» في الكشوف (0.46.0): على الجوال البطاقات في صف واحد، والفلتران جنب بعض */
+@media (max-width:700px){
+  .rv .kpis{grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin-bottom:8px}
+  .rv .kpis>.kpi.kpi{grid-column:auto;display:flex;flex-direction:column;justify-content:space-between;padding:8px}
+  .rv .kpi .st{white-space:normal;align-items:baseline;line-height:1.35}
+  .rv .tt-h{display:none}
+  .rv .tt-q{flex:1 1 100%}
+  .rv .tt-f{flex:1 1 calc(50% - 3px);min-width:0;width:calc(50% - 3px)}
+  .rv .tt-n{margin-inline:0 auto}
+}

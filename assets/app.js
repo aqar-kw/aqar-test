@@ -2615,6 +2615,7 @@ async function peDocPrint(id, target) {
 function printPage() {
   const id = curDocId(); if (id) return peDocPrint(id);
   if (view === 'prop' && pTab === 'hand' && handDoc) return pePrint({ type: 'statement', date: today(), verify: false, ...handDoc });
+  if (view === 'statements' && stK === 'rev') return pePrint({ type: 'statement', date: today(), verify: false, ...stDoc });
   if (view === 'statements' && stId && stDoc) return pePrint({ type: 'statement', date: today(), verify: false, period: { from: stFrom, to: stTo }, ...stDoc });
   print();
 }
@@ -3887,14 +3888,14 @@ async function mountAssistant() {
     const { createChat } = await import('./vendor/n8n-chat/chat.bundle.es.js');
     if (!astOn() || astWho() !== astKey) { astMounted = false; return; }
     const u = me();
-    const sig = docAlerts(docVisible(allDocs())), nC = sig.unsigned.filter(d => sigKind(d) === 'c').length + sig.resign.length, nV = sig.unsigned.filter(d => sigKind(d) === 'voucher').length;
+    const sig = sigReview(docVisible(allDocs())).filter(g => g.ls.length);
     astChat = createChat({
       webhookUrl: AST.webhook,
       webhookConfig: { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-qayam-token': AST.token || '' } },
       target: '#aqarAssistant', mode: 'window', loadPreviousSession: true, showWelcomeScreen: false,
       // هوية السائل مع كل رسالة: يسجّلها المسار، ويقيّد بها البحث في البيانات حين يأتي دور أسئلة البيانات
       metadata: { app: 'aqar', version: CFG.version, userId: AU.user?.id || U.cur, userName: u.name || '', phone: u.phone || AU.prof?.phone || '', role: u.role, roleName: ROLES[u.role] || '', orgId: AU.org?.id || '', orgName: AU.org?.name || '' },
-      initialMessages: ['مرحباً 👋', ...(nC || nV ? ['عندك ' + [nC && 'عقود غير موقّعة: ' + nC, nV && 'سندات صرف بلا توقيع: ' + nV].filter(Boolean).join('، ') + '. تجدها في «المستندات ← التنبيهات».'] : []), 'أنا مساعد النظام الذكي. اسألني عن أي خطوة لا تعرف كيف تتمّها.', 'لإرسال ملاحظة أو اقتراح عن النظام، ابدأ رسالتك بكلمة «ملاحظة» وسأسجّلها لصاحب النظام.'],
+      initialMessages: ['مرحباً 👋', ...(sig.length ? ['عندك ' + sig.map(g => g.t + ': ' + g.ls.length).join('، ') + '. تجدها كلها في «الكشوف ← المراجعة».'] : []), 'أنا مساعد النظام الذكي. اسألني عن أي خطوة لا تعرف كيف تتمّها.', 'لإرسال ملاحظة أو اقتراح عن النظام، ابدأ رسالتك بكلمة «ملاحظة» وسأسجّلها لصاحب النظام.'],
       i18n: { en: { title: 'مساعد النظام الذكي', subtitle: 'اسأل عن أي شيء في النظام.', footer: '', getStarted: 'محادثة جديدة', inputPlaceholder: 'اكتب سؤالك…', closeButtonTooltip: 'إغلاق' } }
     });
     const root = $('#aqarAssistant');
@@ -4058,9 +4059,28 @@ function vStatements() {
   const y = today().slice(0, 4); if (!stFrom) stFrom = y + '-01-01'; if (!stTo) stTo = today();
   const ents = stK === 'tenant' ? tenOpts() : stK === 'unit' ? unitOptsA() : propOptsA(); if (!ents.some(e => e.v === stId)) stId = ents[0]?.v || '';
   return `<div class="bar"><h1>كشوف الحساب</h1><button class="btn alt no-print" data-act="print">طباعة</button></div>
-  <div class="tabs pg-tabs" role="tablist">${[['tenant', 'كشف مستأجر'], ['unit', 'كشف وحدة'], ['prop', 'كشف عقار']].map(([k, n]) => `<button role="tab" aria-selected="${stK === k}" class="${stK === k ? 'on' : ''}" data-act="stKt" data-id="${k}">${n}</button>`).join('')}</div>
-  <div class="fsel"><label>${stK === 'tenant' ? 'المستأجر' : stK === 'unit' ? 'الوحدة' : 'العقار'}<select id="stId">${opts(ents, stId)}</select></label><label>من<input type="date" id="stFrom" value="${esc(stFrom)}"></label><label>إلى<input type="date" id="stTo" value="${esc(stTo)}"></label></div>
-  ${stId ? statement() : emptyBox('لا توجد بيانات لإصدار كشف.')}`;
+  <div class="tabs pg-tabs" role="tablist">${[['tenant', 'كشف مستأجر'], ['unit', 'كشف وحدة'], ['prop', 'كشف عقار'], ['rev', 'المراجعة']].map(([k, n]) => `<button role="tab" aria-selected="${stK === k}" class="${stK === k ? 'on' : ''}" data-act="stKt" data-id="${k}">${n}</button>`).join('')}</div>
+  ${stK === 'rev' ? reviewReport() : `<div class="fsel"><label>${stK === 'tenant' ? 'المستأجر' : stK === 'unit' ? 'الوحدة' : 'العقار'}<select id="stId">${opts(ents, stId)}</select></label><label>من<input type="date" id="stFrom" value="${esc(stFrom)}"></label><label>إلى<input type="date" id="stTo" value="${esc(stTo)}"></label></div>
+  ${stId ? statement() : emptyBox('لا توجد بيانات لإصدار كشف.')}`}`;
+}
+// تقرير المراجعة (بند 22): كل ما تأخر توقيعه عن المهلة، بعدده لكل نوع وقائمته
+let rvProp = '';
+function reviewReport() {
+  const gs = sigReview(docVisible(allDocs()).filter(d => !rvProp || d.propId === rvProp)), c = sigCfg();
+  const from = (g, d) => String(g.k === 'resign' ? (d.created || {}).at || d.date : d.printedAt).slice(0, 10);
+  const rows = gs.flatMap(g => g.ls.map(d => ({ g, d, day: from(g, d) }))).sort((a, b) => a.day.localeCompare(b.day));
+  const cards = gs.filter(g => g.ls.length || ['c', 'voucher', 'resign'].includes(g.k));
+  const note = `المهلة بعد الطباعة: ${c.c} يوم للعقود، و${c.v} يوم للسندات. وما عُدّل بعد توقيعه يظهر فوراً.`;
+  stDoc = { title: 'تقرير المراجعة: مستندات تحتاج توقيعاً', blocks: [
+    { type: 'fields', cols: 2, items: peF([['العقار', rvProp ? prop(rvProp)?.name : 'كل العقارات', '', 1]]) },
+    { type: 'fields', cols: peCols(), items: cards.map(g => ({ label: g.t, value: String(g.ls.length) })) },
+    ...(rows.length ? [{ type: 'table', columns: [{ key: 's', label: 'المطلوب' }, { key: 'n', label: 'المستند', main: 1 }, { key: 'p', label: 'المستأجر / الطرف' }, { key: 'w', label: 'العقار / الوحدة' }, { key: 'd', label: 'التاريخ', kind: 'date' }, { key: 'a', label: 'مضى (يوم)' }],
+      rows: rows.map(({ g, d, day }) => ({ s: g.one, n: d.title + ' ' + (d.no || ''), p: docParty(d), w: docWhere(d), d: day, a: String(daysFrom(day)) })) }] : []),
+    { type: 'note', text: note + ' عدد المستندات: ' + rows.length }] };
+  return `<div class="rv"><div class="kpis">${cards.map(g => `<div class="kpi">${st(g.ls.length ? 'vac' : 'ok', g.t)}<b>${g.ls.length}</b></div>`).join('')}</div>
+  <h2>مستندات تحتاج توقيعاً</h2>
+  <div class="fsel"><label>العقار<select id="rvProp">${opts(propOpts(), rvProp, 'الكل')}</select></label></div>
+  ${rows.length ? tableBox(['المطلوب', 'المستند', 'المستأجر / الطرف', 'العقار / الوحدة', 'التاريخ', 'مضى (يوم)'], rows.map(({ g, d, day }) => `<tr class="click" data-act="doc" data-id="${esc(d.id)}"><td>${st('vac', g.one)}</td><td><b>${esc(d.title)} <bdi>${esc(d.no || '')}</bdi></b></td><td>${esc(docParty(d))}</td><td>${esc(docWhere(d))}</td><td class="n">${esc(dmy(day))}</td><td class="n">${daysFrom(day)}</td></tr>`).join(''), null, 'review') : emptyBox('لا توجد مستندات متأخرة عن التوقيع.')}</div>`;
 }
 let stDoc = null; // نفس بيانات الكشف المعروض، بشكل مستند محرك الطباعة
 function statement() {
@@ -4492,6 +4512,7 @@ const GUIDE = [
     ['متى يُعد الحجز متأخراً؟', 'باقي مبلغ الحجز يُستحق يوم الدخول. ما دام الضيف مقيماً يظهر «عليه باقٍ» بالبرتقالي، وإن خرج ولم يدفع يظهر متأخراً بالأحمر في الإشعارات والتحصيل السريع.']]],
   ['المال', [
     ['التحصيل السريع', 'الزر الذهبي في الشريط العلوي: ابحث عن المستأجر أو الوحدة، اكتب المبلغ، أكّد. يصدر سند قبض وإيصال يُطبع أو يُرسل واتساب، أو صوّر الإيصال اليدوي.'],
+    ['ما الذي ينقصه توقيع؟', '«الكشوف ← المراجعة» تعدّ العقود وسندات الصرف التي طُبعت ومضت مهلتها بلا نسخة موقّعة، وما يحتاج توقيعاً جديداً، ولكل العقارات أو لعقار واحد. اضغط أي سطر لفتح مستنده ورفع نسخته، و«طباعة» تطبع التقرير. المهلة من «الإعدادات ← العقارات ← العقد والتوقيع».'],
     ['المستندات والأرشفة', 'صفحة «المستندات» فيها كل عقد وسند وحجز. اطبع، وقّع، ثم ارفع النسخة الموقّعة بالكاميرا أو PDF واضغط «اعتماد النسخة الموقّعة» فيُقفل المستند. سجّل مكان الأصل من «مكان الأصل». لا يُحذف شيء: يُلغى بسبب أو يُؤرشف.'],
     ['السندات', 'سند القبض يرقّم «ق 52/2026» وسند الصرف «ص 14/2026». السند لا يُحذف، يُلغى مع ذكر السبب، والإلغاء بعد يومه للمالك فقط. زر «نسخ» في سند الصرف يفتح سنداً جديداً بنفس بياناته.'],
     ['المبلغ بالحروف', 'قف بالمؤشر على أي مبلغ (أو اضغطه في الجوال) يظهر مكتوباً بالحروف. والمبالغ السالبة تظهر بالأحمر بين قوسين.']]],
@@ -4828,6 +4849,12 @@ function docAlerts(list) {
     expiry: ls.filter(d => d.exp && d.exp <= addD(today(), 30)).sort((a, b) => a.exp.localeCompare(b.exp)),
     nowhere: ls.filter(d => !d.cust && (d.status === 'signed' || d.status === 'printed'))
   };
+}
+// ما يحتاج توقيعاً مجموعاً حسب نوعه: يقرؤه تقرير المراجعة وترحيب المساعد فيتطابق العددان
+function sigReview(list) {
+  const a = docAlerts(list), of = k => a.unsigned.filter(d => sigKind(d) === k);
+  const one = { c: 'عقد بلا نسخة موقّعة', voucher: 'سند صرف بلا توقيع', receipt: 'إيصال بلا توقيع' };
+  return [...SIG_G.map(([k, t]) => ({ k, t, one: one[k], ls: of(k) })), { k: 'o', t: 'مستندات أخرى بلا توقيع', one: 'مستند بلا توقيع', ls: of('o') }, { k: 'resign', t: 'بحاجة لتوقيع جديد', one: 'بحاجة لتوقيع جديد', ls: a.resign }];
 }
 function alertRows(a) {
   const row = (d, right) => `<button type="button" class="irow i2 irow-b" data-act="doc" data-id="${esc(d.id)}"><span class="who2"><b>${esc(d.title)} <bdi>${esc(d.no || '')}</bdi></b><small>${esc([docParty(d), docWhere(d)].filter(Boolean).join(' · '))}</small></span>${right}</button>`;
@@ -5222,7 +5249,7 @@ document.addEventListener('change', e => {
   if (id === 'qcProp') { qc.prop = v; $('#qcRes').innerHTML = qcResults(); return; }
   if (id === 'calU') { calU = v; render(); return; }
   if (id === 'tKind') { tKind = v; render(); return; }
-  const map = { fmProp: () => fmProp = v, fmMonth: () => fmMonth = v, fmVoid: () => fmVoid = v, fMs: () => fMs = v, stId: () => stId = v, stFrom: () => stFrom = v, stTo: () => stTo = v };
+  const map = { fmProp: () => fmProp = v, fmMonth: () => fmMonth = v, fmVoid: () => fmVoid = v, fMs: () => fMs = v, stId: () => stId = v, stFrom: () => stFrom = v, stTo: () => stTo = v, rvProp: () => rvProp = v };
   if (map[id]) { map[id](); render(); const el = document.getElementById(id); if (el) el.focus(); }
 });
 document.addEventListener('submit', e => { if (e.target.id === 'addForm') { e.preventDefault(); createProp(); } if (e.target.id === 'authForm') { e.preventDefault(); doLogin(); } if (e.target.id === 'bootForm') { e.preventDefault(); doBoot(); } if (e.target.id === 'forgotForm') { e.preventDefault(); doForgot(); } if (e.target.id === 'resetForm') { e.preventDefault(); doReset(); } });
@@ -5527,6 +5554,10 @@ function seedDocs(P, leases, txns, tenants) {
   // سند صرف طُبع ولم تُرفع نسخته الموقّعة (يظهر في تنبيهات غير الموقّع)
   const v2 = txns.find(x => x.kind === 'out' && x !== v && !x.void);
   if (v2) src('t-' + v2.id, 't', v2.id, 'voucher', v2, { printed: { n: 1, first: iso(8), last: iso(8) }, log: [{ t: 'طباعة', n: 'رقم 1', by, at: iso(8) }] }, 8);
+  // مزيد من المتأخر توقيعه في عقار آخر، ليظهر عدده وفلتر العقار في تقرير المراجعة
+  leases.filter(l => !isBk(l) && leaseOn(l) && S.units[l.unitId]?.propId === P[0].id).slice(0, 2).forEach((l, i) => { const n = 15 + i * 9; src('l-' + l.id, 'l', l.id, 'contract', l, { printed: { n: 1, first: iso(n), last: iso(n) }, log: [{ t: 'طباعة', n: 'رقم 1', by, at: iso(n) }] }, n); });
+  const v3 = txns.find(x => x.kind === 'out' && x !== v && x !== v2 && !x.void && x.propId === P[0].id);
+  if (v3) src('t-' + v3.id, 't', v3.id, 'voucher', v3, { printed: { n: 1, first: iso(5), last: iso(5) }, log: [{ t: 'طباعة', n: 'رقم 1', by, at: iso(5) }] }, 5);
   // نموذج ورقي مطبوع ينتظر التوقيع (0.30.0)
   if (inP[1] && FORMS().fine) { const id = uid(), d = formDoc('fine', { date: addD(t, -2), out: addD(t, 30), fine: 10 }, inP[1].id, id, { demo: 1, printed: { n: 1, first: iso(2), last: iso(2) } }); d.no = 'م 90/' + t.slice(0, 4); S.docs[id] = d; }
   let k = 0; const add = (type, o, n = 5) => { const id = uid(); put(id, { type, no: letter('doc') + ' ' + (++k) + '/' + t.slice(0, 4), date: addD(t, -n), files: [file(o.title || DTYPES[type], n)], cust: o.cust || { where: 'digital', on: addD(t, -n) }, log: [{ t: 'إنشاء', n: DTYPES[type], by, at: iso(n) }], ...o }, n); };
