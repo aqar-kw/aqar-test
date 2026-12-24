@@ -1,5 +1,5 @@
 /*
- * print-engine.css: محرك الطباعة المعياري (الإصدار 1.5.0)
+ * print-engine.css: محرك الطباعة المعياري (الإصدار 1.6.0)
  * يعمل مع print-engine.js وحده، ولا يعتمد على أي ملف آخر في النظام.
  * كل القواعد تعمل داخل Shadow DOM، فلا تؤثر على تصميم النظام ولا يؤثر تصميمه عليها.
  * الأقسام: 1) الصفحة  2) الرأس  3) المحتوى  4) التذييل  5) الحراري  6) الملصق والظرف  7) الطباعة  8) صفحة الإعدادات
@@ -34,6 +34,16 @@
   flex:none;height:var(--hd);display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);column-gap:2mm;align-items:start;
   border-bottom:.75pt solid var(--ac);line-height:1.12;font-size:var(--s-hd);
 }
+.pe-head,.pe-foot{position:relative}
+/* عنصر أضافه المستخدم: يبدأ من أعلى يمين نطاقه، ومكانه إزاحة من print-engine.js */
+.pe-it{position:absolute;top:0;right:0;font-size:10pt;font-weight:600;line-height:1.15;white-space:pre;font-family:var(--f-head)}
+.pe-foot .pe-it{font-size:var(--s-foot);font-family:var(--f-foot)}
+/* في المتن: سطر بين الكلام، والمسحوب منه فوق الكلام في مكانه */
+.pe-body .pe-it{white-space:pre-wrap;max-width:100%;font-family:var(--f-body);line-height:1.3;z-index:2}
+.pe-flow .pe-it{position:relative;width:fit-content;break-inside:avoid}
+.pe-flow .pe-it.al-center{margin-inline:auto}
+.pe-flow .pe-it.al-left{margin-inline-start:auto}
+.pe-it img{display:block;width:100%;height:100%}
 .pe-head.off{display:none}
 .pe-brand{display:flex;align-items:center;gap:1.5mm;height:calc(var(--hd) - 1mm);min-width:0}
 .pe-brand.stack{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:var(--g)}
@@ -44,6 +54,7 @@
 .pe-logo.rc{width:calc(var(--logo) * 2.5)}
 .pe-logo img{object-fit:contain;height:100%;width:auto;max-width:100%;display:block}
 .pe-org{font-size:10pt;display:flex;flex-direction:column;gap:var(--g);min-width:0;max-width:100%;line-height:1.12}
+.e-info{display:flex;flex-direction:column;gap:var(--g);min-width:0}
 .pe-org>*{overflow-wrap:anywhere}
 .pe-name{font-family:var(--f-head);font-weight:700;font-size:1.3em}
 .pe-org>:not(.pe-name){font-size:.88em}
@@ -54,6 +65,9 @@
 .land .pe-mid{gap:0}
 .land .pe-no{font-size:7.5pt;line-height:1.05}
 .pe-no>span+span::before{content:" · "}
+.pe-no.mv>span{display:inline-block}
+.pe-no.mv>span+span{margin-inline-start:2mm}
+.pe-no.mv>span+span::before{content:none}
 /* منطقة الصمت ثابتة ولا يغيّرها وضع المسافات المصغّرة: 3 مم يمين ويسار الباركود، و2 مم حول QR */
 .pe-bc{flex:none;padding:0 3mm;background:#fff;line-height:0;margin-top:auto}
 .pe-bc svg{display:block;width:var(--bcw);height:var(--bch)}
@@ -83,11 +97,11 @@
 .pe-amt{display:flex;align-items:center;gap:3mm;flex-wrap:wrap;border:.75pt solid var(--ac);padding:1mm 2.5mm;break-inside:avoid}
 .pe-amt .val{font-size:1.35em;font-weight:700;line-height:1.15}
 .pe-amt .words{font-size:.86em}
-.pe-t{width:100%;border-collapse:collapse;font-size:calc(var(--s-body) - 2pt);line-height:var(--lht);break-inside:auto}
+.pe-t{width:100%;border-collapse:collapse;font-size:var(--s-tb,calc(var(--s-body) - 2pt));line-height:var(--lht);break-inside:auto}
 .pe-t thead{display:table-header-group}
 .pe-t tr{break-inside:avoid;page-break-inside:avoid}
 .pe-t th,.pe-t td{border:.5pt solid #8a8a8a;padding:var(--cp) 1.2mm;text-align:right;vertical-align:middle;overflow-wrap:anywhere}
-.pe-t th{background:var(--ac);color:var(--act);border-color:var(--ac);font-family:var(--f-head);font-weight:700;font-size:calc(var(--s-body) - 1.5pt);overflow-wrap:normal}
+.pe-t th{background:var(--ac);color:var(--act);border-color:var(--ac);font-family:var(--f-head);font-weight:700;font-size:var(--s-tb,calc(var(--s-body) - 1.5pt));overflow-wrap:normal}
 .pe-t tr.z td{background:#f1f3f5}
 .pe-t tr.sum td{font-weight:700;background:#e4e8ec;border-top:1pt solid var(--ac)}
 .pe-t .c{text-align:center}
@@ -139,6 +153,9 @@
 .print-page.th{height:auto;min-height:var(--minh);display:flex;flex-direction:column;gap:var(--gap);padding:2mm var(--mx) 10mm;color:#000;background:#fff;overflow:visible}
 .th *{color:#000!important;border-color:#000!important;opacity:1!important;box-shadow:none!important;text-shadow:none!important}
 .th .c{text-align:center}
+.th .e-info{align-items:center}
+.th .pe-it{position:static;width:fit-content;max-width:100%;margin:0 auto;white-space:pre-wrap}
+.eco .pe-it img{filter:grayscale(1)}
 .th .pe-thh{display:flex;flex-direction:column;gap:var(--gap)}
 .th .pe-logo{margin:0 auto}
 .th .pe-org{align-items:center;text-align:center;font-size:.92em}
@@ -231,19 +248,25 @@
 .ui-warn .ok{color:var(--ok)}
 .ui-warn .ok i{background:var(--ok)}
 .ui-stage .bl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;direction:rtl;font-weight:600;color:#1B2733}
-.ui-stage{flex:1;min-height:0;overflow:auto;padding:12px;direction:ltr}
+.ui-stage{user-select:none;-webkit-user-select:none;flex:1;min-height:0;overflow:auto;padding:12px;direction:ltr}
 .ui-stage .wrap{margin:0 auto 12px;position:relative;box-shadow:0 1px 6px rgba(0,0,0,.35);background:#fff}
 .ui-stage .wrap>.print-page{transform-origin:0 0;position:absolute;top:0;left:0}
 .ui-stage [data-h]{cursor:grab}
 /* ترتيب الرأس: حدود النطاق متقطعة، والعنصر المختار في مربع ذهبي يُسحب */
-.ui-stage.ed :is(.pe-head,.pe-thh,.pe-codes){outline:1px dashed #1B2733}
+.ui-stage.ed :is(.pe-head,.pe-foot,.pe-thh,.pe-codes,.pe-thanks){outline:1px dashed #1B2733}
 .ui-stage.ed [data-h]{outline:1px dashed #8F5E06}
 .ui-box{position:absolute;z-index:4;border:2px solid #B8932A;background:rgba(212,175,55,.16);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.ui-box.z{cursor:ns-resize;background:none}
 .ui-box.on{cursor:grabbing;background:rgba(212,175,55,.28)}
 .ui-hd{display:flex;gap:6px;margin-bottom:8px}
 .ui-hd:last-child{margin-bottom:0}
 .ui-hd select{flex:1;min-width:0;height:40px;border:1px solid var(--line);background:var(--card);border-radius:6px;padding:0 8px;text-align:right}
 .ui-hd .ar{width:48px;padding:0}
+.ui-hd .ui-sw{flex:1;min-width:0}
+.ui-sw+.ui-grid{margin-top:8px}
+.ui-add{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.ui-add select{width:105px;height:40px;border:1px solid var(--line);background:var(--card);border-radius:6px;padding:0 6px;text-align:right}
+.ui-up input[type=color]{width:70px;height:40px;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:3px}
 .ui-hd .ar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .ui-foot{grid-column:1/-1;display:flex;gap:8px;align-items:center;padding:8px 10px;background:var(--card);border-top:1px solid var(--line);position:relative}
 .ui-msg{font-weight:700;color:var(--ok);display:flex;gap:6px;align-items:center;margin-inline-start:auto;min-width:0}

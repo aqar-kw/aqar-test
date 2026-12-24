@@ -2347,16 +2347,18 @@ const peImg = {}; // الختم والتوقيع بعد تنزيلهما: الم
 function peCfg() {
   const o = office() || {}, raw = peRaw(), s = raw.pe && typeof raw.pe === 'object' ? raw.pe : peOld(raw, orgName()), x = s.org || {}, f = s.files || {};
   const t = k => typeof x[k] === 'string' ? x[k].slice(0, 400) : '', im = k => CLOUD ? peImg[f[k]] || '' : safeImg(o[k]) ? o[k] : '';
-  return { prefs: window.PrintEngine.normalize(s.prefs), files: f, org: { name: t('name') || orgName(), sub: t('sub'), reg: t('reg'), tax: t('tax'), footerText: t('footerText'), taxName: t('taxName'), verifyUrl: /^https:\/\//.test(t('verifyUrl')) ? t('verifyUrl') : '',
+  // صور «عناصر الصفحة» المضافة: محفوظة وحدها، وتعود هنا إلى عناصرها
+  const prefs = window.PrintEngine.normalize(s.prefs); prefs.items.forEach(i => { if (i.kind === 'image') { const v = CLOUD ? peImg[(f.items || {})[i.id]] : (o.peImgs || {})[i.id]; i.src = safeImg(v) ? v : ''; } });
+  return { prefs, files: f, org: { name: t('name') || orgName(), sub: t('sub'), reg: t('reg'), tax: t('tax'), footerText: t('footerText'), taxName: t('taxName'), verifyUrl: /^https:\/\//.test(t('verifyUrl')) ? t('verifyUrl') : '',
     currency: { label: t('cur') || CUR, decimals: [0, 2, 3].includes(x.dec) ? x.dec : DEC }, logo: safeImg(o.logo) ? o.logo : '', stamp: im('stamp'), signature: im('signature') } };
 }
 const peDown = async path => { const { data, error } = await SB.storage.from('docs').download(path); if (error) throw error; return data; };
-// ينزّل الختم والتوقيع والخطوط المحفوظة للمنشأة مرة واحدة. تعذّر أحدها لا يوقف الطباعة
+// ينزّل الختم والتوقيع والصور المضافة والخطوط المحفوظة للمنشأة مرة واحدة. تعذّر أحدها لا يوقف الطباعة
 async function peFiles() {
   if (!CLOUD) return; const f = peCfg().files;
   const img = async p => { if (typeof p !== 'string' || peImg[p]) return; const d = await readURL(await peDown(p)); if (safeImg(d)) peImg[p] = d; };
   const font = async (name, w, p) => { const k = LS0 + '-pefont:' + p; if (localStorage.getItem(k) && await window.PrintEngine.fontData(name)) return; await window.PrintEngine.addFont(name, await (await peDown(p)).arrayBuffer(), +w, true); localStorage.setItem(k, '1'); };
-  await Promise.allSettled([img(f.stamp), img(f.signature), ...Object.entries(f.fonts || {}).flatMap(([n, o]) => Object.entries(o || {}).map(([w, p]) => font(n, w, p)))]);
+  await Promise.allSettled([img(f.stamp), img(f.signature), ...Object.values(f.items || {}).map(img), ...Object.entries(f.fonts || {}).flatMap(([n, o]) => Object.entries(o || {}).map(([w, p]) => font(n, w, p)))]);
 }
 let peBusy = false;
 async function pePrint(doc, { loc, ...o } = {}) {
@@ -2479,6 +2481,16 @@ async function peSave({ prefs, org }) {
     if (!CLOUD) patch[k] = org[k]; else if (!org[k]) delete files[k];
     else { files[k] = await peUp(fetchData(org[k]), 'png', 'image/png'); peImg[files[k]] = org[k]; }
   }
+  // صور العناصر المضافة: لا تدخل في نص الإعدادات (حجمه محدود). ما تعذّر تنزيله يبقى مساره كما هو
+  const had = files.items || {}, items = {}, local = {};
+  for (const i of prefs.items.filter(x => x.kind === 'image')) {
+    if (!safeImg(i.src)) { if (had[i.id]) items[i.id] = had[i.id]; continue; }
+    if (!CLOUD) local[i.id] = await compressImg(fetchData(i.src), 500, undefined, 'image/png');
+    else if (peImg[had[i.id]] === i.src) items[i.id] = had[i.id];
+    else { items[i.id] = await peUp(fetchData(i.src), 'png', 'image/png'); peImg[items[i.id]] = i.src; }
+  }
+  if (CLOUD) files.items = items; else patch.peImgs = local;
+  const slim = PE.compactPrefs({ ...prefs, items: prefs.items.map(i => i.kind === 'image' ? { ...i, src: '' } : i) });
   // ملفات الخطوط: تُرفع للمنشأة لتصل كل أجهزتها. إن لم يقبلها المخزن بقيت على هذا الجهاز
   if (CLOUD) {
     const had = files.fonts || {}, fonts = {};
@@ -2494,8 +2506,8 @@ async function peSave({ prefs, org }) {
   }
   const x = { sub: org.sub, reg: org.reg, tax: org.tax, footerText: org.footerText, taxName: org.taxName, verifyUrl: org.verifyUrl };
   if (org.name !== orgName()) x.name = org.name; if (org.currency.label !== CUR) x.cur = org.currency.label; if (org.currency.decimals !== DEC) x.dec = org.currency.decimals;
-  patch.pr = { ...raw, pe: { prefs: PE.compactPrefs(prefs), org: x, files } };
-  if (JSON.stringify(patch.pr).length > 18000) throw new Error('الإعدادات أكبر من المسموح، احذف بعض الخطوط أو اختصر النصوص');
+  patch.pr = { ...raw, pe: { prefs: slim, org: x, files } };
+  if (JSON.stringify(patch.pr).length > 18000) throw new Error('الإعدادات أكبر من المسموح، احذف بعض الخطوط أو العناصر المضافة أو اختصر النصوص');
   await officePut(patch); PES.base = { ...org }; PES.draft = null;
   const im = $('#tbOrg img'); if (im && org.logo) im.src = org.logo;
   return note || (CLOUD ? 'تم الحفظ لكل أجهزة المكتب' : 'تم الحفظ');

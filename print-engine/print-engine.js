@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.5.0';
+const VERSION = '1.6.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -24,14 +24,14 @@ let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'prin
 /* ===== 1) المقاسات بالمليمتر =====
  * w/h الورقة، mx/my الهوامش، hd ارتفاع الرأس، ft التذييل، qr، bcW/bcH الباركود، pg خانة الترقيم، logo ارتفاع الشعار.
  * lim: الحد الأدنى والأقصى المسموح في الإعدادات. lines: أقصى سطور للتذييل. */
-const P4 = { mx: 10, my: 6, pg: 45, lines: 2, def: { hd: 28, ft: 10, qr: 20, bcW: 50, bcH: 9, logo: 20 }, lim: { hd: [24, 28], ft: [9, 11], qr: [18, 21], bcW: [45, 55], bcH: [8, 10], logo: [10, 24] } };
-const L4 = { mx: 10, my: 6, pg: 45, lines: 1, land: 1, def: { hd: 16, ft: 6, qr: 13, bcW: 50, bcH: 5.5, logo: 11.5 }, lim: { hd: [14, 16], ft: [5, 7], qr: [13, 14], bcW: [45, 55], bcH: [5.5, 6], logo: [11, 12] } };
-const L5 = { hd: [16, 20], qr: [16, 16], bcW: [35, 40], bcH: [7, 8], logo: [8, 16] };
+const P4 = { mx: 10, my: 6, pg: 45, lines: 2, def: { hd: 28, ft: 10, qr: 20, bcW: 50, bcH: 9, logo: 20 }, lim: { hd: [20, 70], ft: [7, 30], qr: [18, 21], bcW: [45, 55], bcH: [8, 10], logo: [10, 24] } };
+const L4 = { mx: 10, my: 6, pg: 45, lines: 1, land: 1, def: { hd: 16, ft: 6, qr: 13, bcW: 50, bcH: 5.5, logo: 11.5 }, lim: { hd: [14, 50], ft: [5, 20], qr: [13, 14], bcW: [45, 55], bcH: [5.5, 6], logo: [11, 12] } };
+const L5 = { hd: [16, 50], qr: [16, 16], bcW: [35, 40], bcH: [7, 8], logo: [8, 16] };
 const SIZES = {
   A4: { n: 'A4 طولي', w: 210, h: 297, ...P4 },
   A4L: { n: 'A4 عرضي', w: 297, h: 210, ...L4 },
-  A5: { n: 'A5 طولي', w: 148, h: 210, mx: 8, my: 6, pg: 35, lines: 2, def: { hd: 20, ft: 12, qr: 16, bcW: 38, bcH: 7.5, logo: 11 }, lim: { ...L5, ft: [9, 12] } },
-  A5L: { n: 'A5 عرضي', w: 210, h: 148, mx: 8, my: 6, pg: 35, lines: 1, land: 1, def: { hd: 20, ft: 7, qr: 16, bcW: 38, bcH: 7.5, logo: 15 }, lim: { ...L5, ft: [5, 12] } },
+  A5: { n: 'A5 طولي', w: 148, h: 210, mx: 8, my: 6, pg: 35, lines: 2, def: { hd: 20, ft: 12, qr: 16, bcW: 38, bcH: 7.5, logo: 11 }, lim: { ...L5, ft: [7, 25] } },
+  A5L: { n: 'A5 عرضي', w: 210, h: 148, mx: 8, my: 6, pg: 35, lines: 1, land: 1, def: { hd: 20, ft: 7, qr: 16, bcW: 38, bcH: 7.5, logo: 15 }, lim: { ...L5, ft: [5, 20] } },
   T80: { n: 'حراري 80 مم', w: 80, th: 1, mx: 3, def: { qr: 24, bcW: 60, bcH: 10, logo: 14 }, lim: { qr: [18, 34], bcW: [40, 68], bcH: [8, 16], logo: [8, 24] } },
   T58: { n: 'حراري 58 مم', w: 58, th: 1, mx: 2, def: { qr: 21, bcW: 48, bcH: 9, logo: 11 }, lim: { qr: [16, 28], bcW: [34, 48], bcH: [8, 14], logo: [6, 18] } },
   LT: { n: 'Letter طولي', w: 215.9, h: 279.4, ...P4 },
@@ -57,9 +57,22 @@ const FN = Object.keys(FONTS), FONT_KEYS = ['headFont', 'bodyFont', 'footFont'];
 const fontName = n => typeof n === 'string' && /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} ._-]{0,59}$/u.test(n) ? n : '';
 const DOC_TYPES = { lease: 'العقود', statement: 'الكشوف والتقارير', receipt: 'سندات القبض', payment: 'سندات الصرف', booking: 'الحجوزات', table: 'طباعة الجداول', invoice: 'الفواتير', order: 'طلبات المطاعم والمتاجر', request: 'طلبات الصرف', label: 'ملصقات الباركود', envelope: 'الأظرف' };
 const REF_PREFIX = { lease: 'LS', statement: 'ST', receipt: 'RC', payment: 'PV', booking: 'BK', table: 'TB', invoice: 'INV', order: 'OR', request: 'RQ', label: 'LB', envelope: 'EN' };
-const SHOW = { logo: 'الشعار', name: 'اسم الشركة', sub: 'الوصف', reg: 'السجل التجاري', tax: 'الرقم الضريبي', barcode: 'الباركود Code 128', qr: 'رمز QR', code: 'كود التحقق', pages: 'ترقيم الصفحات', datetime: 'التاريخ والوقت', footer: 'التذييل', frame: 'الإطار (كلاسيكي)', initials: 'التأشير المصغّر', count: 'عدّاد إعادة الطباعة', stamp: 'الختم والتوقيع الرقمي' };
-/* عناصر الرأس التي تُحرَّك بالسحب: المفتاح ← الاسم، مكانها في الصفحة، ومفتاح إظهارها */
-const HEAD = { title: ['العنوان', '.pe-title'], no: ['الرقم والتاريخ', '.pe-no'], logo: ['الشعار', '.pe-logo', 'logo'], org: ['الاسم والبيانات', '.pe-org', 'name'], barcode: ['الباركود', '.pe-bc', 'barcode'], qr: ['رمز QR', '.pe-qr', 'qr'], code: ['كود التحقق', '.pe-code', 'code'] };
+const SHOW = { header: 'الرأس كله', title: 'العنوان', num: 'رقم المستند', date: 'التاريخ', logo: 'الشعار', name: 'اسم الشركة', sub: 'الوصف', reg: 'السجل التجاري', tax: 'الرقم الضريبي', barcode: 'الباركود Code 128', qr: 'رمز QR', code: 'كود التحقق', pages: 'ترقيم الصفحات', datetime: 'التاريخ والوقت', ftext: 'نص التذييل', footer: 'التذييل كله', frame: 'الإطار (كلاسيكي)', initials: 'التأشير المصغّر', count: 'عدّاد إعادة الطباعة', stamp: 'الختم والتوقيع الرقمي' };
+/* عناصر الصفحة التي تُحرَّك وتُنسَّق: المفتاح ← الاسم، مكانه في الصفحة، نطاقه، مفتاح إظهاره */
+const ELS = {
+  title: ['العنوان', '.pe-title', 'head', 'title'], num: ['رقم المستند', '.e-num', 'head', 'num'], date: ['التاريخ', '.e-date', 'head', 'date'], logo: ['الشعار', '.pe-logo', 'head', 'logo'],
+  name: ['اسم الشركة', '.pe-name', 'head', 'name'], info: ['بيانات الشركة', '.e-info', 'head', 'sub'], barcode: ['الباركود', '.pe-bc', 'head', 'barcode'], qr: ['رمز QR', '.pe-qr', 'head', 'qr'], code: ['كود التحقق', '.pe-code', 'head', 'code'],
+  ftext: ['نص التذييل', '.pe-ftx,.e-ftx', 'foot', 'ftext'], ftime: ['وقت الطباعة', '.pe-ftm,.e-ftm', 'foot', 'datetime'], fpage: ['رقم الصفحة', '.pe-ftp', 'foot', 'pages'], thanks: ['عبارة الشكر', '.e-thx', 'foot', 'ftext']
+};
+/* عناصر يضيفها المستخدم: { id: 'x1', kind: 'text' | 'image' | 'date', zone: 'head' | 'body' | 'foot', text, color, align, cal, src, at, on }.
+ * في المتن: at مكانه بين الكلام (before أوله، sign قبل التوقيع، after آخره). ومن له مكان في pos يخرج من الكلام ويقف حيث سُحب، في صفحات on (all، first، last).
+ * مكانها وتنسيقها لكل مقاس في pos وsty */
+const ITEM_KINDS = { text: 'نص', image: 'صورة', date: 'تاريخ' }, MAX_ITEMS = 12;
+const itemName = i => i.kind === 'image' ? 'صورة مضافة ' + i.id.slice(1) : (i.kind === 'date' ? (i.cal === 'hijri' ? 'تاريخ هجري' : 'تاريخ ميلادي') + ': ' : 'نص: ') + (String(i.text).split('\n')[0].slice(0, 24) || 'فارغ');
+const elements = items => Object.entries(ELS).map(([key, [name, q, zone, show]]) => ({ key, name, q, zone, show })).concat(items.map(i => ({ key: i.id, name: itemName(i), q: `[data-i="${i.id}"]`, zone: i.zone, item: i })));
+/* النطاق نفسه يُنسَّق: الرأس والتذييل (الارتفاع، وخط الفاصل line، ولون الخلفية bg)، والمتن (bg، وتباعد السطور lh، وحجم خط الجداول ts) */
+const ZONES = { head: ['الرأس كله', '.pe-head', 'header', 'hd'], body: ['المتن كله', '.pe-body,.pe-flow'], foot: ['التذييل كله', '.pe-foot,.pe-thanks', 'footer', 'ft'] };
+const STY = { s: [5, 40], w: [400, 700], lh: [1, 2.4], ts: [6, 18] }, IMG_H = { head: [4, 70], body: [4, 150], foot: [4, 30] };
 const sizeDefaults = k => {
   const z = SIZES[k], th = !!z.th, small = z.lb;
   return {
@@ -67,7 +80,8 @@ const sizeDefaults = k => {
     headSize: th ? (k === 'T58' ? 12 : 14) : small ? 12 : 16, headWeight: 700,
     bodySize: th ? (k === 'T58' ? 9 : 10) : small ? 9 : 14, bodyWeight: 400,
     footSize: 9, footOneLine: !!z.land, reverse: false,
-    pos: {}, // إزاحة عناصر الرأس عن مكانها الأصلي بالمم: { title: [يمين+، أسفل+] }
+    pos: {}, // إزاحة العناصر عن مكانها الأصلي بالمم: { title: [يمين+، أسفل+] }. العنصر المضاف: بعده عن أعلى يمين نطاقه، وبلا قيمة يأخذ أول مكان فارغ
+    sty: {}, // تنسيق عنصر وحده: { num: { f: الخط، s: الحجم، w: الوزن } }، و{ off: true } يخفي العنصر المضاف في هذا المقاس
     show: Object.fromEntries(Object.keys(SHOW).map(s => [s, s === 'frame' ? false : th || small || z.env ? !['initials', 'pages'].includes(s) : true]))
   };
 };
@@ -75,9 +89,10 @@ function defaults() {
   return {
     v: 1,
     fonts: [], // خطوط أضافها المستخدم: { name, src: 'file' | 'device' }
+    items: [], // عناصر أضافها المستخدم في الرأس أو التذييل
     general: {
       accent: '#1B2733',
-      logoShape: 'square', dense: true, highlight: 'bold', digits: 'west', neg: 'paren', dateFmt: 'dmy', smallFrac: true,
+      logoShape: 'square', dense: true, highlight: 'bold', digits: 'west', neg: 'paren', dateFmt: 'dmy', dateCal: 'greg', smallFrac: true,
       layout: 'multi', eco: false, watermark: 'auto', dual: false, duplex: false, copy1: 'نسخة للمكتب', copy2: 'نسخة للعميل',
       stampMode: 'digital', stampSize: 24, stampOpacity: 85, thanks: 'شكراً لتعاملكم معنا'
     },
@@ -89,7 +104,7 @@ function defaults() {
   };
 }
 const ENUMS = {
-  logoShape: ['square', 'rect'], highlight: ['none', 'bold', 'dot'], digits: ['west', 'hindi'], neg: ['paren', 'minus'], dateFmt: ['dmy', 'ymd'],
+  logoShape: ['square', 'rect'], highlight: ['none', 'bold', 'dot'], digits: ['west', 'hindi'], neg: ['paren', 'minus'], dateFmt: ['dmy', 'ymd'], dateCal: ['greg', 'hijri', 'both'],
   layout: ['multi', 'single'], watermark: ['auto', 'none', 'draft', 'void', 'copy'], stampMode: ['digital', 'always']
 };
 const RANGES = { headSize: [12, 24], bodySize: [8, 18], footSize: [6, 12], stampSize: [12, 45], stampOpacity: [20, 100], headWeight: [400, 700], bodyWeight: [400, 700] };
@@ -98,6 +113,14 @@ const clamp = (v, r) => Math.min(r[1], Math.max(r[0], v));
 function normalize(p) {
   const d = defaults(); p = p && typeof p === 'object' ? p : {};
   if (Array.isArray(p.fonts)) for (const f of p.fonts.slice(0, 40)) if (f && fontName(f.name) && !FONTS[f.name] && !d.fonts.some(x => x.name === f.name)) d.fonts.push({ name: f.name, src: f.src === 'file' ? 'file' : 'device' });
+  if (Array.isArray(p.items)) for (const i of p.items) if (i && d.items.length < MAX_ITEMS && /^x\d{1,4}$/.test(i.id) && ITEM_KINDS[i.kind] && !d.items.some(x => x.id === i.id)) {
+    const o = { id: i.id, kind: i.kind, zone: ZONES[i.zone] ? i.zone : 'head' };
+    if (o.zone === 'body') { o.at = ['before', 'sign'].includes(i.at) ? i.at : 'after'; o.on = ['first', 'last'].includes(i.on) ? i.on : 'all'; }
+    if (i.kind === 'image') o.src = typeof i.src === 'string' && i.src.length < 3e6 ? safeImg(i.src) : '';
+    else { o.text = String(i.text == null ? '' : i.text).slice(0, 300); o.color = /^#[0-9a-f]{6}$/i.test(i.color) ? i.color : '#111111'; o.align = ['right', 'center', 'left'].includes(i.align) ? i.align : 'center'; }
+    if (i.kind === 'date') o.cal = i.cal === 'hijri' ? 'hijri' : 'greg';
+    d.items.push(o);
+  }
   const names = FN.concat(d.fonts.map(f => f.name));
   const take = (dst, src, lim) => {
     if (!src || typeof src !== 'object') return;
@@ -117,7 +140,19 @@ function normalize(p) {
     const s = p.sizes && p.sizes[k];
     take(d.sizes[k], p.general && { headFont: p.general.headFont, bodyFont: p.general.bodyFont, footFont: p.general.footFont }); // ملفات 1.0.0: خط واحد لكل المقاسات
     take(d.sizes[k], s, SIZES[k].lim); take(d.sizes[k].show, s && s.show);
-    for (const h of Object.keys(HEAD)) { const v = s && s.pos && s.pos[h]; if (Array.isArray(v) && v.length === 2 && v.every(n => typeof n === 'number' && isFinite(n)) && (v[0] || v[1])) d.sizes[k].pos[h] = v.map(n => clamp(Math.round(n * 10) / 10, [-450, 450])); }
+    // 1.5.0 كان يحرّك «الرقم والتاريخ» معاً (no) و«الاسم والبيانات» معاً (org)
+    const o = s && s.pos && typeof s.pos === 'object' ? s.pos : {}, pos = { ...(o.no && { num: o.no, date: o.no }), ...(o.org && { name: o.org, info: o.org }), ...o };
+    for (const z of Object.keys(ZONES)) {
+      const y = s && s.sty && s.sty[z], t = {}; if (!y || typeof y !== 'object') continue;
+      if (/^#[0-9a-f]{6}$/i.test(y.bg)) t.bg = y.bg; if (z !== 'body' && ['none', 'bold'].includes(y.line)) t.line = y.line; if (z === 'body') for (const q of ['lh', 'ts']) if (typeof y[q] === 'number' && isFinite(y[q])) t[q] = clamp(y[q], STY[q]); if (Object.keys(t).length) d.sizes[k].sty[z] = t;
+    }
+    for (const { key, item } of elements(d.items)) {
+      const v = pos[key], y = s && s.sty && s.sty[key], t = {};
+      if (Array.isArray(v) && v.length === 2 && v.every(n => typeof n === 'number' && isFinite(n)) && (item || v[0] || v[1])) d.sizes[k].pos[key] = v.map(n => clamp(Math.round(n * 10) / 10, [-450, 450]));
+      if (!y || typeof y !== 'object') continue;
+      if (names.includes(y.f)) t.f = y.f; for (const q of ['s', 'w']) if (typeof y[q] === 'number' && isFinite(y[q])) t[q] = clamp(y[q], q === 's' && item && item.kind === 'image' ? IMG_H[item.zone] : STY[q]);
+      if (item && y.off === true) t.off = true; if (Object.keys(t).length) d.sizes[k].sty[key] = t;
+    }
   }
   for (const k of Object.keys(d.docTypes)) {
     const s = p.docTypes && p.docTypes[k], t = d.docTypes[k]; if (!s) continue;
@@ -130,7 +165,7 @@ function normalize(p) {
 }
 /* الفرق عن الافتراضي فقط، لحفظ صغير في قاعدة النظام. normalize يعيده كاملاً */
 function compactPrefs(p) {
-  const diff = (a, b) => { const o = {}; for (const k of Object.keys(a)) if (a[k] && typeof a[k] === 'object' && !Array.isArray(a[k])) { const x = diff(a[k], b[k]); if (Object.keys(x).length) o[k] = x; } else if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) o[k] = a[k]; return o; };
+  const diff = (a, b) => { const o = {}; b = b || {}; for (const k of Object.keys(a)) if (a[k] && typeof a[k] === 'object' && !Array.isArray(a[k])) { const x = diff(a[k], b[k]); if (Object.keys(x).length) o[k] = x; } else if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) o[k] = a[k]; return o; };
   return diff(normalize(p), defaults());
 }
 const exportPrefs = p => JSON.stringify({ kind: 'print-engine-prefs', engine: VERSION, prefs: normalize(p) }, null, 2);
@@ -170,6 +205,15 @@ function date(c, v) {
   if (!m) return text(c, v);
   return `<bdi class="pe-date" dir="ltr">${dg(c, c.g.dateFmt === 'ymd' ? `${m[1]}/${m[2]}/${m[3]}` : `${m[3]}/${m[2]}/${m[1]}`)}</bdi>`;
 }
+/* الهجري بتقويم أم القرى. قد يختلف يوماً عن الرؤية في بعض الدول */
+let hijriFmt;
+function hijriDate(c, v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v instanceof Date ? isoDay(v) : String(v || '')); if (!m) return '';
+  hijriFmt = hijriFmt || new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { timeZone: 'UTC', year: 'numeric', month: 'numeric', day: 'numeric' });
+  const o = Object.fromEntries(hijriFmt.formatToParts(new Date(Date.UTC(+m[1], m[2] - 1, +m[3]))).map(x => [x.type, x.value])), a = [p2(o.day), p2(o.month), o.year];
+  return `<bdi class="pe-date" dir="ltr">${dg(c, (c.g.dateFmt === 'ymd' ? a.reverse() : a).join('/'))}</bdi> هـ`;
+}
+const calDate = (c, v, cal) => cal === 'hijri' ? hijriDate(c, v) : cal === 'both' ? `${date(c, v)} م - ${hijriDate(c, v)}` : date(c, v);
 const p2 = n => String(n).padStart(2, '0');
 const isoDay = d => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 const ref = v => `<bdi class="pe-ref" dir="ltr">${esc(v)}</bdi>`;
@@ -310,7 +354,7 @@ function context({ org, doc, prefs, size, target, sample }) {
   // بياض 2 مم تحت QR مضمون دائماً: الرأس لا يقل عن مقاس QR + 2 مم
   if (s.hd && s.show.qr) s.hd = Math.max(s.hd, s.qr + 2);
   const c = {
-    org, doc, g, s, size, z: SIZES[size], cur, L: { ...LABELS, ...(org.labels || {}) }, data: doc.data || {}, target: target || 'paper', warnings,
+    org, doc, g, s, items: p.items, imgs: {}, size, z: SIZES[size], cur, L: { ...LABELS, ...(org.labels || {}) }, data: doc.data || {}, target: target || 'paper', warnings,
     warn: (code, msg) => { if (!warnings.some(w => w.msg === msg)) warnings.push({ code, msg }); }, now: doc.printedAt ? new Date(doc.printedAt) : new Date(), sample
   };
   const num = String(doc.number == null ? '' : doc.number);
@@ -337,6 +381,35 @@ const qrHtml = (c, dot) => {
 };
 
 /* ===== 5) الرأس والتذييل ===== */
+/* تنسيق عنصر وحده (sty)، وبدونه يبقى تنسيق المقاس */
+function sx(c, key, extra) {
+  const y = c.s.sty[key] || {}, a = [y.f && key === 'name' ? `--f-head:${fam(y.f)}` : y.f && `font-family:${fam(y.f)}`, y.s && `font-size:${y.s}pt`, y.w && `font-weight:${y.w}`, extra].filter(Boolean).join(';');
+  return a ? ` style="${esc(a)}"` : '';
+}
+/* الخلفية تتجاوز النص 1.2 مم من كل جهة، ولون النص يتبعها ليبقى واضحاً */
+function zoneStyle(c, z) {
+  const y = c.s.sty[z] || {}, e = z === 'head' ? 'bottom' : 'top', bg = !c.g.eco && !c.z.th && y.bg;
+  // المتن: نصوصه وجداوله داكنة، فلا تصلح تحتها خلفية غامقة
+  if (z === 'body') { if (bg && contrast(bg) === '#fff') { c.warn('body', 'لون خلفية المتن غامق فلا يظهر الكلام فوقه، اختر لوناً أفتح'); return ''; } return bg ? ` style="background:${bg}"` : ''; }
+  const a = [bg && `background:${bg};box-shadow:0 0 0 1.2mm ${bg};color:${contrast(bg)}`, y.line === 'none' && `border-${e}-color:transparent`, y.line === 'bold' && `border-${e}-width:2pt`].filter(Boolean).join(';');
+  return a ? ` style="${a}"` : '';
+}
+/* العناصر المضافة في نطاق. في الصفحات تُوضع فوق النطاق حيث اختار المستخدم، وفي الحراري سطراً في مكانها */
+function itemHtml(c, i) {
+  if (i.kind === 'image') { const m = c.imgs[i.id]; return m ? `<div class="pe-it${i.zone === 'body' ? ' al-' + (i.align || 'center') : ''}" data-i="${i.id}" style="width:${m.w}mm;height:${m.h}mm"><img src="${esc(m.src)}" alt=""></div>` : ''; }
+  // الأسود الافتراضي يتبع خلفية النطاق، واللون المختار يبقى كما هو
+  const bg = i.zone !== 'body' && !c.g.eco && !c.z.th && (c.s.sty[i.zone] || {}).bg, col = bg && i.color === '#111111' ? contrast(bg) : i.color;
+  const h = i.kind === 'date' ? `${i.text ? text(c, i.text) + ': ' : ''}${calDate(c, c.doc.date || c.now, i.cal)}` : text(c, i.text);
+  return h ? `<div class="pe-it${i.zone === 'body' ? ' al-' + i.align : ''}" data-i="${i.id}"${sx(c, i.id, `color:${col};text-align:${i.align}`)}>${h}</div>` : '';
+}
+const itemsOf = (c, zone) => c.items.filter(i => i.zone === zone && !(c.s.sty[i.id] || {}).off);
+const itemsHtml = (c, zone) => itemsOf(c, zone).map(i => itemHtml(c, i)).join('');
+/* عناصر المتن التي لم تُسحب تدخل بين أقسام المستند في مكانها */
+const inFlow = (c, at) => itemsOf(c, 'body').filter(i => i.at === at && (c.z.th || !c.s.pos[i.id])).map(i => ({ type: 'item', item: i }));
+function withItems(c, blocks) {
+  const a = (blocks || []).slice(), n = a.findIndex(b => b && b.type === 'signatures'); a.splice(n < 0 ? a.length : n, 0, ...inFlow(c, 'sign'));
+  return [...inFlow(c, 'before'), ...a, ...inFlow(c, 'after')];
+}
 function logoHtml(c) {
   const src = c.s.show.logo && safeImg(c.logoSrc || c.org.logo);
   return src ? `<div class="pe-logo ${c.g.logoShape === 'rect' ? 'rc' : 'sq'}"><img src="${esc(src)}" alt=""></div>` : '';
@@ -345,33 +418,37 @@ function orgHtml(c) {
   const { org, s, L } = c, regs = [
     s.show.reg && org.reg && `<span>${text(c, org.regLabel || L.reg)}: ${ref(org.reg)}</span>`,
     s.show.tax && org.tax && `<span>${text(c, org.taxNoLabel || L.tax)}: ${ref(org.tax)}</span>`].filter(Boolean).join('');
-  const h = (s.show.name && org.name ? `<div class="pe-name">${text(c, org.name)}</div>` : '') + (s.show.sub && org.sub ? `<div>${text(c, org.sub)}</div>` : '') + (regs ? `<div class="pe-regs">${regs}</div>` : '');
+  const info = (s.show.sub && org.sub ? `<div>${text(c, org.sub)}</div>` : '') + (regs ? `<div class="pe-regs">${regs}</div>` : '');
+  const h = (s.show.name && org.name ? `<div class="pe-name"${sx(c, 'name')}>${text(c, org.name)}</div>` : '') + (info ? `<div class="e-info"${sx(c, 'info')}>${info}</div>` : '');
   return h ? `<div class="pe-org">${h}</div>` : '';
 }
 function titleHtml(c) {
   const { doc, L } = c, per = doc.period && (doc.period.from || doc.period.to);
-  const line = [doc.number != null && doc.number !== '' && `<span>${text(c, L.no)}: ${refAny(doc.number)}</span>`, doc.date && !(c.z.land && per) && `<span>${text(c, L.date)}: ${date(c, doc.date)}</span>`,
-    per && `<span>${text(c, L.from)} ${date(c, doc.period.from)} ${text(c, L.to)} ${date(c, doc.period.to)}</span>`].filter(Boolean).join('');
-  return `<div class="pe-title">${text(c, doc.title)}</div>${line ? `<div class="pe-no">${line}</div>` : ''}`;
+  const num = c.s.show.num && doc.number != null && doc.number !== '' && `${text(c, L.no)}: ${refAny(doc.number)}`, cal = c.g.dateCal;
+  const when = c.s.show.date && [doc.date && !(c.z.land && per) && `${text(c, L.date)}: ${calDate(c, doc.date, cal)}`, per && `${text(c, L.from)} ${calDate(c, doc.period.from, cal)} ${text(c, L.to)} ${calDate(c, doc.period.to, cal)}`].filter(Boolean).join(' · ');
+  // ما حُرّك وحده لا تتبعه النقطة الفاصلة
+  const mv = c.s.pos.num || c.s.pos.date ? ' mv' : '';
+  return (c.s.show.title ? `<div class="pe-title"${sx(c, 'title')}>${text(c, doc.title)}</div>` : '') + (num || when ? `<div class="pe-no${mv}">${num ? `<span class="e-num"${sx(c, 'num')}>${num}</span>` : ''}${when ? `<span class="e-date"${sx(c, 'date')}>${when}</span>` : ''}</div>` : '');
 }
 /* الشعار المستطيل في المقاسات الطولية فوق الاسم، وغير ذلك بجانبه */
 const stacked = c => isPaged(c.size) && c.g.logoShape === 'rect' && !c.z.land && c.s.show.logo && !!c.org.logo;
 function headHtml(c) {
+  if (!c.s.show.header) return '';
   const stack = stacked(c);
-  const code = c.s.show.code ? `<div class="pe-code">${esc(c.code)}</div>` : '';
+  const code = c.s.show.code ? `<div class="pe-code"${sx(c, 'code')}>${esc(c.code)}</div>` : '';
   const side = c.z.land || c.size === 'A5' || c.s.hd - c.s.qr < 7;
-  return `<header class="pe-head"><div class="pe-brand${stack ? ' stack' : ''}">${logoHtml(c)}${orgHtml(c)}</div><div class="pe-mid">${titleHtml(c)}${barcodeHtml(c)}</div><div class="pe-end"><div class="pe-qrbox${side ? ' side' : ''}">${side ? code + qrHtml(c) : qrHtml(c) + code}</div></div></header>`;
+  return `<header class="pe-head"${zoneStyle(c, 'head')}><div class="pe-brand${stack ? ' stack' : ''}">${logoHtml(c)}${orgHtml(c)}</div><div class="pe-mid">${titleHtml(c)}${barcodeHtml(c)}</div><div class="pe-end"><div class="pe-qrbox${side ? ' side' : ''}">${side ? code + qrHtml(c) : qrHtml(c) + code}</div></div>${itemsHtml(c, 'head')}</header>`;
 }
 const stampText = c => `<bdi class="pe-date" dir="ltr">${dg(c, `${p2(c.now.getHours())}:${p2(c.now.getMinutes())}`)}</bdi>`;
 const countText = c => c.s.show.count && c.count > 1 ? `<b>${text(c, c.L.reprint)} <bdi dir="ltr">#${dg(c, c.count)}</bdi></b>` : '';
 function footHtml(c, copy) {
   const { s, g, org } = c; if (!s.show.footer) return '';
   const one = s.footOneLine || c.z.lines === 1;
-  const lines = String(org.footerText || '').split('\n').map(x => x.trim()).filter(Boolean).map(x => text(c, x));
+  const lines = String(s.show.ftext && org.footerText || '').split('\n').map(x => x.trim()).filter(Boolean).map(x => text(c, x));
   const extra = [copy && `<b>${text(c, copy)}</b>`, countText(c)].filter(Boolean);
   // في وضع السطرين: يبقى تقسيم المستخدم إن كان سطرين أو أقل، ثم تُلحق العلامات بآخر سطر
   const parts = !one && lines.length === 2 ? lines[0] + '<br>' + [lines[1], ...extra].join(' · ') : [...lines, ...extra].join(' · ');
-  return `<footer class="pe-foot${s.show.pages ? '' : ' nopg'}"><div class="pe-ftx${one ? ' one' : ''}">${parts}</div><div class="pe-ftm">${s.show.datetime ? `${text(c, c.L.printed)} ${date(c, c.now)} ${stampText(c)}` : ''}</div>${s.show.pages ? '<div class="pe-ftp"></div>' : ''}</footer>`;
+  return `<footer class="pe-foot${s.show.pages ? '' : ' nopg'}"${zoneStyle(c, 'foot')}><div class="pe-ftx${one ? ' one' : ''}"${sx(c, 'ftext')}>${parts}</div><div class="pe-ftm"${sx(c, 'ftime')}>${s.show.datetime ? `${text(c, c.L.printed)} ${date(c, c.now)} ${stampText(c)}` : ''}</div>${s.show.pages ? `<div class="pe-ftp"${sx(c, 'fpage')}></div>` : ''}${itemsHtml(c, 'foot')}</footer>`;
 }
 const pageLabel = (c, x, y) => `${text(c, c.L.page)} ${dg(c, x)} ${text(c, c.L.of)} ${dg(c, y)}`;
 
@@ -436,6 +513,7 @@ function atomsOf(c, blocks) {
       case 'signatures': out.push({ html: signHtml(c, b), sign: true }); break;
       case 'space': out.push({ html: `<div class="pe-sp" style="--sp:${+b.mm || 5}mm"></div>` }); break;
       case 'pagebreak': out.push({ brk: true }); break;
+      case 'item': if (b.item && c.items.includes(b.item)) { const h = itemHtml(c, b.item); if (h) out.push({ html: h }); } break;
       default: c.warn('block', `نوع قسم غير معروف: ${b.type}`);
     }
   });
@@ -453,7 +531,7 @@ function pageStyle(c, body) {
   const v = {
     w: z.w + 'mm', h: z.h ? z.h + 'mm' : 'auto', mx: z.mx + 'mm', my: (z.my || 0) + 'mm', hd: (s.hd || 0) + 'mm', ft: (s.ft || 0) + 'mm', pg: (z.pg || 0) + 'mm', minh: z.w + 1 + 'mm',
     logo: (stacked(c) ? Math.min(s.logo, s.hd * .45) : s.logo) + 'mm', qr: s.qr + 'mm', bcw: s.bcW + 'mm', bch: s.bcH + 'mm', g: d ? '1px' : '3px', gap: d ? '1.2mm' : '2.6mm', cp: d ? '.35mm' : '1mm',
-    lh: z.th ? (d ? 1.2 : 1.35) : d ? 1.3 : 1.6, lht: d ? 1.15 : 1.35, 'f-head': fam(s.headFont), 'f-body': fam(s.bodyFont), 'f-foot': fam(s.footFont),
+    lh: (s.sty.body || {}).lh || (z.th ? (d ? 1.2 : 1.35) : d ? 1.3 : 1.6), lht: d ? 1.15 : 1.35, ...((s.sty.body || {}).ts && { 's-tb': s.sty.body.ts + 'pt' }), 'f-head': fam(s.headFont), 'f-body': fam(s.bodyFont), 'f-foot': fam(s.footFont),
     's-head': s.headSize + 'pt', 'w-head': s.headWeight, 's-body': b + 'pt', 'w-body': s.bodyWeight, 's-foot': s.footSize + 'pt', 's-hd': (c.size === 'A5' ? 7.5 : c.z.land ? 8 : 8.5) + 'pt', ac: eco ? '#000' : g.accent, act: eco ? '#000' : contrast(g.accent),
     sgh: Math.max(z.w < 160 || z.land ? 18 : 22, stampOn(c) && (c.org.stamp || c.org.signature) ? g.stampSize + 1 : 0) + 'mm', stw: g.stampSize + 'mm', sto: g.stampOpacity / 100, wms: Math.min(z.w, z.h || z.w) * .3 + 'pt'
   };
@@ -468,37 +546,68 @@ function autofit(node, fits, minPt, step) {
 }
 const inside = (a, b) => a.width <= b.width + .5 && a.height <= b.height + .5;
 const contentRect = n => { const r = D.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
-const headRect = n => n.matches('.pe-org') ? contentRect(n) : n.getBoundingClientRect();
-/* يطبق إزاحات المستخدم بعد ضبط المقاسات. الإزاحة عن المكان الأصلي، وتُقصر على حدود النطاق، فلا يخرج عنصر من الرأس مهما طال نصه */
-function moveHead(c, pg, zones) {
-  const k = pg.getBoundingClientRect().width / c.z.w, all = [], up = n => Math.ceil(n * 10 - .01) / 10, dn = n => Math.floor(n * 10 + .01) / 10;
+const elRect = n => n.matches('.pe-name,.e-info,.pe-ftx,.pe-ftm,.pe-ftp,.e-thx,.e-ftx,.e-ftm') ? contentRect(n) : n.getBoundingClientRect();
+const hits = (p, q, g) => Math.min(p.right, q.right) - Math.max(p.left, q.left) > -g && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > -g;
+/* أول مكان فارغ في النطاق لعنصر مضاف لم يحرّكه المستخدم: من الأعلى، ومن اليمين */
+function freeSpot(a, b, taken, k) {
+  const w = a.width, h = a.height;
+  for (const gap of [1.5, .3]) for (let y = 0; y + h <= b.height + .5; y += k) for (let x = 0; x + w <= b.width + .5; x += k) {
+    const q = { right: b.right - x, left: b.right - x - w, top: b.top + y, bottom: b.top + y + h };
+    if (!taken.some(t => hits(q, t, gap * k))) return [-x / k, y / k];
+  }
+  return [-(b.width - w) / 2 / k, Math.max(0, b.height - h) / k];
+}
+/* يطبق إزاحات المستخدم بعد ضبط المقاسات. الإزاحة تُقصر على حدود النطاق، فلا يخرج عنصر من الرأس أو التذييل مهما طال نصه */
+function moveEls(c, pg, zones) {
+  const k = pg.getBoundingClientRect().width / c.z.w, all = [], up = n => Math.ceil(n * 10 - .01) / 10, dn = n => Math.floor(n * 10 + .01) / 10, els = elements(c.items);
   for (const zone of zones.filter(Boolean)) {
     const b = zone.getBoundingClientRect(), its = []; let any = false;
-    for (const [key, [name, q]] of Object.entries(HEAD)) {
+    for (const { key, name, q, item } of els) {
       const n = zone.querySelector(q); if (!n) continue;
-      const a = headRect(n), lim = [Math.min(0, up((b.left - a.left) / k)), Math.max(0, dn((b.right - a.right) / k)), Math.min(0, up((b.top - a.top) / k)), Math.max(0, dn((b.bottom - a.bottom) / k))];
-      const v = c.s.pos[key] || [0, 0], x = clamp(v[0], lim), y = clamp(v[1], lim.slice(2)), on = !!(x || y);
-      n.dataset.h = key; n.dataset.lim = lim.join(); n.dataset.x = x; n.dataset.y = y;
-      if (on) { n.style.transform = `translate(${x}mm,${y}mm)`; any = true; }
-      its.push({ n, name, key, on });
+      const free = item && !c.z.th, y = c.s.sty[key];
+      if (item || y && y.s) autofit(n, () => { const a = elRect(n); return a.width <= b.width + .5 && (c.z.th || a.height <= b.height + .5); }, 4, .5);
+      const a = elRect(n); if (a.width < 1) continue;
+      const lim = [Math.min(0, up((b.left - a.left) / k)), Math.max(0, dn((b.right - a.right) / k)), Math.min(0, up((b.top - a.top) / k)), Math.max(0, dn((b.bottom - a.bottom) / k))];
+      const v = c.s.pos[key] || (free ? freeSpot(a, b, its.map(i => elRect(i.n)), k) : [0, 0]), x = clamp(v[0], lim), t = clamp(v[1], lim.slice(2)), on = !!(x || t);
+      n.dataset.h = key; n.dataset.lim = lim.join(); n.dataset.x = Math.round(x * 10) / 10; n.dataset.y = Math.round(t * 10) / 10;
+      if (on) { n.style.transform = `translate(${x}mm,${t}mm)`; any = true; }
+      its.push({ n, name, key, on: on || !!item || !!y });
     }
-    if (!any) continue;
     // الحراري: ما فرغ أعلى النطاق وأسفله لا يُطبع ورقاً أبيض
-    if (c.z.th) {
-      const rs = its.map(i => headRect(i.n)).concat([...zone.querySelectorAll('.pe-band')].map(n => n.getBoundingClientRect()));
+    if (any && c.z.th) {
+      const rs = its.map(i => elRect(i.n)).concat([...zone.querySelectorAll('.pe-band,.e-cp')].map(n => n.getBoundingClientRect()));
       zone.style.marginTop = -Math.max(0, Math.min(...rs.map(r => r.top)) - b.top) + 'px'; zone.style.marginBottom = -Math.max(0, b.bottom - Math.max(...rs.map(r => r.bottom))) + 'px';
     }
-    all.push(...its);
+    all.push(its);
   }
-  all.forEach((a, i) => all.slice(i + 1).forEach(b => {
+  for (const its of all) its.forEach((a, i) => its.slice(i + 1).forEach(b => {
     if (!a.on && !b.on) return;
     // بياض QR جزء منه: بدونه لا تقرؤه الكاميرا
-    const g = [a, b].some(e => e.key === 'qr') && !c.z.th ? 1.5 : -.5, p = headRect(a.n), q = headRect(b.n);
-    if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > -g * k && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > -g * k) c.warn('head', `«${a.name}» و«${b.name}» متداخلان أو متلاصقان، حرّك أحدهما`);
+    if (hits(elRect(a.n), elRect(b.n), ([a, b].some(e => e.key === 'qr') && !c.z.th ? 1.5 : -.5) * k)) c.warn('head', `«${a.name}» و«${b.name}» متداخلان أو متلاصقان، حرّك أحدهما`);
   }));
 }
+/* عناصر المتن بعد توزيع الصفحات: المسحوب يُضاف إلى صفحاته في مكانه، ويُسجَّل لكل عنصر حدود حركته داخل المتن */
+function placeBody(c, pages) {
+  const its = itemsOf(c, 'body'), r1 = n => Math.round(n * 10) / 10; if (!its.length) return;
+  pages.forEach((pg, n) => {
+    const k = pg.getBoundingClientRect().width / c.z.w, bd = pg.querySelector('.pe-body'), b = bd.getBoundingClientRect();
+    for (const i of its) {
+      const v = c.s.pos[i.id]; let d = pg.querySelector(`[data-i="${i.id}"]`);
+      if (v) {
+        if (i.on === 'first' && n || i.on === 'last' && n < pages.length - 1) continue;
+        d = el(itemHtml(c, i) || '<i></i>'); if (!d.dataset.i) continue; bd.appendChild(d); autofit(d, () => d.getBoundingClientRect().height <= b.height + .5, 4, .5);
+      }
+      if (!d) continue;
+      const a = d.getBoundingClientRect(), x = (a.right - b.right) / k, y = (a.top - b.top) / k;
+      // الإزاحة تُقاس من أعلى يمين المتن للعنصرين، ليبقى العنصر تحت الإصبع حين يخرج من الكلام
+      const lim = [-(b.width - a.width) / k, 0, 0, (b.height - a.height) / k].map(r1); d.dataset.h = i.id; d.dataset.lim = lim.join();
+      if (v) { const t = [clamp(v[0], lim), clamp(v[1], lim.slice(2))]; d.style.transform = `translate(${t[0] - x}mm,${t[1] - y}mm)`; d.dataset.ox = x; d.dataset.oy = y; d.dataset.x = t[0]; d.dataset.y = t[1]; }
+      else { d.dataset.ox = d.dataset.x = r1(x); d.dataset.oy = d.dataset.y = r1(y); }
+    }
+  });
+}
 function buildShell(c, host, copy, body) {
-  const pg = el(`<div class="${pageCls(c)}" style="${esc(pageStyle(c, body))}">${headHtml(c)}<div class="pe-body"><div class="pe-flow"></div></div>${footHtml(c, copy)}${c.wm ? `<div class="pe-wm"><span>${text(c, c.wm)}</span></div>` : ''}</div>`);
+  const pg = el(`<div class="${pageCls(c)}" style="${esc(pageStyle(c, body))}">${headHtml(c)}<div class="pe-body"${zoneStyle(c, 'body')}><div class="pe-flow"></div></div>${footHtml(c, copy)}${c.wm ? `<div class="pe-wm"><span>${text(c, c.wm)}</span></div>` : ''}</div>`);
   host.appendChild(pg);
   const q = s => pg.querySelector(s), r = n => n.getBoundingClientRect();
   const brand = q('.pe-brand'), org = q('.pe-org'), logo = q('.pe-logo');
@@ -507,10 +616,10 @@ function buildShell(c, host, copy, body) {
     const f = autofit(org, () => r(org).height + (st && logo ? r(logo).height + 2 : 0) <= r(brand).height + .5 && org.scrollWidth <= org.clientWidth + 1, 5.5);
     if (!f.ok) c.warn('head', 'بيانات المنشأة أطول من مساحة الرأس');
   }
-  const mid = q('.pe-mid'), ti = q('.pe-title'), no = q('.pe-no'), page = r(pg), used = () => [...mid.children].reduce((a, n) => a + r(n).height, 0) + mid.children.length - 1;
+  const mid = q('.pe-mid') || el('<i></i>'), ti = q('.pe-title'), no = q('.pe-no'), page = r(pg), used = () => [...mid.children].reduce((a, n) => a + r(n).height, 0) + mid.children.length - 1;
   const maxMid = page.width * (c.z.w < 160 ? .42 : .46);
   if (no) autofit(no, () => r(no).width <= maxMid, 5.5);
-  const tf = autofit(ti, () => r(ti).width <= maxMid && used() <= r(mid).height + .5, 8, .5);
+  const tf = !ti ? { ok: true } : autofit(ti, () => r(ti).width <= maxMid && used() <= r(mid).height + .5, 8, .5);
   if (!tf.ok) c.warn('head', 'عنوان المستند أطول من مساحة الرأس');
   const ft = q('.pe-foot');
   if (ft) {
@@ -525,7 +634,8 @@ function buildShell(c, host, copy, body) {
     else if (f.pt < 6) c.warn('foot', `نص التذييل طويل، وصُغّر خطه إلى ${f.pt} نقطة`);
   }
   const wm = q('.pe-wm span'); if (wm) autofit(wm, () => wm.offsetWidth <= page.width * .85, 14, 2);
-  moveHead(c, pg, [q('.pe-head')]);
+  const pn = q('.pe-ftp'); if (pn) pn.textContent = pageLabel(c, 99, 99); // عرض تقريبي لحدود الحركة
+  moveEls(c, pg, [q('.pe-head'), q('.pe-foot')]);
   return pg;
 }
 function paginate(c, host, shell, atoms, opt) {
@@ -580,7 +690,7 @@ function paginate(c, host, shell, atoms, opt) {
 }
 /* كل نسخة: القشرة (الرأس والتذييل) تُبنى وتُضبط مرة واحدة ثم تتكرر */
 function layoutPaged(c, host, copy) {
-  const atoms = atomsOf(c, c.doc.blocks), sg = (c.doc.blocks || []).find(b => b && b.type === 'signatures'), run = (body, bar) => {
+  const atoms = atomsOf(c, withItems(c, c.doc.blocks)), sg = (c.doc.blocks || []).find(b => b && b.type === 'signatures'), run = (body, bar) => {
     host.textContent = ''; const shell = buildShell(c, host, copy, body); shell.remove(); return paginate(c, host, shell, atoms, { bar });
   };
   let pages;
@@ -598,6 +708,7 @@ function layoutPaged(c, host, copy) {
       pages.slice(0, -1).forEach(p => p.querySelector('.pe-body').after(el(`<div class="pe-ini"><span class="t">${text(c, c.L.initials)}</span>${sg.items.map(i => `<span>${text(c, i.label)}<i></i></span>`).join('')}</div>`)));
     }
   }
+  placeBody(c, pages);
   pages.forEach((p, i) => { const n = p.querySelector('.pe-ftp'); if (n) n.innerHTML = pageLabel(c, i + 1, pages.length); p.remove(); });
   return pages;
 }
@@ -620,32 +731,34 @@ function thermalBlock(c, b) {
     case 'clauses': return b.items.map((t, i) => `<div class="pe-cl"><b>${dg(c, (b.start || 1) + i)}.</b><div class="pe-p">${rich(c, t)}</div></div>`).join('');
     case 'fields': return `<div class="pe-fields">${expandFields(c, b.items).map(f => fieldHtml(c, f)).join('')}</div>`;
     case 'table': return thermalTable(c, b);
+    case 'item': return c.items.includes(b.item) ? itemHtml(c, b.item).replace('data-i=', `data-h="${b.item.id}" data-i=`) : '';
     case 'signatures': return signHtml(c, { ...b, items: b.items.slice(0, 1) });
     default: return '';
   }
 }
 function layoutThermal(c, host, copy) {
-  const bl = c.doc.blocks || [], tot = b => b.type === 'totals' || b.type === 'amount', join = a => a.filter(Boolean).join('');
-  const top = [logoHtml(c), orgHtml(c), join([c.wm && `<div class="pe-band">${text(c, c.wm)}</div>`, `<div class="pe-mid">${titleHtml(c)}</div>`])];
+  const bl = c.doc.blocks || [], tot = b => b.type === 'totals' || b.type === 'amount', join = a => a.filter(Boolean).join(''), its = at => inFlow(c, at).map(b => thermalBlock(c, b)).join(''), flow = h => h ? `<div class="pe-flow">${h}</div>` : '';
+  const top = [logoHtml(c), orgHtml(c), join([c.wm && `<div class="pe-band">${text(c, c.wm)}</div>`, `<div class="pe-mid">${titleHtml(c)}</div>`]), itemsHtml(c, 'head')];
   if (c.s.reverse) top.reverse();
   const sec = [
     `<div class="pe-thh">${join(top)}</div>`,
-    '<hr>', `<div class="pe-flow">${bl.filter(b => !tot(b) && b.type !== 'signatures').map(b => thermalBlock(c, b)).join('')}</div>`,
+    '<hr>', `<div class="pe-flow">${its('before')}${bl.filter(b => !tot(b) && b.type !== 'signatures').map(b => thermalBlock(c, b)).join('')}</div>`,
     `<div class="pe-flow">${bl.filter(tot).map(b => b.type === 'amount' ? amountHtml(c, b) : totalsHtml(c, b)).join('')}</div>`,
-    bl.filter(b => b.type === 'signatures').map(b => thermalBlock(c, b)).join(''),
-    `<div class="pe-codes">${qrHtml(c, DOT)}${c.s.show.code ? `<div class="pe-code">${esc(c.code)}</div>` : ''}${barcodeHtml(c, DOT)}</div>`,
+    flow(its('sign')), bl.filter(b => b.type === 'signatures').map(b => thermalBlock(c, b)).join(''), flow(its('after')),
+    `<div class="pe-codes">${qrHtml(c, DOT)}${c.s.show.code ? `<div class="pe-code"${sx(c, 'code')}>${esc(c.code)}</div>` : ''}${barcodeHtml(c, DOT)}</div>`,
     c.s.show.footer || c.s.show.datetime ? `<div class="pe-thanks">${join([
-      c.s.show.footer && c.g.thanks && `<div>${text(c, c.g.thanks)}</div>`,
-      c.s.show.footer && c.org.footerText && `<div>${text(c, c.org.footerText).replace(/\n/g, '<br>')}</div>`,
-      c.s.show.datetime && `<div>${text(c, c.L.printed)} ${date(c, c.now)} ${stampText(c)}</div>`,
-      (copy || countText(c)) && `<div>${[copy && `<b>${text(c, copy)}</b>`, countText(c)].filter(Boolean).join(' · ')}</div>`])}</div>` : ''
+      c.s.show.footer && c.s.show.ftext && c.g.thanks && `<div class="e-thx"${sx(c, 'thanks')}>${text(c, c.g.thanks)}</div>`,
+      c.s.show.footer && c.s.show.ftext && c.org.footerText && `<div class="e-ftx"${sx(c, 'ftext')}>${text(c, c.org.footerText).replace(/\n/g, '<br>')}</div>`,
+      c.s.show.footer && itemsHtml(c, 'foot'),
+      c.s.show.datetime && `<div class="e-ftm"${sx(c, 'ftime')}>${text(c, c.L.printed)} ${date(c, c.now)} ${stampText(c)}</div>`,
+      (copy || countText(c)) && `<div class="e-cp">${[copy && `<b>${text(c, copy)}</b>`, countText(c)].filter(Boolean).join(' · ')}</div>`])}</div>` : ''
   ].filter(h => h && !/^<div class="pe-(flow|codes)"><\/div>$/.test(h));
   if (c.s.reverse) sec.reverse();
   host.textContent = '';
   const pg = el(`<div class="${pageCls(c)} th" style="${esc(pageStyle(c))}">${sec.join('')}</div>`);
   host.appendChild(pg);
   const w = pg.clientWidth; if ([...pg.querySelectorAll('*')].some(n => n.scrollWidth > n.clientWidth + 2 && n.clientWidth && getComputedStyle(n).display !== 'inline')) c.warn('overflow', 'بعض المحتوى أعرض من الرول، صغّر خط المتن');
-  moveHead(c, pg, [...pg.querySelectorAll('.pe-thh,.pe-codes')]);
+  moveEls(c, pg, [...pg.querySelectorAll('.pe-thh,.pe-codes,.pe-thanks')]);
   // الطول الفعلي بالمم، ويُثبَّت على الصفحة وعلى @page
   c.hMm = Math.max(c.hMm || 0, Math.ceil(pg.getBoundingClientRect().height / (w / c.z.w) + .5)); pg.remove();
   return [pg];
@@ -748,12 +861,18 @@ let queue = Promise.resolve();
 function build(input) {
   const job = queue.then(async () => {
     const c = context(input), m = measureBox(); await m.ready;
-    const used = [...new Set([c.s.headFont, c.s.bodyFont, ...(isPaged(c.size) ? [c.s.footFont] : [])])];
+    const used = [...new Set([...Object.values(c.s.sty).map(y => y.f).filter(Boolean), c.s.headFont, c.s.bodyFont, ...(isPaged(c.size) ? [c.s.footFont] : [])])];
     for (const f of used.filter(n => !FONTS[n])) if (!await fileFont(f) && !installed(f)) { c.warn('fonts', `الخط «${f}» غير موجود على هذا الجهاز، فاستُعمل خط بديل`); used.push(FN[0]); }
     const okF = await loadFonts(used); if (!okF) c.warn('fonts', 'تعذّر تحميل الخطوط، فاستُعمل خط الجهاز');
     c.count = input.count || +c.doc.printCount || 1;
     const lg = safeImg(c.org.logo);
     if (lg && c.s.show.logo) { if (c.z.th) c.logoSrc = await monoLogo(lg, c.s.logo); else if (!await imgReady(lg)) { c.s.show.logo = false; c.warn('logo', 'تعذّر تحميل الشعار'); } }
+    // الصور المضافة: تُحمَّل قبل القياس لتُعرف نسبتها، ولا تتجاوز عرض الورقة ولا ارتفاع نطاقها
+    for (const i of c.items.filter(x => x.kind === 'image' && x.src)) {
+      const m = await imgReady(i.src); if (!m) { c.warn('logo', `تعذّر تحميل «${itemName(i)}»`); continue; }
+      const q = (m.naturalWidth || 1) / (m.naturalHeight || 1), top = i.zone === 'body' ? (c.z.th ? 80 : Math.min(150, c.z.h * .6)) : isPaged(c.size) ? c.s[i.zone === 'foot' ? 'ft' : 'hd'] - .5 : 40; let h = Math.min((c.s.sty[i.id] || {}).s || 10, top); h = Math.min(h, (c.z.w - 2 * c.z.mx) / q);
+      c.imgs[i.id] = { w: +(h * q).toFixed(2), h: +h.toFixed(2), src: c.z.th ? await monoLogo(i.src, h) : i.src };
+    }
     if (stampOn(c)) await Promise.all([c.org.stamp, c.org.signature].map(safeImg).filter(Boolean).map(imgReady));
     const one = copy => c.z.th ? layoutThermal(c, m.box, copy) : c.z.lb ? layoutLabel(c, m.box) : c.z.env ? layoutEnvelope(c, m.box) : layoutPaged(c, m.box, copy);
     const dual = c.g.dual && !c.z.lb && !c.z.env, duplex = c.g.duplex && isPaged(c.size), pages = one(dual ? c.g.copy1 : '');
@@ -858,7 +977,7 @@ function mountSettings(target, opts) {
   const types = Object.keys(DOC_TYPES).filter(k => !opts.types || opts.types.includes(k)), docs = Object.fromEntries(Object.entries({ ...samples(), ...(opts.samples || {}) }).filter(([k, d]) => types.includes(d.type || k)));
   const tabs = TABS.map(([k, n, z]) => [k, n, z.filter(x => !(SIZES[x].lb && !types.includes('label') || SIZES[x].env && !types.includes('envelope')))]);
   const sampleFor = z => docs[SAMPLE_FOR[z]] ? SAMPLE_FOR[z] : docs.receipt && SIZES[z].th ? 'receipt' : Object.keys(docs)[0];
-  const st = { tab: 'A4', size: 'A4', doc: sampleFor('A4'), zoom: 'fit', target: 'paper', last: null, sel: '', pg: 0, late: false };
+  const st = { tab: 'A4', size: 'A4', doc: sampleFor('A4'), zoom: 'fit', target: 'paper', last: null, sel: '', pg: 0, add: false, late: false };
   s.box.style.height = '100%';
   s.box.innerHTML = `<div class="pe-ui${opts.noFoot ? ' nofoot' : ''}" data-theme="${opts.theme === 'dark' ? 'dark' : 'light'}"><div class="ui-tabs" role="tablist">${tabs.map(([k, n]) => `<button type="button" role="tab" data-tab="${k}">${n}</button>`).join('')}</div>
 <div class="ui-set"></div>
@@ -868,44 +987,85 @@ function mountSettings(target, opts) {
   let msgT; const msg = (t, cls) => { clearTimeout(msgT); msgEl.className = 'ui-msg ' + (cls || ''); msgEl.innerHTML = t ? `<i></i><span>${esc(t)}</span>` : ''; if (t && cls !== 'dirty') msgT = setTimeout(() => { msgEl.innerHTML = ''; }, 5000); };
 
   /* عناصر التحكم. path مثل general.digits أو sizes.A4.hd أو org.name */
-  const get = p => p.split('.').reduce((o, k) => o && o[k], { ...prefs, org }), put = (p, v) => { const a = p.split('.'), k = a.pop(); a.reduce((o, x) => o[x], { general: prefs.general, sizes: prefs.sizes, docTypes: prefs.docTypes, org })[k] = v; };
+  const get = p => p.split('.').reduce((o, k) => o && o[k], { ...prefs, org }), put = (p, v) => { const a = p.split('.'), k = a.pop(), o = a.reduce((o, x) => o[x] || (o[x] = {}), { general: prefs.general, sizes: prefs.sizes, docTypes: prefs.docTypes, items: prefs.items, org }); if (v === '' && /\.sty\./.test(p)) delete o[k]; else o[k] = v; };
+  const val0 = (p, d) => { const v = get(p); return v === undefined ? d : v; };
   const tip = t => t ? `<button type="button" class="ui-i" data-tip="${esc(t)}" aria-label="شرح">i</button>` : '';
-  const cSel = (p, n, o, t) => `<div class="ui-c"><span class="lb">${n}${tip(t)}</span><select data-p="${p}" aria-label="${esc(n)}">${o.map(([v, l]) => `<option value="${esc(v)}"${String(get(p)) === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
-  const cRng = (p, n, r, step, u, t) => r[0] === r[1] ? '' : `<div class="ui-c"><span class="lb">${n} (${u})${tip(t)}</span><div class="ui-rg"><input type="range" data-p="${p}" data-n="1" min="${r[0]}" max="${r[1]}" step="${step}" value="${get(p)}" aria-label="${esc(n)}"><input type="number" data-p="${p}" data-n="1" min="${r[0]}" max="${r[1]}" step="${step}" value="${get(p)}" aria-label="${esc(n)} رقماً"></div></div>`;
+  const cSel = (p, n, o, t, d) => `<div class="ui-c"><span class="lb">${n}${tip(t)}</span><select data-p="${p}" aria-label="${esc(n)}">${o.map(([v, l]) => `<option value="${esc(v)}"${String(val0(p, d)) === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+  const cRng = (p, n, r, step, u, t, d) => r[0] === r[1] ? '' : `<div class="ui-c"><span class="lb">${n} (${u})${tip(t)}</span><div class="ui-rg"><input type="range" data-p="${p}" data-n="1" min="${r[0]}" max="${r[1]}" step="${step}" value="${val0(p, d)}" aria-label="${esc(n)}"><input type="number" data-p="${p}" data-n="1" min="${r[0]}" max="${r[1]}" step="${step}" value="${val0(p, d)}" aria-label="${esc(n)} رقماً"></div></div>`;
   const cSw = (p, n, t) => `<label class="ui-sw"><span>${n} ${tip(t)}</span><input type="checkbox" role="switch" data-p="${p}"${get(p) ? ' checked' : ''}></label>`;
   const cTxt = (p, n, t, full) => `<div class="ui-c${full ? ' full' : ''}"><span class="lb">${n}${tip(t)}</span><input type="text" data-p="${p}" value="${esc(get(p))}" aria-label="${esc(n)}"></div>`;
+  const cArea = (p, n, t) => `<div class="ui-c full"><span class="lb">${n}${tip(t)}</span><textarea data-p="${p}" aria-label="${esc(n)}">${esc(get(p))}</textarea></div>`;
+  const cCol = (p, n, d) => `<div class="ui-c"><span class="lb">${n}</span><input type="color" data-p="${p}" value="${esc(val0(p, d))}" aria-label="${esc(n)}"></div>`;
   const cImg = (k, n, hint) => `<div class="ui-c full"><span class="lb">${n}</span><div class="ui-up">${safeImg(org[k]) ? `<img class="th" src="${esc(safeImg(org[k]))}" alt="">` : ''}<button type="button" class="pe-btn" data-up="${k}">رفع صورة</button>${org[k] ? `<button type="button" class="pe-btn w70" data-rm="${k}">إزالة</button>` : ''}<span class="hint">${hint}</span><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-file="${k}" hidden></div></div>`;
   const sec = (n, h, t) => `<section class="ui-sec"><h3>${n}${tip(t)}</h3>${h}</section>`, grid = h => `<div class="ui-grid">${h}</div>`;
   const WEIGHTS = [[400, 'عادي 400'], [500, 'متوسط 500'], [600, 'شبه عريض 600'], [700, 'عريض 700']];
 
+  /* عناصر الصفحة: قائمة واحدة، وتحتها كل ما يخص العنصر المختار */
+  const els = () => elements(prefs.items), elOf = key => els().find(e => e.key === key), item = () => prefs.items.find(i => i.id === st.sel);
+  const shown = (e, z) => (!ZONES[e.zone][2] || z.show[ZONES[e.zone][2]]) && (e.item ? !(z.sty[e.key] || {}).off : e.key === 'info' ? z.show.sub || z.show.reg || z.show.tax : z.show[e.show]);
+  const SHARED = 'النص والصورة لكل المقاسات. المكان والحجم والخط لهذا المقاس وحده.';
+  const cBg = Y => `<div class="ui-c"><span class="lb">لون الخلفية</span><div class="ui-up"><input type="color" data-p="${Y}bg" value="${esc(val0(Y + 'bg', '#ffffff'))}" aria-label="لون الخلفية">${get(Y + 'bg') ? '<button type="button" class="pe-btn w70" data-a="nobg">إزالة</button>' : ''}</div></div>`;
+  const ALIGN = [['right', 'يمين'], ['center', 'وسط'], ['left', 'يسار']];
+  const PLACE = [['head', 'الرأس'], ['body', 'المتن'], ['foot', 'التذييل']];
+  function elPanel(b, z, L, paged, f) {
+    const key = st.sel, sz = prefs.sizes[st.size], Y = `${b}sty.${key}.`, zone = ZONES[key], it = item(), e = elOf(key), sw = (x, n) => cSw(b + 'show.' + x, n || SHOW[x]);
+    if (key === 'body') return grid(cSel(b + 'bodyFont', 'الخط', f) + cRng(b + 'bodySize', 'الحجم', RANGES.bodySize, .5, 'pt') + cSel(b + 'bodyWeight', 'الوزن', WEIGHTS)
+      + cRng(Y + 'ts', 'خط الجداول', STY.ts, .5, 'pt', 'تلقائياً أصغر من المتن بنقطتين', Math.max(STY.ts[0], sz.bodySize - 2)) + cRng(Y + 'lh', 'تباعد السطور', STY.lh, .05, 'سطر', '', z.th ? (prefs.general.dense ? 1.2 : 1.35) : prefs.general.dense ? 1.3 : 1.6) + (paged ? cBg(Y) : '')) + (paged ? sw('frame', 'إطار حول المتن') : '');
+    if (zone) return `${sw(zone[2], 'إظهار')}${sz.show[zone[2]] ? (paged ? grid(cRng(b + zone[3], DIMS[zone[3]][0], L[zone[3]], .5, 'مم') + cSel(Y + 'line', 'خط الفاصل', [['', 'رفيع'], ['bold', 'سميك'], ['none', 'بدون']], '', '') + (key === 'head' ? '' : cSel(b + 'footFont', 'خط التذييل', f) + cRng(b + 'footSize', 'حجم الخط', RANGES.footSize, .5, 'pt')) + cBg(Y)) : '') : ''}`;
+    if (!e) return '';
+    const free = !it || it.zone !== 'body' || !z.th, arrows = shown(e, sz) && free ? `<div class="ui-hd">${[['1,0', 'يمين', 'M9 5l7 7-7 7'], ['0,-1', 'أعلى', 'M5 15l7-7 7 7'], ['0,1', 'أسفل', 'M5 9l7 7 7-7'], ['-1,0', 'يسار', 'M15 5l-7 7 7 7']].map(([v, n, d]) => `<button type="button" class="pe-btn ar" data-mv="${v}" title="${n} 1 مم" aria-label="تحريك إلى ${n}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></button>`).join('')}<button type="button" class="pe-btn w70" data-a="posone" title="يرجع هذا العنصر إلى مكانه الأصلي">إرجاع</button></div>` : '';
+    const base = { num: z.land ? 7.5 : 8.5, date: z.land ? 7.5 : 8.5, name: 13, info: 9, code: 8, ftext: sz.footSize, ftime: sz.footSize, fpage: sz.footSize, thanks: sz.bodySize }, bw = { num: 600, date: 600, name: 700, code: 700 };
+    const size = d => cRng(Y + 's', 'الحجم', it ? STY.s : [5, 24], .5, 'pt', 'إن لم يتسع المكان صُغّر الخط تلقائياً', d), font = () => cSel(Y + 'f', 'الخط', [['', 'تلقائي'], ...f], '', ''), wt = d => cSel(Y + 'w', 'الوزن', WEIGHTS, '', d);
+    const i = it && prefs.items.indexOf(it), P = `items.${i}.`, rect = prefs.general.logoShape === 'rect';
+    const body = it ? (it.kind === 'image' ? cRng(Y + 's', 'ارتفاع الصورة', IMG_H[it.zone], .5, 'مم', 'لا تتجاوز الصورة ارتفاع مكانها', 10) + (it.zone === 'body' && !sz.pos[key] ? cSel(P + 'align', 'المحاذاة', ALIGN, '', 'center') : '') + `<div class="ui-c full"><div class="ui-up">${it.src ? `<img class="th" src="${esc(it.src)}" alt="">` : ''}<button type="button" class="pe-btn" data-a="itemimg">تغيير الصورة</button></div></div>`
+      : (it.kind === 'date' ? cTxt(P + 'text', 'الكلمة قبل التاريخ') + cSel(P + 'cal', 'التقويم', [['greg', 'ميلادي'], ['hijri', 'هجري']]) : cArea(P + 'text', 'النص', 'يمكن كتابة أكثر من سطر')) + size(10) + font() + wt(600) + cSel(P + 'align', 'المحاذاة', ALIGN) + cCol(P + 'color', 'اللون', '#111111'))
+      : { title: () => cRng(b + 'headSize', 'الحجم', RANGES.headSize, 1, 'pt') + font() + cSel(b + 'headWeight', 'الوزن', WEIGHTS),
+        logo: () => cRng(b + 'logo', 'ارتفاع الشعار', L.logo, .5, 'مم') + cSel('general.logoShape', 'إطار الشعار', [['square', 'مربع'], ['rect', 'مستطيل']]) + cImg('logo', 'صورة الشعار', rect ? 'المقاس الأنسب: 600 × 240 بكسل (2.5:1)' : 'المقاس الأنسب: 512 × 512 بكسل (1:1)'),
+        barcode: () => cRng(b + 'bcW', 'العرض', L.bcW, 1, 'مم') + cRng(b + 'bcH', 'الارتفاع', L.bcH, .5, 'مم'),
+        qr: () => cRng(b + 'qr', 'المقاس', L.qr, .5, 'مم') + cTxt('org.verifyUrl', 'رابط التحقق', 'يُضاف كود التحقق في آخر الرابط'),
+        date: () => cSel('general.dateCal', 'التقويم', [['greg', 'ميلادي'], ['hijri', 'هجري'], ['both', 'الاثنان']], 'لكل المقاسات. الهجري بتقويم أم القرى. وللتاريخين في مكانين مختلفين أضف عنصر تاريخ آخر.') + size(base.date) + font() + wt(600),
+        name: () => cTxt('org.name', 'الاسم', '', 1) + size(base.name) + font() + wt(700),
+        info: () => cTxt('org.sub', 'الوصف', '', 1) + sw('sub') + cTxt('org.reg', 'السجل التجاري') + cTxt('org.tax', 'الرقم الضريبي') + sw('reg') + sw('tax') + size(base.info) + font() + wt(400),
+        ftext: () => cArea('org.footerText', 'النص', 'العنوان والهاتف والبريد وأي ملاحظات') + (paged && z.lines > 1 ? cSw(b + 'footOneLine', 'سطر واحد', 'يُصغَّر الخط خطوة بخطوة حتى يتسع النص كله') : '') + sw('count') + size(base.ftext) + font() + wt(400),
+        thanks: () => cTxt('general.thanks', 'النص', '', 1) + size(base.thanks) + font() + wt(400)
+      }[key] || (() => size(base[key]) + font() + wt(bw[key] || 400));
+    const show = it ? `<div class="ui-hd"><label class="ui-sw"><span>إظهار في هذا المقاس</span><input type="checkbox" role="switch" data-on${(sz.sty[key] || {}).off ? '' : ' checked'}></label><button type="button" class="pe-btn w70 red" data-a="itemdel">حذف</button></div>` : key === 'info' ? '' : sw(e.show, key === 'thanks' ? 'إظهار (مع نص التذييل)' : 'إظهار');
+    // المسحوب في المتن واقف في مكانه، فيُسأل عن صفحاته. وغير المسحوب بين الكلام، فيُسأل عن موضعه
+    const where = it ? cSel(P + 'zone', 'المكان', PLACE) + (it.zone !== 'body' ? '' : sz.pos[key] && !z.th ? cSel(P + 'on', 'يظهر في', [['all', 'كل الصفحات'], ['first', 'الصفحة الأولى'], ['last', 'الصفحة الأخيرة']], 'العنصر المسحوب يقف فوق الكلام في مكانه. «إرجاع» يعيده بين الكلام.')
+      : cSel(P + 'at', 'الموضع', [['before', 'أول المتن'], ['sign', 'قبل التوقيع'], ['after', 'آخر المتن']], 'يأخذ سطره بين الكلام ولا يغطي شيئاً. اسحبه في المعاينة إن أردته في مكان ثابت.')) : '';
+    return arrows + show + grid(where + (typeof body === 'function' ? body() : body));
+  }
+  function elSection(b, z, L, paged, f) {
+    const sz = prefs.sizes[st.size], opt = (v, n, on) => `<option value="${v}"${v === st.sel ? ' selected' : ''}>${esc(n)}${on ? '' : ' (مخفي)'}</option>`;
+    const list = els().filter(e => z.th ? e.key !== 'fpage' : e.key !== 'thanks');
+    const group = k => `<optgroup label="${PLACE.find(x => x[0] === k)[1]}">${z.th && k === 'head' ? '' : opt(k, ZONES[k][0], !ZONES[k][2] || sz.show[ZONES[k][2]])}${list.filter(e => e.zone === k).map(e => opt(e.key, e.name, shown(e, sz))).join('')}</optgroup>`;
+    const add = st.add ? `<div class="ui-add"><select data-addz aria-label="مكان العنصر الجديد">${PLACE.map(([v, n]) => `<option value="${v}"${v === (ZONES[st.sel] ? st.sel : (elOf(st.sel) || {}).zone) ? ' selected' : ''}>في ${n}</option>`).join('')}</select>${[['text', 'نص'], ['image', 'صورة'], ['greg', 'تاريخ ميلادي'], ['hijri', 'تاريخ هجري']].map(([k, n]) => `<button type="button" class="pe-btn" data-add="${k}">${n}</button>`).join('')}</div>` : '';
+    return sec('عناصر الصفحة', `<div class="ui-hd"><select data-hsel aria-label="العنصر"><option value="">اختر عنصراً</option>${group('head')}${group('body')}${group('foot')}</select><button type="button" class="pe-btn" data-a="additem" aria-expanded="${!!st.add}">إضافة عنصر</button></div>${add}${st.sel ? elPanel(b, z, L, paged, f) : ''}${Object.keys(sz.pos).length && !st.sel ? '<div class="ui-hd"><button type="button" class="pe-btn w150" data-a="posall" title="يرجع عناصر هذا المقاس إلى مكانها الأصلي">إرجاع كل المواضع</button></div>' : ''}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-file="item" hidden>`,
+      'اختر العنصر من القائمة أو اضغط عليه في المعاينة، فيظهر حوله مربع تسحبه، وتحت القائمة كل إعداداته. والضغط على مكان فارغ من الرأس أو المتن أو التذييل يختاره كله. وسحب الرأس أو التذييل أعلى أو أسفل يغيّر ارتفاعه. ' + SHARED);
+  }
   function sizeTab() {
     const tab = tabs.find(t => t[0] === st.tab), k = st.size, z = SIZES[k], b = `sizes.${k}.`, L = z.lim, paged = isPaged(k), f = FN.concat(prefs.fonts.map(x => x.name)).map(x => [x, x]);
     const seg = tab[2].length > 4 ? `<div class="ui-seg"><div class="ui-c" style="width:100%"><select data-size aria-label="المقاس">${tab[2].map(x => `<option value="${x}"${x === k ? ' selected' : ''}>${SIZES[x].n}</option>`).join('')}</select></div></div>` : tab[2].length > 1 ? `<div class="ui-seg">${tab[2].map(x => `<button type="button" class="pe-btn" data-size="${x}" aria-pressed="${x === k}">${SIZES[x].n.replace(' مم', '')}</button>`).join('')}</div>` : '';
     const keys = Object.keys(SHOW).filter(x => paged || (z.th ? !['pages', 'frame', 'initials'].includes(x) : z.lb ? ['name', 'barcode', 'qr'].includes(x) : ['logo', 'name', 'sub', 'reg', 'tax', 'barcode', 'frame'].includes(x) && x !== 'frame'));
-    const h = HEAD[st.sel], hw = h && (!h[2] || prefs.sizes[k].show[h[2]]), hs = { title: () => cRng(b + 'headSize', 'حجم العنوان', RANGES.headSize, 1, 'pt') + cSel(b + 'headFont', 'خط العناوين', f), logo: () => cRng(b + 'logo', ...DIMS.logo.slice(0, 1), L.logo, .5, 'مم'), barcode: () => cRng(b + 'bcW', DIMS.bcW[0], L.bcW, 1, 'مم') + cRng(b + 'bcH', DIMS.bcH[0], L.bcH, .5, 'مم'), qr: () => cRng(b + 'qr', DIMS.qr[0], L.qr, .5, 'مم') }[st.sel];
+    const ui2 = paged || z.th, rest = ['initials', 'stamp'];
     return seg
-      + (paged || z.th ? sec('ترتيب رأس الصفحة', `<div class="ui-hd"><select data-hsel aria-label="عنصر الرأس"><option value="">اختر عنصراً لتحريكه</option>${Object.entries(HEAD).filter(([, a]) => !a[2] || prefs.sizes[k].show[a[2]]).map(([x, a]) => `<option value="${x}"${x === st.sel ? ' selected' : ''}>${a[0]}</option>`).join('')}</select><button type="button" class="pe-btn" data-a="posall" title="يرجع كل عناصر رأس هذا المقاس إلى مكانها الأصلي">إرجاع الكل</button></div>`
-        + (hw ? `<div class="ui-hd">${[['1,0', 'يمين', 'M9 5l7 7-7 7'], ['0,-1', 'أعلى', 'M5 15l7-7 7 7'], ['0,1', 'أسفل', 'M5 9l7 7 7-7'], ['-1,0', 'يسار', 'M15 5l-7 7 7 7']].map(([v, n, d]) => `<button type="button" class="pe-btn ar" data-mv="${v}" title="${n} 1 مم" aria-label="تحريك إلى ${n}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></button>`).join('')}<button type="button" class="pe-btn w70" data-a="posone" title="يرجع هذا العنصر إلى مكانه الأصلي">إرجاع</button></div>${hs || paged ? grid((hs ? hs() : '') + (paged ? cRng(b + 'hd', DIMS.hd[0], L.hd, .5, 'مم') : '')) : ''}` : ''),
-      z.th ? 'اختر العنصر من القائمة أو اضغط عليه في المعاينة فيظهر حوله مربع، ثم اسحبه. الشعار والاسم والعنوان تتحرك في أعلى الإيصال، والباركود وQR في أسفله. المواضع لهذا المقاس وحده.' : 'اختر العنصر من القائمة أو اضغط عليه في المعاينة فيظهر حوله مربع، ثم اسحبه داخل الرأس. المواضع لهذا المقاس وحده، وتكبير «ارتفاع الرأس» يوسّع المكان.') : '')
+      + (ui2 ? elSection(b, z, L, paged, f) : '')
       + (z.th ? sec('اتجاه الطباعة', cSel(b + 'reverse', 'ترتيب الإيصال', [['false', 'عادي (من الأعلى للأسفل)'], ['true', 'مقلوب (من الأسفل للأعلى)']], 'المقلوب يبدأ بعبارة الشكر والرموز وينتهي بالشعار. ومسافة القص 10 مم تبقى في نهاية الورقة.')) : '')
       + sec('الخطوط', grid(cSel(b + 'headFont', 'خط العناوين', f) + cSel(b + 'bodyFont', 'خط المتن', f)
-        + cRng(b + 'headSize', 'حجم العنوان', RANGES.headSize, 1, 'pt') + cRng(b + 'bodySize', 'حجم المتن', RANGES.bodySize, .5, 'pt', 'خط الجداول أصغر من المتن بنقطتين')
-        + cSel(b + 'headWeight', 'وزن العنوان', WEIGHTS) + cSel(b + 'bodyWeight', 'وزن المتن', WEIGHTS)
-        + (paged ? cSel(b + 'footFont', 'خط التذييل', f) + cRng(b + 'footSize', 'حجم التذييل', RANGES.footSize, .5, 'pt') : ''))
+        + (ui2 ? '' : cRng(b + 'headSize', 'حجم العنوان', RANGES.headSize, 1, 'pt')) + (ui2 ? '' : cRng(b + 'bodySize', 'حجم المتن', RANGES.bodySize, .5, 'pt'))
+        + (ui2 ? '' : cSel(b + 'headWeight', 'وزن العنوان', WEIGHTS) + cSel(b + 'bodyWeight', 'وزن المتن', WEIGHTS)))
         + `<div class="ui-fbtn"><button type="button" class="pe-btn" data-a="fontfile" title="ملف TTF أو OTF أو WOFF أو WOFF2">رفع خط</button><button type="button" class="pe-btn" data-a="fontdev" title="اختيار خط مثبّت على هذا الجهاز">خطوط الجهاز</button><button type="button" class="pe-btn" data-a="fontall" title="ينسخ خطوط هذا المقاس إلى باقي المقاسات">تطبيق على الكل</button><input type="file" accept=".ttf,.otf,.woff,.woff2" multiple data-file="font" hidden></div>`
         + prefs.fonts.map(x => `<div class="ui-frow"><span style="font-family:'${esc(x.name)}'">${esc(x.name)}</span><span>${x.src === 'file' ? 'ملف مرفوع' : 'من الجهاز'}</span><button type="button" class="pe-btn w70" data-rmfont="${esc(x.name)}">إزالة</button></div>`).join(''),
-      'الخط المضاف يظهر في قوائم كل المقاسات. ارفع الملف العادي Regular والعريض Bold معاً ليظهر العريض بشكله الأصلي. «تطبيق على الكل» ينسخ خطوط هذا المقاس إلى الباقي دون الأحجام.')
-      + (paged && z.lines > 1 ? sec('التذييل', cSw(b + 'footOneLine', 'تذييل في سطر واحد (تصغير تلقائي للخط)', 'يُصغَّر الخط خطوة بخطوة حتى يتسع النص كله بلا التفاف ولا قص')) : '')
-      + sec('الأبعاد', grid(Object.keys(DIMS).filter(d => L[d] && (paged || !(z.lb && d === 'logo') && !(z.env && d === 'qr'))).map(d => cRng(b + d, DIMS[d][0], L[d], DIMS[d][1], 'مم')).join('')), 'الحدود محسوبة لكل مقاس ورق. يبقى حول QR بياض 2 مم وحول الباركود 3 مم دائماً.')
-      + sec('إظهار وإخفاء', grid(keys.map(x => cSw(b + 'show.' + x, SHOW[x])).join('')));
+      'حجم خط المتن ووزنه في «عناصر الصفحة»، ثم «المتن كله». الخط المضاف يظهر في قوائم كل المقاسات. ارفع الملف العادي Regular والعريض Bold معاً ليظهر العريض بشكله الأصلي. «تطبيق على الكل» ينسخ خطوط هذا المقاس إلى الباقي دون الأحجام.')
+      + (ui2 ? '' : sec('الأبعاد', grid(Object.keys(DIMS).filter(d => L[d] && (paged || !(z.lb && d === 'logo') && !(z.env && d === 'qr'))).map(d => cRng(b + d, DIMS[d][0], L[d], DIMS[d][1], 'مم')).join('')), 'الحدود محسوبة لكل مقاس ورق. يبقى حول QR بياض 2 مم وحول الباركود 3 مم دائماً.'))
+      + sec('إظهار وإخفاء', grid(keys.filter(x => !ui2 || rest.includes(x)).map(x => cSw(b + 'show.' + x, SHOW[x])).join('')));
   }
   function generalTab() {
-    const rect = prefs.general.logoShape === 'rect', g = 'general.';
+    const g = 'general.';
     return sec('قوالب جاهزة', `<div class="ui-pre">${Object.entries(PRESETS).map(([k, p]) => `<button type="button" class="pe-btn" data-preset="${k}" title="${esc(p.tip)}">${p.n}</button>`).join('')}</div>`, 'نقرة واحدة تغيّر التنسيق كله، ولا تُحفظ إلا بزر «حفظ»')
-      + sec('المنشأة', grid(cTxt('org.name', 'اسم الشركة') + cTxt('org.sub', 'الوصف') + cTxt('org.reg', 'السجل التجاري') + cTxt('org.tax', 'الرقم الضريبي') + cTxt('org.currency.label', 'العملة') + cSel('org.currency.decimals', 'خانات الكسر', [[0, '0'], [2, '2'], [3, '3']]) + cTxt('org.taxName', 'مسمى الضريبة') + cTxt('org.verifyUrl', 'رابط التحقق في QR', 'يُضاف كود التحقق في آخر الرابط')
-        + `<div class="ui-c full"><span class="lb">نص التذييل${tip('العنوان والهاتف والبريد وأي ملاحظات')}</span><textarea data-p="org.footerText" aria-label="نص التذييل">${esc(org.footerText)}</textarea></div>` + cTxt(g + 'thanks', 'عبارة الشكر في الحراري', '', 1)))
-      + sec('الشعار والختم', grid(cSel(g + 'logoShape', 'إطار الشعار', [['square', 'مربع'], ['rect', 'مستطيل']]) + cSel(g + 'stampMode', 'ظهور الختم والتوقيع', [['digital', 'النسخة الرقمية فقط'], ['always', 'الورقية والرقمية']], 'النسخة الرقمية هي ملف PDF. في الورقية تبقى الخانة فارغة للختم باليد.')
-        + cImg('logo', 'صورة الشعار', rect ? 'المقاس الأنسب: 600 × 240 بكسل (2.5:1)' : 'المقاس الأنسب: 512 × 512 بكسل (1:1)') + cImg('stamp', 'صورة الختم', 'PNG بخلفية شفافة') + cImg('signature', 'صورة التوقيع', 'PNG بخلفية شفافة') + cRng(g + 'stampSize', 'مقاس الختم', RANGES.stampSize, 1, 'مم') + cRng(g + 'stampOpacity', 'وضوح الختم', RANGES.stampOpacity, 5, '%') + cSel('@target', 'المعاينة والاختبار', [['paper', 'نسخة ورقية'], ['digital', 'نسخة رقمية PDF']])))
+      + sec('العملة والضريبة', grid(cTxt('org.currency.label', 'العملة') + cSel('org.currency.decimals', 'خانات الكسر', [[0, '0'], [2, '2'], [3, '3']]) + cTxt('org.taxName', 'مسمى الضريبة')), 'اسم الشركة وبياناتها والشعار ونص التذييل تجدها عند العنصر نفسه: تبويب المقاس، ثم «عناصر الصفحة»')
+      + sec('الختم والتوقيع', grid(cSel(g + 'stampMode', 'ظهور الختم والتوقيع', [['digital', 'النسخة الرقمية فقط'], ['always', 'الورقية والرقمية']], 'النسخة الرقمية هي ملف PDF. في الورقية تبقى الخانة فارغة للختم باليد.')
+        + cImg('stamp', 'صورة الختم', 'PNG بخلفية شفافة') + cImg('signature', 'صورة التوقيع', 'PNG بخلفية شفافة') + cRng(g + 'stampSize', 'مقاس الختم', RANGES.stampSize, 1, 'مم') + cRng(g + 'stampOpacity', 'وضوح الختم', RANGES.stampOpacity, 5, '%') + cSel('@target', 'المعاينة والاختبار', [['paper', 'نسخة ورقية'], ['digital', 'نسخة رقمية PDF']])))
       + sec('اللون', grid(`<div class="ui-c"><span class="lb">لون الرؤوس والخطوط</span><input type="color" data-p="general.accent" value="${esc(prefs.general.accent)}" aria-label="لون الرؤوس"></div>`))
       + sec('الأرقام والتواريخ', grid(cSel(g + 'digits', 'نظام الأرقام', [['west', '0123456789'], ['hindi', '٠١٢٣٤٥٦٧٨٩']], 'في الطباعة فقط. الباركود وQR والأرقام المرجعية تبقى 0-9 دائماً.') + cSel(g + 'neg', 'الأرقام السالبة', [['paren', 'أقواس (150)'], ['minus', 'ناقص -150']]) + cSel(g + 'dateFmt', 'التاريخ', [['dmy', 'DD/MM/YYYY'], ['ymd', 'YYYY/MM/DD']]) + cSel(g + 'highlight', 'تمييز البيانات المتغيرة', [['none', 'بدون تمييز'], ['bold', 'عريض'], ['dot', 'عريض مع خط منقّط']])) + cSw(g + 'smallFrac', 'كسر المبلغ بخط أصغر'))
       + sec('الصفحات والمظهر', grid(cSel(g + 'layout', 'المستندات الطويلة', [['multi', 'صفحات متعددة مريحة'], ['single', 'صفحة واحدة مضغوطة']], 'المضغوطة تصغّر خط المتن حتى 8، وتنبّهك إن لم يتسع المحتوى') + cSel(g + 'watermark', 'العلامة المائية', [['auto', 'حسب حالة المستند'], ['none', 'بدون'], ['draft', WM.draft], ['void', WM.void], ['copy', WM.copy]])) + cSw(g + 'dense', 'مسافات مصغّرة') + cSw(g + 'eco', 'أبيض وأسود / توفير الحبر') + cSw(g + 'duplex', 'تجهيز للطباعة على وجهين', 'تشغيل الوجهين نفسه من نافذة الطباعة أو الطابعة. هذا الخيار يبدأ كل نسخة على ورقة جديدة، ويذكّرك باتجاه القلب.') + cSw(g + 'dual', 'الطباعة بنسختين') + (prefs.general.dual ? grid(cTxt(g + 'copy1', 'وسم النسخة الأولى') + cTxt(g + 'copy2', 'وسم النسخة الثانية')) : ''))
@@ -917,55 +1077,65 @@ function mountSettings(target, opts) {
   };
 
   /* ترتيب الرأس: مربع حول العنصر المختار يُسحب بالفأرة أو الإصبع، وتُحفظ إزاحته في sizes.<المقاس>.pos */
-  const pages = () => [...stage.querySelectorAll('.wrap')], find = (w, key) => w.querySelector(`[data-h="${key}"]`);
+  const pages = () => [...stage.querySelectorAll('.wrap')], find = (w, key) => w.querySelector(ZONES[key] ? ZONES[key][1] : `[data-h="${key}"]`);
   let boxEl = null, drag = null;
   function drawBox() {
     if (boxEl) { boxEl.remove(); boxEl = null; }
     const on = st.tab !== 'GN' && !!st.sel; stage.classList.toggle('ed', on); if (!on) return;
     const w = pages().find((x, i) => i >= st.pg && find(x, st.sel)) || pages().find(x => find(x, st.sel)); if (!w) return;
-    const a = headRect(find(w, st.sel)), o = w.getBoundingClientRect(); boxEl = D.createElement('div'); boxEl.className = 'ui-box'; boxEl.tabIndex = 0; boxEl.setAttribute('role', 'application'); boxEl.setAttribute('aria-label', HEAD[st.sel][0] + ': اسحبه أو حرّكه بالأسهم');
+    const a = elRect(find(w, st.sel)), o = w.getBoundingClientRect(), zn = ZONES[st.sel]; boxEl = D.createElement('div'); boxEl.className = 'ui-box'; boxEl.tabIndex = 0; boxEl.setAttribute('role', 'application'); boxEl.setAttribute('aria-label', nameOf(st.sel) + (zn ? ': اسحبه أعلى أو أسفل لتغيير ارتفاعه' : ': اسحبه أو حرّكه بالأسهم')); if (zn) boxEl.classList.add('z');
     boxEl.style.cssText = `left:${a.left - o.left - 4}px;top:${a.top - o.top - 4}px;width:${a.width + 8}px;height:${a.height + 8}px`; w.appendChild(boxEl);
   }
-  const select = (key, pg) => { st.sel = key; st.pg = pg || 0; draw(1); fit();
-    // المختار من القائمة قد يكون خارج الظاهر (باركود الإيصال الحراري في آخره)
+  const nameOf = key => ZONES[key] ? ZONES[key][0] : (elOf(key) || {}).name || '';
+  const select = (key, pg) => { st.sel = key; st.pg = pg || 0; st.add = false; draw(1); fit(); const e = elOf(key), z = prefs.sizes[st.size];
+    // المختار من القائمة قد يكون خارج الظاهر (التذييل، وباركود الإيصال الحراري)
     if (boxEl) { const a = boxEl.getBoundingClientRect(), o = stage.getBoundingClientRect(); if (a.top < o.top) stage.scrollTop -= o.top - a.top + 12; else if (a.bottom > o.bottom) stage.scrollTop += a.bottom - o.bottom + 12; }
-    if (key && !boxEl && st.last) msg(`«${HEAD[key][0]}» غير موجود في المستند الظاهر، اختر مستنداً آخر للمعاينة`, 'err'); };
-  const posNow = () => { const n = boxEl && find(boxEl.parentNode, st.sel); return n && { x: +n.dataset.x, y: +n.dataset.y, lim: n.dataset.lim.split(',').map(Number) }; };
+    else if (e && !e.item && shown(e, z) && st.last) msg(`«${e.name}» غير موجود في المستند الظاهر، أو لم يُكتب بعد`, 'err'); };
+  const posNow = () => { const n = boxEl && find(boxEl.parentNode, st.sel); return n && !ZONES[st.sel] && n.dataset.lim && { x: +n.dataset.x, y: +n.dataset.y, lim: n.dataset.lim.split(',').map(Number) }; };
   const place = (o, x, y) => [clamp(x, o.lim), clamp(y, o.lim.slice(2))];
+  // عنصر المتن له مكان أصلي بين الكلام (ox، oy) تُطرح منه الإزاحة
+  const shift = (n, x, y) => { n.style.transform = `translate(${x - (+n.dataset.ox || 0)}mm,${y - (+n.dataset.oy || 0)}mm)`; };
   function store(x, y) {
     const p = prefs.sizes[st.size].pos, v = [x, y].map(n => Math.round(n * 10) / 10);
-    pages().forEach(w => { const n = find(w, st.sel); if (n) { n.dataset.x = v[0]; n.dataset.y = v[1]; n.style.transform = `translate(${v[0]}mm,${v[1]}mm)`; } }); drawBox();
-    if (v[0] || v[1]) p[st.sel] = v; else delete p[st.sel]; changed();
+    pages().forEach(w => { const n = find(w, st.sel); if (n) { n.dataset.x = v[0]; n.dataset.y = v[1]; shift(n, ...v); } }); drawBox();
+    const had = !!p[st.sel]; if (v[0] || v[1] || item()) p[st.sel] = v; else delete p[st.sel]; if ((item() || {}).zone === 'body' && !had) redraw(); changed();
   }
+  const redraw = () => { draw(1); drawBox(); };
   const nudge = (dx, dy) => { const o = posNow(); if (!o) return; const v = place(o, o.x + dx, o.y + dy); if (v[0] !== o.x || v[1] !== o.y) store(...v); };
   /* أقرب عنصر للضغطة. الإصبع أعرض من الفأرة فله سماحية أكبر */
   const hit = e => {
     const slop = e.pointerType === 'mouse' ? 3 : 14; let best = null;
-    pages().forEach((w, i) => w.querySelectorAll('[data-h]').forEach(n => { const a = headRect(n), d = Math.hypot(Math.max(a.left - e.clientX, 0, e.clientX - a.right), Math.max(a.top - e.clientY, 0, e.clientY - a.bottom)), sz = a.width * a.height; if (d <= slop && (!best || d < best.d || d === best.d && sz < best.sz)) best = { key: n.dataset.h, i, d, sz }; }));
-    return best;
+    pages().forEach((w, i) => w.querySelectorAll('[data-h]').forEach(n => { const a = elRect(n), d = Math.hypot(Math.max(a.left - e.clientX, 0, e.clientX - a.right), Math.max(a.top - e.clientY, 0, e.clientY - a.bottom)), sz = a.width * a.height; if (d <= slop && (!best || d < best.d || d === best.d && sz < best.sz)) best = { key: n.dataset.h, i, d, sz }; }));
+    if (best) return best;
+    for (const [i, w] of pages().entries()) for (const z of Object.keys(ZONES)) { const n = find(w, z), a = n && n.getBoundingClientRect(); if (a && !(z === 'head' && SIZES[st.size].th) && e.clientX >= a.left && e.clientX <= a.right && e.clientY >= a.top && e.clientY <= a.bottom) return { key: z, i }; }
+    return null;
   };
+  /* ارتفاع الرأس أو التذييل بالسحب */
+  const zoneH = () => { const z = ZONES[st.sel], lim = z && SIZES[st.size].lim[z[3]]; return lim && lim[0] < lim[1] && isPaged(st.size) ? { key: z[3], lim, sign: st.sel === 'head' ? 1 : -1, h: prefs.sizes[st.size][z[3]] } : null; };
+  const setH = v => { const z = zoneH(); if (z && clamp(v, z.lim) !== z.h) { prefs.sizes[st.size][z.key] = clamp(v, z.lim); draw(1); changed(); } };
   stage.addEventListener('pointerdown', e => {
     if (st.tab === 'GN' || e.button || drag) return;
     if (!(boxEl && e.composedPath().includes(boxEl))) {
       if (e.pointerType !== 'mouse') return; // الإصبع: الاختيار عند الرفع، حتى يبقى تمرير الصفحة ممكناً
       const h = hit(e); if (!h) return; select(h.key, h.i);
     }
-    const o = posNow(); if (!o) return; e.preventDefault(); boxEl.focus({ preventScroll: true });
-    drag = { ...o, id: e.pointerId, cx: e.clientX, cy: e.clientY, k: boxEl.parentNode.getBoundingClientRect().width / st.last.widthMm, l: boxEl.offsetLeft, t: boxEl.offsetTop, v: [o.x, o.y], el: boxEl };
+    const zh = zoneH(), o = zh ? { x: 0, y: 0, zh } : posNow(); if (!o) return; e.preventDefault(); boxEl.focus({ preventScroll: true });
+    drag = { ...o, id: e.pointerId, cx: e.clientX, cy: e.clientY, k: boxEl.parentNode.getBoundingClientRect().width / st.last.widthMm, l: boxEl.offsetLeft, t: boxEl.offsetTop, v: [o.x, o.y], el: boxEl, bh: boxEl.offsetHeight };
     boxEl.setPointerCapture(e.pointerId); boxEl.classList.add('on');
   });
   stage.addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return;
+    if (drag.zh) { const z = drag.zh, n = Math.round((clamp(z.h + z.sign * (e.clientY - drag.cy) / drag.k, z.lim)) * 2) / 2, d = (n - z.h) * drag.k; drag.n = n; drag.el.style.height = drag.bh + d + 'px'; if (z.sign < 0) drag.el.style.top = drag.t - d + 'px'; return; }
     // خطوة نصف مليمتر، ويلتصق بالمكان الأصلي حين يقترب منه مليمتراً
     const step = (from, d) => { const n = Math.round((from + d / drag.k) * 2) / 2; return Math.abs(n) < 1 ? 0 : n; };
     drag.v = place(drag, step(drag.x, e.clientX - drag.cx), step(drag.y, e.clientY - drag.cy)); if (e.clientX === drag.cx && e.clientY === drag.cy) drag.v = [drag.x, drag.y];
-    pages().forEach(w => { const n = find(w, st.sel); if (n) n.style.transform = `translate(${drag.v[0]}mm,${drag.v[1]}mm)`; });
+    pages().forEach(w => { const n = find(w, st.sel); if (n) shift(n, ...drag.v); });
     drag.el.style.left = drag.l + (drag.v[0] - drag.x) * drag.k + 'px'; drag.el.style.top = drag.t + (drag.v[1] - drag.y) * drag.k + 'px';
   });
-  const drop = e => { if (!drag || e.pointerId !== drag.id) return; const d = drag, v = e.type === 'pointerup' ? d.v : [d.x, d.y]; drag = null; d.el.classList.remove('on'); if (v[0] !== d.x || v[1] !== d.y) store(...v); else { pages().forEach(w => { const n = find(w, st.sel); if (n) n.style.transform = `translate(${d.x}mm,${d.y}mm)`; }); drawBox(); if (st.late) preview(1); } st.late = false; };
+  const drop = e => { if (!drag || e.pointerId !== drag.id) return; const d = drag, v = e.type === 'pointerup' ? d.v : [d.x, d.y]; drag = null; d.el.classList.remove('on'); if (d.zh) { if (e.type === 'pointerup' && d.n != null && d.n !== d.zh.h) setH(d.n); else drawBox(); if (st.late) preview(1); st.late = false; return; } if (v[0] !== d.x || v[1] !== d.y) store(...v); else { pages().forEach(w => { const n = find(w, st.sel); if (n) shift(n, d.x, d.y); }); drawBox(); if (st.late) preview(1); } st.late = false; };
   stage.addEventListener('pointerup', drop); stage.addEventListener('pointercancel', drop);
   stage.addEventListener('click', e => { if (st.tab === 'GN' || boxEl && e.composedPath().includes(boxEl)) return; const h = hit(e); if (h) { if (h.key !== st.sel) select(h.key, h.i); } else if (st.sel) select(''); });
-  stage.addEventListener('keydown', e => { const m = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (e.key === 'Escape' && st.sel) return select(''); if (!m || e.target !== boxEl) return; e.preventDefault(); nudge(...m); if (boxEl) boxEl.focus({ preventScroll: true }); });
+  stage.addEventListener('keydown', e => { const m = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (e.key === 'Escape' && st.sel) return select(''); if (!m || e.target !== boxEl) return; e.preventDefault(); const z = zoneH(); if (z) setH(z.h + z.sign * m[1] * .5); else nudge(...m); if (boxEl) boxEl.focus({ preventScroll: true }); });
 
   /* المعاينة */
   // عند ترتيب الرأس على شاشة صغيرة تملأ الصفحة العرض، ليسهل السحب بالإصبع
@@ -994,15 +1164,20 @@ function mountSettings(target, opts) {
   const onInput = e => {
     const t = e.target, p = t.dataset.p;
     if (t.dataset.size !== undefined && t.tagName === 'SELECT') { if (e.type === 'change') { st.size = t.value; st.doc = sampleFor(st.size); draw(); preview(1); } return; }
+    if (t.dataset.addz !== undefined) return;
+    if (t.dataset.on !== undefined) { if (e.type === 'change') { const y = prefs.sizes[st.size].sty, o = y[st.sel] = y[st.sel] || {}; if (t.checked) delete o.off; else o.off = true; draw(1); changed(); } return; }
     if (t.dataset.hsel !== undefined) { if (e.type === 'change') select(t.value); return; }
     if (t.dataset.pv === 'doc') { if (e.type === 'change') { st.doc = t.value; if (st.tab === 'GN') st.size = (prefs.docTypes[docs[st.doc].type] || {}).size || st.size; preview(1); } return; }
     if (t.dataset.file) { if (e.type === 'change') readFile(t); return; }
     if (!p) return;
     if (p === '@target') { st.target = t.value; return preview(1); }
-    let v = t.type === 'checkbox' ? t.checked : t.dataset.n || /Weight$|decimals$/.test(p) ? parseFloat(t.value) : /reverse$/.test(p) ? t.value === 'true' : t.value;
+    let v = t.type === 'checkbox' ? t.checked : t.dataset.n || /Weight$|decimals$|\.sty\.\w+\.w$/.test(p) ? parseFloat(t.value) : /reverse$/.test(p) ? t.value === 'true' : t.value;
     if (typeof v === 'number') { if (!isFinite(v)) return; if (t.dataset.n) { const r = [+t.min, +t.max]; if (e.type === 'change' || t.type === 'range') v = clamp(v, r); else if (v < r[0] || v > r[1]) return; set.querySelectorAll(`[data-p="${p}"]`).forEach(x => { if (x !== t || e.type === 'change') x.value = v; }); } }
-    if (e.type === 'change' && t.type !== 'checkbox' && String(get(p)) === String(v)) return;
-    put(p, v); if (t.tagName === 'SELECT') set.querySelectorAll(`select[data-p="${p}"]`).forEach(x => { x.value = t.value; }); if (/logoShape$|general\.dual$/.test(p)) draw(1);
+    if (e.type === 'change' && t.type !== 'checkbox' && String(get(p)) === String(v)) { if (/\.bg$/.test(p)) draw(1); return; } // زر «إزالة» يظهر بعد إغلاق لوح الألوان
+    put(p, v);
+    // نُقل العنصر إلى نطاق آخر: مكانه القديم لا معنى له فيه
+    if (/^items\.\d+\.zone$/.test(p)) { const i = item(); Object.values(prefs.sizes).forEach(z => { delete z.pos[i.id]; }); if (v === 'body') { i.at = i.at || 'after'; i.on = i.on || 'all'; } if (ZONES[v][2]) prefs.sizes[st.size].show[ZONES[v][2]] = true; draw(1); }
+    if (t.tagName === 'SELECT') set.querySelectorAll(`select[data-p="${p}"]`).forEach(x => { x.value = t.value; }); if (/logoShape$|general\.dual$|\.show\.|\.cal$/.test(p) ) draw(1); if (/^items\./.test(p)) { const o = set.querySelector('[data-hsel] option:checked'); if (o) o.textContent = itemName(item()); }
     if (/^docTypes\./.test(p)) { const ty = p.split('.')[1]; if (docs[ty]) { st.doc = ty; st.size = prefs.docTypes[ty].size; $('[data-pv=doc]').value = ty; } }
     changed();
   };
@@ -1037,6 +1212,11 @@ function mountSettings(target, opts) {
     box.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; if (b.dataset.k === 'x') close(); else add(b.dataset.f || inp.value); });
     show(); inp.focus();
   }
+  function addItem(o) {
+    const id = 'x' + (Math.max(0, ...prefs.items.map(i => +i.id.slice(1))) + 1), zone = ZONES[st.addZone] ? st.addZone : 'head';
+    prefs.items.push({ id, zone, ...o, ...(o.kind !== 'image' && { color: '#111111', align: zone === 'body' ? 'right' : 'center' }), ...(zone === 'body' && { at: 'after', on: 'all' }) }); if (ZONES[zone][2]) prefs.sizes[st.size].show[ZONES[zone][2]] = true;
+    select(id); changed(); const t = set.querySelector('[data-p$=".text"]'); if (t && o.kind === 'text') { t.focus(); t.select(); }
+  }
   async function readFile(t) {
     if (t.dataset.file === 'font') { const l = [...t.files]; t.value = ''; return l.length ? readFonts(l) : undefined; }
     const f = t.files[0], k = t.dataset.file; t.value = ''; if (!f) return;
@@ -1048,7 +1228,9 @@ function mountSettings(target, opts) {
     const u = URL.createObjectURL(f), i = await imgReady(u); if (!i) { URL.revokeObjectURL(u); return msg('تعذّرت قراءة الصورة', 'err'); }
     // تصغير الصور الكبيرة فقط، بنفس النسبة
     const w = i.naturalWidth || 512, h = i.naturalHeight || 512, z = Math.min(1, 1000 / Math.max(w, h)), cv = D.createElement('canvas'); cv.width = Math.round(w * z); cv.height = Math.round(h * z); cv.getContext('2d').drawImage(i, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u);
-    org[k] = cv.toDataURL('image/png'); draw(1); changed();
+    const src = cv.toDataURL('image/png');
+    if (k === 'item') { if (st.newImg) return addItem({ kind: 'image', src }); const i = item(); if (i) i.src = src; } else org[k] = src;
+    draw(1); changed();
   }
   let tipEl; const hideTip = () => { if (tipEl) { tipEl.remove(); tipEl = null; } };
   ui.addEventListener('click', async e => {
@@ -1056,8 +1238,17 @@ function mountSettings(target, opts) {
     if (d.tip) { e.preventDefault(); if (had && had.src === b) return; tipEl = D.createElement('div'); tipEl.src = b; tipEl.className = 'ui-tip'; tipEl.textContent = d.tip; ui.appendChild(tipEl); const r = b.getBoundingClientRect(), w = tipEl.offsetWidth; tipEl.style.top = Math.min(r.bottom + 6, W.innerHeight - tipEl.offsetHeight - 8) + 'px'; tipEl.style.left = clamp(r.right - w, [8, Math.max(8, W.innerWidth - w - 8)]) + 'px'; return; }
     if (d.tab) { st.tab = d.tab; const t = tabs.find(x => x[0] === d.tab)[2]; if (t.length) { st.size = t[0]; st.doc = sampleFor(st.size); } draw(); b.scrollIntoView({ inline: 'nearest', block: 'nearest' }); return preview(1); }
     if (d.size) { st.size = d.size; st.doc = sampleFor(st.size); draw(); return preview(1); }
+    if (d.a === 'additem') { st.add = !st.add; draw(1); return; }
+    if (d.add) {
+      if (prefs.items.length >= MAX_ITEMS) return msg(`الحد الأعلى ${MAX_ITEMS} عنصراً مضافاً`, 'err');
+      st.addZone = set.querySelector('[data-addz]').value; if (d.add === 'image') { st.newImg = true; return set.querySelector('[data-file=item]').click(); }
+      return addItem(d.add === 'text' ? { kind: 'text', text: 'نص جديد' } : { kind: 'date', cal: d.add, text: d.add === 'hijri' ? 'التاريخ الهجري' : 'التاريخ الميلادي' });
+    }
+    if (d.a === 'itemimg') { st.newImg = false; return set.querySelector('[data-file=item]').click(); }
+    if (d.a === 'itemdel') { const id = st.sel; prefs.items = prefs.items.filter(i => i.id !== id); Object.values(prefs.sizes).forEach(z => { delete z.pos[id]; delete z.sty[id]; }); select(''); return changed(); }
+    if (d.a === 'nobg') { delete prefs.sizes[st.size].sty[st.sel].bg; draw(1); return changed(); }
     if (d.mv) return nudge(...d.mv.split(',').map(Number));
-    if (d.a === 'posone') { if (prefs.sizes[st.size].pos[st.sel]) { delete prefs.sizes[st.size].pos[st.sel]; changed(); } return; }
+    if (d.a === 'posone') { if (prefs.sizes[st.size].pos[st.sel]) { delete prefs.sizes[st.size].pos[st.sel]; draw(1); changed(); } return; }
     if (d.a === 'posall') { if (Object.keys(prefs.sizes[st.size].pos).length) { prefs.sizes[st.size].pos = {}; changed(); } return; }
     if (d.zoom) { st.zoom = d.zoom; return fit(); }
     if (d.preset) { prefs = applyPreset(prefs, d.preset); draw(1); changed(); return; }
