@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.40.1 · **Last updated:** 2026-12-24
+> **Covers version:** 0.41.0 · **Last updated:** 2026-12-24
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -262,3 +262,5 @@ Attach this file or paste its text, then copy the question you need.
 ## 0.28.0 notes
 - Lease prints as the traditional paper contract (16 editable clauses per organization, `print_cfg.clauses`; signed leases keep their clause text in the document snapshot).
 - Receipts and payment vouchers use receipt-book wording; optional two copies on one A4 sheet.
+
+**0.41.0 paper documents:** replace a signed copy by creating a new version (old one kept), "needs re-signing" state (`d.redo`), side-by-side compare with the system original, zip download of tenant/property attachments (client-side), role limits on uploads (`canDocOn`), lazy migration of legacy base64 receipt photos to storage. No schema change.
