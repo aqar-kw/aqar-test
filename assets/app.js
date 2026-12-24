@@ -8,25 +8,8 @@ const CFG = window.APP_CONFIG || {};
    اختيار كل منشأة في print_cfg.loc: { c: الدولة، cur: العملة، sy: شكل الرمز }، ومن لم تختر فلها الافتراضي في config.js.
    العملة: [الاسم المعرّف، الرمز العربي، خانات الكسر، مؤنث؟، صيغ الوحدة، مؤنث الكسر؟، صيغ الكسر، رمز دولي إن وُجد]
    الصيغ: مفرد | مفرد مع «واحد» | مثنى | جمع (3 إلى 10). الخانات حسب الاستعمال الفعلي (الليرة اللبنانية والدينار العراقي بلا كسور) */
-const FILS = 'فلس|فلس واحد|فلسان|فلوس', QRSH = 'قرش|قرش واحد|قرشان|قروش', SANT = 'سنتيم|سنتيم واحد|سنتيمان|سنتيمات', SENT = 'سنت|سنت واحد|سنتان|سنتات', DRHM = 'درهم|درهم واحد|درهمان|دراهم';
-const dinar = (m, f) => `دينار ${m}|دينار ${m} واحد|ديناران ${m}ان|دنانير ${f}`, riyal = (m, f) => `ريال ${m}|ريال ${m} واحد|ريالان ${m}ان|ريالات ${f}`, junayh = (m, f) => `جنيه ${m}|جنيه ${m} واحد|جنيهان ${m}ان|جنيهات ${f}`, dirham = (m, f) => `درهم ${m}|درهم ${m} واحد|درهمان ${m}ان|دراهم ${f}`, lira = f => `ليرة ${f}|ليرة ${f} واحدة|ليرتان ${f.slice(0, -1)}تان|ليرات ${f}`, franc = (m, f) => `فرنك ${m}|فرنك ${m} واحد|فرنكان ${m}ان|فرنكات ${f}`;
-const CURS = {
-  KWD: ['الدينار الكويتي', 'د.ك', 3, 0, dinar('كويتي', 'كويتية'), 0, FILS], SAR: ['الريال السعودي', 'ر.س', 2, 0, riyal('سعودي', 'سعودية'), 1, 'هللة|هللة واحدة|هللتان|هللات'],
-  AED: ['الدرهم الإماراتي', 'د.إ', 2, 0, dirham('إماراتي', 'إماراتية'), 0, FILS], QAR: ['الريال القطري', 'ر.ق', 2, 0, riyal('قطري', 'قطرية'), 0, DRHM],
-  BHD: ['الدينار البحريني', 'د.ب', 3, 0, dinar('بحريني', 'بحرينية'), 0, FILS], OMR: ['الريال العماني', 'ر.ع', 3, 0, riyal('عماني', 'عمانية'), 1, 'بيسة|بيسة واحدة|بيستان|بيسات'],
-  EGP: ['الجنيه المصري', 'ج.م', 2, 0, junayh('مصري', 'مصرية'), 0, QRSH, 'E£'], JOD: ['الدينار الأردني', 'د.أ', 3, 0, dinar('أردني', 'أردنية'), 0, FILS],
-  LBP: ['الليرة اللبنانية', 'ل.ل', 0, 1, lira('لبنانية'), 0, QRSH], SYP: ['الليرة السورية', 'ل.س', 0, 1, lira('سورية'), 0, QRSH],
-  IQD: ['الدينار العراقي', 'د.ع', 0, 0, dinar('عراقي', 'عراقية'), 0, FILS], YER: ['الريال اليمني', 'ر.ي', 0, 0, riyal('يمني', 'يمنية'), 0, FILS],
-  ILS: ['الشيكل', 'شيكل', 2, 0, 'شيكل|شيكل واحد|شيكلان|شواكل', 1, 'أغورة|أغورة واحدة|أغورتان|أغورات', '₪'], SDG: ['الجنيه السوداني', 'ج.س', 2, 0, junayh('سوداني', 'سودانية'), 0, QRSH],
-  LYD: ['الدينار الليبي', 'د.ل', 3, 0, dinar('ليبي', 'ليبية'), 0, DRHM], TND: ['الدينار التونسي', 'د.ت', 3, 0, dinar('تونسي', 'تونسية'), 0, 'مليم|مليم واحد|مليمان|مليمات'],
-  DZD: ['الدينار الجزائري', 'د.ج', 2, 0, dinar('جزائري', 'جزائرية'), 0, SANT], MAD: ['الدرهم المغربي', 'د.م', 2, 0, dirham('مغربي', 'مغربية'), 0, SANT],
-  MRU: ['الأوقية الموريتانية', 'أ.م', 2, 1, 'أوقية موريتانية|أوقية موريتانية واحدة|أوقيتان موريتانيتان|أوقيات موريتانية', 0, 'خمس|خمس واحد|خمسان|أخماس'], SOS: ['الشلن الصومالي', 'ش.ص', 0, 0, 'شلن صومالي|شلن صومالي واحد|شلنان صوماليان|شلنات صومالية', 0, SENT],
-  DJF: ['الفرنك الجيبوتي', 'ف.ج', 0, 0, franc('جيبوتي', 'جيبوتية'), 0, SANT], KMF: ['الفرنك القمري', 'ف.ق', 0, 0, franc('قمري', 'قمرية'), 0, SANT],
-  TRY: ['الليرة التركية', 'ل.ت', 2, 1, lira('تركية'), 0, QRSH, '₺'], USD: ['الدولار الأمريكي', 'دولار', 2, 0, 'دولار أمريكي|دولار أمريكي واحد|دولاران أمريكيان|دولارات أمريكية', 0, SENT, '$'],
-  EUR: ['اليورو', 'يورو', 2, 0, 'يورو|يورو واحد|اثنان يورو|يورو', 0, SENT, '€'], GBP: ['الجنيه الإسترليني', 'ج.إ', 2, 0, junayh('إسترليني', 'إسترلينية'), 0, 'بنس|بنس واحد|بنسان|بنسات', '£']
-};
-const CTRY = { KW: ['الكويت', 'KWD'], SA: ['السعودية', 'SAR'], AE: ['الإمارات', 'AED'], QA: ['قطر', 'QAR'], BH: ['البحرين', 'BHD'], OM: ['عُمان', 'OMR'], EG: ['مصر', 'EGP'], JO: ['الأردن', 'JOD'], LB: ['لبنان', 'LBP'], SY: ['سوريا', 'SYP'], IQ: ['العراق', 'IQD'], YE: ['اليمن', 'YER'],
-  PS: ['فلسطين', 'ILS'], SD: ['السودان', 'SDG'], LY: ['ليبيا', 'LYD'], TN: ['تونس', 'TND'], DZ: ['الجزائر', 'DZD'], MA: ['المغرب', 'MAD'], MR: ['موريتانيا', 'MRU'], SO: ['الصومال', 'SOS'], DJ: ['جيبوتي', 'DJF'], KM: ['جزر القمر', 'KMF'], TR: ['تركيا', 'TRY'], XX: ['دولة أخرى', 'USD'] };
+// جدولا العملات والدول والتفقيط في محرك الطباعة (مصدر واحد)، ويُقرآن هنا منه
+const { CURRENCIES: CURS, COUNTRIES: CTRY, amountWords } = window.PrintEngine;
 const LOC_DEF = (() => { const c = CTRY[CFG.country] ? CFG.country : 'KW'; return { c, cur: CURS[CFG.currency] ? CFG.currency : CTRY[c][1], sy: 'ar' }; })();
 const curSym = (cur, sy) => sy === 'code' ? cur : sy === 'sign' && CURS[cur][7] || CURS[cur][1];
 const locOf = v => { const x = v && typeof v === 'object' ? v : {}, c = CTRY[x.c] ? x.c : LOC_DEF.c, cur = CURS[x.cur] ? x.cur : LOC_DEF.cur; return { c, cur, sy: ['code', 'sign'].includes(x.sy) ? x.sy : 'ar' }; };
@@ -2496,7 +2479,8 @@ function peCfg() {
   // صور «عناصر الصفحة» المضافة: محفوظة وحدها، وتعود هنا إلى عناصرها
   const prefs = window.PrintEngine.normalize(s.prefs); prefs.items.forEach(i => { if (i.kind === 'image') { const v = CLOUD ? peImg[(f.items || {})[i.id]] : (o.peImgs || {})[i.id]; i.src = safeImg(v) ? v : ''; } });
   return { prefs, files: f, org: { name: t('name') || orgName(), sub: t('sub'), reg: t('reg'), tax: t('tax'), footerText: t('footerText'), taxName: t('taxName'), verifyUrl: /^https:\/\//.test(t('verifyUrl')) ? t('verifyUrl') : '',
-    currency: { label: t('cur') || CUR, decimals: [0, 2, 3].includes(x.dec) ? x.dec : DEC }, logo: safeImg(o.logo) ? o.logo : '', stamp: im('stamp'), signature: im('signature') } };
+    // العملة تتبع دولة النظام، إلا إن اختير غيرها في إعدادات الطباعة (x.code)
+    currency: { code: CURS[x.code] ? x.code : LOC.cur, system: LOC.cur, systemLabel: CUR, label: t('cur') || (CURS[x.code] ? CURS[x.code][1] : CUR), decimals: [0, 2, 3].includes(x.dec) ? x.dec : CURS[CURS[x.code] ? x.code : LOC.cur][2] }, logo: safeImg(o.logo) ? o.logo : '', stamp: im('stamp'), signature: im('signature') } };
 }
 const peDown = async path => { const { data, error } = await SB.storage.from('docs').download(path); if (error) throw error; return data; };
 // ينزّل الختم والتوقيع والصور المضافة والخطوط المحفوظة للمنشأة مرة واحدة. تعذّر أحدها لا يوقف الطباعة
@@ -2517,7 +2501,7 @@ let peBusy = false;
 async function pePrint(doc, { loc, ...o } = {}) {
   if (peBusy) return; if (!window.PrintEngine) { toast('لم يُحمَّل محرك الطباعة. حدّث الصفحة', 'err'); return; }
   peBusy = true;
-  try { await peFiles(); const c = peCfg(); if (loc && loc.cur !== LOC.cur) c.org.currency = { label: curSym(loc.cur, loc.sy), decimals: CURS[loc.cur][2] }; await window.PrintEngine.print({ org: c.org, prefs: c.prefs, doc, vars: peVars(), ...o }); }
+  try { await peFiles(); const c = peCfg(); if (loc && (loc.cur !== LOC.cur || c.org.currency.code !== LOC.cur)) c.org.currency = { code: loc.cur, label: curSym(loc.cur, loc.sy), decimals: CURS[loc.cur][2] }; await window.PrintEngine.print({ org: c.org, prefs: c.prefs, doc, vars: peVars(), ...o }); }
   catch (e) { toast('تعذّرت الطباعة: ' + e.message, 'err'); }
   peBusy = false;
 }
@@ -2682,7 +2666,7 @@ async function peSave({ prefs, org }) {
     files.fonts = fonts;
   }
   const x = { sub: org.sub, reg: org.reg, tax: org.tax, footerText: org.footerText, taxName: org.taxName, verifyUrl: org.verifyUrl };
-  if (org.name !== orgName()) x.name = org.name; if (org.currency.label !== CUR) x.cur = org.currency.label; if (org.currency.decimals !== DEC) x.dec = org.currency.decimals;
+  if (org.name !== orgName()) x.name = org.name; const cc = CURS[org.currency.code] && org.currency.code !== LOC.cur ? org.currency.code : ''; if (cc) x.code = cc; if (org.currency.label !== (cc ? CURS[cc][1] : CUR)) x.cur = org.currency.label; if (org.currency.decimals !== (cc ? CURS[cc][2] : DEC)) x.dec = org.currency.decimals;
   patch.pr = { ...raw, pe: { prefs: slim, org: x, files } };
   if (JSON.stringify(patch.pr).length > 18000) throw new Error('الإعدادات أكبر من المسموح، احذف بعض الخطوط أو العناصر المضافة أو اختصر النصوص');
   await officePut(patch); PES.base = { ...org }; PES.draft = null;
@@ -2799,7 +2783,7 @@ function saveLoc(done, more = {}) {
   const put = async () => {
     const pr = { ...peRaw(), loc: l, ...more };
     // اسم العملة وكسورها في «الطباعة» يرجعان إلى عملة المنشأة حتى لا يختلف المطبوع عن الشاشة
-    if ((l.cur !== was.cur || l.sy !== was.sy) && pr.pe && pr.pe.org) { pr.pe = { ...pr.pe, org: { ...pr.pe.org } }; delete pr.pe.org.cur; delete pr.pe.org.dec; }
+    if ((l.cur !== was.cur || l.sy !== was.sy) && pr.pe && pr.pe.org) { pr.pe = { ...pr.pe, org: { ...pr.pe.org } }; delete pr.pe.org.cur; delete pr.pe.org.dec; delete pr.pe.org.code; }
     try { await officePut({ pr }); } catch (e) { toast('تعذّر الحفظ: ' + e.message, 'err'); return; }
     LCD = null; PES.draft = null; locSync(); done();
   };
@@ -3054,23 +3038,7 @@ function tblPrint(box, heads, rows) {
     { type: 'note', text: `عدد السجلات: ${d.B.length} · طُبع بواسطة: ${me()?.name || ''}` }] });
 }
 /* التفقيط: المبلغ بالحروف (منقول من نظام الصرف) */
-// fem: المعدود مؤنث (ثلاث ليرات، خمس وعشرون هللة)
-function numWords(n, fem) {
-  const ones = ['', 'واحد', 'اثنان', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة'], teens = ['عشرة', 'أحد عشر', 'اثنا عشر', 'ثلاثة عشر', 'أربعة عشر', 'خمسة عشر', 'ستة عشر', 'سبعة عشر', 'ثمانية عشر', 'تسعة عشر'];
-  const onesF = ['', 'واحدة', 'اثنتان', 'ثلاث', 'أربع', 'خمس', 'ست', 'سبع', 'ثمانٍ', 'تسع'], teensF = ['عشر', 'إحدى عشرة', 'اثنتا عشرة', 'ثلاث عشرة', 'أربع عشرة', 'خمس عشرة', 'ست عشرة', 'سبع عشرة', 'ثماني عشرة', 'تسع عشرة'];
-  const tens = ['', '', 'عشرون', 'ثلاثون', 'أربعون', 'خمسون', 'ستون', 'سبعون', 'ثمانون', 'تسعون'], hund = ['', 'مائة', 'مائتان', 'ثلاثمائة', 'أربعمائة', 'خمسمائة', 'ستمائة', 'سبعمائة', 'ثمانمائة', 'تسعمائة'];
-  const three = (x, w) => { const p = [], h = Math.floor(x / 100), r = x % 100, t = Math.floor(r / 10), o = r % 10; if (h) p.push(hund[h]); if (r >= 10 && r < 20) p.push((w ? teensF : teens)[r - 10]); else { if (o) p.push(w && t && o === 1 ? 'إحدى' : (w ? onesF : ones)[o]); if (t >= 2) p.push(tens[t]); } return p.join(' و'); };
-  const grp = (x, s1, s2, pl) => x === 1 ? s1 : x === 2 ? s2 : x <= 10 ? three(x) + ' ' + pl : three(x) + ' ' + s1;
-  if (!n) return 'صفر'; const r = [], b = Math.floor(n / 1e9), m = Math.floor(n % 1e9 / 1e6), th = Math.floor(n % 1e6 / 1e3), rest = n % 1000;
-  if (b) r.push(grp(b, 'مليار', 'ملياران', 'مليارات')); if (m) r.push(grp(m, 'مليون', 'مليونان', 'ملايين')); if (th) r.push(grp(th, 'ألف', 'ألفان', 'آلاف')); if (rest) r.push(three(rest, fem));
-  return r.join(' و');
-}
-function tafq(amount, cur = LOC.cur) {
-  const c = CURS[cur], k = 10 ** c[2], tf = Math.round(Math.abs(+amount || 0) * k), d = Math.floor(tf / k), f = tf % k;
-  const w = (n, fem, forms) => { const [one, one1, two, few] = forms.split('|'), r = n % 100; return n === 1 ? one1 : n === 2 ? two : (numWords(n, fem) + ' ' + (r >= 3 && r <= 10 ? few : one)).replace('ثمانٍ ' + few, 'ثماني ' + few); };
-  const t = [d && w(d, c[3], c[4]), f && w(f, c[5], c[6])].filter(Boolean).join(' و');
-  return 'فقط ' + (t || 'صفر ' + c[4].split('|')[0]) + ' لا غير';
-}
+const tafq = (amount, cur = LOC.cur) => amountWords(amount, cur);
 const tafqHtml = v => +v ? `<div class="tafq">${esc(tafq(v))}</div>` : '';
 /* الفلس (الخانات بعد الفاصلة) بخط أصغر في كل مكان */
 // نمط المبلغ حسب خانات العملة. عملة بلا كسور: ما كُتب بعده رمزها فقط
@@ -4927,7 +4895,7 @@ async function docCompare(id) {
   }
   try {
     await peFiles(); const c = peCfg(), loc = docLoc(id), host = $('#cmpSys'); if (!host) return;
-    if (loc && loc.cur !== LOC.cur) c.org.currency = { label: curSym(loc.cur, loc.sy), decimals: CURS[loc.cur][2] };
+    if (loc && (loc.cur !== LOC.cur || c.org.currency.code !== LOC.cur)) c.org.currency = { code: loc.cur, label: curSym(loc.cur, loc.sy), decimals: CURS[loc.cur][2] };
     const r = await PE.render(host, { org: c.org, prefs: c.prefs, doc, vars: peVars() });
     host.style.zoom = Math.min(1, host.parentElement.clientWidth / (r.widthMm * 96 / 25.4));
     host.style.width = r.widthMm + 'mm';

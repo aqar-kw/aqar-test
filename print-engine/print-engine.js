@@ -16,8 +16,49 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.21.0';
+const VERSION = '1.22.0';
 const D = W.document;
+
+/* ===== العملات والتفقيط =====
+   العملة: [الاسم المعرّف، الرمز العربي، خانات الكسر، مؤنث؟، صيغ الوحدة، مؤنث الكسر؟، صيغ الكسر، رمز دولي إن وُجد]
+   الصيغ: مفرد | مفرد مع «واحد» | مثنى | جمع (3 إلى 10). الخانات حسب الاستعمال الفعلي (الليرة اللبنانية والدينار العراقي بلا كسور) */
+const FILS = 'فلس|فلس واحد|فلسان|فلوس', QRSH = 'قرش|قرش واحد|قرشان|قروش', SANT = 'سنتيم|سنتيم واحد|سنتيمان|سنتيمات', SENT = 'سنت|سنت واحد|سنتان|سنتات', DRHM = 'درهم|درهم واحد|درهمان|دراهم';
+const dinar = (m, f) => `دينار ${m}|دينار ${m} واحد|ديناران ${m}ان|دنانير ${f}`, riyal = (m, f) => `ريال ${m}|ريال ${m} واحد|ريالان ${m}ان|ريالات ${f}`, junayh = (m, f) => `جنيه ${m}|جنيه ${m} واحد|جنيهان ${m}ان|جنيهات ${f}`, dirham = (m, f) => `درهم ${m}|درهم ${m} واحد|درهمان ${m}ان|دراهم ${f}`, lira = f => `ليرة ${f}|ليرة ${f} واحدة|ليرتان ${f.slice(0, -1)}تان|ليرات ${f}`, franc = (m, f) => `فرنك ${m}|فرنك ${m} واحد|فرنكان ${m}ان|فرنكات ${f}`;
+const CURS = {
+  KWD: ['الدينار الكويتي', 'د.ك', 3, 0, dinar('كويتي', 'كويتية'), 0, FILS], SAR: ['الريال السعودي', 'ر.س', 2, 0, riyal('سعودي', 'سعودية'), 1, 'هللة|هللة واحدة|هللتان|هللات'],
+  AED: ['الدرهم الإماراتي', 'د.إ', 2, 0, dirham('إماراتي', 'إماراتية'), 0, FILS], QAR: ['الريال القطري', 'ر.ق', 2, 0, riyal('قطري', 'قطرية'), 0, DRHM],
+  BHD: ['الدينار البحريني', 'د.ب', 3, 0, dinar('بحريني', 'بحرينية'), 0, FILS], OMR: ['الريال العماني', 'ر.ع', 3, 0, riyal('عماني', 'عمانية'), 1, 'بيسة|بيسة واحدة|بيستان|بيسات'],
+  EGP: ['الجنيه المصري', 'ج.م', 2, 0, junayh('مصري', 'مصرية'), 0, QRSH, 'E£'], JOD: ['الدينار الأردني', 'د.أ', 3, 0, dinar('أردني', 'أردنية'), 0, FILS],
+  LBP: ['الليرة اللبنانية', 'ل.ل', 0, 1, lira('لبنانية'), 0, QRSH], SYP: ['الليرة السورية', 'ل.س', 0, 1, lira('سورية'), 0, QRSH],
+  IQD: ['الدينار العراقي', 'د.ع', 0, 0, dinar('عراقي', 'عراقية'), 0, FILS], YER: ['الريال اليمني', 'ر.ي', 0, 0, riyal('يمني', 'يمنية'), 0, FILS],
+  ILS: ['الشيكل', 'شيكل', 2, 0, 'شيكل|شيكل واحد|شيكلان|شواكل', 1, 'أغورة|أغورة واحدة|أغورتان|أغورات', '₪'], SDG: ['الجنيه السوداني', 'ج.س', 2, 0, junayh('سوداني', 'سودانية'), 0, QRSH],
+  LYD: ['الدينار الليبي', 'د.ل', 3, 0, dinar('ليبي', 'ليبية'), 0, DRHM], TND: ['الدينار التونسي', 'د.ت', 3, 0, dinar('تونسي', 'تونسية'), 0, 'مليم|مليم واحد|مليمان|مليمات'],
+  DZD: ['الدينار الجزائري', 'د.ج', 2, 0, dinar('جزائري', 'جزائرية'), 0, SANT], MAD: ['الدرهم المغربي', 'د.م', 2, 0, dirham('مغربي', 'مغربية'), 0, SANT],
+  MRU: ['الأوقية الموريتانية', 'أ.م', 2, 1, 'أوقية موريتانية|أوقية موريتانية واحدة|أوقيتان موريتانيتان|أوقيات موريتانية', 0, 'خمس|خمس واحد|خمسان|أخماس'], SOS: ['الشلن الصومالي', 'ش.ص', 0, 0, 'شلن صومالي|شلن صومالي واحد|شلنان صوماليان|شلنات صومالية', 0, SENT],
+  DJF: ['الفرنك الجيبوتي', 'ف.ج', 0, 0, franc('جيبوتي', 'جيبوتية'), 0, SANT], KMF: ['الفرنك القمري', 'ف.ق', 0, 0, franc('قمري', 'قمرية'), 0, SANT],
+  TRY: ['الليرة التركية', 'ل.ت', 2, 1, lira('تركية'), 0, QRSH, '₺'], USD: ['الدولار الأمريكي', 'دولار', 2, 0, 'دولار أمريكي|دولار أمريكي واحد|دولاران أمريكيان|دولارات أمريكية', 0, SENT, '$'],
+  EUR: ['اليورو', 'يورو', 2, 0, 'يورو|يورو واحد|اثنان يورو|يورو', 0, SENT, '€'], GBP: ['الجنيه الإسترليني', 'ج.إ', 2, 0, junayh('إسترليني', 'إسترلينية'), 0, 'بنس|بنس واحد|بنسان|بنسات', '£']
+};
+const CTRY = { KW: ['الكويت', 'KWD'], SA: ['السعودية', 'SAR'], AE: ['الإمارات', 'AED'], QA: ['قطر', 'QAR'], BH: ['البحرين', 'BHD'], OM: ['عُمان', 'OMR'], EG: ['مصر', 'EGP'], JO: ['الأردن', 'JOD'], LB: ['لبنان', 'LBP'], SY: ['سوريا', 'SYP'], IQ: ['العراق', 'IQD'], YE: ['اليمن', 'YER'],
+  PS: ['فلسطين', 'ILS'], SD: ['السودان', 'SDG'], LY: ['ليبيا', 'LYD'], TN: ['تونس', 'TND'], DZ: ['الجزائر', 'DZD'], MA: ['المغرب', 'MAD'], MR: ['موريتانيا', 'MRU'], SO: ['الصومال', 'SOS'], DJ: ['جيبوتي', 'DJF'], KM: ['جزر القمر', 'KMF'], TR: ['تركيا', 'TRY'], XX: ['دولة أخرى', 'USD'] };
+// fem: المعدود مؤنث (ثلاث ليرات، خمس وعشرون هللة)
+function numWords(n, fem) {
+  const ones = ['', 'واحد', 'اثنان', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة'], teens = ['عشرة', 'أحد عشر', 'اثنا عشر', 'ثلاثة عشر', 'أربعة عشر', 'خمسة عشر', 'ستة عشر', 'سبعة عشر', 'ثمانية عشر', 'تسعة عشر'];
+  const onesF = ['', 'واحدة', 'اثنتان', 'ثلاث', 'أربع', 'خمس', 'ست', 'سبع', 'ثمانٍ', 'تسع'], teensF = ['عشر', 'إحدى عشرة', 'اثنتا عشرة', 'ثلاث عشرة', 'أربع عشرة', 'خمس عشرة', 'ست عشرة', 'سبع عشرة', 'ثماني عشرة', 'تسع عشرة'];
+  const tens = ['', '', 'عشرون', 'ثلاثون', 'أربعون', 'خمسون', 'ستون', 'سبعون', 'ثمانون', 'تسعون'], hund = ['', 'مائة', 'مائتان', 'ثلاثمائة', 'أربعمائة', 'خمسمائة', 'ستمائة', 'سبعمائة', 'ثمانمائة', 'تسعمائة'];
+  const three = (x, w) => { const p = [], h = Math.floor(x / 100), r = x % 100, t = Math.floor(r / 10), o = r % 10; if (h) p.push(hund[h]); if (r >= 10 && r < 20) p.push((w ? teensF : teens)[r - 10]); else { if (o) p.push(w && t && o === 1 ? 'إحدى' : (w ? onesF : ones)[o]); if (t >= 2) p.push(tens[t]); } return p.join(' و'); };
+  const grp = (x, s1, s2, pl) => x === 1 ? s1 : x === 2 ? s2 : x <= 10 ? three(x) + ' ' + pl : three(x) + ' ' + s1;
+  if (!n) return 'صفر'; const r = [], b = Math.floor(n / 1e9), m = Math.floor(n % 1e9 / 1e6), th = Math.floor(n % 1e6 / 1e3), rest = n % 1000;
+  if (b) r.push(grp(b, 'مليار', 'ملياران', 'مليارات')); if (m) r.push(grp(m, 'مليون', 'مليونان', 'ملايين')); if (th) r.push(grp(th, 'ألف', 'ألفان', 'آلاف')); if (rest) r.push(three(rest, fem));
+  return r.join(' و');
+}
+function amountWords(amount, cur) {
+  const c = CURS[cur], k = 10 ** c[2], tf = Math.round(Math.abs(+amount || 0) * k), d = Math.floor(tf / k), f = tf % k;
+  const w = (n, fem, forms) => { const [one, one1, two, few] = forms.split('|'), r = n % 100; return n === 1 ? one1 : n === 2 ? two : (numWords(n, fem) + ' ' + (r >= 3 && r <= 10 ? few : one)).replace('ثمانٍ ' + few, 'ثماني ' + few); };
+  const t = [d && w(d, c[3], c[4]), f && w(f, c[5], c[6])].filter(Boolean).join(' و');
+  return 'فقط ' + (t || 'صفر ' + c[4].split('|')[0]) + ' لا غير';
+}
+
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
 
@@ -373,6 +414,8 @@ function context({ org, doc, prefs, size, target, sample, vars }) {
   // مستند لا سجل له في النظام (كشف أو جدول): verify: false فلا يُطبع عليه كود ولا QR
   if (doc.verify === false) s.show.code = s.show.qr = false;
   org = org || {}; const cur = { label: '', decimals: 2, ...(org.currency || {}) };
+  // رمز عملة معروف (KWD…): منه الرمز وخانات الكسر ما لم يُكتبا، ومنه التفقيط
+  const known = CURS[cur.code]; if (known) { if (!cur.label) cur.label = known[1]; if (!org.currency || org.currency.decimals === undefined) cur.decimals = known[2]; }
   // بياض 2 مم تحت QR مضمون دائماً: الرأس لا يقل عن مقاس QR + 2 مم
   if (s.hd && s.show.qr) s.hd = Math.max(s.hd, s.qr + 2);
   const c = {
@@ -583,7 +626,7 @@ function signHtml(c, b) {
   const cols = wide && !wrap ? `;grid-template-columns:${need.map(n => `minmax(${n ? n + 'mm' : 0},1fr)`).join(' ')}` : '';
   return `<div class="pe-sign${wrap ? ' wrap' : ''}" style="--cols:${cells.length}${cols}">${cells.map((i, x) => `<div class="pe-sg"${wrap ? ` style="flex-basis:${need[x] || other}mm"` : ''}><b>${text(c, i.label)}</b>${i.img ? `<img${i.us ? ` class="us${i.um ? ' mm' : ''}${i.ust ? ' by' : ''}"${i.um ? mm(i.um) : ''}` : ''} src="${esc(i.img)}" alt="">` : ''}${i.ust ? `<img class="ust${i.us ? ' by' : ''}"${mm(i.ust.mm)} src="${esc(i.ust.src)}" alt="">` : ''}${i.st ? '' : `<div class="ln">${i.html ? i.name || '&nbsp;' : i.name ? text(c, i.name) : '&nbsp;'}</div>`}</div>`).join('')}</div>`;
 }
-function amountHtml(c, b) { return `<div class="pe-amt"><span>${text(c, b.label || 'المبلغ')}</span><span class="val pe-v">${money(c, b.value, { cur: 1 })}</span>${b.words ? `<span class="words">${text(c, b.words)}</span>` : ''}</div>`; }
+function amountHtml(c, b) { return `<div class="pe-amt"><span>${text(c, b.label || 'المبلغ')}</span><span class="val pe-v">${money(c, b.value, { cur: 1 })}</span>${b.words ? `<span class="words">${text(c, CURS[c.cur.code] ? amountWords(b.value, c.cur.code) : b.words)}</span>` : ''}</div>`; }
 /* فقرة قابلة للقسمة: words قطع HTML لا يُقطع داخلها وسم */
 function paraAtom(c, html, wrap) {
   const words = []; let buf = '', depth = 0;
@@ -1091,7 +1134,7 @@ body>*:not(#pe-print-host){display:none!important}#pe-print-host{display:block!i
 const SAMPLE_LOGO = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 64 64"><rect width="64" height="64" rx="6" fill="#1B2733"/><path d="M12 54V26l14-10 14 10v28M40 54V34h12v20M8 54h48" fill="none" stroke="#D4AF37" stroke-width="3.5"/><path d="M20 30h4v5h-4zM29 30h4v5h-4zM20 40h4v5h-4zM29 40h4v5h-4z" fill="#D4AF37"/></svg>');
 const SAMPLE_STAMP = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 100 100"><g fill="none" stroke="#1F3F8F"><circle cx="50" cy="50" r="46" stroke-width="3"/><circle cx="50" cy="50" r="38" stroke-width="1.2"/></g><text x="50" y="47" text-anchor="middle" font-family="Tahoma,Arial" font-size="13" font-weight="700" fill="#1F3F8F">ختم تجريبي</text><text x="50" y="63" text-anchor="middle" font-family="Tahoma,Arial" font-size="10" fill="#1F3F8F">للمعاينة فقط</text></svg>');
 const SAMPLE_SIGN = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 100 100"><path d="M10 58c12-30 20-34 20-14s-8 24 2 12 14-24 18-12-4 18 6 8 10-14 14-6 6 8 20-2" fill="none" stroke="#1F3F8F" stroke-width="2.4" stroke-linecap="round"/></svg>');
-const sampleOrg = () => ({ name: 'شركة المثال للإدارة', sub: 'إدارة أملاك الغير وخدماتها', reg: '000000', tax: '300000000000003', currency: { label: 'د.ك', decimals: 3 }, taxName: 'ضريبة القيمة المضافة', taxRate: 5, verifyUrl: 'https://example.com/v/', footerText: 'العنوان: شارع المثال، مبنى 10 · الهاتف: 00000000\nالبريد: info@example.com', logo: SAMPLE_LOGO, stamp: SAMPLE_STAMP, signature: SAMPLE_SIGN });
+const sampleOrg = () => ({ name: 'شركة المثال للإدارة', sub: 'إدارة أملاك الغير وخدماتها', reg: '000000', tax: '300000000000003', currency: { code: 'KWD', label: 'د.ك', decimals: 3 }, taxName: 'ضريبة القيمة المضافة', taxRate: 5, verifyUrl: 'https://example.com/v/', footerText: 'العنوان: شارع المثال، مبنى 10 · الهاتف: 00000000\nالبريد: info@example.com', logo: SAMPLE_LOGO, stamp: SAMPLE_STAMP, signature: SAMPLE_SIGN });
 function samples() {
   const today = isoDay(new Date()), y = today.slice(0, 4), cols = (...a) => a.map(([key, label, kind, align]) => ({ key, label, kind, align }));
   const st = []; let bal = 0;
@@ -1372,11 +1415,21 @@ function mountSettings(target, opts) {
     textKeys().forEach(([k]) => { const tc = !off && (prefs.sizes[st.size].sty[k] || {}).tc; Object.entries(prefs.sizes).forEach(([z, sz]) => { if (SIZES[z].th || (off ? z !== st.size : z === st.size)) return; if (tc) (sz.sty[k] = sz.sty[k] || {}).tc = tc; else if (sz.sty[k]) delete sz.sty[k].tc; }); });
     draw(1); changed(); msg(off ? 'رجعت الألوان الأصلية' : 'طُبّقت الألوان على كل المقاسات');
   }
+  /* الدولة وعملتها: منها رمز العملة والتفقيط. النظام المستضيف يمرر دولته في org.currency.system، فتكون هي المختارة */
+  function cCur() {
+    const u = org.currency || {}, sys = CURS[u.system] ? u.system : '', land = k => (Object.entries(CTRY).find(([c, x]) => c !== 'XX' && x[1] === k) || [])[1];
+    const list = Object.keys(CURS).filter(k => k !== sys).map(k => [k, `${land(k) ? land(k)[0] + ': ' : ''}${CURS[k][0]}`]);
+    return `<div class="ui-c full"><span class="lb">الدولة والعملة${tip('منها رمز العملة والمبلغ بالحروف في المطبوع. تغييرها لا يحوّل المبالغ.')}</span><select data-cur aria-label="الدولة والعملة">${(sys ? [[sys, 'حسب النظام: ' + CURS[sys][0]]] : u.code && CURS[u.code] ? [] : [['', 'غير محددة']]).concat(list).map(([v, n]) => `<option value="${v}"${v === (u.code || sys) ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`;
+  }
+  function setCur(code) {
+    const u = org.currency || {}; if (!CURS[code]) return;
+    org.currency = { ...u, code, label: code === u.system && u.systemLabel || CURS[code][1], decimals: CURS[code][2] }; draw(1); changed();
+  }
   function generalTab() {
     const g = 'general.';
     const all = [
       ['pre', sec('قوالب جاهزة', `<div class="ui-pre">${Object.entries(PRESETS).map(([k, p]) => `<button type="button" class="pe-btn" data-preset="${k}" title="${esc(p.tip)}">${p.n}</button>`).join('')}</div>`, 'نقرة واحدة تغيّر التنسيق كله، ولا تُحفظ إلا بزر «حفظ»')],
-      ['num', sec('العملة والضريبة', grid(cTxt('org.currency.label', 'العملة') + cSel('org.currency.decimals', 'خانات الكسر', [[0, '0'], [2, '2'], [3, '3']]) + cTxt('org.taxName', 'مسمى الضريبة')), 'اسم الشركة وبياناتها والشعار ونص التذييل تجدها عند العنصر نفسه: تبويب المقاس، ثم «عناصر الصفحة»')],
+      ['num', sec('العملة والضريبة', grid(cCur() + cTxt('org.currency.label', 'رمز العملة') + cSel('org.currency.decimals', 'خانات الكسر', [[0, '0'], [2, '2'], [3, '3']]) + cTxt('org.taxName', 'مسمى الضريبة')), 'اسم الشركة وبياناتها والشعار ونص التذييل تجدها عند العنصر نفسه: تبويب المقاس، ثم «عناصر الصفحة»')],
       ['stamp', sec('الختم والتوقيع', grid(cSel(g + 'stampMode', 'ظهور الختم والتوقيع', [['digital', 'النسخة الرقمية فقط'], ['always', 'الورقية والرقمية']], 'النسخة الرقمية هي ملف PDF. في الورقية تبقى الخانة فارغة للختم باليد.')
         + cImg('stamp', 'صورة الختم', 'PNG بخلفية شفافة') + cImg('signature', 'صورة التوقيع', 'PNG بخلفية شفافة') + cRng(g + 'stampSize', 'مقاس الختم', RANGES.stampSize, 1, 'مم') + cRng(g + 'stampOpacity', 'وضوح الختم', RANGES.stampOpacity, 5, '%') + cSel('@target', 'المعاينة والاختبار', [['paper', 'نسخة ورقية'], ['digital', 'نسخة رقمية PDF']])))],
       ['look', sec('اللون', grid(`<div class="ui-c"><span class="lb">لون الرؤوس والخطوط</span><input type="color" data-p="general.accent" value="${esc(prefs.general.accent)}" aria-label="لون الرؤوس"></div>`))],
@@ -1573,6 +1626,7 @@ function mountSettings(target, opts) {
       const a = x.selectionStart == null ? x.value.length : x.selectionStart, z = x.selectionEnd == null ? a : x.selectionEnd, v = `{${t.value}}`; x.value = x.value.slice(0, a) + v + x.value.slice(z); t.value = ''; x.focus(); x.setSelectionRange(a + v.length, a + v.length); x.dispatchEvent(new Event('input', { bubbles: true })); return;
     }
     if (t.dataset.on !== undefined) { if (e.type === 'change') { const y = prefs.sizes[st.size].sty, o = y[st.sel] = y[st.sel] || {}; if (t.checked) delete o.off; else o.off = true; draw(1); changed(); } return; }
+    if (t.dataset.cur !== undefined) { if (e.type === 'change') setCur(t.value); return; }
     if (t.dataset.alk !== undefined) { if (e.type === 'change') pick(t.dataset.alk); return; }
     if (t.dataset.vis !== undefined) { if (e.type === 'change') setVisible(t.dataset.vis, t.checked); return; }
     if (t.dataset.hsel !== undefined) { if (e.type === 'change') { if (st.al && t.value && !ZONES[t.value]) pick(t.value); else select(t.value); } return; }
@@ -1826,5 +1880,5 @@ function mountSettings(target, opts) {
   return { get: () => ({ prefs: normalize(prefs), org: { ...org } }), set: v => { if (v.prefs) prefs = normalize(v.prefs); if (v.org) org = { ...org, ...v.org }; hist.un = []; hist.re = []; hist.cur = snap(); unBtns(); draw(1); preview(); }, theme: t => { ui.dataset.theme = t; }, action: a => { const b = $(`.ui-foot [data-a="${a}"]`); if (b) b.click(); }, message: msg, destroy: () => { ro.disconnect(); s.box.textContent = ''; } };
 }
 
-return { VERSION, SIZES, DOC_TYPES, PRESETS, defaults, normalize, compactPrefs, exportPrefs, importPrefs, applyPreset, render, build, print, addFont, removeFont, fontData: async n => await fileFont(n) ? { 400: files[n][400], 700: files[n][700] } : null, mountSettings, samples, sampleOrg, qrSvg, qrMatrix, code128Svg, duration, setCssUrl: u => { cssUrl = u; } };
+return { VERSION, CURRENCIES: CURS, COUNTRIES: CTRY, amountWords, SIZES, DOC_TYPES, PRESETS, defaults, normalize, compactPrefs, exportPrefs, importPrefs, applyPreset, render, build, print, addFont, removeFont, fontData: async n => await fileFont(n) ? { 400: files[n][400], 700: files[n][700] } : null, mountSettings, samples, sampleOrg, qrSvg, qrMatrix, code128Svg, duration, setCssUrl: u => { cssUrl = u; } };
 });
