@@ -8,7 +8,12 @@
 
   function memory(sign) { // يقوم مقام الخادم
     let pass = '12345678', on = false, ev = ['new'];
+    let devs = [['demo', '', navigator.userAgent, 0, 5, true], ['d2', 'هاتف المكتب', UA.an, 2, 70, true], ['d3', '', UA.pc, 30, 400, true], ['d4', '', UA.ip, 5, 6, false]]
+      .map(([device, name, ua, seen, at, known], i) => ({ id: 's' + i, device, name, ua, ip: `192.0.2.${10 + i}`, seenAt: ago(seen), createdAt: ago(at), current: !i, known }));
     return {
+      getDevices: async () => { await wait(300); return devs.map(d => ({ ...d })); },
+      endDevices: async ids => { await wait(300); const n = devs.length; devs = devs.filter(d => d.current || (ids && !ids.includes(d.id))); return n - devs.length; },
+      nameDevice: async (k, name) => { await wait(200); devs.forEach(d => { if (d.device === k) d.name = name; }); },
       save: async () => { await wait(500); }, getSign: async () => { await wait(300); return { ...sign }; },
       changePassword: async (a, b) => { await wait(500); if (a !== pass) throw new Error('كلمة السر الحالية غير صحيحة'); pass = b; },
       sendEmailCode: async () => { await wait(400); }, verifyEmailCode: async (e, c) => { await wait(400); if (c !== '123456') throw new Error('الرمز غير صحيح. رمز التجربة 123456'); },

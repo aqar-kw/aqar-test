@@ -1,5 +1,5 @@
 /*
- * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.1.0)
+ * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.3.0)
  * صفحة حساب واحدة لأي نظام. لا يعرف قاعدة البيانات: النظام يمرر بيانات المستخدم ودوال الحفظ (adapter)،
  * والقسم الذي لا دالة له لا يظهر. لا يحتاج إلا account-engine.css بجانبه. الشرح في README.md.
  *
@@ -7,6 +7,7 @@
  *   AccountEngine.supabase(client, { ... })                ربط جاهز لـ Supabase
  *   AccountEngine.webPush({ vapidKey, ... })               إشعارات الجهاز
  *   AccountEngine.idleWatch({ minutes, onTimeout })        الخروج عند الخمول
+ *   AccountEngine.sessionWatch({ client, onEnded })       خروج الجهاز الذي أُخرج، وتنبيه الدخول من جهاز جديد
  *   AccountEngine.sound('ok' | 'err' | 'notify')           الأصوات حسب اختيار المستخدم
  *
  * الأقسام: 1) أدوات  2) تفضيلات الجهاز والأصوات  3) كلمة السر  4) الصور  5) تصدير السجل
@@ -18,7 +19,7 @@
   W.AccountEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 const cssUrl = SELF ? SELF.replace(/account-engine\.js/, 'account-engine.css') : 'account-engine.css';
@@ -32,6 +33,9 @@ const store = { get(k) { try { return W.localStorage.getItem(k); } catch (e) { r
 const two = n => String(n).padStart(2, '0');
 // التاريخ يُقرأ من اليمين: اليوم ثم الشهر ثم السنة
 const when = t => { const d = new Date(t); return isNaN(d) ? '' : `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+// آخر نشاط: الآن، ثم دقائق، ثم ساعات، ثم التاريخ
+const ago = t => { const m = Math.floor((Date.now() - new Date(t)) / 60000); return isNaN(m) ? '' : m < 3 ? 'الآن' : m < 60 ? 'قبل ' + minutesTxt(m) : m < 1440 ? 'قبل ' + (m < 120 ? 'ساعة' : m < 180 ? 'ساعتين' : Math.floor(m / 60) + (m < 660 ? ' ساعات' : ' ساعة')) : when(t); };
+const devicesTxt = n => n === 1 ? 'جهاز واحد' : n === 2 ? 'جهازان' : n + (n <= 10 ? ' أجهزة' : ' جهازاً');
 const minutesTxt = n => n + (n >= 3 && n <= 10 ? ' دقائق' : ' دقيقة');
 function deviceName(ua) {
   ua = String(ua || '');
@@ -204,6 +208,13 @@ function shadow(host) {
   return r;
 }
 
+// نافذة فوق صفحات النظام كلها، خارج صفحة «حسابي»
+function floating(theme) {
+  const host = D.createElement('div'); D.body.appendChild(host); const r = shadow(host), w = D.createElement('div');
+  w.className = 'ae' + ((typeof theme === 'function' ? theme() : theme) === 'dark' ? ' dark' : ''); r.appendChild(w); w.activeElement = null;
+  return { host, w };
+}
+
 /* ===== 6) الخمول: آخر نشاط مشترك بين كل نوافذ المتصفح، وتنبيه قبل الخروج بدقيقة ===== */
 function idleWatch({ minutes, onTimeout, warnMs = 60000, key = prefKey, theme, every = 5000 }) {
   const K = key + '-act', now = () => Date.now(), lim = () => (+(typeof minutes === 'function' ? minutes() : minutes) || 0) * 60000;
@@ -218,8 +229,7 @@ function idleWatch({ minutes, onTimeout, warnMs = 60000, key = prefKey, theme, e
   function check() {
     if (done || !lim()) return hide();
     const l = left(); if (l <= 0) return fire(); if (l > warnMs) return hide(); if (warn) return;
-    host = D.createElement('div'); D.body.appendChild(host); const r = shadow(host), w = D.createElement('div');
-    w.className = 'ae' + ((typeof theme === 'function' ? theme() : theme) === 'dark' ? ' dark' : ''); r.appendChild(w); w.activeElement = null;
+    let w; ({ host, w } = floating(theme));
     warn = dialog(w, { title: 'هل ما زلت هنا؟', sticky: true, body: '<p>سيخرج حسابك تلقائياً لعدم النشاط بعد <b class="left"></b>.</p>', buttons: [{ text: 'ابقَ متصلاً', cls: 'm', act: () => { mark(); hide(); } }, { text: 'خروج الآن', cls: 'alt', act: fire }] });
     const show = () => { const s = Math.ceil(left() / 1000); if (s <= 0) return fire(); if (left() > warnMs) return hide(); warn.$('.left').textContent = s + ' ثانية'; };
     tick = setInterval(show, 1000); show();
@@ -228,6 +238,44 @@ function idleWatch({ minutes, onTimeout, warnMs = 60000, key = prefKey, theme, e
   mark(); EV.forEach(e => W.addEventListener(e, touch, { capture: true, passive: true })); D.addEventListener('visibilitychange', check);
   const t = setInterval(check, every);
   return { stop, check, stay: mark };
+}
+
+/* ===== 6ب) جلسة هذا الجهاز: تعمل مع sql/002_devices_activity.sql =====
+ * نبضة كل دقيقة وعند الرجوع إلى الصفحة: تسجل الجهاز وآخر نشاطه، وتستدعي onEnded إن أُخرج من جهاز آخر أو من المدير،
+ * وتنبّه إلى دخول من جهاز جديد: «أنا من دخل» أو «لست أنا» (يُخرجه ثم onReject لفتح تغيير كلمة السر). */
+function sessionWatch({ client, deviceId, onEnded, onReject, theme, toast = () => { }, every = 60000 }) {
+  let done = false, busy = null, last = 0, box = null; const later = new Set();
+  const close = () => { if (box) { const b = box; box = null; b.h.close(); b.host.remove(); } };
+  const stop = () => { done = true; close(); clearInterval(t); D.removeEventListener('visibilitychange', seen); };
+  const end = () => { if (done) return; stop(); onEnded(); };
+  function check() {
+    if (done) return Promise.resolve(false); if (busy) return busy; last = Date.now();
+    busy = (async () => {
+      let r; try { r = await client.rpc('acc_beat', { p_device: deviceId, p_ua: (W.navigator || {}).userAgent || '' }); } catch (e) { r = { error: e || {} }; }
+      busy = null; if (done) return false;
+      if (r.error) { if (r.error.code === 'SESSION_ENDED') { end(); return false; } if (/PGRST202|42883/.test(r.error.code || '')) stop(); return null; }
+      fresh((r.data || {}).fresh || []); return true;
+    })();
+    return busy;
+  }
+  function fresh(list) {
+    if (box && !list.some(d => d.device === box.device)) close();
+    const d = list.find(x => !later.has(x.device)); if (!d || box) return;
+    const f = floating(theme), rpc = async fn => { const { data, error } = await client.rpc(fn, { p_device: d.device }); if (error) throw error; return data; };
+    const go = async (x, fn, then) => { x.busy(true); try { await rpc(fn); close(); then(); check(); } catch (e) { x.busy(false); x.$('.err').textContent = /[\u0600-\u06FF]/.test(e.message || '') ? e.message : 'تعذّر الاتصال، حاول مرة أخرى'; } };
+    box = { device: d.device, host: f.host, h: dialog(f.w, {
+      title: 'دخول إلى حسابك من جهاز جديد',
+      body: `<p><b>${esc(deviceName(d.ua))}</b><br>الوقت: <span class="ltr">${when(d.at)}</span>${d.ip ? `<br>العنوان: <span class="ltr">${esc(d.ip)}</span>` : ''}</p><p>إن لم تكن أنت، يُخرج النظام هذا الجهاز فوراً ثم تغيّر كلمة السر.</p><div class="msg err" role="alert"></div>`,
+      buttons: [{ text: 'أنا من دخل', act: x => go(x, 'acc_device_known', () => { }) }, { text: 'لست أنا', cls: 'del', act: x => go(x, 'acc_device_reject', () => { toast('أُخرج الجهاز. غيّر كلمة السر الآن'); if (onReject) onReject(); }) }] }) };
+    // الإغلاق بلا جواب يؤجل السؤال حتى فتح النظام مرة أخرى
+    box.h.onClose = () => { if (box) { later.add(d.device); box = null; f.host.remove(); } };
+    sound('notify');
+  }
+  const seen = () => { if (D.visibilityState === 'visible' && Date.now() - last > 5000) check(); };
+  D.addEventListener('visibilitychange', seen);
+  const t = setInterval(() => { if (D.visibilityState === 'visible') check(); }, every);
+  check();
+  return { stop, check };
 }
 
 /* ===== 7) إشعارات الجهاز (Web Push) =====
@@ -288,6 +336,12 @@ function supabase(c, o = {}) {
     const { error } = await c.auth.updateUser({ password, current_password: old });
     if (error) fail(/different|same/i.test(error.message) ? { message: 'اختر كلمة سر مختلفة عن الحالية' } : error, 'تعذّر تغيير كلمة السر');
   };
+  // تحتاج sql/002_devices_activity.sql، ومعها AccountEngine.sessionWatch
+  if (o.devices) Object.assign(a, {
+    getDevices: async () => (await rpc('acc_devices') || []).map(d => ({ ...d, createdAt: d.created_at, seenAt: d.seen_at })),
+    endDevices: ids => rpc('acc_devices_end', { p_ids: ids }, 'تعذّر الخروج من الأجهزة'),
+    nameDevice: (device, name) => rpc('acc_device_name', { p_device: device, p_name: name }, 'تعذّر حفظ الاسم')
+  });
   if (o.google) a.linkGoogle = () => auth(c.auth.linkIdentity({ provider: 'google', options: { redirectTo: W.location.origin + W.location.pathname } }), 'ربط Google غير مفعّل بعد في إعدادات الخادم');
   if (o.orgLogins) a.getOrgLogins = async () => (await rpc(o.orgLogins.fn, o.orgLogins.args) || []).map(row);
   if (o.vapidKey) a.push = webPush({
@@ -325,7 +379,7 @@ function mount(host, o) {
 
   const has = {
     me: () => true, sign: () => !!(o.sign && A.save && A.getSign), alerts: () => !!A.push || o.sounds !== false, view: () => !!(o.themes || o.widths || o.install),
-    security: () => !!(A.changePassword || A.signOutOthers || A.signOutAll || A.getLogins || A.getOrgLogins || (o.idle && A.save))
+    security: () => !!(A.changePassword || A.getDevices || A.signOutOthers || A.signOutAll || A.getLogins || A.getOrgLogins || (o.idle && A.save))
   };
   const names = { ...TITLES, ...(o.titles || {}) };
   if (!A.push && !(o.titles || {}).alerts) names.alerts = 'الأصوات والرسائل';
@@ -418,10 +472,48 @@ function mount(host, o) {
       const cap = idleCap, idle = o.idle && A.save, min = (o.idle || {}).min || 5, def = Math.min((o.idle || {}).def ?? 30, cap);
       return `${A.changePassword || idle ? `<section class="card"><div class="grid">${A.changePassword ? '<div class="f half"><div class="lab">كلمة السر</div><button type="button" class="btn alt w" data-a="pass">تغيير كلمة السر</button></div>' : ''}
         ${idle ? field({ k: 'idleMin', label: 'الخروج بعد (دقيقة)', half: 1, type: 'number', max: 4, ph: def ? String(def) : 'بلا خروج', help: `يخرج حسابك بعد هذه المدة بلا نشاط. من ${min} إلى ${cap}، وإن تركتها فارغة ${def ? `فهي ${def}` : 'فلا خروج تلقائي'}.` }, '') : ''}</div></section>` : ''}
-      ${A.signOutOthers || A.signOutAll ? `<section class="card">${head('الأجهزة', 'إن فقدت جهازاً أو شككت أن أحداً يعرف كلمة سرك: غيّرها، ثم اخرج من الأجهزة الأخرى. قد يحتاج الخروج حتى ساعة ليكتمل على جهاز مفتوح.')}<div class="row" style="flex-wrap:wrap">${A.signOutOthers ? '<button type="button" class="btn alt m" data-a="others">خروج الأجهزة الأخرى</button>' : ''}${A.signOutAll ? '<button type="button" class="btn del" data-a="allOut">خروج من الكل</button>' : ''}</div></section>` : ''}
+      ${A.getDevices ? `<section class="card" data-devs>${devHtml()}</section>` : A.signOutOthers || A.signOutAll ? `<section class="card">${head('الأجهزة', 'إن فقدت جهازاً أو شككت أن أحداً يعرف كلمة سرك: غيّرها، ثم اخرج من الأجهزة الأخرى. قد يحتاج الخروج حتى ساعة ليكتمل على جهاز مفتوح.')}<div class="row" style="flex-wrap:wrap">${A.signOutOthers ? '<button type="button" class="btn alt m" data-a="others">خروج الأجهزة الأخرى</button>' : ''}${A.signOutAll ? '<button type="button" class="btn del" data-a="allOut">خروج من الكل</button>' : ''}</div></section>` : ''}
       ${['mine', 'org'].filter(k => logs[k].get).map(k => `<section class="card" data-log="${k}">${logHtml(k)}</section>`).join('')}`;
     }
   };
+
+  /* ----- الأجهزة المسجلة: كل جهاز سطر واحد ولو كانت له أكثر من جلسة ----- */
+  const devs = { rows: null, bad: false, busy: false, pick: new Set(), all: false };
+  function loadDevs() {
+    if (devs.busy) return devs.busy; devs.bad = false;
+    return devs.busy = Promise.resolve().then(A.getDevices).then(l => {
+      const m = new Map();
+      for (const d of l || []) {
+        const k = d.device || d.id, g = m.get(k) || { ...d, key: k, ids: [] }; g.ids.push(d.id);
+        g.current = g.current || d.current; g.known = g.known && d.known !== false;
+        if (d.current || (!g.current && new Date(d.seenAt) > new Date(g.seenAt))) Object.assign(g, { ua: d.ua, ip: d.ip, seenAt: d.seenAt, createdAt: d.createdAt });
+        m.set(k, g);
+      }
+      devs.rows = [...m.values()].sort((a, b) => (b.current - a.current) || new Date(b.seenAt) - new Date(a.seenAt));
+      const keys = new Set(devs.rows.map(d => d.key)); devs.pick.forEach(k => { if (!keys.has(k)) devs.pick.delete(k); });
+    }, () => { devs.bad = true; }).then(() => { devs.busy = false; if (!dead) drawDevs(); });
+  }
+  const devTitle = d => d.name || deviceName(d.ua);
+  function devHtml() {
+    const h = head('الأجهزة المسجلة', 'كل جهاز دخل إلى حسابك وما زال داخلاً. اختر ما تريد ثم اضغط «خروج المحدد»: يتوقف الجهاز فوراً، ويعود إلى صفحة الدخول خلال دقيقة إن كان مفتوحاً. إن شككت أن أحداً يعرف كلمة سرك فغيّرها أيضاً.');
+    if (devs.bad) return `${h}<p>${st('bad', 'تعذّر تحميل الأجهزة')}</p><button type="button" class="btn alt" data-a="devRe" style="margin-top:8px">إعادة المحاولة</button>`;
+    if (!devs.rows) { loadDevs(); return `${h}<p role="status">جارٍ التحميل…</p>`; }
+    const n = devs.rows.length, rows = devs.all ? devs.rows : devs.rows.slice(0, 6), others = devs.rows.some(d => !d.current || d.ids.length > 1);
+    return `${h}<div class="devs">${rows.map(d => `<div class="dev"><label><input type="checkbox" data-dev="${esc(d.key)}"${d.current ? ' disabled' : ''}${devs.pick.has(d.key) ? ' checked' : ''} aria-label="${esc(devTitle(d))}"><span><b>${esc(devTitle(d))}</b> ${d.current ? st('ok', 'هذا الجهاز') : d.known ? '' : st('warn', 'جديد')}
+      <small>${d.name ? `<i>${esc(deviceName(d.ua))}</i>` : ''}<i>نشاط: ${d.current ? 'الآن' : /^\d/.test(ago(d.seenAt)) ? `<span class="ltr">${ago(d.seenAt)}</span>` : ago(d.seenAt)}</i><i>دخول: <span class="ltr">${when(d.createdAt)}</span></i></small></span></label>${A.nameDevice && d.device ? `<button type="button" class="btn alt sq" data-a="devName" data-id="${esc(d.key)}" title="تسمية الجهاز" aria-label="تسمية ${esc(devTitle(d))}">${ico('pen')}</button>` : ''}</div>`).join('')}</div>
+      ${n > rows.length ? `<button type="button" class="btn alt" data-a="devAll" style="margin-top:8px">عرض الكل (${n})</button>` : ''}
+      <div class="row" style="flex-wrap:wrap;margin-top:8px"><button type="button" class="btn m" data-a="devOut"${devs.pick.size ? '' : ' disabled'}>خروج المحدد${devs.pick.size ? ` (${devs.pick.size})` : ''}</button><button type="button" class="btn alt m" data-a="others"${others ? '' : ' disabled'}>كل الأجهزة الأخرى</button>${A.signOutAll ? '<button type="button" class="btn del" data-a="allOut">خروج من الكل</button>' : ''}</div>`;
+  }
+  const drawDevs = () => { const e = ae.querySelector('[data-devs]'); if (e) e.innerHTML = devHtml(); };
+  async function endDevs(ids, count) {
+    try { const n = await A.endDevices(ids); toast(n === 0 ? 'لا توجد أجهزة أخرى داخلة' : `خرج ${devicesTxt(count)} من حسابك`); devs.pick.clear(); } catch (e) { toast(errText(e), true); }
+    return loadDevs();
+  }
+  function devNameDlg(key, from) {
+    const d = devs.rows.find(x => x.key === key); if (!d) return;
+    dlg({ title: 'تسمية الجهاز', from, body: `<div><div class="lab"><label for="dn">الاسم (${esc(deviceName(d.ua))})</label></div><input class="in" id="dn" maxlength="40" placeholder="مثال: هاتف المكتب" value="${esc(d.name || '')}"></div>${ERR}`,
+      buttons: [{ text: 'حفظ', cls: 'm', act: async h => { if (await run(h, () => A.nameDevice(d.device, h.$('#dn').value.trim()))) { h.close(); toast('تم الحفظ'); loadDevs(); } } }, { text: 'إلغاء', cls: 'alt' }] });
+  }
 
   /* ----- سجل الدخول ----- */
   const thisDev = r => !!(o.deviceId && r.device === o.deviceId);
@@ -531,7 +623,7 @@ function mount(host, o) {
       buttons: [{ text: 'تغيير', cls: 'm', act: async h => {
         const [a, b, c] = ['p0', 'p1', 'p2'].map(i => h.$('#' + i).value), e = !a ? 'اكتب كلمة السر الحالية' : passProblem(b, pwo) || (b !== c ? 'كلمتا السر غير متطابقتين' : a === b ? 'اختر كلمة سر مختلفة عن الحالية' : '');
         if (e) { h.$('.err').textContent = e; return sound('err'); }
-        if (await run(h, () => A.changePassword(a, b))) { h.close(); toast(A.signOutOthers ? 'تغيّرت كلمة السر. يُنصح بالخروج من الأجهزة الأخرى' : 'تغيّرت كلمة السر'); }
+        if (await run(h, () => A.changePassword(a, b))) { h.close(); toast(A.getDevices || A.signOutOthers ? 'تغيّرت كلمة السر. يُنصح بالخروج من الأجهزة الأخرى' : 'تغيّرت كلمة السر'); }
       } }, { text: 'إلغاء', cls: 'alt' }],
       onOpen: h => {
         h.el.addEventListener('click', e => { const b = e.target.closest('[data-eye]'); if (b) { const i = h.$('#' + b.dataset.eye); i.type = i.type === 'password' ? 'text' : 'password'; } });
@@ -580,7 +672,9 @@ function mount(host, o) {
     save: doSave, undo, email: (id, b) => emailDlg(b), pass: (id, b) => passDlg(b), draw: (id, b) => drawDlg(id, b), resign: () => { signState = ''; panel(); },
     clear: id => { set(id, null); panel(); },
     google: async () => { try { await A.linkGoogle(); } catch (e) { toast(errText(e), true); } },
-    others: async (id, b) => { if (await ask('خروج من الأجهزة الأخرى', 'يبقى دخولك على هذا الجهاز، ويُطلب الدخول من جديد على كل جهاز آخر.', 'خروج منها', 'del', b)) try { await A.signOutOthers(); toast('خرجت من الأجهزة الأخرى'); } catch (e) { toast(errText(e), true); } },
+    devRe: () => { devs.rows = null; loadDevs(); drawDevs(); }, devAll: () => { devs.all = true; drawDevs(); }, devName: (id, b) => devNameDlg(id, b),
+    devOut: async (id, b) => { const l = devs.rows.filter(d => devs.pick.has(d.key)); if (l.length && await ask('خروج المحدد', `يخرج من حسابك: ${l.map(devTitle).join('، ')}. ويُطلب الدخول من جديد هناك.`, 'خروج', 'del', b)) await endDevs(l.flatMap(d => d.ids), l.length); },
+    others: async (id, b) => { if (A.getDevices) { const n = devs.rows.filter(d => !d.current).length; if (await ask('خروج من الأجهزة الأخرى', 'يبقى دخولك على هذا الجهاز، ويُطلب الدخول من جديد على كل جهاز آخر.', 'خروج منها', 'del', b)) await endDevs(null, n || 1); return; } if (await ask('خروج من الأجهزة الأخرى', 'يبقى دخولك على هذا الجهاز، ويُطلب الدخول من جديد على كل جهاز آخر.', 'خروج منها', 'del', b)) try { await A.signOutOthers(); toast('خرجت من الأجهزة الأخرى'); } catch (e) { toast(errText(e), true); } },
     allOut: async (id, b) => { if (await ask('خروج من كل الأجهزة', `يُغلق دخولك على كل الأجهزة ومنها هذا الجهاز${dirty() ? '، وتضيع التغييرات التي لم تحفظها' : ''}.`, 'خروج من الكل', 'del', b)) try { await A.signOutAll(); for (const k in draft) delete draft[k]; if (o.onSignedOut) o.onSignedOut(); } catch (e) { toast(errText(e), true); } },
     pushOn: async (id, b) => { b.disabled = true; try { await A.push.enable(); toast('فُعّلت الإشعارات على هذا الجهاز'); } catch (e) { toast(errText(e), true); } loadPush(); },
     pushOff: async (id, b) => { b.disabled = true; try { await A.push.disable(); toast('أُوقفت الإشعارات على هذا الجهاز'); } catch (e) { toast(errText(e), true); } loadPush(); },
@@ -605,6 +699,7 @@ function mount(host, o) {
     const t = e.target, d = t.dataset;
     if (d.pic) { const f = t.files[0]; t.value = ''; if (!f) return; try { set(d.pic, d.pic === 'photo' ? await squarePhoto(f) : await fitImage(f)); panel(); } catch (x) { toast(errText(x), true); } return; }
     if (d.k) { set(d.k, read(t)); if (/check|select/.test(d.t)) panel(); return; }
+    if (d.dev) { devs.pick[t.checked ? 'add' : 'delete'](d.dev); drawDevs(); return; }
     if (d.snd) { setPref(d.snd, t.checked); if (t.checked) sound(d.snd, true); return; }
     if (t.id === 'ms') { setPref('msg', t.value); return; }
     if (t.id === 'lv') { setPref('notify', +t.value); sound('notify'); return; }
@@ -620,7 +715,7 @@ function mount(host, o) {
   if (A.load) Promise.resolve().then(A.load).then(r => { r = r || {}; if (r.idleCap) idleCap = r.idleCap; delete r.idleCap; Object.assign(user, r); setBase(); }, () => { if (!dead) toast('تعذّر تحميل بعض بيانات حسابك', true); }).then(() => { waiting = false; if (!dead) { panel(); foot(); } });
 
   return {
-    open, save: doSave, undo, isDirty: dirty, get tab() { return tab; }, tabs: order.map(t => [t, names[t]]),
+    open, save: doSave, undo, changePassword: () => { if (A.changePassword && open('security')) passDlg(); }, reloadDevices: () => { if (A.getDevices && devs.rows) loadDevs(); }, isDirty: dirty, get tab() { return tab; }, tabs: order.map(t => [t, names[t]]),
     // قبل الانتقال إلى صفحة أخرى داخل النظام: if (await page.canLeave()) ...
     canLeave: async () => !dirty() || ask('تغييرات لم تُحفظ', 'إن خرجت الآن يضيع ما غيّرته.', 'خروج بلا حفظ', 'del'),
     setTheme(t, name) { theme = t; if (o.themes) o.themes.value = name || t; draw(); }, update(u) { Object.assign(user, u); setBase(); for (const k in draft) if (same(draft[k], base[k])) delete draft[k]; panel(); foot(); },
@@ -628,5 +723,5 @@ function mount(host, o) {
   };
 }
 
-return { VERSION, use, mount, supabase, webPush, idleWatch, sound, prefs, setPref, holdMsg, LEVELS, passProblem, passStrength, deviceName, _: { toXlsx, toCsv, squarePhoto, fitImage } };
+return { VERSION, use, mount, supabase, webPush, idleWatch, sessionWatch, sound, prefs, setPref, holdMsg, LEVELS, passProblem, passStrength, deviceName, _: { toXlsx, toCsv, squarePhoto, fitImage } };
 });
