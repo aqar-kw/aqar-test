@@ -18,7 +18,7 @@
   W.AccountEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 const cssUrl = SELF ? SELF.replace(/account-engine\.js/, 'account-engine.css') : 'account-engine.css';
@@ -48,11 +48,20 @@ const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 const st = (c, t) => `<span class="st ${c}">${t}</span>`;
 
 /* ===== 2) تفضيلات الجهاز والأصوات ===== */
-const PREF0 = { notify: 3, ok: true, err: true, width: null };
+const PREF0 = { notify: 3, ok: true, err: true, width: null, msg: 'n' };
 let prefKey = 'account-engine';
 function prefs(key) { try { return { ...PREF0, ...JSON.parse(store.get((key || prefKey) + '-prefs') || '{}') }; } catch (e) { return { ...PREF0 }; } }
 function setPref(k, v) { const p = prefs(); p[k] = v; store.set(prefKey + '-prefs', JSON.stringify(p)); }
 const LEVELS = [[3, 'عالٍ', 1], [2, 'متوسط', .5], [1, 'منخفض', .16], [0, 'صامت', 0]];
+// مدة ظهور الرسائل: [النجاح، الخطأ] بالمللي ثانية، و0 = حتى يغلقها المستخدم
+const MSGS = { n: ['عادية: النجاح 6 ثوانٍ والخطأ 30', 6000, 30000], l: ['أطول: النجاح 12 ثانية والخطأ 60', 12000, 60000], x: ['حتى أغلقها بنفسي', 0, 0] };
+const msgMs = err => (MSGS[prefs().msg] || MSGS.n)[err ? 2 : 1];
+// يُخفي الرسالة بعد مدتها، ويتوقف العدّ ما دام المؤشر عليها
+function holdMsg(el, err, hide) {
+  const ms = msgMs(err), mouse = e => e.pointerType === 'mouse', run = t => { clearTimeout(el._ht); if (ms) el._ht = setTimeout(hide, t); };
+  el.onpointerenter = e => { if (mouse(e)) clearTimeout(el._ht); }; el.onpointerleave = e => { if (mouse(e)) run(2500); };
+  clearTimeout(el._ht); if (!(W.matchMedia && W.matchMedia('(hover:hover)').matches && el.matches(':hover'))) run(ms);
+}
 // مفتاح النظام على هذا الجهاز، لمن يستعمل الأصوات قبل فتح الصفحة
 const use = key => { prefKey = key; };
 let actx = null; const lastSnd = {};
@@ -319,18 +328,18 @@ function mount(host, o) {
     security: () => !!(A.changePassword || A.signOutOthers || A.signOutAll || A.getLogins || A.getOrgLogins || (o.idle && A.save))
   };
   const names = { ...TITLES, ...(o.titles || {}) };
-  if (!A.push && !(o.titles || {}).alerts) names.alerts = 'الأصوات';
+  if (!A.push && !(o.titles || {}).alerts) names.alerts = 'الأصوات والرسائل';
   const own = custom.filter(c => !c.into);
   const order = (o.tabs || ['me', ...own.map(c => c.id), 'sign', 'alerts', 'view', 'security']).filter(t => has[t] ? has[t]() : own.some(c => c.id === t));
   own.forEach(c => { names[c.id] = c.title; });
   tab = order.includes(o.tab) ? o.tab : order[0];
 
   /* ----- رسائل ----- */
-  let tt = null;
   function toast(msg, bad) {
     sound(bad ? 'err' : 'ok'); if (o.toast) return o.toast(msg, bad ? 'error' : 'success');
-    const old = ae.querySelector('.toast'); if (old) old.remove(); clearTimeout(tt);
-    const t = D.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.setAttribute('role', bad ? 'alert' : 'status'); t.textContent = msg; ae.appendChild(t); tt = setTimeout(() => t.remove(), bad ? 6000 : 3500);
+    const old = ae.querySelector('.toast'); if (old) { clearTimeout(old._ht); old.remove(); }
+    const t = D.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.setAttribute('role', bad ? 'alert' : 'status'); t.innerHTML = `<span>${esc(msg)}</span><button type="button" title="إغلاق" aria-label="إغلاق الرسالة">×</button>`;
+    ae.appendChild(t); t.querySelector('button').onclick = () => { clearTimeout(t._ht); t.remove(); }; holdMsg(t, bad, () => t.remove());
   }
   const dlg = x => dialog(proxy, x);
   // focus داخل Shadow DOM يُقرأ من الجذر لا من الصندوق
@@ -394,6 +403,8 @@ function mount(host, o) {
       if (o.sounds !== false) h += `<section class="card">${head('الأصوات', 'تُحفظ فوراً على هذا الجهاز.')}
         <div class="line"><div class="t"><label for="lv">الإشعارات</label></div><select class="in" id="lv">${LEVELS.map(l => `<option value="${l[0]}"${l[0] === +p.notify ? ' selected' : ''}>${l[1]}</option>`).join('')}</select><button type="button" class="btn alt s" data-a="play" data-id="notify">${ico('play')}تجربة</button></div>
         ${[['ok', 'نجاح الحفظ'], ['err', 'رسائل الخطأ']].map(([k, t]) => `<div class="line"><label class="chk" style="flex:1"><input type="checkbox" data-snd="${k}"${p[k] ? ' checked' : ''}>${t}</label><button type="button" class="btn alt s" data-a="play" data-id="${k}">${ico('play')}تجربة</button></div>`).join('')}</section>`;
+      h += `<section class="card">${head('مدة الرسائل', 'المدة التي تبقى فيها رسائل مثل «تم الحفظ» ورسائل الخطأ ظاهرة. على كل رسالة × لإغلاقها، ولا تختفي والمؤشر عليها. تُحفظ فوراً على هذا الجهاز.')}
+        <div class="line"><select class="in" id="ms" aria-label="مدة الرسائل" style="flex:1 1 auto;width:auto;min-width:0">${Object.entries(MSGS).map(([k, m]) => `<option value="${k}"${k === p.msg ? ' selected' : ''}>${m[0]}</option>`).join('')}</select><button type="button" class="btn alt s" data-a="msgTry">تجربة</button></div></section>`;
       return h;
     },
     view() {
@@ -575,6 +586,7 @@ function mount(host, o) {
     pushOff: async (id, b) => { b.disabled = true; try { await A.push.disable(); toast('أُوقفت الإشعارات على هذا الجهاز'); } catch (e) { toast(errText(e), true); } loadPush(); },
     play: id => { if (!sound(id, true) && id === 'notify' && !+prefs().notify) toast('صوت الإشعارات صامت', true); },
     theme: id => { o.themes.value = id; o.themes.set(id); if (typeof theme !== 'function') theme = id === 'dark' ? 'dark' : 'light'; draw(); },
+    msgTry: () => toast('رسالة خطأ للتجربة: هكذا تظهر، وتغلقها من ×', true),
     width: id => { setPref('width', +id); if (o.widths.set) o.widths.set(+id); panel(); },
     widthIn: () => { const w = { min: 820, max: 2400, ...o.widths }, n = +digits(ae.querySelector('#wd').value); if (!(n >= w.min && n <= w.max)) return toast(`العرض من ${w.min} إلى ${w.max} بكسل`, true); act.width(n); },
     install: () => o.install(),
@@ -594,6 +606,7 @@ function mount(host, o) {
     if (d.pic) { const f = t.files[0]; t.value = ''; if (!f) return; try { set(d.pic, d.pic === 'photo' ? await squarePhoto(f) : await fitImage(f)); panel(); } catch (x) { toast(errText(x), true); } return; }
     if (d.k) { set(d.k, read(t)); if (/check|select/.test(d.t)) panel(); return; }
     if (d.snd) { setPref(d.snd, t.checked); if (t.checked) sound(d.snd, true); return; }
+    if (t.id === 'ms') { setPref('msg', t.value); return; }
     if (t.id === 'lv') { setPref('notify', +t.value); sound('notify'); return; }
     if (t.id === 'org') { if (dirty() && !(await ask('تبديل المنشأة', 'عندك تغييرات لم تُحفظ. تضيع إن بدّلت الآن.', 'تبديل', 'del'))) return panel(); for (const k in draft) delete draft[k]; foot(); return o.onSwitchOrg(t.value); }
     if (d.ev) { const ks = A.push.events.map(x => x[0]), old = push.ev; push.ev = d.ev === '*' ? (t.checked ? ks : []) : ks.filter(k => k === d.ev ? t.checked : old.includes(k)); panel(); try { await A.push.setEvents(push.ev); } catch (x) { push.ev = old; panel(); toast(errText(x), true); } return; }
@@ -615,5 +628,5 @@ function mount(host, o) {
   };
 }
 
-return { VERSION, use, mount, supabase, webPush, idleWatch, sound, prefs, passProblem, passStrength, deviceName, _: { toXlsx, toCsv, squarePhoto, fitImage } };
+return { VERSION, use, mount, supabase, webPush, idleWatch, sound, prefs, setPref, holdMsg, LEVELS, passProblem, passStrength, deviceName, _: { toXlsx, toCsv, squarePhoto, fitImage } };
 });

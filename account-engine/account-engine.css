@@ -131,8 +131,11 @@ tbody tr:nth-child(even){background:var(--paper2)}
 .meter{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;height:6px;margin:6px 0 2px;direction:rtl}
 .meter i{background:var(--line);border-radius:3px}
 .meter i.on{background:currentColor}
-.toast{position:fixed;z-index:2147483001;right:12px;left:12px;bottom:calc(var(--ae-bottom,0px) + 66px);margin:auto;width:fit-content;max-width:min(440px,calc(100vw - 24px));padding:10px 14px;border-radius:8px;background:#1F5C3F;color:#fff;font-weight:700;box-shadow:0 6px 22px rgba(0,0,0,.35)}
+.toast{position:fixed;z-index:2147483001;right:12px;left:12px;bottom:calc(var(--ae-bottom,0px) + 66px);margin:auto;width:fit-content;max-width:min(440px,calc(100vw - 24px));padding:4px 14px 4px 4px;display:flex;align-items:center;gap:8px;border-radius:8px;background:#1F5C3F;color:#fff;font-weight:700;box-shadow:0 6px 22px rgba(0,0,0,.35)}
 .toast.bad{background:#A02F24}
+.toast span{flex:1;overflow-wrap:anywhere}
+.toast button{flex:none;width:40px;height:40px;border:0;border-radius:6px;background:transparent;color:inherit;font-size:24px;line-height:1;cursor:pointer}
+.toast button:hover{background:rgba(255,255,255,.18)}
 
 @media (min-width:700px){
   .in{font-size:14px}

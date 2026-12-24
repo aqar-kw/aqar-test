@@ -66,6 +66,19 @@ body{padding-top:var(--top-h);padding-right:var(--side-w);padding-bottom:calc(va
 .pi:hover{background:var(--paper2)}
 .pi.on{background:var(--sel);font-weight:700}
 .pi small{color:var(--muted)}
+/* قائمة الإشعارات (0.37.0، كنظام الصرف): رأس وأزرار ثابتة، وغير المقروء بخلفية ملونة */
+#tbPanel.p-bell:not([hidden])~#aqarAssistant{display:none} /* زر المساعد لا يغطي أزرار القائمة */
+.ntf-h{position:sticky;top:-8px;z-index:1;display:flex;align-items:center;gap:4px;margin:-8px -8px 4px;padding:4px 8px;background:var(--card);border-bottom:1px solid var(--line)}
+.ntf-h h3{flex:1;margin:0 8px}
+.ntf-i{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);font-size:var(--fs-label);cursor:pointer}
+.ntf-i.x{width:40px;padding:0;font-size:24px;line-height:1}.ntf-i:hover,.ntf-r:hover{background:var(--paper2)}
+.ntf{display:flex;align-items:center;gap:0;margin-bottom:2px;border-radius:6px}.ntf.new{background:var(--sel)}.ntf.new .pi{font-weight:700}
+.ntf .pi{flex:1;width:auto;min-width:0;padding:9px 8px 9px 0;gap:6px}.ntf .pi .who2{min-width:0}.ntf .pi .who2,.ntf .pi .who2 *{white-space:normal;overflow-wrap:anywhere}.ntf .pi .st{flex:none;white-space:nowrap}
+.ntf-r{flex:none;width:70px;height:40px;border:0;border-radius:6px;background:transparent;color:var(--ink-text);font-size:var(--fs-label);font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.pi.ntf-more{justify-content:center;height:40px;font-weight:700}
+.ntf-e{text-align:center;padding:14px 10px;margin:0}
+.ntf-f{position:sticky;bottom:-8px;z-index:1;display:flex;gap:8px;margin:6px -8px -8px;padding:8px;background:var(--card);border-top:1px solid var(--line)}
+.ntf-f .btn{flex:1 1 0;min-width:0;height:40px;padding:0 6px;white-space:nowrap}
 .pgrp{font-size:var(--fs-hint);font-weight:700;color:var(--muted);margin:8px 10px 2px}
 .search-float{position:fixed;top:calc(var(--top-h) + 6px);left:50%;transform:translateX(-50%);width:min(560px,calc(100vw - 24px));z-index:35;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.2);padding:8px}
 .search-float input{width:100%;height:46px;border:1px solid var(--line);border-radius:6px;padding:0 12px;background:var(--paper2);color:var(--text);font-size:var(--fs-h3)}
@@ -791,6 +804,8 @@ h1{font-size:var(--fs-h1)}h2{font-size:var(--fs-h2)}
 /* الرسائل المنبثقة كالصرف: أعلى اليسار تحت الشريط العلوي، بلون حسب النوع */
 #toast{top:calc(var(--top-h) + 12px);bottom:auto;left:20px;transform:none;max-width:min(340px,calc(100vw - 40px));padding:13px 18px;border-radius:8px;font-size:var(--fs-body);box-shadow:0 4px 14px rgba(0,0,0,.18);align-items:center;gap:8px;animation:toastIn .25s ease-out;z-index:1000}
 #toast.tst-ok{background:var(--ok)}#toast.tst-err{background:var(--late)}#toast.tst-info{background:var(--ink)}
+#toast{padding:4px 18px 4px 4px}#toast span{flex:1;overflow-wrap:anywhere}
+#toast button{flex:none;width:40px;height:40px;border:0;border-radius:6px;background:transparent;color:inherit;font-size:24px;line-height:1;cursor:pointer}#toast button:hover{background:rgba(255,255,255,.18)}
 @keyframes toastIn{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
 @media (max-width:900px){#toast{left:12px;right:12px;max-width:none}}
 /* نوافذ التأكيد والنماذج: صندوق الصرف (حواف 10 وظل) */

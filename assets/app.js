@@ -215,7 +215,11 @@ const flTxt = (p, s) => isCmp(p) ? s.blds + ' عمارات' : s.floors > 1 ? s.f
 const isCom = p => p && ['com', 'ind', 'craft'].includes(ptypeKey(p));
 const defUType = p => ptype(p).unit;
 
-function toast(t, kind) { const e = $('#toast'), k = kind || (/^(تعذ|لا يمكن|خطأ|نوع الملف غير)/.test(t) ? 'err' : /^(تم|حُفظ|سُجل|انتهى)/.test(t) ? 'ok' : 'info'); e.textContent = t; e.className = 'tst-' + k; if (window.AccountEngine && k !== 'info') window.AccountEngine.sound(k); e.style.display = 'flex'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3500); }
+function toast(t, kind) { const e = $('#toast'), k = kind || (/^(تعذ|لا يمكن|خطأ|نوع الملف غير)/.test(t) ? 'err' : /^(تم|حُفظ|سُجل|انتهى)/.test(t) ? 'ok' : 'info'), E = window.AccountEngine, hide = () => { e.style.display = 'none'; };
+  e.innerHTML = `<span>${esc(t)}</span><button type="button" title="إغلاق" aria-label="إغلاق الرسالة">×</button>`; e.className = 'tst-' + k; e.lastChild.onclick = ev => { ev.stopPropagation(); clearTimeout(e._ht); hide(); };
+  if (E && k !== 'info') E.sound(k); e.style.display = 'flex';
+  // المدة من «حسابي ← الإشعارات والأصوات»: النجاح 6 ثوانٍ والخطأ 30، ولا تختفي والمؤشر عليها
+  if (E) E.holdMsg(e, k === 'err', hide); else { clearTimeout(e._ht); e._ht = setTimeout(hide, k === 'err' ? 30000 : 6000); } }
 
 /* ---------- التخزين: قاعدة البيانات مع نسخة على هذا الجهاز (0.10.0) ---------- */
 function persist() { if (SY.on) { locKeep(); syKick(); return; } try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { toast('تعذّر الحفظ: مساحة المتصفح ممتلئة'); } }
@@ -2097,7 +2101,7 @@ const TI = {
   dl: 'M12 3v12M7 10l5 5 5-5M5 21h14',
   xls: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13l4 5M12 13l-4 5',
   cols: 'M4 4h16v16H4zM9.5 4v16M14.5 4v16',
-  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.3-4.3', bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.3-4.3', snd: 'M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12', mute: 'M4 9v6h4l5 4V5L8 9zM17 9.5l5 5M22 9.5l-5 5', bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',
   print: 'M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
   sun: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
   moon: 'M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z', out: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
@@ -2129,20 +2133,45 @@ function notifs() {
   }
   return out;
 }
+// المقروء (0.37.0، كنظام الصرف): يُحفظ على هذا الجهاز لكل مستخدم ومنشأة. مفتاح الإشعار فيه تاريخه، والمتأخر يُحفظ بمبلغه، فيعود غير مقروء إذا تغيّر الموعد أو زاد المبلغ
+const ntfKey = n => n.g === 'mnt' ? 'mnt:' + n.m.id : n.g === 'dsp' ? 'dsp:' + n.u.id + ':' + n.u.dispute.hearing : n.g === 'end' ? 'end:' + n.l.id + ':' + n.l.end : n.g === 'bkin' ? 'bkin:' + n.l.id + ':' + n.l.start : 'late:' + n.l.id;
+const ntfLs = k => LS0 + '-ntf-' + k + '-' + (CLOUD ? (AU.user?.id || '') + '-' + (AU.org?.id || '') : U.cur || '');
+const ntfRead = () => { try { return JSON.parse(localStorage.getItem(ntfLs('read')) || '{}') || {}; } catch (e) { return {}; } };
+const ntfNew = (n, rd) => { const v = rd[ntfKey(n)]; return v == null || n.g === 'late' && n.a > v + EPS; };
+const ntfUnread = ns => { const rd = ntfRead(); return ns.filter(n => ntfNew(n, rd)); };
+const ntfHide = () => { try { return localStorage.getItem(ntfLs('hide')) !== '0'; } catch (e) { return true; } };
+// keys: مفاتيح بعينها، أو null للكل. on = false يعيدها غير مقروءة
+function ntfMark(keys, on = true) {
+  const rd = ntfRead(), ns = notifs();
+  ns.forEach(n => { const k = ntfKey(n); if (keys && !keys.includes(k)) return; delete rd[k]; if (on) rd[k] = n.g === 'late' ? n.a : 1; });
+  try { localStorage.setItem(ntfLs('read'), JSON.stringify(Object.fromEntries(Object.entries(rd).slice(-3000)))); } catch (e) {}
+}
+function ntfDraw() { renderTools(); if (panelK === 'bell') $('#tbPanel').innerHTML = panelHtml('bell'); }
+let ntfAll = new Set();
+function bellHtml() {
+  const all = notifs(), rd = ntfRead(), hide = ntfHide(), ns = hide ? all.filter(n => ntfNew(n, rd)) : all, un = all.some(n => ntfNew(n, rd));
+  const lv = AE ? AE.LEVELS.find(l => l[0] === +AE.prefs().notify) || AE.LEVELS[0] : null;
+  const row = (n, act, id, body) => { const nw = ntfNew(n, rd), k = esc(ntfKey(n)); return `<div class="ntf${nw ? ' new' : ''}"><button type="button" class="pi" data-act="${act}" data-id="${esc(id)}" data-nk="${k}">${body}</button><button type="button" class="ntf-r" data-act="${nw ? 'ntfOk' : 'ntfNo'}" data-id="${k}" title="${nw ? 'تعليم كمقروء' : 'إرجاعه غير مقروء'}">${nw ? 'مقروء' : 'غير مقروء'}</button></div>`; };
+  const grp = (g, title, f) => { const xs = ns.filter(n => n.g === g), full = ntfAll.has(g); return xs.length ? `<div class="pgrp">${title} (${xs.length})</div>` + (full ? xs : xs.slice(0, 8)).map(f).join('') + (xs.length > 8 && !full ? `<button type="button" class="pi ntf-more" data-act="ntfMore" data-id="${g}">عرض الباقي (${xs.length - 8})</button>` : '') : ''; };
+  const who = l => whoHtml(ten(l.tenantId)?.name, unit(l.unitId));
+  return `<div class="ntf-h"><h3>الإشعارات</h3>${lv ? `<button type="button" class="ntf-i" data-act="ntfSnd" title="صوت الإشعارات: ${lv[1]}. اضغط لتغييره">${svg(lv[0] ? TI.snd : TI.mute, 20)}<span>${lv[1]}</span></button>` : ''}<button type="button" class="ntf-i x" data-act="ntfX" title="إغلاق" aria-label="إغلاق">×</button></div>
+  ${ns.length ? '' : `<p class="ntf-e">${all.length ? 'لا توجد إشعارات غير مقروءة' : 'لا توجد إشعارات'}</p>`}
+  ${grp('bkin', 'دخول ضيوف اليوم وغداً', n => row(n, 'bk', n.l.id, who(n.l) + st(...bkState(n.l).slice(0, 1), n.l.start === today() ? 'اليوم' : 'غداً')))}
+  ${grp('late', 'متأخرات إيجار', n => row(n, 'qcOpen', n.l.id, who(n.l) + st('late', kd(n.a))))}
+  ${grp('end', 'عقود تنتهي خلال 60 يوماً', n => row(n, 'unit', n.l.unitId, who(n.l) + st('vac', dmy(n.l.end))))}
+  ${grp('dsp', 'جلسات نزاع خلال 3 أيام', n => row(n, 'unit', n.u.id, `<span>${esc(unitLabel(n.u))}<br><small>${esc(n.u.dispute.stage || '')}${n.u.dispute.court ? ' · ' + esc(n.u.dispute.court) : ''}</small></span>${st('dsp', dmy(n.u.dispute.hearing))}`))}
+  ${grp('mnt', 'صيانة مفتوحة', n => row(n, 'editMaint', n.m.id, `<span>${esc(n.m.title)}<br><small>${esc(n.m.unitId ? unitLabel(unit(n.m.unitId)) : prop(n.m.propId)?.name)}</small></span>${mst(n.m)}`))}
+  ${all.length ? `<div class="ntf-f"><button type="button" class="btn alt" data-act="ntfOkAll"${un ? '' : ' disabled title="كل الإشعارات مقروءة"'}>تعليم الكل كمقروء</button><button type="button" class="btn alt" data-act="ntfTog">${hide ? 'إظهار المقروء' : 'إخفاء المقروء'}</button></div>` : ''}`;
+}
 function panelHtml(k) {
   if (k === 'theme') { const cur = curTheme(); return `<h3>الثيم</h3><div class="th-grid">${THEMES.map(([v, t, c]) => `<button class="th-i${cur === v ? ' on' : ''}" data-act="setTheme" data-id="${v}"><i style="background:${c}"></i><b>${t}</b>${cur === v ? '<small>الحالي</small>' : ''}</button>`).join('')}</div>`; }
   if (k === 'acc') { 
     return `${CLOUD && AU.org ? `<div class="org-box"><b>${esc(AU.org.name)}</b><div>${orgLine()}</div>${AU.orgs.length > 1 ? '<button class="btn sm alt" data-act="switchOrg">تبديل المنشأة</button>' : ''}</div>` : ''}
     ${isGuard() || isSA() || isMaint() ? '' : '<a class="pi" href="#settings">الإعدادات</a>'}${CLOUD ? '<a class="pi" href="#security">الأمان وسجل الدخول</a>' : ''}${standalone() ? '' : `<button class="pi" data-act="installApp"><span style="display:flex;align-items:center;gap:8px">${svg(TI.dl)}تثبيت التطبيق</span></button>`}`; }
-  const ns = notifs(); if (!ns.length) return '<h3>الإشعارات</h3><p class="mute" style="padding:0 10px">لا توجد إشعارات.</p>';
-  const grp = (g, title, f) => { const xs = ns.filter(n => n.g === g); return xs.length ? `<div class="pgrp">${title} (${xs.length})</div>` + xs.slice(0, 8).map(f).join('') : ''; };
-  return `<h3>الإشعارات</h3>${grp('bkin', 'دخول ضيوف اليوم وغداً', n => `<button class="pi" data-act="bk" data-id="${esc(n.l.id)}">${whoHtml(ten(n.l.tenantId)?.name, unit(n.l.unitId))}${st(...bkState(n.l).slice(0, 1), n.l.start === today() ? 'اليوم' : 'غداً')}</button>`)}${grp('late', 'متأخرات إيجار', n => `<button class="pi" data-act="qcOpen" data-id="${esc(n.l.id)}">${whoHtml(ten(n.l.tenantId)?.name, unit(n.l.unitId))}${st('late', kd(n.a))}</button>`)}
-  ${grp('end', 'عقود تنتهي خلال 60 يوماً', n => `<button class="pi" data-act="unit" data-id="${esc(n.l.unitId)}">${whoHtml(ten(n.l.tenantId)?.name, unit(n.l.unitId))}${st('vac', dmy(n.l.end))}</button>`)}
-  ${grp('dsp', 'جلسات نزاع خلال 3 أيام', n => `<button class="pi" data-act="unit" data-id="${esc(n.u.id)}"><span>${esc(unitLabel(n.u))}<br><small>${esc(n.u.dispute.stage || '')}${n.u.dispute.court ? ' · ' + esc(n.u.dispute.court) : ''}</small></span>${st('dsp', dmy(n.u.dispute.hearing))}</button>`)}
-  ${grp('mnt', 'صيانة مفتوحة', n => `<button class="pi" data-act="editMaint" data-id="${esc(n.m.id)}"><span>${esc(n.m.title)}<br><small>${esc(n.m.unitId ? unitLabel(unit(n.m.unitId)) : prop(n.m.propId)?.name)}</small></span>${mst(n.m)}</button>`)}`;
+  return bellHtml();
 }
 let panelK = '';
-function openPanel(k) { if (panelK === k) { closePanels(); return; } closePanels(); panelK = k; $('#tbPanel').innerHTML = panelHtml(k); $('#tbPanel').classList.toggle('p-acc', k === 'acc'); $('#tbPanel').hidden = false; placeAcc(); renderTools(); }
+function openPanel(k) { ntfAll = new Set(); if (panelK === k) { closePanels(); return; } closePanels(); panelK = k; $('#tbPanel').innerHTML = panelHtml(k); $('#tbPanel').classList.toggle('p-acc', k === 'acc'); $('#tbPanel').classList.toggle('p-bell', k === 'bell'); $('#tbPanel').hidden = false; placeAcc(); renderTools(); }
 // قائمة الحساب ملاصقة لبطاقة الحساب: بجانبها على الكمبيوتر، وفوقها على الجوال
 function placeAcc() { const pn = $('#tbPanel'), c = document.querySelector('.nav-user'); pn.style.bottom = '';
   if (panelK !== 'acc' || !c) return; const r = c.getBoundingClientRect(), wide = !matchMedia('(max-width:900px)').matches;
@@ -2167,7 +2196,7 @@ function searchHtml(q) {
 /* ---------- الشريط العلوي والجانبي والسفلي ---------- */
 function renderTools() {
   if (!me()) { $('#tools').innerHTML = ''; return; }
-  const g = isGuard() || isSA() || isMaint(), n = g ? 0 : notifs().length, on = k => panelK === k ? ' on' : '';
+  const g = isGuard() || isSA() || isMaint(), n = g ? 0 : ntfUnread(notifs()).length, on = k => panelK === k ? ' on' : '';
   // نغمة عند زيادة الإشعارات بعد اكتمال تحميل بيانات المنشأة نفسها
   if (AE && SY.at && SY.org === ntfSeen.org && n > ntfSeen.n) AE.sound('notify'); if (SY.at) ntfSeen = { org: SY.org, n };
   const ml = t => `<span class="ml">${t}</span>`;
@@ -5048,6 +5077,8 @@ document.addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a || a.closest('#frm')) return;
   if (a.tagName === 'TR' && e.target.closest('button')) return;
   const id = a.dataset.id;
+  // فتح الإشعار يعلّمه مقروءاً ويغلق القائمة
+  if (a.dataset.nk) { ntfMark([a.dataset.nk]); setTimeout(closePanels, 0); }
   const A = {
     doc: () => { closeDrawer(); go('d-' + id); }, docF: () => { dF = id; docRefresh(); }, docFClr: () => { dF = ''; dFl = DF0(); docRefresh(); }, docFTog: () => { dOpen = !dOpen; docRefresh(); }, docAlTog: () => { alOpen = !alOpen; docRefresh(); },
     docNew: () => { closeDrawer(); docNew(JSON.parse(a.dataset.preset || '{}')); }, docView: () => docView(id, a.dataset.f), docZoom: () => a.parentElement.classList.toggle('big'), docOff: () => docOff(id, a.dataset.f),
@@ -5055,6 +5086,9 @@ document.addEventListener('click', e => {
     docUnarch: () => { docEdit(id, { arch: null }, 'استرجاع من الأرشيف', ''); toast('تم استرجاع المستند'); }, docPrint: () => peDocPrint(id), docPdf: () => peDocPrint(id, 'digital'),
     tnTab: () => { tnTab = id; render(); }, fmK: () => { fmKind = id; render(); }, stKt: () => { stK = id; stId = ''; render(); }, dTab: () => { dTab = id; render(); scrollTo(0, 0); }, udTab: () => { udTab = id; unitDrawer(a.dataset.u); }, unarch: () => unarchive(a.dataset.c, id),
     theme: () => setTheme(isDark() ? 'light' : 'dark'), setTheme: () => setTheme(id),
+    ntfOk: () => { ntfMark([id]); ntfDraw(); }, ntfNo: () => { ntfMark([id], false); ntfDraw(); }, ntfOkAll: () => { ntfMark(null); ntfDraw(); }, ntfX: () => closePanels(),
+    ntfTog: () => { try { localStorage.setItem(ntfLs('hide'), ntfHide() ? '0' : '1'); } catch (x) {} ntfDraw(); }, ntfMore: () => { ntfAll.add(id); ntfDraw(); },
+    ntfSnd: () => { const v = +AE.prefs().notify; AE.setPref('notify', v ? v - 1 : 3); AE.sound('notify', true); ntfDraw(); if (ACC.h && ACC.h.tab === 'alerts') ACC.h.open('alerts'); },
     panel: () => openPanel(id), more: () => openNav(), navClose: () => closeNav(), back: () => { if (history.length > 1) history.back(); else go('home'); },
     tbMore: () => { const o = !tbMore; closePanels(); tbMore = o; renderTools(); },
     tbSearch: () => { const o = $('#searchFloat').hidden; closePanels(); if (o) { $('#searchFloat').hidden = false; $('#gResults').innerHTML = searchHtml($('#gSearch').value); $('#gSearch').focus(); renderTools(); } },

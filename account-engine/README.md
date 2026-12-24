@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-# محرك «حسابي» المعياري (الإصدار 1.1.0)
+# محرك «حسابي» المعياري (الإصدار 1.2.0)
 
 صفحة حساب واحدة لأي نظام، بملفين: `account-engine.css` و`account-engine.js` في مجلد واحد. بلا مكتبات، ولا يتأثر بتصميم النظام ولا يؤثر عليه. و`sql/` ملف القاعدة، ويُطبَّق فقط عند ربط نظام يعمل على Supabase.
 
@@ -104,6 +104,7 @@ const w = AccountEngine.idleWatch({ key: 'my-system', minutes: () => myMinutes, 
 w.stop();                                   // عند الخروج العادي
 AccountEngine.use('my-system');               // عند فتح النظام: مفتاح اختيارات هذا الجهاز
 AccountEngine.sound('notify');              // أو 'ok' أو 'err': حسب اختيار المستخدم على هذا الجهاز
+AccountEngine.holdMsg(el, isError, hide);   // يخفي رسالة النظام بعد المدة التي اختارها المستخدم (النجاح 6 ثوانٍ والخطأ 30)، ويتوقف والمؤشر عليها
 AccountEngine.prefs('my-system').width;     // عرض الصفحات المختار، وnull = لم يختر
 ```
 
