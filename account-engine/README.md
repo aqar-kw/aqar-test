@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-# محرك «حسابي» المعياري (الإصدار 1.7.0)
+# محرك «حسابي» المعياري (الإصدار 1.7.1)
 
 صفحة حساب واحدة لأي نظام، بملفين: `account-engine.css` و`account-engine.js` في مجلد واحد. بلا مكتبات، ولا يتأثر بتصميم النظام ولا يؤثر عليه. و`sql/` ملف القاعدة، ويُطبَّق فقط عند ربط نظام يعمل على Supabase.
 
@@ -57,7 +57,7 @@ const page = AccountEngine.mount(element, {
 | `nameDevice(device, name)` | تسمية الجهاز |
 | `signOutOthers()` و`signOutAll()` | الخروج من الأجهزة. الأولى لا تلزم مع `getDevices` |
 | `getLogins()` و`getOrgLogins()` | سجل الدخول: `[{ at, ok, ua, device, ip, name }]` |
-| `push` | إشعارات الجهاز، من `AccountEngine.webPush(...)` |
+| `push` | إشعارات الجهاز، من `AccountEngine.webPush(...)`. أو `{ why: "السبب" }` حين لا تعمل: يبقى الزر ظاهراً ومعطّلاً مع السبب |
 
 شكل `changes`: ‏`{ name, nameEn, photo, idleMin, quiet, signature, stamp, stamp2, signMode, signOpts, fields: {}, custom: { القسم: {} } }`. الصور نص data URL، و`null` تعني الحذف.
 

@@ -1,5 +1,5 @@
 /*
- * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.7.0)
+ * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.7.1)
  * صفحة حساب واحدة لأي نظام. لا يعرف قاعدة البيانات: النظام يمرر بيانات المستخدم ودوال الحفظ (adapter)،
  * والقسم الذي لا دالة له لا يظهر. لا يحتاج إلا account-engine.css بجانبه. الشرح في README.md.
  *
@@ -19,7 +19,7 @@
   W.AccountEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.7.0';
+const VERSION = '1.7.1';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 const cssUrl = SELF ? SELF.replace(/account-engine\.js/, 'account-engine.css') : 'account-engine.css';
@@ -397,7 +397,7 @@ function webPush({ vapidKey, register, remove, events, getEvents, setEvents, rea
       if (ios && !(W.matchMedia('(display-mode: standalone)').matches || N.standalone)) return 'ios';
       if (!can()) return 'unsupported';
       if (W.Notification.permission === 'denied') return 'denied';
-      let s; try { s = await cur(); } catch (e) { return 'unsupported'; }
+      let s; try { s = await cur(); } catch (e) { return 'fail'; }
       // الاشتراك يبقى في المتصفح بعد دخول شخص آخر منه، والخادم هو من يعرف صاحبه
       if (s && getEvents) try { if (await getEvents(s.endpoint) == null) return 'off'; } catch (e) { }
       return s ? 'on' : 'off';
@@ -512,7 +512,6 @@ function mount(host, o) {
     security: () => !!(A.changePassword || A.getDevices || A.signOutOthers || A.signOutAll || A.getLogins || A.getOrgLogins || A.getActivity || A.closeAccount || (o.idle && A.save))
   };
   const names = { ...TITLES, ...(o.titles || {}) };
-  if (!A.push && !(o.titles || {}).alerts) names.alerts = 'الأصوات والرسائل';
   const own = custom.filter(c => !c.into);
   const order = [...FIXED.filter(t => has[t]() && (!o.tabs || o.tabs.includes(t))), ...(o.tabs ? o.tabs.filter(t => own.some(c => c.id === t)) : own.map(c => c.id))];
   const ownHead = `<h3 class="own">${esc('خاص بـ' + (o.systemName ? `«${o.systemName}»` : 'هذا النظام'))}</h3>`;
@@ -596,16 +595,19 @@ function mount(host, o) {
       const p = prefs(); let h = '';
       if (A.push) {
         if (!push.s) loadPush();
-        const T = { '': 'جارٍ الفحص…', ios: 'على الآيفون: افتح النظام في Safari، ثم «مشاركة» ثم «إضافة إلى الشاشة الرئيسية». افتحه من الأيقونة، ثم فعّل الإشعارات من هنا.', unsupported: 'إشعارات الجهاز غير متاحة في هذا المتصفح. جرّب Chrome أو Edge أو Safari حديثاً.', denied: 'الإشعارات محظورة لهذا الموقع. غيّرها إلى «سماح» من إعدادات المتصفح للموقع، ثم ارجع هنا.' };
-        const on = push.s === 'on', ev = A.push.events || [];
+        // الزر ظاهر في كل حالة، ومعطّل مع السبب حين لا يفيد الضغط عليه
+        const T = { wait: 'جارٍ الفحص…', na: A.push.why || 'لم تُجهَّز إشعارات الجهاز في هذا النظام بعد.', fail: 'تعذّر فحص الإشعارات. تأكد من الاتصال ثم أعد المحاولة.', ios: 'على الآيفون: افتح النظام في Safari، ثم «مشاركة» ثم «إضافة إلى الشاشة الرئيسية». افتحه من الأيقونة، ثم فعّل الإشعارات من هنا.', unsupported: 'إشعارات الجهاز غير متاحة في هذا المتصفح. جرّب Chrome أو Edge أو Safari حديثاً.', denied: 'الإشعارات محظورة لهذا الموقع. غيّرها إلى «سماح» من إعدادات المتصفح للموقع، ثم اضغط «تفعيل الإشعارات».' };
+        const on = push.s === 'on', ev = A.push.events || [], off = /^(wait|na|ios|unsupported)$/.test(push.s);
+        const [act, txt] = on ? ['pushOff', 'إيقاف الإشعارات'] : push.s === 'fail' ? ['pushChk', 'إعادة المحاولة'] : ['pushOn', 'تفعيل الإشعارات'];
         h += `<section class="card">${head('إشعارات الجهاز', 'تصلك على هذا الجهاز حتى والنظام مغلق. تُفعَّل لكل جهاز وحده.')}
-          ${push.s in T ? `<p>${T[push.s]}</p>` : `<div class="row"><div style="flex:1">${on ? st('ok', 'مفعّلة هنا') : st('warn', 'غير مفعّلة هنا')}</div><button type="button" class="btn ${on ? 'alt' : ''} m" data-a="${on ? 'pushOff' : 'pushOn'}">${on ? 'إيقاف الإشعارات' : 'تفعيل الإشعارات'}</button></div>`}
+          <div class="row"><div style="flex:1">${on ? st('ok', 'مفعّلة هنا') : push.s === 'wait' ? T.wait : st('warn', 'غير مفعّلة هنا')}</div><button type="button" class="btn ${on ? 'alt' : ''} m" data-a="${act}"${off ? ' disabled' : ''}>${txt}</button></div>
+          ${T[push.s] && push.s !== 'wait' ? `<p style="margin-top:6px">${T[push.s]}</p>` : ''}
           ${on && ev.length ? `<div class="grid" style="margin-top:6px"><label class="chk f"><input type="checkbox" data-ev="*"${ev.every(e => push.ev.includes(e[0])) ? ' checked' : ''}>كل الأنواع</label>${ev.map(([k, t]) => `<label class="chk f half"><input type="checkbox" data-ev="${esc(k)}"${push.ev.includes(k) ? ' checked' : ''}>${esc(t)}</label>`).join('')}</div>` : ''}</section>`;
       }
       if (o.sounds !== false) h += `<section class="card">${head('الأصوات', 'تُحفظ فوراً على هذا الجهاز.')}
         <div class="line"><div class="t"><label for="lv">الإشعارات</label></div><select class="in" id="lv">${LEVELS.map(l => `<option value="${l[0]}"${l[0] === +p.notify ? ' selected' : ''}>${l[1]}</option>`).join('')}</select><button type="button" class="btn alt s" data-a="play" data-id="notify">${ico('play')}تجربة</button></div>
         ${[['ok', 'نجاح الحفظ'], ['err', 'رسائل الخطأ']].map(([k, t]) => `<div class="line"><label class="chk" style="flex:1"><input type="checkbox" data-snd="${k}"${p[k] ? ' checked' : ''}>${t}</label><button type="button" class="btn alt s" data-a="play" data-id="${k}">${ico('play')}تجربة</button></div>`).join('')}</section>`;
-      if (o.sounds !== false || A.push) h += `<section class="card">${head('وقت الهدوء', 'بين الوقتين لا يصدر صوت للإشعارات' + (A.push ? ' ولا تصلك إشعارات الجهاز' : '') + '. تجدها في القائمة كالعادة.' + (o.quiet ? ' يسري على كل أجهزتك.' : ' يُحفظ على هذا الجهاز.'))}
+      if (o.sounds !== false || A.push) h += `<section class="card">${head('وقت الهدوء', 'بين الوقتين لا يصدر صوت للإشعارات' + (A.push && !A.push.why ? ' ولا تصلك إشعارات الجهاز' : '') + '. تجدها في القائمة كالعادة.' + (o.quiet ? ' يسري على كل أجهزتك.' : ' يُحفظ على هذا الجهاز.'))}
         <div class="row" style="flex-wrap:wrap;gap:0 14px"><label class="chk"><input type="checkbox" id="qon"${p.quiet ? ' checked' : ''}>تفعيل</label>${p.quiet ? `<div class="row qt"><label for="q0">من</label><input class="in" type="time" id="q0" value="${hm(p.quiet[0])}"><label for="q1">إلى</label><input class="in" type="time" id="q1" value="${hm(p.quiet[1])}"></div>` : ''}</div></section>`;
       h += `<section class="card">${head('مدة الرسائل', 'المدة التي تبقى فيها رسائل مثل «تم الحفظ» ورسائل الخطأ ظاهرة. على كل رسالة × لإغلاقها، ولا تختفي والمؤشر عليها. تُحفظ فوراً على هذا الجهاز.')}
         <div class="line"><select class="in" id="ms" aria-label="مدة الرسائل" style="flex:1 1 auto;width:auto;min-width:0">${Object.entries(MSGS).map(([k, m]) => `<option value="${k}"${k === p.msg ? ' selected' : ''}>${m[0]}</option>`).join('')}</select><button type="button" class="btn alt s" data-a="msgTry">تجربة</button></div></section>`;
@@ -717,7 +719,7 @@ function mount(host, o) {
   function backSeen(v) { if (!backs.has(v)) { backs.set(v, false); loadSrc(v).then(c => { if (backOf(c).has) { backs.set(v, true); if (!dead && tab === 'sign') panel(); } }).catch(() => { }); } return backs.get(v); }
   function setSign(k, url, mm, more) { set(k, url); if (base.signOpts) set('signOpts', { ...val('signOpts'), [k]: mm, ...more }); panel(); }
   function loadSign() { signState = 'wait'; Promise.resolve().then(A.getSign).then(r => { r = r || {}; base.signature = r.signature || null; base.stamp = r.stamp || null; base.stamp2 = r.stamp2 || null; base.signMode = r.mode || 'fixed'; base.signOpts = r.opts || null; signState = 'ok'; }, () => { signState = 'bad'; }).then(() => { if (!dead && tab === 'sign') panel(); }); }
-  async function loadPush() { push.s = push.s || 'wait'; let s = 'unsupported', ev = []; try { s = await A.push.status(); if (s === 'on' && (A.push.events || []).length) ev = await A.push.getEvents(); } catch (e) { } push = { s, ev }; if (!dead && tab === 'alerts') panel(); }
+  async function loadPush() { push.s = push.s || 'wait'; let s = 'fail', ev = []; try { s = A.push.why ? 'na' : await A.push.status(); if (s === 'on' && (A.push.events || []).length) ev = await A.push.getEvents(); } catch (e) { } push = { s, ev }; if (!dead && tab === 'alerts') panel(); }
 
   /* ----- الرسم ----- */
   function cards(t) {
@@ -961,6 +963,7 @@ function mount(host, o) {
     others: async (id, b) => { if (A.getDevices) { const n = devs.rows.filter(d => !d.current).length; if (await ask('خروج من الأجهزة الأخرى', 'يبقى دخولك على هذا الجهاز، ويُطلب الدخول من جديد على كل جهاز آخر.', 'خروج منها', 'del', b)) await endDevs(null, n || 1); return; } if (await ask('خروج من الأجهزة الأخرى', 'يبقى دخولك على هذا الجهاز، ويُطلب الدخول من جديد على كل جهاز آخر.', 'خروج منها', 'del', b)) try { await A.signOutOthers(); toast('خرجت من الأجهزة الأخرى'); } catch (e) { toast(errText(e), true); } },
     allOut: async (id, b) => { if (await ask('خروج من كل الأجهزة', `يُغلق دخولك على كل الأجهزة ومنها هذا الجهاز${dirty() ? '، وتضيع التغييرات التي لم تحفظها' : ''}.`, 'خروج من الكل', 'del', b)) try { await A.signOutAll(); for (const k in draft) delete draft[k]; if (o.onSignedOut) o.onSignedOut(); } catch (e) { toast(errText(e), true); } },
     pushOn: async (id, b) => { b.disabled = true; try { await A.push.enable(); toast('فُعّلت الإشعارات على هذا الجهاز'); } catch (e) { toast(errText(e), true); } loadPush(); },
+    pushChk: (id, b) => { b.disabled = true; loadPush(); },
     pushOff: async (id, b) => { b.disabled = true; try { await A.push.disable(); toast('أُوقفت الإشعارات على هذا الجهاز'); } catch (e) { toast(errText(e), true); } loadPush(); },
     play: id => { if (!sound(id, true) && id === 'notify' && !+prefs().notify) toast('صوت الإشعارات صامت', true); },
     theme: id => { o.themes.value = id; o.themes.set(id); if (typeof theme !== 'function') theme = id === 'dark' ? 'dark' : 'light'; draw(); },

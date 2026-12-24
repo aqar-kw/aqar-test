@@ -1873,9 +1873,18 @@ async function accCloses() {
 const closeOf = id => ACC.close.find(x => x.user_id === id);
 // إشعارات الجهاز (ملف 031 ودالة push): أنواعها حسب الدور كما في private.push_to
 const PUSH_EV = [['late', 'إيجار متأخر'], ['end', 'عقد ينتهي قريباً'], ['mnt', 'طلب صيانة جديد']];
+// ترجع سبب عدم الجاهزية: na الخادم بلا ملف 031، وfail انقطاع اتصال
 async function accPush() {
-  const id = ACC.id, r = await SB.rpc('acc_push_ready'); if (r.error || !r.data || ACC.id !== id) return;
+  const id = ACC.id, r = await SB.rpc('acc_push_ready'); if (ACC.id !== id) return 'fail';
+  if (r.error) return /PGRST202|42883/.test(r.error.code || '') ? 'na' : 'fail'; if (!r.data) return 'na';
   ACC.push = AE.supabase(SB, { vapidKey: async () => (await fnCall('push', 'key')).key }).push;
+}
+// محرك «حسابي» يأخذه دائماً، فزر التفعيل لا يغيب إن فُتحت الصفحة قبل رد الخادم أو انقطع الاتصال
+function accPushA() {
+  if (!CLOUD) return { why: 'تعمل إشعارات الجهاز بعد الدخول بحساب، لا في التجربة على هذا الجهاز.' };
+  if (!isSA() && !pushEv().length) return { why: 'إشعارات الجهاز لمستخدمي المنشأة، ولا تعمل في دخول الدعم.' };
+  const go = k => async (...x) => { if (!ACC.push) await accPush(); if (!ACC.push) throw new Error('تعذّر الاتصال بالخادم، حاول مرة أخرى'); return ACC.push[k](...x); };
+  return { events: pushEv(), status: async () => { const no = ACC.push ? '' : await accPush(); return no || ACC.push.status(); }, enable: go('enable'), disable: go('disable'), getEvents: go('getEvents'), setEvents: go('setEvents') };
 }
 const pushEv = () => isSA() || AU.sup || !AU.org ? [] : PUSH_EV.filter(e => isGuard() ? e[0] === 'late' : isMaint() ? e[0] === 'mnt' : true);
 // من الضغط على إشعار الجهاز: تُفتح قائمة الإشعارات، ومن لا قائمة له تكفيه صفحته
@@ -1926,7 +1935,7 @@ function renderBars1() {
   renderBars(); const to = $(on); if (to) to.replaceChildren(...[...to.children].filter(x => x.matches('.f-back')), ...bs);
 }
 function accAdapter() {
-  if (!CLOUD) return {};
+  if (!CLOUD) return { push: accPushA() };
   const base = AE.supabase(SB, { devices: ACC.dev }), mgr = AU.org && AU.org.role === 'manager' && !AU.sup;
   const a = {
     getLogins: async () => { const r = await SB.rpc('get_my_logins', { p_limit: 200 }); if (r.error) throw r.error; return r.data || []; },
@@ -1940,7 +1949,7 @@ function accAdapter() {
     changePassword: async (old, password) => { try { await acctFn('change_password', { old, password, device: devId() }); } catch (e) { throw /محاولات/.test(e.message) ? new Error(lockMsg(e.message)) : e; } if (ACC.dev) SB.rpc('acc_activity_tag').then(() => {}, () => {}); }
   };
   if (ACC.dev) for (const k of ['getDevices', 'endDevices', 'nameDevice', 'getActivity', 'closeAccount']) a[k] = base[k];
-  if (ACC.push && (isSA() || pushEv().length)) a.push = { ...ACC.push, events: pushEv() };
+  a.push = accPushA();
   if (SEC.phone) { const go = async (act, x) => { const phone = normPhone(x.phone); if (!phone) throw new Error('اكتب رقم الجوال صحيحاً مع مفتاح الدولة'); try { return await acctFn(act, { ...x, phone, device: devId() }); } catch (e) { throw /محاولات/.test(e.message) ? new Error(lockMsg(e.message)) : e; } };
     a.sendPhoneCode = (old, phone) => go('phone_code', { old, phone }); a.changePhone = async (old, phone, code) => '+' + (await go('change_phone', { old, phone, code })).phone; }
   if (mgr) a.getOrgLogins = async () => { const r = await SB.rpc('get_login_log', { p_org: AU.org.id, p_limit: 200 }); if (r.error) throw r.error; return (r.data || []).map(x => ({ ...x, name: x.full_name })); };
@@ -1960,7 +1969,7 @@ async function accMount() {
   const on = view === 'security' && !!me(); document.body.classList.toggle('acc-on', on);
   const host = on && $('#accHost'); if (ACC.h) accClose(); if (!host) return;
   if (!AE) { host.textContent = 'لم يُحمَّل محرك «حسابي». حدّث الصفحة.'; return; }
-  if (CLOUD && ACC.ok == null) { host.innerHTML = '<p>جارٍ التحميل…</p>'; await accLoad().catch(() => {}); if (!host.isConnected || ACC.h) return; host.textContent = ''; }
+  if (CLOUD && (ACC.ok == null || !ACC.dev)) { host.innerHTML = '<p>جارٍ التحميل…</p>'; await accLoad().catch(() => {}); if (!host.isConnected || ACC.h) return; host.textContent = ''; }
   const u = me(), p = AU.prof || {}, multi = CLOUD && (AU.orgs || []).length > 1, orgTxt = document.createElement('i'); orgTxt.innerHTML = CLOUD && AU.org ? orgLine() : '';
   ACC.host = host; ACC.key = accKey(); ACC.theme = curTheme();
   ACC.h = AE.mount(host, {
