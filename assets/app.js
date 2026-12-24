@@ -1545,8 +1545,13 @@ async function acctFn(action, body = {}) {
   if (!r.ok || j.error) throw new Error(j.error || 'تعذّر تنفيذ الطلب');
   return j;
 }
+// الخروج العادي وخروج الخمول من هذا الجهاز وحده (0.40.0). بلا هذا الخيار تُخرج المكتبة كل أجهزة المستخدم
+const OUT1 = { scope: 'local' };
+// رفض القاعدة لجهاز أُخرج (401) يُفحص فوراً بدل انتظار النبضة التالية
+async function sbFetch(u, o) { const r = await fetch(u, o); if (r.status === 401 && ACC.ses && !/acc_beat/.test(String(u.url || u))) setTimeout(() => ACC.ses && ACC.ses.check()); return r; }
 async function cloudBoot() {
-  SB = window.supabase.createClient(CFG.supabase.url, CFG.supabase.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: LS0 + '-auth', flowType: 'pkce', detectSessionInUrl: true } });
+  SB = window.supabase.createClient(CFG.supabase.url, CFG.supabase.anonKey, { auth: { persistSession: true, autoRefreshToken: true, storageKey: LS0 + '-auth', flowType: 'pkce', detectSessionInUrl: true }, global: { fetch: sbFetch } });
+  SB.auth.onAuthStateChange(ev => { if (ev === 'SIGNED_OUT' && AU.user) setTimeout(accEnded); });
   // خانات الدخول تظهر فوراً، وفحص الجلسة وجاهزية النظام يكملان في الخلفية.
   // من له جلسة محفوظة (أو عائد من Google) يرى صفحة فارغة لحظة ثم يدخل مباشرة، بلا نص «تحميل» ولا قفزة في الشكل
   let stored = false; try { stored = !!localStorage.getItem(LS0 + '-auth'); } catch (e) {}
@@ -1559,9 +1564,9 @@ async function cloudBoot() {
     if (qs.has('code') || oErr) history.replaceState(null, '', location.pathname + location.hash);
     if (oErr && !(data && data.session)) AU.err = /signup|not allowed|disabled/i.test(oErr) ? 'هذا البريد غير مسجّل في النظام. ادخل بالجوال أولاً، ثم أضف بريدك من صفحة «حسابي»' : 'تعذّر الدخول بحساب Google';
     // الخروج عند الخمول يشمل إغلاق المتصفح وفتحه بعد مدة
-    if (data && data.session) { if (!cachedSec()) { try { const s0 = await acctFn('status'); setSec(s0); } catch (x) {} } const im = idleMins(accCache(data.session.user.id)); if (im && lastAct() && Date.now() - lastAct() > im * 60e3) { const wu = data.session.user.id; await SB.auth.signOut(); locWipe(wu); data.session = null; AU.err = 'خرجت تلقائياً بعد مدة بلا نشاط، لحماية حسابك'; } }
+    if (data && data.session) { if (!cachedSec()) { try { const s0 = await acctFn('status'); setSec(s0); } catch (x) {} } const im = idleMins(accCache(data.session.user.id)); if (im && lastAct() && Date.now() - lastAct() > im * 60e3) { const wu = data.session.user.id; await SB.auth.signOut(OUT1); locWipe(wu); data.session = null; AU.err = 'خرجت تلقائياً بعد مدة بلا نشاط، لحماية حسابك'; } }
     // «تذكرني» غير مختار: الجلسة تنتهي بإغلاق المتصفح
-    if (data && data.session && !remOn()) { let live = false; try { live = sessionStorage.getItem(REMK()) === '1'; } catch (x) {} if (!live) { const wu = data.session.user.id; await SB.auth.signOut(); locWipe(wu); data.session = null; } }
+    if (data && data.session && !remOn()) { let live = false; try { live = sessionStorage.getItem(REMK()) === '1'; } catch (x) {} if (!live) { const wu = data.session.user.id; await SB.auth.signOut(OUT1); locWipe(wu); data.session = null; } }
     if (data && data.session) { await afterLogin(data.session.user); return; }
     const was = AU.step, s = await acctFn('status'); setSec(s);
     if (AU.user || AU.step !== was) return; // دخل المستخدم أو انتقل لشاشة أخرى أثناء الفحص
@@ -1585,8 +1590,8 @@ async function afterLogin(user) {
   ]);
   if (m.error && /img_ver|print_cfg|column/i.test(m.error.message || '')) m = await mq(',letterhead_a5,print_cfg');
   if (m.error && /letterhead_a5|print_cfg|column/i.test(m.error.message || '')) m = await mq('');
-  if (p.error || m.error) { AU.step = 'login'; AU.err = 'تعذّر تحميل حسابك، حاول مرة أخرى'; await SB.auth.signOut(); route(); return; }
-  if (!p.data) { await SB.auth.signOut(); AU.step = 'login'; AU.err = 'هذا الحساب غير مسجّل في النظام. ادخل بالجوال أولاً، ثم أضف بريدك من صفحة «حسابي»'; route(); return; }
+  if (p.error || m.error) { AU.step = 'login'; AU.err = 'تعذّر تحميل حسابك، حاول مرة أخرى'; AU.user = null; await SB.auth.signOut(OUT1); route(); return; }
+  if (!p.data) { AU.user = null; await SB.auth.signOut(OUT1); AU.step = 'login'; AU.err = 'هذا الحساب غير مسجّل في النظام. ادخل بالجوال أولاً، ثم أضف بريدك من صفحة «حسابي»'; route(); return; }
   AU.prof = p.data || {}; accStart(user);
   acctFn('status').then(x => { setSec(x); }).catch(() => {});
   AU.orgs = (m.data || []).filter(x => x.organizations).map(x => ({ ...x.organizations, role: x.role, propIds: x.prop_ids || [] })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
@@ -1648,12 +1653,13 @@ async function doBoot() {
     await afterLogin(data.user);
   } catch (e) { authBusy(false); AU.step = 'login'; route(); authErr(e.message); }
 }
-async function cloudLogout() {
-  const uid = AU.user && AU.user.id; await syDrain();
-  accStop(); try { await SB.auth.signOut(); } catch (e) {}
+// ended: أُخرج الجهاز من مكان آخر، فلا إرسال (القاعدة ترفضه) ويبقى ما لم يُرسل محفوظاً
+async function cloudLogout(ended) {
+  endT = true; const uid = AU.user && AU.user.id; if (!ended) await syDrain();
+  accStop(); try { await SB.auth.signOut(OUT1); } catch (e) {}
   clearInterval(dbTimer); DB_OK = true; supForget(); syStop();
   if (uid && locWipe(uid)) toast('بقيت تعديلات لم تصل إلى القاعدة، محفوظة في هذا الجهاز وتُرسل عند دخولك التالي', 'info');
-  AU = { ...AU0, step: 'login', lt: AU.lt }; U = { list: [], cur: '' }; LS = LS0; UK = LS + '-users';
+  AU = { ...AU0, step: 'login', lt: AU.lt }; endT = false; U = { list: [], cur: '' }; LS = LS0; UK = LS + '-users';
   COLS.forEach(c => S[c] = {}); C = null; closePanels();
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   route();
@@ -1776,7 +1782,7 @@ async function doReset() {
   const { data, error } = await SB.auth.verifyOtp({ email: AU.fEmail, token: code, type: 'recovery' });
   if (error || !data || !data.user) { authBusy(false); return authErr('الرمز غير صحيح أو انتهت صلاحيته'); }
   const u2 = await SB.auth.updateUser({ password: p1 });
-  if (u2.error) { authBusy(false); await SB.auth.signOut(); return authErr(/same|different/i.test(u2.error.message) ? 'اختر كلمة سر مختلفة عن السابقة' : 'تعذّر تغيير كلمة السر، حاول مرة أخرى'); }
+  if (u2.error) { authBusy(false); await SB.auth.signOut(OUT1); return authErr(/same|different/i.test(u2.error.message) ? 'اختر كلمة سر مختلفة عن السابقة' : 'تعذّر تغيير كلمة السر، حاول مرة أخرى'); }
   saveRem(); touchAct(true); toast('تغيّرت كلمة السر ودخلت إلى حسابك');
   try { await afterLogin(data.user); } catch (e) { authBusy(false); authErr('تعذّر تحميل حسابك، حاول مرة أخرى'); }
 }
@@ -1790,7 +1796,7 @@ const lastAct = () => { try { return +localStorage.getItem(ACTK()) || 0; } catch
    تبويباتها في الشريط الداكن وأزرارها في الشريط السفلي كبقية الصفحات. وقاعدتها ملف 025. */
 const AE = window.AccountEngine;
 // me ما في القاعدة (الصورة ومدة الخمول)، وok هل طُبِّق ملف القاعدة 025، وph صور مستخدمي المنشأة لمديرها
-const ACC0 = () => ({ id: '', me: {}, ok: null, ph: {}, h: null, host: null, key: '', theme: '', idle: null });
+const ACC0 = () => ({ id: '', me: {}, ok: null, ph: {}, h: null, host: null, key: '', theme: '', idle: null, ses: null, dev: false });
 let ACC = ACC0(), aTab = 'me';
 const ACCK = () => LS0 + '-acc';
 function accCache(id) { try { const c = JSON.parse(localStorage.getItem(ACCK()) || 'null'); if (c && c.id === id) return c.me || {}; } catch (e) {} return {}; }
@@ -1798,6 +1804,7 @@ function accKeep(me1) { ACC.me = me1; try { localStorage.setItem(ACCK(), JSON.st
 async function accLoad() {
   const id = ACC.id, { data, error } = await SB.rpc('acc_me'); if (ACC.id !== id) return;
   if (error) { ACC.ok = !/PGRST202|42883/.test(error.code || ''); return; }
+  ACC.dev = 'pw_at' in (data || {}); // ملف القاعدة 027
   const old = ACC.me.photo; ACC.ok = true; accKeep({ photo: data.photo, idleMin: data.idle_min, cap: data.idle_cap });
   if (old !== data.photo) renderBars1();
 }
@@ -1807,10 +1814,16 @@ async function accPhotos() { const id = ACC.id, r = await SB.rpc('acc_photos', {
 // مدة الخمول: ما اختاره المستخدم ضمن سقف وضع الأمان، وإلا مدة الوضع نفسه (0 = بلا خروج)
 const idleMins = me1 => { const own = +(me1 || ACC.me).idleMin || 0; return own ? (SEC.idle ? Math.min(own, SEC.idle) : own) : SEC.idle; };
 function accStart(user) {
-  accClose(); if (ACC.idle) ACC.idle.stop(); ACC = { ...ACC0(), id: user.id, me: accCache(user.id) }; accLoad();
+  accStopW(); ACC = { ...ACC0(), id: user.id, me: accCache(user.id) }; accLoad();
   if (AE) ACC.idle = AE.idleWatch({ key: LS0, minutes: () => idleMins(), theme: () => isDark() ? 'dark' : 'light', onTimeout: async () => { const n = idleMins(); await cloudLogout(); authErr('خرجت تلقائياً بعد ' + n + (n <= 10 ? ' دقائق' : ' دقيقة') + ' بلا نشاط، لحماية حسابك'); } });
+  if (AE) ACC.ses = AE.sessionWatch({ client: SB, deviceId: devId(), theme: () => isDark() ? 'dark' : 'light', onEnded: accEnded, onReject: accPass, toast: t => toast(t, 'ok') });
 }
-function accStop() { accClose(); if (ACC.idle) ACC.idle.stop(); ACC = ACC0(); try { localStorage.removeItem(ACCK()); } catch (e) {} }
+function accStopW() { accClose(); if (ACC.idle) ACC.idle.stop(); if (ACC.ses) ACC.ses.stop(); }
+// الجلسة انتهت من جهاز آخر أو من المدير: رجوع لصفحة الدخول، وما لم يُرسل يبقى محفوظاً
+let endT = false; // خروج جارٍ، فلا يُعامل كإخراج من جهاز آخر
+async function accEnded() { if (!AU.user || endT) return; await cloudLogout(true); authErr('انتهى دخول هذا الجهاز. ادخل من جديد للمتابعة'); }
+function accPass() { aTab = 'security'; if (view === 'security' && ACC.h) return ACC.h.changePassword(); ACC.askPass = true; location.hash = '#security'; }
+function accStop() { accStopW(); ACC = ACC0(); try { localStorage.removeItem(ACCK()); } catch (e) {} }
 function accClose() { if (ACC.h) ACC.h.destroy(); ACC.h = ACC.host = null; }
 const pageWidth = v => document.documentElement.style.setProperty('--pgw', v ? v + 'px' : 'none');
 if (AE) { AE.use(LS0); const w = AE.prefs(LS0).width; if (w != null) pageWidth(+w); }
@@ -1834,7 +1847,7 @@ function renderBars1() {
 }
 function accAdapter() {
   if (!CLOUD) return {};
-  const base = AE.supabase(SB), mgr = AU.org && AU.org.role === 'manager' && !AU.sup;
+  const base = AE.supabase(SB, { devices: ACC.dev }), mgr = AU.org && AU.org.role === 'manager' && !AU.sup;
   const a = {
     getLogins: async () => { const r = await SB.rpc('get_my_logins', { p_limit: 200 }); if (r.error) throw r.error; return r.data || []; },
     sendEmailCode: base.sendEmailCode, signOutOthers: base.signOutOthers,
@@ -1843,9 +1856,10 @@ function accAdapter() {
       AU.prof = { ...AU.prof, email: r.data };
       if (r.data.toLowerCase() !== em) throw new Error('قُبل الرمز. بقي تأكيد بريدك القديم: افحص رسالة وصلت إليه، أو راجع الدعم الفني');
     },
-    signOutAll: async () => { await syDrain(); await base.signOutAll(); },
-    changePassword: async (old, password) => { try { await acctFn('change_password', { old, password, device: devId() }); } catch (e) { throw /محاولات/.test(e.message) ? new Error(lockMsg(e.message)) : e; } }
+    signOutAll: async () => { await syDrain(); endT = true; try { await base.signOutAll(); } catch (e) { endT = false; throw e; } },
+    changePassword: async (old, password) => { try { await acctFn('change_password', { old, password, device: devId() }); } catch (e) { throw /محاولات/.test(e.message) ? new Error(lockMsg(e.message)) : e; } if (ACC.dev) SB.rpc('acc_activity_tag').then(() => {}, () => {}); }
   };
+  if (ACC.dev) for (const k of ['getDevices', 'endDevices', 'nameDevice']) a[k] = base[k];
   if (mgr) a.getOrgLogins = async () => { const r = await SB.rpc('get_login_log', { p_org: AU.org.id, p_limit: 200 }); if (r.error) throw r.error; return (r.data || []).map(x => ({ ...x, name: x.full_name })); };
   if (ACC.ok || isSA()) a.save = async ch => {
     const { custom, ...p } = ch;
@@ -1885,6 +1899,7 @@ async function accMount() {
     onDirty: (d, busy) => document.querySelectorAll('[data-act=accSave],[data-act=accUndo]').forEach(b => { b.disabled = !d || busy; if (b.dataset.act === 'accSave') b.textContent = busy ? 'جارٍ الحفظ…' : 'حفظ'; }),
     onSaved: () => render(), onSignedOut: async () => { await cloudLogout(); authErr('خرجت من كل الأجهزة'); }
   });
+  if (ACC.askPass) { ACC.askPass = false; ACC.h.changePassword(); }
   aTab = ACC.h.tab; const t = $('.acc-tabs'); if (t) t.innerHTML = accTabs();
 }
 // الانتقال إلى صفحة أخرى وفي «حسابي» تغييرات لم تُحفظ: سؤال أولاً
@@ -2051,6 +2066,7 @@ function editMember(id) {
     { k: 'role', label: 'الدور', type: 'select', opts: roleOpts(), req: 1, full: 1 },
     { k: 'active', label: 'الحالة', type: 'select', opts: [{ v: '1', t: 'فعّال' }, { v: '0', t: 'موقوف (لا يستطيع الدخول للمنشأة)' }], full: 1 },
     { k: 'password', label: 'كلمة سر جديدة (اتركها فارغة إن لم تغيّرها)', type: 'text', full: 1 },
+    ...(self || !ACC.dev ? [] : [{ k: 'out', label: 'أجهزته', type: 'checks', opts: [{ v: '1', t: 'إخراجه الآن من كل أجهزته' }], full: 1 }]),
     { k: 'propIds', label: 'العقارات المخصصة (للحارس والمندوب)', type: 'checks', opts: memberProps().map(p => ({ v: p.id, t: p.name })), full: 1 }],
     deleteText: 'إزالة من المنشأة',
     onSave: v => {
@@ -2062,7 +2078,8 @@ function editMember(id) {
         const { error } = await SB.from('memberships').update({ role: v.role, active: v.active === '1', prop_ids: v.role === 'guard' ? v.propIds : [] }).eq('id', o.mid);
         if (error) throw new Error('تعذّر الحفظ: ليست لديك صلاحية أو الحساب للقراءة فقط');
         if (v.password) await acctFn('set_password', { org_id: AU.org.id, user_id: id, password: v.password });
-      })().then(async () => { closeForm(); await loadMembers(); render(); toast(v.password ? 'تم الحفظ وتغيير كلمة السر' : 'تم حفظ المستخدم'); })
+        if ((v.out || []).length) { const x = await SB.rpc('acc_user_end', { p_user: id }); if (x.error) throw new Error('حُفظ الباقي، ولم يُخرج من أجهزته: ' + (/[\u0600-\u06FF]/.test(x.error.message || '') ? x.error.message : 'تعذّر الاتصال')); return x.data; }
+      })().then(async n => { closeForm(); await loadMembers(); render(); toast(n != null ? (n ? 'أُخرج ' + o.name + ' من أجهزته' : 'لا توجد أجهزة داخلة بحساب ' + o.name) : v.password ? 'تم الحفظ وتغيير كلمة السر' : 'تم حفظ المستخدم'); })
         .catch(e => { formWait(false); $('#ferr').textContent = e.message; });
       return 'wait';
     },

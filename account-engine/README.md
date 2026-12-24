@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-# محرك «حسابي» المعياري (الإصدار 1.2.0)
+# محرك «حسابي» المعياري (الإصدار 1.3.0)
 
 صفحة حساب واحدة لأي نظام، بملفين: `account-engine.css` و`account-engine.js` في مجلد واحد. بلا مكتبات، ولا يتأثر بتصميم النظام ولا يؤثر عليه. و`sql/` ملف القاعدة، ويُطبَّق فقط عند ربط نظام يعمل على Supabase.
 
@@ -9,7 +9,7 @@
 ## الإضافة لأي نظام
 
 1. انسخ المجلد `account-engine` إلى النظام، وأضف: `<script src="account-engine/account-engine.js"></script>`
-2. طبّق `sql/001_account_engine.sql` على قاعدة النظام (بعد نسخة احتياطية)، ثم اكتب دوال النظام الأربع الموضحة في آخره. وشغّل `sql/test_account_engine.sql` للتأكد من العزل.
+2. طبّق `sql/001_account_engine.sql` على قاعدة النظام (بعد نسخة احتياطية)، ثم اكتب دوال النظام الأربع الموضحة في آخره. وشغّل `sql/test_account_engine.sql` للتأكد من العزل. وللأجهزة المسجلة طبّق بعده `sql/002_devices_activity.sql` ومرّر `devices: true`.
 3. اعرض الصفحة:
 
 ```js
@@ -37,7 +37,10 @@ const page = AccountEngine.mount(element, {
 | `sendEmailCode(email)` و`verifyEmailCode(email, code)` | إضافة البريد وتغييره |
 | `linkGoogle()` | ربط حساب Google (`user.google: true` = مربوط) |
 | `changePassword(old, new)` | تغيير كلمة السر |
-| `signOutOthers()` و`signOutAll()` | الخروج من الأجهزة |
+| `getDevices()` | «الأجهزة المسجلة»: `[{ id, device, name, ua, ip, createdAt, seenAt, current, known }]`. جلسات الجهاز الواحد تظهر سطراً واحداً |
+| `endDevices(ids)` | خروج المحدد، و`null` = كل الأجهزة الأخرى. تعيد العدد |
+| `nameDevice(device, name)` | تسمية الجهاز |
+| `signOutOthers()` و`signOutAll()` | الخروج من الأجهزة. الأولى لا تلزم مع `getDevices` |
 | `getLogins()` و`getOrgLogins()` | سجل الدخول: `[{ at, ok, ua, device, ip, name }]` |
 | `push` | إشعارات الجهاز، من `AccountEngine.webPush(...)` |
 
@@ -102,6 +105,9 @@ custom: [{
 // الخروج عند الخمول، بعد الدخول. النشاط مشترك بين نوافذ المتصفح، والتنبيه قبل الخروج بدقيقة
 const w = AccountEngine.idleWatch({ key: 'my-system', minutes: () => myMinutes, onTimeout: logout });
 w.stop();                                   // عند الخروج العادي
+// جلسة هذا الجهاز، بعد الدخول (تحتاج sql/002). onEnded: أُخرج من جهاز آخر فارجع إلى صفحة الدخول، وonReject: «لست أنا» فافتح تغيير كلمة السر
+const s = AccountEngine.sessionWatch({ client, deviceId, onEnded: toLogin, onReject: () => page.changePassword() });
+s.stop();                                   // عند الخروج العادي
 AccountEngine.use('my-system');               // عند فتح النظام: مفتاح اختيارات هذا الجهاز
 AccountEngine.sound('notify');              // أو 'ok' أو 'err': حسب اختيار المستخدم على هذا الجهاز
 AccountEngine.holdMsg(el, isError, hide);   // يخفي رسالة النظام بعد المدة التي اختارها المستخدم (النجاح 6 ثوانٍ والخطأ 30)، ويتوقف والمؤشر عليها
@@ -124,7 +130,8 @@ self.addEventListener('notificationclick', e => { e.notification.close(); e.wait
 - التوقيع والختم في `account_private` لصاحبهما فقط (`acc_sign_get`). طباعة توقيع شخص آخر تحتاج دالة خادم من النظام تتأكد أنه وقّع المستند نفسه.
 - **كلمة السر الحالية:** الربط الجاهز يتحقق منها قبل التغيير. وللمنع من الخادم أيضاً فعّل «Require current password when changing password» في إعدادات الدخول في Supabase، أو مرّر دالة خادم مثل نظام العقارات.
 - **سجل الدخول:** يقرأ من `login_attempts`، ويملؤه خادم النظام عند كل محاولة دخول. إن لم يكتب النظام فيه بقي السجل فارغاً.
-- الخروج من الأجهزة يوقف تجديد الجلسة. الجهاز المفتوح قد يبقى حتى تنتهي مدة رمزه (ساعة عادة).
+- **الخروج من الأجهزة:** في Supabase يوقف تجديد الجلسة فقط، فيبقى الجهاز المفتوح يعمل حتى ساعة. ملف `002` يضيف فحصاً قبل كل طلب (`acc_check_session`) فيُرفض فوراً. المزامنة الفورية وملفات التخزين لا يمر عليهما الفحص، فأضف لجداولهما سياسة `restrictive` بـ `(select public.acc_session_ok())`.
+- **زر الخروج العادي:** استعمل `signOut({ scope: 'local' })`. بلا هذا الخيار تُخرج مكتبة Supabase كل أجهزة المستخدم.
 - عدّ وقت الخمول نفسه يعمل في المتصفح.
 - إن كان في النظام سياسة CSP فاسمح بـ `data:` في `img-src` و`'unsafe-inline'` في `style-src`.
 
