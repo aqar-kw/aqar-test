@@ -1,4 +1,4 @@
--- محرك «حسابي» المعياري: ملف القاعدة 001 (الإصدار 1.0.0)
+-- محرك «حسابي» المعياري: ملف القاعدة 001 (الإصدار 1.1.0)
 -- يُطبَّق على كل نظام (Supabase) عند ربطه بالمحرك فقط، ويمكن إعادة تشغيله بلا ضرر.
 -- كل الجداول هنا مغلقة على المتصفح: لا قراءة ولا كتابة مباشرة، بل بالدوال acc_* التي تعمل على صاحب الجلسة وحده.
 --
@@ -94,7 +94,7 @@ declare me uuid := auth.uid(); r public.account_profile;
 begin
   if me is null then raise exception 'سجّل الدخول أولاً'; end if;
   select * into r from public.account_profile where user_id = me;
-  return jsonb_build_object('photo', r.photo, 'idle_min', r.idle_min, 'idle_cap', acc_hooks.idle_cap(me));
+  return jsonb_build_object('photo', r.photo, 'idle_min', least(r.idle_min, acc_hooks.idle_cap(me)), 'idle_cap', acc_hooks.idle_cap(me));
 end $$;
 
 create or replace function public.acc_sign_get() returns jsonb

@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-# محرك «حسابي» المعياري (الإصدار 1.0.0)
+# محرك «حسابي» المعياري (الإصدار 1.1.0)
 
 صفحة حساب واحدة لأي نظام، بملفين: `account-engine.css` و`account-engine.js` في مجلد واحد. بلا مكتبات، ولا يتأثر بتصميم النظام ولا يؤثر عليه. و`sql/` ملف القاعدة، ويُطبَّق فقط عند ربط نظام يعمل على Supabase.
 
@@ -56,10 +56,10 @@ const page = AccountEngine.mount(element, {
 | `custom` | أقسام خاصة بالنظام (أدناه) |
 | `photo: false` و`nameLocked: true` | بلا صورة، والاسم للقراءة فقط |
 | `sign` | `{ stamp, stamp2, mode, stampLabel, stamp2Label }` |
-| `idle` | `{ min, cap, def }` بالدقائق |
+| `idle` | `{ min, cap, def }` بالدقائق. `def: 0` = لا خروج تلقائي إلا لمن اختار مدة |
 | `password` | `{ min: 8, strong: true }`: ‏strong ترفض السهلة وتشترط حروفاً وأرقاماً |
 | `themes` | `{ list: [[مفتاح، اسم، لون]], value, set(key) }` |
-| `widths` | `{ presets, min, max, set(px) }`، و0 = كامل الشاشة |
+| `widths` | `{ presets, min, max, def, set(px) }`، و0 = كامل الشاشة |
 | `sounds: false` | إخفاء الأصوات |
 | `install()` | زر تثبيت التطبيق |
 | `orgs` و`onSwitchOrg(id)` | قائمة المنشآت، تظهر لمن له أكثر من واحدة |
@@ -68,6 +68,7 @@ const page = AccountEngine.mount(element, {
 | `font` | خط النظام. الافتراضي IBM Plex Sans Arabic إن كان محمّلاً في الصفحة |
 | `toast(msg, type)` | رسائل النظام بدل رسائل المحرك |
 | `noFoot: true` | إخفاء الشريط السفلي وتشغيل الحفظ من شريط النظام بـ `page.save()` و`page.undo()` و`onDirty(dirty, saving)` |
+| `noTabs: true` | إخفاء شريط التبويبات، وعرضها في شريط النظام بـ `page.tabs` و`page.open(tab)` و`onTab` |
 | `onSaved` `onEmail` `onSignedOut` `onTab` | تُستدعى بعد الحدث |
 
 يعيد `mount`: ‏`open(tab)` `save()` `undo()` `isDirty()` `canLeave()` `setTheme(t)` `update(user)` `destroy()` `tabs`.
@@ -101,8 +102,9 @@ custom: [{
 // الخروج عند الخمول، بعد الدخول. النشاط مشترك بين نوافذ المتصفح، والتنبيه قبل الخروج بدقيقة
 const w = AccountEngine.idleWatch({ key: 'my-system', minutes: () => myMinutes, onTimeout: logout });
 w.stop();                                   // عند الخروج العادي
+AccountEngine.use('my-system');               // عند فتح النظام: مفتاح اختيارات هذا الجهاز
 AccountEngine.sound('notify');              // أو 'ok' أو 'err': حسب اختيار المستخدم على هذا الجهاز
-AccountEngine.prefs('my-system').width;     // عرض الصفحات المختار
+AccountEngine.prefs('my-system').width;     // عرض الصفحات المختار، وnull = لم يختر
 ```
 
 إشعارات الجهاز تحتاج في عامل الخدمة `sw.js`:

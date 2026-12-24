@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.32.0 · **Last updated:** 2026-12-24
+> **Covers version:** 0.34.0 · **Last updated:** 2026-12-24
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -64,7 +64,7 @@ A web system for managing rental property. It runs in the browser and can be ins
 | **Statements** | Tenant, unit or property statement for any period |
 | **Settings** | Company name and logo, country and currency, properties (and Excel files), users, support access, printing, number prefixes, backup |
 | **First-run setup** | Shown to the manager on first login: company name, country and currency, logo, document number prefixes, then next steps. Can be skipped and reopened from Settings |
-| **My account** | Login details, devices, login history |
+| **My account** | Name and photo, email, signature, sounds, page width, password, devices, idle sign-out, login history |
 | **Guide and AI assistant** | Built-in help, and an assistant that answers how-to questions |
 | **Platform owner dashboard** | Customers, their status, trial periods and the security mode |
 
@@ -123,6 +123,7 @@ A web system for managing rental property. It runs in the browser and can be ins
 - Users can add their own elements: text, image, or a Gregorian or Hijri date, in the header, body, or footer. Text can include automatic values (current user, tenant, property, dates).
 - Alignment and equal spacing for several elements, snap lines while dragging, undo and redo, ready header layouts, copying a layout to the other paper sizes, a logo of any aspect ratio, the logo as a watermark, eight separator line styles with color and thickness, and moving or copying any element (barcode, QR, logo, number, and so on) between header, body, and footer.
 - Recorded documents carry a barcode, QR, verification code and reprint counter, plus a PDF copy with stamp and signature.
+- The signature a user saves in My account is printed on the receipts, vouchers and bookings that user recorded.
 
 ### Platform and security
 

@@ -66,7 +66,7 @@ PrintEngine.mountSettings(element, { org, prefs, theme: 'light', onSave: ({ pref
 | مبلغ | `{ type: 'amount', label, value, words }` |
 | جدول | `{ type: 'table', columns: [{ key, label, kind, align, width }], rows, totals }` |
 | إجماليات | `{ type: 'totals', items: [{ label, value, grand }, { tax: true, value }] }` |
-| توقيعات | `{ type: 'signatures', stamp: true, items: [{ label, name, org }] }` حيث `org: true` = توقيع المنشأة |
+| توقيعات | `{ type: 'signatures', stamp: true, items: [{ label, name, org, user, userName }] }` حيث `org: true` = توقيع المنشأة، و`user: true` = توقيع من سجّل المستند (`doc.userSign`) |
 | فاصل صفحة أو مسافة | `{ type: 'pagebreak' }` أو `{ type: 'space', mm: 5 }` |
 
 أنواع القيم `kind`: ‏`money` مبلغ، `num` رقم، `date` تاريخ `YYYY-MM-DD`، `ref` مرجع تبقى أرقامه 0-9 دائماً، `months` مدة تُكتب بالكلام، `mixed` نص فيه مبلغ فيصغر كسره.
@@ -139,3 +139,10 @@ PrintEngine.mountSettings(el, { vars: { 'اسم المستخدم': 'مثال' } 
 - إن كان في النظام سياسة CSP فاسمح بـ `https://fonts.googleapis.com` في `style-src` و`https://fonts.gstatic.com` في `font-src`، و`'unsafe-inline'` في `style-src`.
 
 </div>
+
+## توقيع من سجّل المستند (1.11.0)
+
+ضع في المستند `userSign` (صورة data URL)، وعلّم خانته في `signatures` بـ `user: true` واسم صاحبه في `userName`. يُطبع على الورق وفي PDF، ويسبق توقيع المنشأة في الخانة نفسها. من دونه تبقى الخانة كما كانت.
+- الإخفاء: `prefs.show.usign = false`.
+- في مكان آخر: عنصر في `prefs.items` من نوع `sign`.
+- النظام المضيف مسؤول عن اختيار الموقّع من الخادم، لا من بيانات المتصفح.

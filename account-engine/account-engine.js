@@ -1,5 +1,5 @@
 /*
- * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.0.0)
+ * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.1.0)
  * صفحة حساب واحدة لأي نظام. لا يعرف قاعدة البيانات: النظام يمرر بيانات المستخدم ودوال الحفظ (adapter)،
  * والقسم الذي لا دالة له لا يظهر. لا يحتاج إلا account-engine.css بجانبه. الشرح في README.md.
  *
@@ -18,7 +18,7 @@
   W.AccountEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 const cssUrl = SELF ? SELF.replace(/account-engine\.js/, 'account-engine.css') : 'account-engine.css';
@@ -48,15 +48,19 @@ const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 const st = (c, t) => `<span class="st ${c}">${t}</span>`;
 
 /* ===== 2) تفضيلات الجهاز والأصوات ===== */
-const PREF0 = { notify: 3, ok: true, err: true, width: 0 };
+const PREF0 = { notify: 3, ok: true, err: true, width: null };
 let prefKey = 'account-engine';
 function prefs(key) { try { return { ...PREF0, ...JSON.parse(store.get((key || prefKey) + '-prefs') || '{}') }; } catch (e) { return { ...PREF0 }; } }
 function setPref(k, v) { const p = prefs(); p[k] = v; store.set(prefKey + '-prefs', JSON.stringify(p)); }
 const LEVELS = [[3, 'عالٍ', 1], [2, 'متوسط', .5], [1, 'منخفض', .16], [0, 'صامت', 0]];
+// مفتاح النظام على هذا الجهاز، لمن يستعمل الأصوات قبل فتح الصفحة
+const use = key => { prefKey = key; };
 let actx = null; const lastSnd = {};
 function sound(kind, force) {
   const p = prefs(), g = (LEVELS.find(l => l[0] === +p.notify) || LEVELS[0])[2];
   if (kind === 'notify' ? !g : (!force && !p[kind])) return false;
+  // قبل أول لمسة يمنع المتصفح الصوت، ولو طُلب لتأخر حتى اللمسة
+  const ua = (W.navigator || {}).userActivation; if (ua && !ua.hasBeenActive) return false;
   const n = Date.now(); if (!force && n - (lastSnd[kind] || 0) < 400) return false; lastSnd[kind] = n;
   try {
     const C = W.AudioContext || W.webkitAudioContext; if (!C) return false;
@@ -393,16 +397,16 @@ function mount(host, o) {
       return h;
     },
     view() {
-      const w = o.widths && { presets: [1000, 1200, 1400, 1600], min: 820, max: 2400, ...o.widths }, cur = +prefs().width || 0;
+      const w = o.widths && { presets: [1000, 1200, 1400, 1600], min: 820, max: 2400, ...o.widths }, cur = +(prefs().width ?? (w && w.def)) || 0;
       return `${o.themes ? `<section class="card">${head('الثيم')}<div class="ths">${o.themes.list.map(([k, t, c]) => `<button type="button" class="${k === o.themes.value ? 'on' : ''}" aria-pressed="${k === o.themes.value}" data-a="theme" data-id="${esc(k)}"><i style="background:${esc(c)}"></i>${esc(t)}</button>`).join('')}</div></section>` : ''}
       ${w ? `<section class="card">${head('عرض الصفحات على الكمبيوتر', 'يُحفظ على هذا الجهاز وحده، ولا يغيّر شيئاً على الهاتف.')}<div class="seg">${[...w.presets, 0].map(v => `<button type="button" class="${cur === v ? 'on' : ''}" aria-pressed="${cur === v}" data-a="width" data-id="${v}">${v ? v + ' بكسل' : 'كامل الشاشة'}</button>`).join('')}</div>
         <div class="row" style="margin-top:8px;max-width:340px"><label for="wd"><b>عرض آخر</b></label><input class="in" id="wd" dir="ltr" inputmode="numeric" placeholder="${w.min} - ${w.max}" value="${cur && !w.presets.includes(cur) ? cur : ''}"><button type="button" class="btn alt s" data-a="widthIn">تطبيق</button></div></section>` : ''}
       ${o.install ? `<section class="card">${head('التطبيق', 'أيقونة على شاشة الجهاز تفتح النظام مباشرة.')}<button type="button" class="btn alt m" data-a="install">تثبيت التطبيق</button></section>` : ''}`;
     },
     security() {
-      const cap = idleCap, idle = o.idle && A.save, min = (o.idle || {}).min || 5, def = Math.min((o.idle || {}).def || 30, cap);
+      const cap = idleCap, idle = o.idle && A.save, min = (o.idle || {}).min || 5, def = Math.min((o.idle || {}).def ?? 30, cap);
       return `${A.changePassword || idle ? `<section class="card"><div class="grid">${A.changePassword ? '<div class="f half"><div class="lab">كلمة السر</div><button type="button" class="btn alt w" data-a="pass">تغيير كلمة السر</button></div>' : ''}
-        ${idle ? field({ k: 'idleMin', label: 'الخروج بعد (دقيقة)', half: 1, type: 'number', max: 4, ph: String(def), help: `يخرج حسابك بعد هذه المدة بلا نشاط. من ${min} إلى ${cap} حسب دورك، وإن تركتها فارغة فهي ${def}.` }, '') : ''}</div></section>` : ''}
+        ${idle ? field({ k: 'idleMin', label: 'الخروج بعد (دقيقة)', half: 1, type: 'number', max: 4, ph: def ? String(def) : 'بلا خروج', help: `يخرج حسابك بعد هذه المدة بلا نشاط. من ${min} إلى ${cap}، وإن تركتها فارغة ${def ? `فهي ${def}` : 'فلا خروج تلقائي'}.` }, '') : ''}</div></section>` : ''}
       ${A.signOutOthers || A.signOutAll ? `<section class="card">${head('الأجهزة', 'إن فقدت جهازاً أو شككت أن أحداً يعرف كلمة سرك: غيّرها، ثم اخرج من الأجهزة الأخرى. قد يحتاج الخروج حتى ساعة ليكتمل على جهاز مفتوح.')}<div class="row" style="flex-wrap:wrap">${A.signOutOthers ? '<button type="button" class="btn alt m" data-a="others">خروج الأجهزة الأخرى</button>' : ''}${A.signOutAll ? '<button type="button" class="btn del" data-a="allOut">خروج من الكل</button>' : ''}</div></section>` : ''}
       ${['mine', 'org'].filter(k => logs[k].get).map(k => `<section class="card" data-log="${k}">${logHtml(k)}</section>`).join('')}`;
     }
@@ -460,7 +464,7 @@ function mount(host, o) {
   function draw() {
     const dk = (typeof theme === 'function' ? theme() : theme) === 'dark';
     ae.className = 'ae' + (dk ? ' dark' : '');
-    ae.innerHTML = `<div class="tabs" role="tablist">${tabsHtml()}</div><div class="panel"></div>${o.noFoot || !A.save ? '' : '<div class="foot"><button type="button" class="btn main" data-a="save">حفظ</button><button type="button" class="btn alt" data-a="undo">تراجع</button><span class="say" role="status"></span></div>'}`;
+    ae.innerHTML = `<div class="tabs" role="tablist"${o.noTabs ? ' hidden' : ''}>${tabsHtml()}</div><div class="panel"></div>${o.noFoot || !A.save ? '' : '<div class="foot"><button type="button" class="btn main" data-a="save">حفظ</button><button type="button" class="btn alt" data-a="undo">تراجع</button><span class="say" role="status"></span></div>'}`;
     panel(); foot();
   }
   function open(t) { if (!order.includes(t)) return false; tab = t; ae.querySelector('.tabs').innerHTML = tabsHtml(); panel(); const b = ae.querySelector('.tabs .on'); if (b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'center' }); if (o.onTab) o.onTab(t); return true; }
@@ -611,5 +615,5 @@ function mount(host, o) {
   };
 }
 
-return { VERSION, mount, supabase, webPush, idleWatch, sound, prefs, passProblem, passStrength, deviceName, _: { toXlsx, toCsv, squarePhoto, fitImage } };
+return { VERSION, use, mount, supabase, webPush, idleWatch, sound, prefs, passProblem, passStrength, deviceName, _: { toXlsx, toCsv, squarePhoto, fitImage } };
 });
