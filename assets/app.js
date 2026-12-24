@@ -1551,7 +1551,6 @@ function vLogin() {
  * يعمل فقط إذا وُضع رابط القاعدة ومفتاحها العام في config.js، وإلا يبقى الموقع بالوضع المحلي.
  * إنشاء المستخدمين يتم في دالة accounts على الخادم، ولا يوجد أي مفتاح سري في الموقع.
  */
-const PHONE_DOM = '@phone.aqar.app';
 const CROLES = { manager: 'مدير', accountant: 'محاسب', maint: 'صيانة', guard: 'حارس أو مندوب', viewer: 'مشاهد' };
 const CROLE_TIP = { manager: 'يرى كل شيء ويضيف المستخدمين', accountant: 'القبض والصرف والتقارير', maint: 'طلبات الصيانة، ويرى اسم المستأجر وهاتفه بلا ماليات', guard: 'التحصيل لعقاراته المخصصة فقط', viewer: 'يرى ولا يعدّل' };
 // 0.18.0 (S7): بعد انتهاء التجربة 7 أيام سماح ثم اطلاع فقط (القاعدة تفرض الشيء نفسه في private.org_writable)
@@ -1685,7 +1684,8 @@ async function doBoot() {
   authErr(''); authBusy(true);
   try {
     await acctFn('bootstrap', { name: v('name'), phone: ph, password: $('#b_pass').value, code: v('code') });
-    const { data, error } = await SB.auth.signInWithPassword({ email: ph + PHONE_DOM, password: $('#b_pass').value });
+    const j = await acctFn('login', { phone: ph, password: $('#b_pass').value, device: devId() }).catch(() => null);
+    const { data, error } = j ? await SB.auth.setSession(j.session) : { error: true };
     if (error) throw new Error('أُنشئ الحساب، سجّل الدخول الآن');
     await afterLogin(data.user);
   } catch (e) { authBusy(false); AU.step = 'login'; route(); authErr(e.message); }
@@ -1899,9 +1899,9 @@ function accAdapter() {
     getLogins: async () => { const r = await SB.rpc('get_my_logins', { p_limit: 200 }); if (r.error) throw r.error; return r.data || []; },
     sendEmailCode: base.sendEmailCode, signOutOthers: base.signOutOthers,
     verifyEmailCode: async (em, code) => {
-      await base.verifyEmailCode(em, code); if (ACC.dev) SB.rpc('acc_activity_tag').then(() => {}, () => {}); const r = await SB.rpc('sync_my_email'); if (r.error || !r.data) return;
-      AU.prof = { ...AU.prof, email: r.data };
-      if (r.data.toLowerCase() !== em) throw new Error('قُبل الرمز. بقي تأكيد بريدك القديم: افحص رسالة وصلت إليه، أو راجع الدعم الفني');
+      await base.verifyEmailCode(em, code); if (ACC.dev) SB.rpc('acc_activity_tag').then(() => {}, () => {}); const r = await SB.rpc('sync_my_email'); if (r.error) return;
+      if (r.data) AU.prof = { ...AU.prof, email: r.data };
+      if ((r.data || '').toLowerCase() !== em) throw new Error('قُبل الرمز. بقي تأكيد بريدك القديم: افحص رسالة وصلت إليه، أو راجع الدعم الفني');
     },
     signOutAll: async () => { await syDrain(); endT = true; try { await base.signOutAll(); } catch (e) { endT = false; throw e; } },
     changePassword: async (old, password) => { try { await acctFn('change_password', { old, password, device: devId() }); } catch (e) { throw /محاولات/.test(e.message) ? new Error(lockMsg(e.message)) : e; } if (ACC.dev) SB.rpc('acc_activity_tag').then(() => {}, () => {}); }

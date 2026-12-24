@@ -29,7 +29,9 @@ export function normPhone(p: unknown): string | null {
   if (d.length === 8) d = '965' + d;
   return /^\d{10,15}$/.test(d) ? d : null;
 }
-const emailOf = (phone: string) => phone + '@phone.aqar.app';
+// بريد الدخول الداخلي عشوائي: لو بُني على الجوال لعرفه أي أحد وجرّب كلمات السر على خدمة الدخول مباشرة متجاوزاً القفل.
+// لا يُكتب في profiles لأن مدير أي منشأة للمستخدم يقرؤه، ولا يحتاجه أحد غير هذه الدالة
+const innerEmail = () => 'u' + crypto.randomUUID().replaceAll('-', '') + '@phone.aqar.app';
 
 // إعدادات كل وضع: عدد الأخطاء المسموح، ونافذة القفل بالدقائق، والخمول بالدقائق (0 = بلا)
 const MODES: Record<string, { idFails: number; ipFails: number; win: number; idle: number; strongPw: boolean }> = {
@@ -98,10 +100,10 @@ Deno.serve(async (req) => {
     const { data: ex } = await admin.from('profiles').select('id, full_name').eq('phone', phone).maybeSingle();
     if (ex) return { id: ex.id as string, created: false };
     const pp = pwProblem(password, MODES[await modeName()].strongPw); if (pp) throw new Error(pp);
-    const { data, error } = await admin.auth.admin.createUser({ email: emailOf(phone), password, email_confirm: true, user_metadata: { full_name: name, phone } });
-    if (error || !data.user) throw new Error(error?.message?.includes('already') ? 'هذا الجوال مسجّل مسبقاً' : 'تعذّر إنشاء المستخدم');
-    const { error: e2 } = await admin.from('profiles').insert({ id: data.user.id, full_name: name, phone, email: emailOf(phone) });
-    if (e2) { await admin.auth.admin.deleteUser(data.user.id); throw new Error('تعذّر حفظ بيانات المستخدم'); }
+    const { data, error } = await admin.auth.admin.createUser({ email: innerEmail(), password, email_confirm: true, user_metadata: { full_name: name, phone } });
+    if (error || !data.user) throw new Error('تعذّر إنشاء المستخدم');
+    const { error: e2 } = await admin.from('profiles').insert({ id: data.user.id, full_name: name, phone });
+    if (e2) { await admin.auth.admin.deleteUser(data.user.id); throw new Error(e2.code === '23505' ? 'هذا الجوال مسجّل مسبقاً' : 'تعذّر حفظ بيانات المستخدم'); }
     return { id: data.user.id, created: true };
   }
   async function newOrg(name: string, kind: string, managerId: string, trialDays = 92) {
@@ -304,17 +306,10 @@ Deno.serve(async (req) => {
         return json({ ok: true });
       }
       if (await phoneTaken(uid)) return fail('هذا الجوال مسجّل لحساب آخر');
-      // حساب بلا بريد حقيقي: بريده الداخلي مبني على الجوال، فيتغيّر معه أولاً، ويرجع إن فشل حفظ الجوال
-      const { data: u } = await admin.auth.admin.getUserById(uid), old = u?.user?.email;
-      if (!old) return fail('تعذّر تغيير رقم الجوال');
-      const inner = /@phone\./i.test(old);
-      const { error: ae } = await admin.auth.admin.updateUserById(uid, { ...(inner ? { email: emailOf(phone!), email_confirm: true } : {}), user_metadata: { phone } });
-      if (ae) return fail('تعذّر تغيير رقم الجوال');
-      const { error } = await admin.from('profiles').update({ phone, ...(inner ? { email: emailOf(phone!) } : {}) }).eq('id', uid);
-      if (error) {
-        await admin.auth.admin.updateUserById(uid, { ...(inner ? { email: old, email_confirm: true } : {}), user_metadata: { phone: pr?.phone } });
-        return fail(error.code === '23505' ? 'هذا الجوال مسجّل لحساب آخر' : 'تعذّر تغيير رقم الجوال');
-      }
+      // بريد الدخول لا يتغيّر مع الجوال، فلا علاقة بينهما
+      const { error } = await admin.from('profiles').update({ phone }).eq('id', uid);
+      if (error) return fail(error.code === '23505' ? 'هذا الجوال مسجّل لحساب آخر' : 'تعذّر تغيير رقم الجوال');
+      await admin.auth.admin.updateUserById(uid, { user_metadata: { phone } });
       await audit(org_id, 'set_phone', 'profiles', uid, { from: pr?.phone, to: phone });
       return json({ ok: true, phone });
     }
