@@ -1269,7 +1269,7 @@ html:has(body.r-login){scrollbar-gutter:auto}
 @media (max-width:700px){.cl-row{grid-template-columns:24px minmax(0,1fr)}.cl-row>.btn{grid-column:2;justify-self:end}}
 .rcpt-amt{white-space:nowrap}
 
-/* صفحة «حسابي» بمحرك account-engine (0.31.0): الألوان من ثيم النظام */
+/* صفحة «حسابي» بمحرك account-engine (0.33.0): الألوان من ثيم النظام */
 img.tb-av{object-fit:cover;flex:none}
 body.acc-on .main{padding:0;gap:0}
 .acc-host{--ae-ink:var(--ink);--ae-btn:var(--btn);--ae-accent:var(--accent);--ae-paper:var(--paper);--ae-paper2:var(--paper2);--ae-card:var(--card);--ae-line:var(--line);--ae-text:var(--text);--ae-sel:var(--sel)}

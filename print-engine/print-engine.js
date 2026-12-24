@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.9.0';
+const VERSION = '1.10.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -69,8 +69,9 @@ const ELS = {
 /* عناصر يضيفها المستخدم: { id: 'x1', kind: 'text' | 'image' | 'date', zone: 'head' | 'body' | 'foot', text, color, align, cal, src, at, on }.
  * في المتن: at مكانه بين الكلام (before أوله، sign قبل التوقيع، after آخره). ومن له مكان في pos يخرج من الكلام ويقف حيث سُحب، في صفحات on (all، first، last).
  * مكانها وتنسيقها لكل مقاس في pos وsty */
-const ITEM_KINDS = { text: 'نص', image: 'صورة', date: 'تاريخ' }, MAX_ITEMS = 12;
-const itemName = i => i.kind === 'image' ? 'صورة مضافة ' + i.id.slice(1) : (i.kind === 'date' ? (i.cal === 'hijri' ? 'تاريخ هجري' : 'تاريخ ميلادي') + ': ' : 'نص: ') + (String(i.text).split('\n')[0].slice(0, 24) || 'فارغ');
+/* of: عنصر أصلي نُقل من مكانه، فاسمه اسم الأصل ويخفى الأصل في المقاس الذي نُقل فيه. barcode وqr وlogo بلا مقاس في sty تأخذ مقاس الأصل */
+const ITEM_KINDS = { text: 'نص', image: 'صورة', date: 'تاريخ', barcode: 'الباركود', qr: 'رمز QR', logo: 'الشعار' }, MAX_ITEMS = 24, GFX = { barcode: [5, 30], qr: [10, 60], logo: [4, 70] };
+const itemName = i => i.of ? ELS[i.of][0] : GFX[i.kind] ? `${ITEM_KINDS[i.kind]} (نسخة ${i.id.slice(1)})` : i.kind === 'image' ? 'صورة مضافة ' + i.id.slice(1) : (i.kind === 'date' ? (i.cal === 'hijri' ? 'تاريخ هجري' : 'تاريخ ميلادي') + ': ' : 'نص: ') + (String(i.text).split('\n')[0].slice(0, 24) || 'فارغ');
 const elements = items => Object.entries(ELS).map(([key, [name, q, zone, show]]) => ({ key, name, q, zone, show })).concat(items.map(i => ({ key: i.id, name: itemName(i), q: `[data-i="${i.id}"]`, zone: i.zone, item: i })));
 /* النطاق نفسه يُنسَّق: الرأس والتذييل (الارتفاع، وخط الفاصل line، ولون الخلفية bg)، والمتن (bg، وتباعد السطور lh، وحجم خط الجداول ts، والشعار خلف الكلام wm بوضوح wo% وعرض wz%) */
 const ZONES = { head: ['الرأس كله', '.pe-head', 'header', 'hd'], body: ['المتن كله', '.pe-body,.pe-flow'], foot: ['التذييل كله', '.pe-foot,.pe-thanks', 'footer', 'ft'] };
@@ -118,11 +119,12 @@ function normalize(p) {
   const d = defaults(); p = p && typeof p === 'object' ? p : {};
   if (Array.isArray(p.fonts)) for (const f of p.fonts.slice(0, 40)) if (f && fontName(f.name) && !FONTS[f.name] && !d.fonts.some(x => x.name === f.name)) d.fonts.push({ name: f.name, src: f.src === 'file' ? 'file' : 'device' });
   if (Array.isArray(p.items)) for (const i of p.items) if (i && d.items.length < MAX_ITEMS && /^x\d{1,4}$/.test(i.id) && ITEM_KINDS[i.kind] && !d.items.some(x => x.id === i.id)) {
-    const o = { id: i.id, kind: i.kind, zone: ZONES[i.zone] ? i.zone : 'head' };
+    const o = { id: i.id, kind: i.kind, zone: ZONES[i.zone] ? i.zone : 'head' }; if (Object.prototype.hasOwnProperty.call(ELS, i.of)) o.of = i.of;
     if (o.zone === 'body') { o.at = ['before', 'sign'].includes(i.at) ? i.at : 'after'; o.on = ['first', 'last'].includes(i.on) ? i.on : 'all'; }
     if (i.kind === 'image') o.src = typeof i.src === 'string' && i.src.length < 3e6 ? safeImg(i.src) : '';
+    else if (GFX[i.kind]) o.align = ['right', 'center', 'left'].includes(i.align) ? i.align : 'center';
     else { o.text = String(i.text == null ? '' : i.text).slice(0, 300); o.color = /^#[0-9a-f]{6}$/i.test(i.color) ? i.color : '#111111'; o.align = ['right', 'center', 'left'].includes(i.align) ? i.align : 'center'; }
-    if (i.kind === 'date') o.cal = i.cal === 'hijri' ? 'hijri' : 'greg';
+    if (i.kind === 'date') o.cal = ['hijri', 'both'].includes(i.cal) ? i.cal : 'greg';
     d.items.push(o);
   }
   const names = FN.concat(d.fonts.map(f => f.name));
@@ -154,8 +156,8 @@ function normalize(p) {
       const v = pos[key], y = s && s.sty && s.sty[key], t = {};
       if (Array.isArray(v) && v.length === 2 && v.every(n => typeof n === 'number' && isFinite(n)) && (item || v[0] || v[1])) d.sizes[k].pos[key] = v.map(n => clamp(Math.round(n * 10) / 10, [-450, 450]));
       if (!y || typeof y !== 'object') continue;
-      if (names.includes(y.f)) t.f = y.f; for (const q of ['s', 'w']) if (typeof y[q] === 'number' && isFinite(y[q])) t[q] = clamp(y[q], q === 's' && item && item.kind === 'image' ? IMG_H[item.zone] : STY[q]);
-      if (key === 'logo' && typeof y.bw === 'number' && isFinite(y.bw)) t.bw = clamp(y.bw, STY.bw);
+      if (names.includes(y.f)) t.f = y.f; for (const q of ['s', 'w']) if (typeof y[q] === 'number' && isFinite(y[q])) t[q] = clamp(y[q], q === 's' && item && (GFX[item.kind] || item.kind === 'image' && IMG_H[item.zone]) || STY[q]);
+      if ((key === 'logo' || item && GFX[item.kind]) && typeof y.bw === 'number' && isFinite(y.bw)) t.bw = clamp(y.bw, STY.bw);
       if (item && y.off === true) t.off = true; if (Object.keys(t).length) d.sizes[k].sty[key] = t;
     }
   }
@@ -409,21 +411,43 @@ function zoneStyle(c, z) {
   const a = [bg && `background:${bg};box-shadow:0 0 0 1.2mm ${bg};color:${contrast(bg)}`, l && l.css, l && l.t > 1 && `height:calc(var(--${z === 'head' ? 'hd' : 'ft'}) + ${+(l.t - .75).toFixed(2)}pt)`].filter(Boolean).join(';');
   return a ? ` style="${a}"` : '';
 }
+/* ارتفاع المكان المتاح لصورة أو رمز مضاف، بالمم */
+const zoneH = (c, z) => z === 'body' ? (c.z.th ? 80 : Math.min(150, c.z.h * .6)) : isPaged(c.size) ? c.s[z === 'foot' ? 'ft' : 'hd'] - .5 : 70;
+function gfxHtml(c, i) {
+  const y = c.s.sty[i.id] || {}, top = zoneH(c, i.zone) - (i.kind === 'qr' && !c.z.th ? 3 : 0), dot = c.z.th && DOT, wide = c.z.w - 2 * c.z.mx; let h = '', cut = 0;
+  if (i.kind === 'logo') { const m = c.imgs[i.id]; h = m ? `<img src="${esc(m.src)}" alt="" style="width:${m.w}mm;height:${m.h}mm">` : ''; }
+  else if (i.kind === 'qr') { if (c.doc.verify === false) return ''; const want = Math.min(y.s || c.s.qr, wide), v = Math.min(want, top); cut = want - v; const q = v >= 8 && qrSvg(c.qr, v, dot); if (!q) c.warn('qr', cut ? `«${itemName(i)}» لا يتسع له المكان، زد ارتفاع ${i.zone === 'foot' ? 'التذييل' : 'الرأس'}` : 'نص رمز QR أطول من المسموح'); else { h = q.svg; if (q.mod < .25) c.warn('qr', 'نص رمز QR طويل على هذا المقاس، وقد لا تقرؤه الكاميرا'); } }
+  else if (c.barcode) { const want = y.s || c.s.bcH, v = Math.min(want, top); cut = want - v; const b = code128Svg(c.barcode, Math.min(y.bw || c.s.bcW, wide - (c.z.th ? 0 : 6)), v, dot); if (b) { h = b.svg; if (b.mod < .15) c.warn('barcode', 'رقم الباركود طويل على هذا المقاس، وقد لا يقرؤه الماسح'); } }
+  if (h && cut > .3) c.warn(i.kind, `«${itemName(i)}» صُغّر ليتسع له المكان، زد ارتفاع ${i.zone === 'foot' ? 'التذييل' : 'الرأس'}`);
+  return h ? `<div class="pe-it g-${i.kind}${i.zone === 'body' ? ' al-' + i.align : ''}" data-i="${i.id}">${h}</div>` : '';
+}
 /* العناصر المضافة في نطاق. في الصفحات تُوضع فوق النطاق حيث اختار المستخدم، وفي الحراري سطراً في مكانها */
 function itemHtml(c, i) {
   if (i.kind === 'image') { const m = c.imgs[i.id]; return m ? `<div class="pe-it${i.zone === 'body' ? ' al-' + (i.align || 'center') : ''}" data-i="${i.id}" style="width:${m.w}mm;height:${m.h}mm"><img src="${esc(m.src)}" alt=""></div>` : ''; }
+  if (GFX[i.kind]) return gfxHtml(c, i);
   // الأسود الافتراضي يتبع خلفية النطاق، واللون المختار يبقى كما هو
   const bg = i.zone !== 'body' && !c.g.eco && !c.z.th && (c.s.sty[i.zone] || {}).bg, col = bg && i.color === '#111111' ? contrast(bg) : i.color;
-  const h = i.kind === 'date' ? `${i.text ? tv(c, i.text) + ': ' : ''}${calDate(c, c.doc.date || c.now, i.cal)}` : tv(c, i.text);
+  const h = i.kind === 'date' ? i.of ? whenHtml(c, i.cal, i.text) : `${i.text ? tv(c, i.text) + ': ' : ''}${calDate(c, c.doc.date || c.now, i.cal)}` : tv(c, i.text);
   return h ? `<div class="pe-it${i.zone === 'body' ? ' al-' + i.align : ''}" data-i="${i.id}"${sx(c, i.id, `color:${col};text-align:${i.align}`)}>${h}</div>` : '';
 }
 /* بيانات تلقائية داخل النص: {اسم المستخدم}. بعضها من المستند نفسه، والباقي يمرره النظام في vars. الاسم غير المعروف يبقى كما كُتب */
 const VARS = {
   'تاريخ الطباعة': c => date(c, c.now), 'تاريخ الطباعة الهجري': c => hijriDate(c, c.now), 'وقت الطباعة': c => stampText(c), 'تاريخ المستند': c => date(c, c.doc.date || c.now), 'تاريخ المستند الهجري': c => hijriDate(c, c.doc.date || c.now),
-  'رقم المستند': c => c.doc.number == null ? '' : refAny(c.doc.number), 'عنوان المستند': c => text(c, c.doc.title), 'اسم الشركة': c => text(c, c.org.name)
+  'رقم المستند': c => c.doc.number == null ? '' : refAny(c.doc.number), 'عنوان المستند': c => text(c, c.doc.title), 'اسم الشركة': c => text(c, c.org.name),
+  'وصف الشركة': c => tv(c, c.org.sub), 'السجل التجاري': c => c.org.reg ? ref(c.org.reg) : '', 'الرقم الضريبي': c => c.org.tax ? ref(c.org.tax) : '', 'كود التحقق': c => c.doc.verify === false ? '' : esc(c.code),
+  'نص التذييل': c => tv(c, c.org.footerText), 'عبارة الشكر': c => tv(c, c.g.thanks), 'رقم الصفحة': c => `<span class="pe-pgn">${pageLabel(c, 1, 1)}</span>`
 };
+const VAR_RE = /\{([^{}\n<>]{1,40})\}/g;
 const varHtml = (c, v) => { v = String(v == null ? '' : v); return /^\+?\d[\d ]*$/.test(v) ? ref(v) : text(c, v); };
-const tv = (c, s) => text(c, s).replace(/\{([^{}\n<>]{1,40})\}/g, (m, k) => { k = k.trim(); return Object.prototype.hasOwnProperty.call(VARS, k) ? VARS[k](c) : Object.prototype.hasOwnProperty.call(c.vars, k) ? varHtml(c, c.vars[k]) : m; });
+/* سطر مثل «الهاتف: {هاتف المستأجر}» بلا قيمة لا يُطبع. deep: نص التذييل قد يحوي {نص التذييل} نفسه */
+function tv(c, s) {
+  if ((c.deep || 0) > 2) return ''; c.deep = (c.deep || 0) + 1;
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k), out = text(c, s).split('\n').map(l => {
+    let n = 0, full = 0; const rest = l.replace(VAR_RE, ''), h = l.replace(VAR_RE, (m, k) => { k = k.trim(); const v = own(VARS, k) ? VARS[k](c) : own(c.vars, k) ? varHtml(c, c.vars[k]) : m; n++; if (v !== '') full++; return v; });
+    return n && !full && /^\s*$|:\s*$/.test(rest) ? null : h;
+  }).filter(x => x !== null).join('\n');
+  c.deep--; return out;
+}
 const itemsOf = (c, zone) => c.items.filter(i => i.zone === zone && !(c.s.sty[i.id] || {}).off);
 const itemsHtml = (c, zone) => itemsOf(c, zone).map(i => itemHtml(c, i)).join('');
 /* عناصر المتن التي لم تُسحب تدخل بين أقسام المستند في مكانها */
@@ -449,10 +473,14 @@ function orgHtml(c) {
   const h = (s.show.name && org.name ? `<div class="pe-name"${sx(c, 'name')}>${text(c, org.name)}</div>` : '') + (info ? `<div class="e-info"${sx(c, 'info')}>${info}</div>` : '');
   return h ? `<div class="pe-org">${h}</div>` : '';
 }
-function titleHtml(c) {
+/* تاريخ المستند، أو فترته في الكشوف */
+function whenHtml(c, cal, label) {
   const { doc, L } = c, per = doc.period && (doc.period.from || doc.period.to);
-  const num = c.s.show.num && doc.number != null && doc.number !== '' && `${text(c, L.no)}: ${refAny(doc.number)}`, cal = c.g.dateCal;
-  const when = c.s.show.date && [doc.date && !(c.z.land && per) && `${text(c, L.date)}: ${calDate(c, doc.date, cal)}`, per && `${text(c, L.from)} ${calDate(c, doc.period.from, cal)} ${text(c, L.to)} ${calDate(c, doc.period.to, cal)}`].filter(Boolean).join(' · ');
+  return [doc.date && !(c.z.land && per) && `${label === '' ? '' : text(c, label || L.date) + ': '}${calDate(c, doc.date, cal)}`, per && `${text(c, L.from)} ${calDate(c, doc.period.from, cal)} ${text(c, L.to)} ${calDate(c, doc.period.to, cal)}`].filter(Boolean).join(' · ');
+}
+function titleHtml(c) {
+  const { doc, L } = c;
+  const num = c.s.show.num && doc.number != null && doc.number !== '' && `${text(c, L.no)}: ${refAny(doc.number)}`, when = c.s.show.date && whenHtml(c, c.g.dateCal);
   // ما حُرّك وحده لا تتبعه النقطة الفاصلة
   const mv = c.s.pos.num || c.s.pos.date ? ' mv' : '';
   return (c.s.show.title ? `<div class="pe-title"${sx(c, 'title')}>${text(c, doc.title)}</div>` : '') + (num || when ? `<div class="pe-no${mv}">${num ? `<span class="e-num"${sx(c, 'num')}>${num}</span>` : ''}${when ? `<span class="e-date"${sx(c, 'date')}>${when}</span>` : ''}</div>` : '');
@@ -476,7 +504,7 @@ const countText = c => c.s.show.count && c.count > 1 ? `<b>${text(c, c.L.reprint
 function footHtml(c, copy) {
   const { s, g, org } = c; if (!s.show.footer) return '';
   const one = s.footOneLine || c.z.lines === 1;
-  const lines = String(s.show.ftext && org.footerText || '').split('\n').map(x => x.trim()).filter(Boolean).map(x => tv(c, x));
+  const lines = String(s.show.ftext && org.footerText || '').split('\n').map(x => x.trim()).filter(Boolean).map(x => tv(c, x)).filter(Boolean);
   const extra = [copy && `<b>${text(c, copy)}</b>`, countText(c)].filter(Boolean);
   // في وضع السطرين: يبقى تقسيم المستخدم إن كان سطرين أو أقل، ثم تُلحق العلامات بآخر سطر
   const parts = !one && lines.length === 2 ? lines[0] + '<br>' + [lines[1], ...extra].join(' · ') : [...lines, ...extra].join(' · ');
@@ -613,7 +641,7 @@ function moveEls(c, pg, zones) {
     all.push(its);
   }
   for (const its of all) its.forEach((a, i) => its.slice(i + 1).forEach(b => {
-    if (!a.on && !b.on) return; if (!a.mv && !b.mv && [a, b].some(e => e.key === 'logo') && [a, b].some(e => ['name', 'info'].includes(e.key))) return; // متجاوران في مكانهما الأصلي
+    if (!a.on && !b.on || c.z.th && !a.mv && !b.mv) return; if (!a.mv && !b.mv && [a, b].some(e => e.key === 'logo') && [a, b].some(e => ['name', 'info'].includes(e.key))) return; // متجاوران في مكانهما الأصلي
     // بياض QR جزء منه: بدونه لا تقرؤه الكاميرا
     if (hits(elRect(a.n), elRect(b.n), ([a, b].some(e => e.key === 'qr') && !c.z.th ? 1.5 : -.5) * k)) c.warn('head', `«${a.name}» و«${b.name}» متداخلان أو متلاصقان، حرّك أحدهما`);
   }));
@@ -741,7 +769,7 @@ function layoutPaged(c, host, copy) {
     }
   }
   placeBody(c, pages);
-  pages.forEach((p, i) => { const n = p.querySelector('.pe-ftp'); if (n) n.innerHTML = pageLabel(c, i + 1, pages.length); p.remove(); });
+  pages.forEach((p, i) => { const n = p.querySelector('.pe-ftp'); if (n) n.innerHTML = pageLabel(c, i + 1, pages.length); p.querySelectorAll('.pe-pgn').forEach(x => { x.innerHTML = pageLabel(c, i + 1, pages.length); }); p.remove(); });
   return pages;
 }
 
@@ -907,8 +935,11 @@ function build(input) {
     // الصور المضافة: تُحمَّل قبل القياس لتُعرف نسبتها، ولا تتجاوز عرض الورقة ولا ارتفاع نطاقها
     for (const i of c.items.filter(x => x.kind === 'image' && x.src)) {
       const m = await imgReady(i.src); if (!m) { c.warn('logo', `تعذّر تحميل «${itemName(i)}»`); continue; }
-      const q = (m.naturalWidth || 1) / (m.naturalHeight || 1), top = i.zone === 'body' ? (c.z.th ? 80 : Math.min(150, c.z.h * .6)) : isPaged(c.size) ? c.s[i.zone === 'foot' ? 'ft' : 'hd'] - .5 : 40; let h = Math.min((c.s.sty[i.id] || {}).s || 10, top); h = Math.min(h, (c.z.w - 2 * c.z.mx) / q);
+      const q = (m.naturalWidth || 1) / (m.naturalHeight || 1), top = Math.min(zoneH(c, i.zone), c.z.th && i.zone !== 'body' ? 40 : 150); let h = Math.min((c.s.sty[i.id] || {}).s || 10, top); h = Math.min(h, (c.z.w - 2 * c.z.mx) / q);
       c.imgs[i.id] = { w: +(h * q).toFixed(2), h: +h.toFixed(2), src: c.z.th ? await monoLogo(i.src, h) : i.src };
+    }
+    if (li) for (const i of c.items.filter(x => x.kind === 'logo' && !(c.s.sty[x.id] || {}).off)) {
+      const y = c.s.sty[i.id] || {}, q = LOGO_R[c.g.logoShape] || c.logoQ || 1, h = Math.min(y.s || c.s.logo, zoneH(c, i.zone)), w = Math.min(y.bw || h * q, c.z.w - 2 * c.z.mx); c.imgs[i.id] = { w: +w.toFixed(2), h: +(y.bw ? h : w / q).toFixed(2), src: c.z.th ? await monoLogo(lg, h) : lg };
     }
     if (stampOn(c)) await Promise.all([c.org.stamp, c.org.signature].map(safeImg).filter(Boolean).map(imgReady));
     const one = copy => c.z.th ? layoutThermal(c, m.box, copy) : c.z.lb ? layoutLabel(c, m.box) : c.z.env ? layoutEnvelope(c, m.box) : layoutPaged(c, m.box, copy);
@@ -1044,7 +1075,7 @@ function mountSettings(target, opts) {
   const cTxt = (p, n, t, full) => `<div class="ui-c${full ? ' full' : ''}"><span class="lb">${n}${tip(t)}</span><input type="text" data-p="${p}" value="${esc(get(p))}" aria-label="${esc(n)}"></div>`;
   const cArea = (p, n, t) => `<div class="ui-c full"><span class="lb">${n}${tip(t)}</span><textarea data-p="${p}" aria-label="${esc(n)}">${esc(get(p))}</textarea></div>`;
   const varNames = [...Object.keys(VARS), ...Object.keys(opts.vars || {})];
-  const cVar = p => `<div class="ui-c full"><select data-var="${p}" aria-label="إدراج بيان تلقائي"><option value="">+ إدراج بيان تلقائي داخل النص</option>${varNames.map(n => `<option>${esc(n)}</option>`).join('')}</select></div>`;
+  const cVar = p => `<div class="ui-c full"><select data-var="${p}" aria-label="إدراج بيان تلقائي"><option value="">+ إدراج بيان تلقائي داخل النص</option><optgroup label="داخل النص">${varNames.map(n => `<option>${esc(n)}</option>`).join('')}</optgroup><optgroup label="عنصر مستقل بجانبه">${Object.keys(GFX).map(k => `<option value="@${k}">${ITEM_KINDS[k]}</option>`).join('')}</optgroup></select></div>`;
   const cCol = (p, n, d) => `<div class="ui-c"><span class="lb">${n}</span><input type="color" data-p="${p}" value="${esc(val0(p, d))}" aria-label="${esc(n)}"></div>`;
   const cImg = (k, n, hint) => `<div class="ui-c full"><span class="lb">${n}</span><div class="ui-up">${safeImg(org[k]) ? `<img class="th" src="${esc(safeImg(org[k]))}" alt="">` : ''}<button type="button" class="pe-btn" data-up="${k}">رفع صورة</button>${org[k] ? `<button type="button" class="pe-btn w70" data-rm="${k}">إزالة</button>` : ''}<span class="hint">${hint}</span><input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-file="${k}" hidden></div></div>`;
   const sec = (n, h, t) => `<section class="ui-sec"><h3>${n}${tip(t)}</h3>${h}</section>`, grid = h => `<div class="ui-grid">${h}</div>`;
@@ -1053,6 +1084,33 @@ function mountSettings(target, opts) {
   /* عناصر الصفحة: قائمة واحدة، وتحتها كل ما يخص العنصر المختار */
   const els = () => elements(prefs.items), elOf = key => els().find(e => e.key === key), item = () => prefs.items.find(i => i.id === st.sel);
   const shown = (e, z) => (!ZONES[e.zone][2] || z.show[ZONES[e.zone][2]]) && (e.item ? !(z.sty[e.key] || {}).off : e.key === 'info' ? z.show.sub || z.show.reg || z.show.tax : z.show[e.show]);
+  const movedTo = (k, z) => prefs.items.find(i => i.of === k && !(z.sty[i.id] || {}).off);
+  /* نص يساوي العنصر الأصلي، ليُطبع في مكان آخر */
+  const asText = (k, z) => ({ title: '{عنوان المستند}', num: 'الرقم: {رقم المستند}', name: '{اسم الشركة}', code: '{كود التحقق}', ftime: 'طُبع {تاريخ الطباعة} {وقت الطباعة}', fpage: '{رقم الصفحة}',
+    ftext: SIZES[st.size].th ? '{عبارة الشكر}\n{نص التذييل}' : '{نص التذييل}', info: [z.show.sub && '{وصف الشركة}', z.show.reg && (org.regLabel || LABELS.reg) + ': {السجل التجاري}', z.show.tax && (org.taxNoLabel || LABELS.tax) + ': {الرقم الضريبي}'].filter(Boolean).join('\n') || '{وصف الشركة}' })[k];
+  const asItem = (k, z) => GFX[k] ? { kind: k } : k === 'date' ? { kind: 'date', text: LABELS.date, cal: prefs.general.dateCal } : { kind: 'text', text: asText(k, z) };
+  const BASE = sz => { const n = SIZES[st.size].land ? 7.5 : 8.5; return { title: sz.headSize, num: n, date: n, name: 13, info: 9, code: 8, ftext: sz.footSize, ftime: sz.footSize, fpage: sz.footSize, thanks: sz.bodySize }; }, BASE_W = { num: 600, date: 600, name: 700, code: 700 };
+  const styOf = (k, z) => GFX[k] ? {} : { s: BASE(z)[k], w: k === 'title' ? z.headWeight : BASE_W[k] || 400, ...z.sty[k] };
+  const nextId = () => 'x' + (Math.max(0, ...prefs.items.map(i => +i.id.slice(1))) + 1);
+  /* الرمز لا يُقص: يرتفع نطاقه بقدر ما يحتاج */
+  const makeRoom = (kind, z, y) => { const key = z === 'foot' ? 'ft' : 'hd', sz = prefs.sizes[st.size], L = SIZES[st.size].lim[key], need = { qr: (y.s || sz.qr) + 3, barcode: y.s || sz.bcH, logo: Math.min(y.s || sz.logo, 14) }[kind]; if (L && z !== 'body' && need) sz[key] = clamp(Math.max(sz[key], Math.ceil((need + 1) * 2) / 2), L); };
+  /* نقل عنصر إلى نطاق آخر في هذا المقاس وحده. الرجوع إلى نطاقه الأول يعيد العنصر الأصلي نفسه */
+  function place(to) {
+    const sz = prefs.sizes[st.size], it = item(), of = it ? it.of : st.sel, all = Object.entries(prefs.sizes), flags = of === 'info' ? ['sub', 'reg', 'tax'] : [ELS[of][3]]; let sel = of;
+    const y = it ? { ...sz.sty[it.id] } : styOf(of, sz), o = it ? { kind: it.kind, ...(it.text !== undefined && { text: it.text, color: it.color }), ...(it.cal && { cal: it.cal }) } : asItem(of, sz); delete y.off;
+    let t = to !== ELS[of][2] && prefs.items.find(i => i.of === of && i.zone === to && i !== it && i.text === o.text && i.cal === o.cal);
+    if (to !== ELS[of][2] && !t && prefs.items.length >= MAX_ITEMS) return msg(`الحد الأعلى ${MAX_ITEMS} عنصراً مضافاً`, 'err');
+    if (it) { sz.sty[it.id] = { off: true }; delete sz.pos[it.id]; }
+    if (to === ELS[of][2]) { delete sz.pos[of]; const back = of === 'info' && it.text ? flags.filter((k, i) => it.text.includes(['{وصف الشركة}', '{السجل التجاري}', '{الرقم الضريبي}'][i])) : flags; (back.length ? back : flags).forEach(k => { sz.show[k] = true; }); }
+    else {
+      if (!t) { t = { id: nextId(), of, zone: to, color: '#111111', align: to === 'body' ? 'right' : 'center', ...(to === 'body' && { at: 'after', on: 'all' }), ...o }; prefs.items.push(t); all.forEach(([, z]) => { if (z !== sz) z.sty[t.id] = { off: true }; }); }
+      sz.sty[t.id] = y; delete sz.pos[t.id]; flags.forEach(k => { sz.show[k] = false; }); makeRoom(o.kind, to, y); sel = t.id;
+    }
+    if (ZONES[to][2]) sz.show[ZONES[to][2]] = true;
+    const gone = prefs.items.filter(i => i.of && all.every(([, z]) => (z.sty[i.id] || {}).off)); prefs.items = prefs.items.filter(i => !gone.includes(i)); gone.forEach(i => all.forEach(([, z]) => { delete z.sty[i.id]; delete z.pos[i.id]; }));
+    prefs = normalize(prefs); select(sel); changed();
+  }
+  function addCopy(k) { if (prefs.items.length >= MAX_ITEMS) return msg(`الحد الأعلى ${MAX_ITEMS} عنصراً مضافاً`, 'err'); const sz = prefs.sizes[st.size], y = styOf(k, sz); makeRoom(k, ZONES[st.addZone] ? st.addZone : 'head', y); addItem(asItem(k, sz), y); }
   const SHARED = 'النص والصورة لكل المقاسات. المكان والحجم والخط لهذا المقاس وحده.';
   const logoW = sz => Math.round(sz.logo * (LOGO_R[prefs.general.logoShape] || st.q || 1) * 2) / 2;
   const cLine = (Y, key) => { const th = SIZES[st.size].th, v = get(Y + 'line') || '', def = th ? key === 'head' ? 'dashed' : 'none' : 'thin', k = v || def, d = v ? LINES[k][1] : key === 'foot' && !th ? .5 : .75; return cSel(Y + 'line', 'خط الفاصل', [['', LINES[def][0]], ...Object.keys(LINES).filter(x => x !== def).map(x => [x, LINES[x][0]])], '', '') + (k === 'none' ? '' : cRng(Y + 'lw', 'سماكة الخط', STY.lw, .25, 'pt', 'في «عريض ورفيع» هي سماكة العريض، والرفيع ربعها', d) + (th ? '' : `<div class="ui-c"><span class="lb">لون الخط</span><div class="ui-up"><input type="color" data-p="${Y}lc" value="${esc(val0(Y + 'lc', prefs.general.accent))}" aria-label="لون الخط">${get(Y + 'lc') ? '<button type="button" class="pe-btn w70" data-a="nolc">إزالة</button>' : ''}</div></div>`)); };
@@ -1076,11 +1134,13 @@ function mountSettings(target, opts) {
     if (zone) return `${sw(zone[2], 'إظهار')}${sz.show[zone[2]] ? heads + (paged ? grid(cRng(b + zone[3], DIMS[zone[3]][0], L[zone[3]], .5, 'مم') + cLine(Y, key) + (key === 'head' ? '' : cSel(b + 'footFont', 'خط التذييل', f) + cRng(b + 'footSize', 'حجم الخط', RANGES.footSize, .5, 'pt')) + cBg(Y)) : grid(cLine(Y, key))) : ''}`;
     if (!e) return '';
     const free = !it || it.zone !== 'body' || !z.th, arrows = shown(e, sz) && free ? arrowsRow() : '';
-    const base = { num: z.land ? 7.5 : 8.5, date: z.land ? 7.5 : 8.5, name: 13, info: 9, code: 8, ftext: sz.footSize, ftime: sz.footSize, fpage: sz.footSize, thanks: sz.bodySize }, bw = { num: 600, date: 600, name: 700, code: 700 };
+    const base = BASE(sz), bw = BASE_W;
     const size = d => cRng(Y + 's', 'الحجم', it ? STY.s : [5, 24], .5, 'pt', 'إن لم يتسع المكان صُغّر الخط تلقائياً', d), font = () => cSel(Y + 'f', 'الخط', [['', 'تلقائي'], ...f], '', ''), wt = d => cSel(Y + 'w', 'الوزن', WEIGHTS, '', d);
     const i = it && prefs.items.indexOf(it), P = `items.${i}.`;
-    const body = it ? (it.kind === 'image' ? cRng(Y + 's', 'ارتفاع الصورة', IMG_H[it.zone], .5, 'مم', 'لا تتجاوز الصورة ارتفاع مكانها', 10) + (it.zone === 'body' && !sz.pos[key] ? cSel(P + 'align', 'المحاذاة', ALIGN, '', 'center') : '') + `<div class="ui-c full"><div class="ui-up">${it.src ? `<img class="th" src="${esc(it.src)}" alt="">` : ''}<button type="button" class="pe-btn" data-a="itemimg">تغيير الصورة</button></div></div>`
-      : (it.kind === 'date' ? cTxt(P + 'text', 'الكلمة قبل التاريخ') + cSel(P + 'cal', 'التقويم', [['greg', 'ميلادي'], ['hijri', 'هجري']]) : cArea(P + 'text', 'النص', 'يمكن كتابة أكثر من سطر. البيان التلقائي يُكتب بين قوسين مثل {اسم المستخدم}، وتظهر قيمته عند الطباعة.') + cVar(P + 'text')) + size(10) + font() + wt(600) + cSel(P + 'align', 'المحاذاة', ALIGN) + cCol(P + 'color', 'اللون', '#111111'))
+    const inFlowAlign = it && it.zone === 'body' && (!sz.pos[key] || z.th) ? cSel(P + 'align', 'المحاذاة', ALIGN, '', 'center') : '', maxW = z.w - 2 * z.mx, G = it && GFX[it.kind], low = 'لا يتجاوز ارتفاع مكانه. إن صغر فزد ارتفاع الرأس أو التذييل';
+    const body = it ? (G ? (it.kind === 'qr' ? cRng(Y + 's', 'المقاس', [G[0], Math.min(G[1], maxW)], .5, 'مم', low, sz.qr) + inFlowAlign + cTxt('org.verifyUrl', 'رابط التحقق', 'يُضاف كود التحقق في آخر الرابط')
+        : cRng(Y + 'bw', 'العرض', it.kind === 'logo' ? [STY.bw[0], maxW] : [25, Math.min(120, maxW)], it.kind === 'logo' ? .5 : 1, 'مم', '', it.kind === 'logo' ? logoW(sz) : sz.bcW) + cRng(Y + 's', 'الارتفاع', G, .5, 'مم', low, it.kind === 'logo' ? sz.logo : sz.bcH) + inFlowAlign) : it.kind === 'image' ? cRng(Y + 's', 'ارتفاع الصورة', IMG_H[it.zone], .5, 'مم', 'لا تتجاوز الصورة ارتفاع مكانها', 10) + (it.zone === 'body' && !sz.pos[key] ? cSel(P + 'align', 'المحاذاة', ALIGN, '', 'center') : '') + `<div class="ui-c full"><div class="ui-up">${it.src ? `<img class="th" src="${esc(it.src)}" alt="">` : ''}<button type="button" class="pe-btn" data-a="itemimg">تغيير الصورة</button></div></div>`
+      : (it.kind === 'date' ? cTxt(P + 'text', 'الكلمة قبل التاريخ') + cSel(P + 'cal', 'التقويم', [['greg', 'ميلادي'], ['hijri', 'هجري'], ['both', 'الاثنان']]) : cArea(P + 'text', 'النص', 'يمكن كتابة أكثر من سطر. البيان التلقائي يُكتب بين قوسين مثل {اسم المستخدم}، وتظهر قيمته عند الطباعة.') + cVar(P + 'text')) + size(10) + font() + wt(600) + cSel(P + 'align', 'المحاذاة', ALIGN) + cCol(P + 'color', 'اللون', '#111111'))
       : { title: () => cRng(b + 'headSize', 'الحجم', RANGES.headSize, 1, 'pt') + font() + cSel(b + 'headWeight', 'الوزن', WEIGHTS),
         logo: () => cSel('general.logoShape', 'شكل الشعار', [['auto', 'حسب الصورة'], ['square', 'مربع 1:1'], ['tall', 'طولي 3:4'], ['r15', 'مستطيل 1.5:1'], ['r2', 'مستطيل 2:1'], ['rect', 'مستطيل 2.5:1'], ['r3', 'مستطيل 3:1'], ['r4', 'مستطيل 4:1']], 'الشكل لكل المقاسات، والارتفاع والعرض لهذا المقاس وحده. الصورة تظهر كاملة دائماً، بلا مط ولا قص.')
           + cRng(b + 'logo', 'الارتفاع', L.logo, .5, 'مم') + cRng(Y + 'bw', 'العرض', [STY.bw[0], Math.min(STY.bw[1], z.w - 2 * z.mx)], .5, 'مم', 'اختيار «شكل الشعار» يعيد العرض إلى نسبته', logoW(sz)) + cImg('logo', 'صورة الشعار', 'أي أبعاد: مربعة أو مستطيلة'),
@@ -1094,15 +1154,17 @@ function mountSettings(target, opts) {
       }[key] || (() => size(base[key]) + font() + wt(bw[key] || 400));
     const show = it ? `<div class="ui-hd"><label class="ui-sw"><span>إظهار في هذا المقاس</span><input type="checkbox" role="switch" data-on${(sz.sty[key] || {}).off ? '' : ' checked'}></label><button type="button" class="pe-btn w70 red" data-a="itemdel">حذف</button></div>` : key === 'info' ? '' : sw(e.show, key === 'thanks' ? 'إظهار (مع نص التذييل)' : 'إظهار');
     // المسحوب في المتن واقف في مكانه، فيُسأل عن صفحاته. وغير المسحوب بين الكلام، فيُسأل عن موضعه
-    const where = it ? cSel(P + 'zone', 'المكان', PLACE) + (it.zone !== 'body' ? '' : sz.pos[key] && !z.th ? cSel(P + 'on', 'يظهر في', [['all', 'كل الصفحات'], ['first', 'الصفحة الأولى'], ['last', 'الصفحة الأخيرة']], 'العنصر المسحوب يقف فوق الكلام في مكانه. «إرجاع» يعيده بين الكلام.')
-      : cSel(P + 'at', 'الموضع', [['before', 'أول المتن'], ['sign', 'قبل التوقيع'], ['after', 'آخر المتن']], 'يأخذ سطره بين الكلام ولا يغطي شيئاً. اسحبه في المعاينة إن أردته في مكان ثابت.')) : '';
+    const at = it ? it.zone : e.zone, home = it ? it.of : key !== 'thanks' && key;
+    const spot = home ? `<div class="ui-c"><span class="lb">المكان${tip('ينقل العنصر في هذا المقاس وحده، و«نسخ الترتيب» ينقله إلى الباقي')}</span><select data-place aria-label="المكان">${PLACE.map(([v, n]) => `<option value="${v}"${v === at ? ' selected' : ''}>${n}</option>`).join('')}</select></div>` : it ? cSel(P + 'zone', 'المكان', PLACE) : '';
+    const where = it ? spot + (it.zone !== 'body' ? '' : sz.pos[key] && !z.th ? cSel(P + 'on', 'يظهر في', [['all', 'كل الصفحات'], ['first', 'الصفحة الأولى'], ['last', 'الصفحة الأخيرة']], 'العنصر المسحوب يقف فوق الكلام في مكانه. «إرجاع» يعيده بين الكلام.')
+      : cSel(P + 'at', 'الموضع', [['before', 'أول المتن'], ['sign', 'قبل التوقيع'], ['after', 'آخر المتن']], 'يأخذ سطره بين الكلام ولا يغطي شيئاً. اسحبه في المعاينة إن أردته في مكان ثابت.')) : spot;
     return arrows + show + grid(where + (typeof body === 'function' ? body() : body));
   }
   function elSection(b, z, L, paged, f) {
     const sz = prefs.sizes[st.size], opt = (v, n, on) => `<option value="${v}"${v === st.sel ? ' selected' : ''}>${esc(n)}${on ? '' : ' (مخفي)'}</option>`;
-    const list = els().filter(e => z.th ? e.key !== 'fpage' : e.key !== 'thanks');
+    const list = els().filter(e => (z.th ? e.key !== 'fpage' : e.key !== 'thanks') && (e.item ? !(e.item.of && (sz.sty[e.key] || {}).off) || e.key === st.sel : !movedTo(e.key, sz) || shown(e, sz)));
     const group = k => `<optgroup label="${PLACE.find(x => x[0] === k)[1]}">${z.th && k === 'head' ? '' : opt(k, ZONES[k][0], !ZONES[k][2] || sz.show[ZONES[k][2]])}${list.filter(e => e.zone === k).map(e => opt(e.key, e.name, shown(e, sz))).join('')}</optgroup>`;
-    const add = st.add ? `<div class="ui-add"><select data-addz aria-label="مكان العنصر الجديد">${PLACE.map(([v, n]) => `<option value="${v}"${v === (ZONES[st.sel] ? st.sel : (elOf(st.sel) || {}).zone) ? ' selected' : ''}>في ${n}</option>`).join('')}</select>${[['text', 'نص'], ['image', 'صورة'], ['greg', 'تاريخ ميلادي'], ['hijri', 'تاريخ هجري']].map(([k, n]) => `<button type="button" class="pe-btn" data-add="${k}">${n}</button>`).join('')}</div>` : '';
+    const add = st.add ? `<div class="ui-add"><select data-addz aria-label="مكان العنصر الجديد">${PLACE.map(([v, n]) => `<option value="${v}"${v === (ZONES[st.sel] ? st.sel : (elOf(st.sel) || {}).zone) ? ' selected' : ''}>في ${n}</option>`).join('')}</select>${[['text', 'نص'], ['image', 'صورة'], ['greg', 'تاريخ ميلادي'], ['hijri', 'تاريخ هجري']].map(([k, n]) => `<button type="button" class="pe-btn" data-add="${k}">${n}</button>`).join('')}<select data-addk aria-label="نسخة من عنصر"><option value="">نسخة من عنصر…</option>${Object.keys(ELS).filter(k => k !== 'thanks' && k !== 'date' && !(z.th && k === 'fpage')).map(k => `<option value="${k}">${ELS[k][0]}</option>`).join('')}</select></div>` : '';
     return sec('عناصر الصفحة', `<div class="ui-hd"><select data-hsel aria-label="العنصر"><option value="">اختر عنصراً</option>${group('head')}${group('body')}${group('foot')}</select></div><div class="ui-hd ui-3"><button type="button" class="pe-btn" data-a="additem" aria-expanded="${!!st.add}">إضافة عنصر</button><button type="button" class="pe-btn" data-a="align" aria-pressed="${st.al}" title="محاذاة عنصرين أو أكثر، وتحريكها معاً">محاذاة</button><button type="button" class="pe-btn" data-a="copypos" title="${z.th ? 'ينسخ ترتيب هذا المقاس إلى المقاس الحراري الآخر' : 'ينسخ ترتيب هذا المقاس إلى باقي مقاسات الورق'}">نسخ الترتيب</button></div>${add}${st.al ? alPanel() : st.sel ? elPanel(b, z, L, paged, f) : ''}${Object.keys(sz.pos).length && !st.sel ? '<div class="ui-hd"><button type="button" class="pe-btn w150" data-a="posall" title="يرجع عناصر هذا المقاس إلى مكانها الأصلي">إرجاع كل المواضع</button></div>' : ''}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-file="item" hidden>`,
       'اختر العنصر من القائمة أو اضغط عليه في المعاينة، فيظهر حوله مربع تسحبه، وتحت القائمة كل إعداداته. والضغط على مكان فارغ من الرأس أو المتن أو التذييل يختاره كله. وسحب الرأس أو التذييل أعلى أو أسفل يغيّر ارتفاعه. وأثناء السحب تظهر خطوط يلتصق بها العنصر حين يستوي مع غيره. «محاذاة» لترتيب عنصرين أو أكثر معاً، و«نسخ الترتيب» ينقل ترتيب هذا المقاس إلى الباقي. ' + SHARED);
   }
@@ -1300,8 +1362,11 @@ function mountSettings(target, opts) {
     const t = e.target, p = t.dataset.p;
     if (t.dataset.size !== undefined && t.tagName === 'SELECT') { if (e.type === 'change') { st.size = t.value; st.doc = sampleFor(st.size); draw(); preview(1); } return; }
     if (t.dataset.addz !== undefined) return;
+    if (t.dataset.addk !== undefined) { if (e.type === 'change' && t.value) { st.addZone = set.querySelector('[data-addz]').value; addCopy(t.value); } return; }
+    if (t.dataset.place !== undefined) { if (e.type === 'change') place(t.value); return; }
     if (t.dataset.var !== undefined) {
       const x = set.querySelector(`[data-p="${t.dataset.var}"]`); if (e.type !== 'change' || !t.value || !x) return;
+      if (t.value[0] === '@') { const it = item(); st.addZone = it ? it.zone : 'foot'; return addCopy(t.value.slice(1)); }
       const a = x.selectionStart == null ? x.value.length : x.selectionStart, z = x.selectionEnd == null ? a : x.selectionEnd, v = `{${t.value}}`; x.value = x.value.slice(0, a) + v + x.value.slice(z); t.value = ''; x.focus(); x.setSelectionRange(a + v.length, a + v.length); x.dispatchEvent(new Event('input', { bubbles: true })); return;
     }
     if (t.dataset.on !== undefined) { if (e.type === 'change') { const y = prefs.sizes[st.size].sty, o = y[st.sel] = y[st.sel] || {}; if (t.checked) delete o.off; else o.off = true; draw(1); changed(); } return; }
@@ -1316,7 +1381,7 @@ function mountSettings(target, opts) {
     put(p, v); if (p === 'general.logoShape') Object.values(prefs.sizes).forEach(z => { if (z.sty.logo) delete z.sty.logo.bw; });
     if (/^sizes\.\w+\.logo$/.test(p) && !(prefs.sizes[st.size].sty.logo || {}).bw) set.querySelectorAll('[data-p$=".sty.logo.bw"]').forEach(x => { x.value = logoW(prefs.sizes[st.size]); });
     // نُقل العنصر إلى نطاق آخر: مكانه القديم لا معنى له فيه
-    if (/^items\.\d+\.zone$/.test(p)) { const i = item(); Object.values(prefs.sizes).forEach(z => { delete z.pos[i.id]; }); if (v === 'body') { i.at = i.at || 'after'; i.on = i.on || 'all'; } if (ZONES[v][2]) prefs.sizes[st.size].show[ZONES[v][2]] = true; draw(1); }
+    if (/^items\.\d+\.zone$/.test(p)) { const i = item(); Object.values(prefs.sizes).forEach(z => { delete z.pos[i.id]; }); if (v === 'body') { i.at = i.at || 'after'; i.on = i.on || 'all'; } if (ZONES[v][2]) prefs.sizes[st.size].show[ZONES[v][2]] = true; if (GFX[i.kind]) makeRoom(i.kind, v, prefs.sizes[st.size].sty[i.id] || {}); draw(1); }
     if (t.tagName === 'SELECT') set.querySelectorAll(`select[data-p="${p}"]`).forEach(x => { x.value = t.value; }); if (/logoShape$|general\.dual$|\.show\.|\.cal$|\.wm$|\.line$/.test(p) ) draw(1); if (/^items\./.test(p)) { const o = set.querySelector('[data-hsel] option:checked'); if (o) o.textContent = itemName(item()); }
     if (/^docTypes\./.test(p)) { const ty = p.split('.')[1]; if (docs[ty]) { st.doc = ty; st.size = prefs.docTypes[ty].size; $('[data-pv=doc]').value = ty; } }
     changed(p);
@@ -1374,7 +1439,7 @@ function mountSettings(target, opts) {
     const clear = () => { keys.forEach(k => { delete sz.pos[k]; }); prefs.items.forEach(i => { if (i.zone === 'head') delete sz.pos[i.id]; }); };
     const { line, lw, lc } = sz.sty.head || {}, own = Object.fromEntries(Object.entries({ line: line === 'none' ? undefined : line, lw, lc }).filter(e => e[1] !== undefined));
     clear(); delete sz.sty.head; if (Object.keys(own).length) sz.sty.head = own; sz.hd = z.def.hd; sz.show.header = true;
-    ['title', 'num', 'date', 'logo', 'name', 'barcode', 'qr', 'code', 'sub', 'reg', 'tax'].forEach(k => { sz.show[k] = !cols.length || used.includes(['sub', 'reg', 'tax'].includes(k) ? 'info' : k); });
+    ['title', 'num', 'date', 'logo', 'name', 'barcode', 'qr', 'code', 'sub', 'reg', 'tax'].forEach(k => { const x = ['sub', 'reg', 'tax'].includes(k) ? 'info' : k; sz.show[k] = !movedTo(x, sz) && (!cols.length || used.includes(x)); });
     if (h.bg) sz.sty.head = { line: 'none', ...own, bg: prefs.general.accent };
     // زيادة الارتفاع تغيّر أحجام العناصر، فيُعاد القياس حتى يتسع الرأس لها
     for (let n = 0; cols.length && n < 4; n++) {
@@ -1399,10 +1464,11 @@ function mountSettings(target, opts) {
     box.addEventListener('click', e => { e.stopPropagation(); const b = e.target.closest('button'); if (!b) return; if (b.dataset.k === 'x') close(); else add(b.dataset.f || inp.value); });
     show(); inp.focus();
   }
-  function addItem(o) {
-    const id = 'x' + (Math.max(0, ...prefs.items.map(i => +i.id.slice(1))) + 1), zone = ZONES[st.addZone] ? st.addZone : 'head';
+  function addItem(o, y) {
+    const id = nextId(), zone = ZONES[st.addZone] ? st.addZone : 'head';
     prefs.items.push({ id, zone, ...o, ...(o.kind !== 'image' && { color: '#111111', align: zone === 'body' ? 'right' : 'center' }), ...(zone === 'body' && { at: 'after', on: 'all' }) }); if (ZONES[zone][2]) prefs.sizes[st.size].show[ZONES[zone][2]] = true;
-    select(id); changed(); const t = set.querySelector('[data-p$=".text"]'); if (t && o.kind === 'text') { t.focus(); t.select(); }
+    if (y) Object.entries(prefs.sizes).forEach(([k, z]) => { z.sty[id] = k === st.size ? { ...y } : { off: true }; }); // النسخة تبدأ في هذا المقاس وحده
+    select(id); changed(); const t = set.querySelector('[data-p$=".text"]'); if (t && o.kind === 'text' && !y) { t.focus(); t.select(); }
   }
   async function readFile(t) {
     if (t.dataset.file === 'font') { const l = [...t.files]; t.value = ''; return l.length ? readFonts(l) : undefined; }
