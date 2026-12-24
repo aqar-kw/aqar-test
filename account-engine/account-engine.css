@@ -1,5 +1,5 @@
 /*
- * account-engine.css: محرك «حسابي» المعياري (الإصدار 1.0.0)
+ * account-engine.css: محرك «حسابي» المعياري (الإصدار 1.1.0)
  * يعمل مع account-engine.js وحده، وداخل Shadow DOM: لا يؤثر على تصميم النظام ولا يتأثر به.
  * الألوان متغيرات --ae-* يضعها النظام على العنصر، والخط في خيار font.
  */
@@ -100,7 +100,7 @@ select.in{padding:0 6px}
 .line:first-of-type{border-top:0}
 .line>.t{flex:1;min-width:0;display:flex;align-items:center;gap:4px;font-weight:700}
 .line .in{width:120px;flex:none}
-.ths{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ths{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
 .ths button,.seg button{height:40px;border:1px solid var(--line2);border-radius:6px;background:var(--card);font-size:14px;font-weight:600;white-space:nowrap;padding:0 6px;display:flex;align-items:center;gap:6px;min-width:0}
 .ths i{flex:none;width:20px;height:20px;border-radius:5px;border:1px solid var(--line2)}
 .ths button.on,.seg button.on{border:2px solid var(--info);background:var(--sel)}

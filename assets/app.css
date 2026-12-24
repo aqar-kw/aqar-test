@@ -87,7 +87,7 @@ body{padding-top:var(--top-h);padding-right:var(--side-w);padding-bottom:calc(va
 .nav-urole{font-size:var(--fs-xs);color:#fff}
 .nav-out{display:flex;flex-direction:column;align-items:center;gap:0;padding:4px 6px;border:0;border-radius:6px;background:transparent;color:#fff;font-size:var(--fs-xs)}
 .nav-out:hover{background:rgba(255,255,255,.07);color:#fff}
-.main{min-width:0;padding:22px;display:flex;flex-direction:column;gap:18px;max-width:1500px}
+.main{min-width:0;padding:22px;display:flex;flex-direction:column;gap:18px;max-width:var(--pgw,1500px)}
 /* الشريط السفلي: الإصدار يمين (تحت القائمة)، والأوامر في الوسط، والدعم الفني يسار */
 .foot{position:fixed;right:0;left:0;bottom:0;height:var(--foot-h);z-index:25;background:var(--ink);color:#fff;display:flex;align-items:center;gap:12px;border-top:1px solid rgba(255,255,255,.08)}
 .f-ver{flex:0 0 var(--side-w);height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;border-left:1px solid rgba(255,255,255,.08);font-size:var(--fs-xs);color:#fff;font-weight:600;line-height:1.5}
@@ -1268,3 +1268,9 @@ html:has(body.r-login){scrollbar-gutter:auto}
 .cl-row textarea{width:100%;min-width:0;resize:vertical}
 @media (max-width:700px){.cl-row{grid-template-columns:24px minmax(0,1fr)}.cl-row>.btn{grid-column:2;justify-self:end}}
 .rcpt-amt{white-space:nowrap}
+
+/* صفحة «حسابي» بمحرك account-engine (0.31.0): الألوان من ثيم النظام */
+img.tb-av{object-fit:cover;flex:none}
+body.acc-on .main{padding:0;gap:0}
+.acc-host{--ae-ink:var(--ink);--ae-btn:var(--btn);--ae-accent:var(--accent);--ae-paper:var(--paper);--ae-paper2:var(--paper2);--ae-card:var(--card);--ae-line:var(--line);--ae-text:var(--text);--ae-sel:var(--sel)}
+.acc-host>p{padding:14px;margin:0}

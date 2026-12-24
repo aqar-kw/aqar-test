@@ -215,7 +215,7 @@ const flTxt = (p, s) => isCmp(p) ? s.blds + ' عمارات' : s.floors > 1 ? s.f
 const isCom = p => p && ['com', 'ind', 'craft'].includes(ptypeKey(p));
 const defUType = p => ptype(p).unit;
 
-function toast(t, kind) { const e = $('#toast'); e.textContent = t; e.className = 'tst-' + (kind || (/^(تعذ|لا يمكن|خطأ|نوع الملف غير)/.test(t) ? 'err' : /^(تم|حُفظ|سُجل|انتهى)/.test(t) ? 'ok' : 'info')); e.style.display = 'flex'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3500); }
+function toast(t, kind) { const e = $('#toast'), k = kind || (/^(تعذ|لا يمكن|خطأ|نوع الملف غير)/.test(t) ? 'err' : /^(تم|حُفظ|سُجل|انتهى)/.test(t) ? 'ok' : 'info'); e.textContent = t; e.className = 'tst-' + k; if (window.AccountEngine && k !== 'info') window.AccountEngine.sound(k); e.style.display = 'flex'; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = 'none', 3500); }
 
 /* ---------- التخزين: قاعدة البيانات مع نسخة على هذا الجهاز (0.10.0) ---------- */
 function persist() { if (SY.on) { locKeep(); syKick(); return; } try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { toast('تعذّر الحفظ: مساحة المتصفح ممتلئة'); } }
@@ -1553,9 +1553,9 @@ async function cloudBoot() {
     // العودة من الدخول بحساب Google: تنظيف الرابط وإظهار أي خطأ
     const qs = new URLSearchParams(location.search), oErr = qs.get('error_description');
     if (qs.has('code') || oErr) history.replaceState(null, '', location.pathname + location.hash);
-    if (oErr && !(data && data.session)) AU.err = /signup|not allowed|disabled/i.test(oErr) ? 'هذا البريد غير مسجّل في النظام. ادخل بالجوال أولاً، ثم أضف بريدك من صفحة «الأمان»' : 'تعذّر الدخول بحساب Google';
+    if (oErr && !(data && data.session)) AU.err = /signup|not allowed|disabled/i.test(oErr) ? 'هذا البريد غير مسجّل في النظام. ادخل بالجوال أولاً، ثم أضف بريدك من صفحة «حسابي»' : 'تعذّر الدخول بحساب Google';
     // الخروج عند الخمول يشمل إغلاق المتصفح وفتحه بعد مدة
-    if (data && data.session) { if (!cachedSec()) { try { const s0 = await acctFn('status'); setSec(s0); } catch (x) {} } if (SEC.idle && lastAct() && Date.now() - lastAct() > SEC.idle * 60e3) { const wu = data.session.user.id; await SB.auth.signOut(); locWipe(wu); data.session = null; AU.err = 'خرجت تلقائياً بعد مدة بلا نشاط، لحماية حسابك'; } }
+    if (data && data.session) { if (!cachedSec()) { try { const s0 = await acctFn('status'); setSec(s0); } catch (x) {} } const im = idleMins(accCache(data.session.user.id)); if (im && lastAct() && Date.now() - lastAct() > im * 60e3) { const wu = data.session.user.id; await SB.auth.signOut(); locWipe(wu); data.session = null; AU.err = 'خرجت تلقائياً بعد مدة بلا نشاط، لحماية حسابك'; } }
     // «تذكرني» غير مختار: الجلسة تنتهي بإغلاق المتصفح
     if (data && data.session && !remOn()) { let live = false; try { live = sessionStorage.getItem(REMK()) === '1'; } catch (x) {} if (!live) { const wu = data.session.user.id; await SB.auth.signOut(); locWipe(wu); data.session = null; } }
     if (data && data.session) { await afterLogin(data.session.user); return; }
@@ -1582,9 +1582,9 @@ async function afterLogin(user) {
   if (m.error && /img_ver|print_cfg|column/i.test(m.error.message || '')) m = await mq(',letterhead_a5,print_cfg');
   if (m.error && /letterhead_a5|print_cfg|column/i.test(m.error.message || '')) m = await mq('');
   if (p.error || m.error) { AU.step = 'login'; AU.err = 'تعذّر تحميل حسابك، حاول مرة أخرى'; await SB.auth.signOut(); route(); return; }
-  if (!p.data) { await SB.auth.signOut(); AU.step = 'login'; AU.err = 'هذا الحساب غير مسجّل في النظام. ادخل بالجوال أولاً، ثم أضف بريدك من صفحة «الأمان»'; route(); return; }
-  AU.prof = p.data || {};
-  acctFn('status').then(x => { setSec(x); idleCheck(); }).catch(() => {});
+  if (!p.data) { await SB.auth.signOut(); AU.step = 'login'; AU.err = 'هذا الحساب غير مسجّل في النظام. ادخل بالجوال أولاً، ثم أضف بريدك من صفحة «حسابي»'; route(); return; }
+  AU.prof = p.data || {}; accStart(user);
+  acctFn('status').then(x => { setSec(x); }).catch(() => {});
   AU.orgs = (m.data || []).filter(x => x.organizations).map(x => ({ ...x.organizations, role: x.role, propIds: x.prop_ids || [] })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   if (!AU.prof.is_super_admin) await Promise.all(AU.orgs.map(o => orgImages(o).catch(() => {})));
   // صاحب النظام حساب مستقل: يفتح على لوحته، لا على منشأة
@@ -1624,6 +1624,7 @@ async function loadMembers() {
   const { data: ps } = await SB.from('profiles').select('id,full_name,phone').in('id', rows.map(r => r.user_id));
   const pm = {}; (ps || []).forEach(p => pm[p.id] = p);
   U = { list: rows.map(r => ({ id: r.user_id, mid: r.id, name: (pm[r.user_id] || {}).full_name || 'مستخدم', phone: (pm[r.user_id] || {}).phone || '', role: r.role, propIds: r.prop_ids || [], active: r.active !== false })), cur: myId };
+  if (o.role === 'manager') accPhotos();
 }
 function authErr(t) { AU.err = t; const e = $('#aerr'); if (e) e.textContent = t; }
 function authBusy(b) { AU.busy = b; document.querySelectorAll('.auth button[type=submit]').forEach(x => { x.disabled = b; x.textContent = b ? 'لحظة…' : x.dataset.t; }); }
@@ -1645,10 +1646,10 @@ async function doBoot() {
 }
 async function cloudLogout() {
   const uid = AU.user && AU.user.id; await syDrain();
-  try { await SB.auth.signOut(); } catch (e) {}
+  accStop(); try { await SB.auth.signOut(); } catch (e) {}
   clearInterval(dbTimer); DB_OK = true; supForget(); syStop();
   if (uid && locWipe(uid)) toast('بقيت تعديلات لم تصل إلى القاعدة، محفوظة في هذا الجهاز وتُرسل عند دخولك التالي', 'info');
-  AU = { ...AU0, step: 'login', lt: AU.lt }; U = { list: [], cur: '' }; SECLOG = { mine: null, org: null, k: '' }; LS = LS0; UK = LS + '-users';
+  AU = { ...AU0, step: 'login', lt: AU.lt }; U = { list: [], cur: '' }; LS = LS0; UK = LS + '-users';
   COLS.forEach(c => S[c] = {}); C = null; closePanels();
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   route();
@@ -1726,11 +1727,6 @@ function pwProblem(pw) {
 const pwHint = () => SEC.strong ? '8 أحرف على الأقل، فيها حروف وأرقام' : '8 أحرف على الأقل';
 // معرّف هذا الجهاز (عشوائي، لا يحمل أي بيانات) لتمييز الأجهزة في سجل الدخول
 function devId() { const k = LS0 + '-dev'; try { let d = localStorage.getItem(k); if (!d) { d = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()).replace(/[^\w-]/g, ''); localStorage.setItem(k, d); } return d; } catch (e) { return ''; } }
-function uaName(ua) {
-  ua = String(ua || ''); const os = /iPhone/.test(ua) ? 'آيفون' : /iPad/.test(ua) ? 'آيباد' : /Android/.test(ua) ? 'أندرويد' : /Windows/.test(ua) ? 'ويندوز' : /Mac OS/.test(ua) ? 'ماك' : /Linux/.test(ua) ? 'لينكس' : 'جهاز';
-  const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung' : /Firefox\//.test(ua) ? 'Firefox' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
-  return os + (br ? ' · ' + br : '');
-}
 const lockMsg = m => { const n = parseInt(String(m).replace(/\D+/g, ' ').trim(), 10) || 15; return 'محاولات خاطئة كثيرة. حاول بعد ' + n + (n <= 10 ? ' دقائق' : ' دقيقة'); };
 const saveRem = () => { try { localStorage.setItem(REMK(), $('#a_rem') && !$('#a_rem').checked ? '0' : '1'); sessionStorage.setItem(REMK(), '1'); } catch (x) {} };
 async function doLogin() {
@@ -1783,54 +1779,118 @@ async function doReset() {
 /* الخروج التلقائي عند الخمول (في وضع التشغيل فقط). آخر نشاط يُحفظ ليشمل كل نوافذ المتصفح */
 const ACTK = () => LS0 + '-act';
 let actT = 0;
-function touchAct(force) { const n = Date.now(); if (!force && n - actT < 15000) return; actT = n; try { localStorage.setItem(ACTK(), String(n)); } catch (e) {} }
+function touchAct(force) { const n = Date.now(); if (!force && n - actT < 15000) return; const m = idleMins(), l = lastAct(); if (!force && m && l && n - l > m * 60e3) return; actT = n; try { localStorage.setItem(ACTK(), String(n)); } catch (e) {} }
 const lastAct = () => { try { return +localStorage.getItem(ACTK()) || 0; } catch (e) { return 0; } };
 ['pointerdown', 'keydown', 'scroll', 'touchstart'].forEach(ev => addEventListener(ev, () => { if (AU.user) touchAct(); }, { passive: true }));
-async function idleCheck() {
-  if (!CLOUD || !AU.user || !SEC.idle) return;
-  const la = lastAct(); if (la && Date.now() - la > SEC.idle * 60e3) { const n = SEC.idle; await cloudLogout(); authErr('خرجت تلقائياً بعد ' + n + (n <= 10 ? ' دقائق' : ' دقيقة') + ' بلا نشاط، لحماية حسابك'); }
+/* صفحة «حسابي» (0.31.0) بالمحرك المعياري account-engine: بياناتي، التوقيع، الأصوات، العرض، الأمان.
+   تبويباتها في الشريط الداكن وأزرارها في الشريط السفلي كبقية الصفحات. وقاعدتها ملف 025. */
+const AE = window.AccountEngine;
+// me ما في القاعدة (الصورة ومدة الخمول)، وok هل طُبِّق ملف القاعدة 025، وph صور مستخدمي المنشأة لمديرها
+const ACC0 = () => ({ id: '', me: {}, ok: null, ph: {}, h: null, host: null, key: '', theme: '', idle: null });
+let ACC = ACC0(), aTab = 'me';
+const ACCK = () => LS0 + '-acc';
+function accCache(id) { try { const c = JSON.parse(localStorage.getItem(ACCK()) || 'null'); if (c && c.id === id) return c.me || {}; } catch (e) {} return {}; }
+function accKeep(me1) { ACC.me = me1; try { localStorage.setItem(ACCK(), JSON.stringify({ id: ACC.id, me: me1 })); } catch (e) {} }
+async function accLoad() {
+  const id = ACC.id, { data, error } = await SB.rpc('acc_me'); if (ACC.id !== id) return;
+  if (error) { ACC.ok = !/PGRST202|42883/.test(error.code || ''); return; }
+  const old = ACC.me.photo; ACC.ok = true; accKeep({ photo: data.photo, idleMin: data.idle_min, cap: data.idle_cap });
+  if (old !== data.photo) renderBars1();
 }
-setInterval(idleCheck, 30000);
-addEventListener('visibilitychange', () => { if (!document.hidden) idleCheck(); });
+// صورة أو حروف الاسم
+const avatar = (id, name, cls = '') => { const p = id && id === ACC.id ? ACC.me.photo : ACC.ph[id]; return safeImg(p) ? `<img class="tb-av${cls}" src="${esc(p)}" alt="">` : `<span class="tb-av${cls}">${esc(initial(name))}</span>`; };
+async function accPhotos() { const id = ACC.id, r = await SB.rpc('acc_photos', { p_ids: U.list.map(u => u.id) }); if (r.error || ACC.id !== id) return; ACC.ph = Object.fromEntries((r.data || []).map(x => [x.user_id, x.photo])); if (view === 'settings' && r.data.length && !formOpen()) render(); }
+// مدة الخمول: ما اختاره المستخدم ضمن سقف وضع الأمان، وإلا مدة الوضع نفسه (0 = بلا خروج)
+const idleMins = me1 => { const own = +(me1 || ACC.me).idleMin || 0; return own ? (SEC.idle ? Math.min(own, SEC.idle) : own) : SEC.idle; };
+function accStart(user) {
+  accClose(); if (ACC.idle) ACC.idle.stop(); ACC = { ...ACC0(), id: user.id, me: accCache(user.id) }; accLoad();
+  if (AE) ACC.idle = AE.idleWatch({ key: LS0, minutes: () => idleMins(), theme: () => isDark() ? 'dark' : 'light', onTimeout: async () => { const n = idleMins(); await cloudLogout(); authErr('خرجت تلقائياً بعد ' + n + (n <= 10 ? ' دقائق' : ' دقيقة') + ' بلا نشاط، لحماية حسابك'); } });
+}
+function accStop() { accClose(); if (ACC.idle) ACC.idle.stop(); ACC = ACC0(); try { localStorage.removeItem(ACCK()); } catch (e) {} }
+function accClose() { if (ACC.h) ACC.h.destroy(); ACC.h = ACC.host = null; }
+const pageWidth = v => document.documentElement.style.setProperty('--pgw', v ? v + 'px' : 'none');
+if (AE) { AE.use(LS0); const w = AE.prefs(LS0).width; if (w != null) pageWidth(+w); }
 
-/* صفحة الأمان: البريد وكلمة السر والأجهزة وسجل الدخول، ولصاحب النظام مفتاح وضع الأمان */
-let SECLOG = { mine: null, org: null, k: '' };
-async function loadSecLogs(force) {
-  const k = (AU.user && AU.user.id) + '|' + (AU.org ? AU.org.id : '');
-  if (!force && SECLOG.k === k && SECLOG.mine) return; SECLOG = { mine: null, org: null, k };
-  const a = await SB.rpc('get_my_logins', { p_limit: 30 });
-  SECLOG.mine = a.error ? [] : a.data || [];
-  if (AU.org && AU.org.role === 'manager') { const b = await SB.rpc('get_login_log', { p_org: AU.org.id, p_limit: 200 }); SECLOG.org = b.error ? [] : b.data || []; }
-  if (view === 'security') render();
-}
-const logRes = ok => ok ? st('ok', 'ناجح') : st('late', 'خاطئ');
-const logDev = r => esc(uaName(r.ua)) + (r.device && r.device === devId() ? ' <b>(هذا الجهاز)</b>' : '');
-let aTab = 'me';
+const accTabs = () => ACC.h ? ACC.h.tabs.map(([k, t]) => `<button role="tab" aria-selected="${ACC.h.tab === k}" class="${ACC.h.tab === k ? 'on' : ''}" data-act="atab" data-id="${esc(k)}">${esc(t)}</button>`).join('') : '<button role="tab" aria-selected="true" class="on">بياناتي</button>';
 function vSecurity() {
-  const u = me() || {};
-  // حسابي (0.10.3): تبويبان في الشريط الداكن، «بياناتي» و«الأمان»، وأزرار كل تبويب في الشريط السفلي
-  const T = [['me', 'بياناتي'], ...(CLOUD ? [['sec', 'الأمان']] : [])]; if (!T.some(t => t[0] === aTab)) aTab = 'me';
-  const tabs = `<div class="tabs pg-tabs" role="tablist">${T.map(([k, t]) => `<button role="tab" aria-selected="${aTab === k}" class="${aTab === k ? 'on' : ''}" data-act="atab" data-id="${k}">${t}</button>`).join('')}</div>`;
-  const inst = standalone() ? '' : `<button class="btn alt" data-act="installApp">تثبيت التطبيق</button>`;
-  const who = `<section class="card pad"><div class="bar to-foot"><h2 style="margin:0">${esc(u.name || '')}</h2>${isGuard() || isSA() ? '' : '<a class="btn alt" href="#settings">الإعدادات</a>'}${inst}</div>
-    <div class="facts sec-f"><div><small>الدور</small><b>${esc((isSA() ? 'صاحب النظام' : ROLES[u.role]) || '')}</b></div>${CLOUD && AU.org ? `<div><small>المنشأة</small><b>${esc(AU.org.name)}</b></div><div><small>الاشتراك</small><b>${orgLine()}</b></div>` : ''}</div>
-    ${CLOUD && AU.orgs && AU.orgs.length > 1 ? '<div class="acts" style="margin-top:10px"><button class="btn alt" data-act="switchOrg">تبديل المنشأة</button></div>' : ''}</section>`;
-  if (!CLOUD) return `<h1>حسابي</h1>${tabs}${who}`;
-  const p = AU.prof || {}, em = realEmail(p.email), mgr = AU.org && AU.org.role === 'manager';
-  if (!SECLOG.mine) setTimeout(() => loadSecLogs(), 0);
-  const wait = '<p style="margin:0">جارٍ التحميل…</p>';
-  const me1 = `<section class="card pad"><div class="bar to-foot"><h2 style="margin:0">بيانات الدخول</h2><button class="btn" data-act="secEmail">${em ? 'تغيير البريد' : 'إضافة بريد'}</button><button class="btn alt" data-act="secPw">تغيير كلمة السر</button></div>
-    <div class="facts sec-f"><div><small>رقم الجوال</small><b dir="ltr">+${esc(p.phone || '')}</b></div><div><small>البريد الإلكتروني</small><b dir="ltr">${em ? esc(em) : '—'}</b></div></div>
-    <p style="margin:10px 0">${em ? 'تدخل بالجوال أو بهذا البريد، وتستعيد كلمة السر برمز يصلك عليه.' : 'لم تُضف بريداً بعد. أضفه لتدخل به أيضاً، ولتستعيد كلمة السر بنفسك برمز يصلك عليه.'}${CFG.auth && CFG.auth.google ? ' وإن كان بريد Gmail تدخل به بزر Google.' : ''}</p></section>`;
-  const sec = `<section class="card pad"><div class="bar to-foot"><h2 style="margin:0">الأجهزة والجلسات</h2><button class="btn no" data-act="secOutAll">خروج من كل الأجهزة</button></div>
-    <p style="margin:0 0 10px">إن فقدت جهازاً أو شككت أن أحداً يعرف كلمة سرك: غيّر كلمة السر، ثم اخرج من كل الأجهزة.${SEC.idle ? ' يخرج النظام تلقائياً بعد ' + SEC.idle + ' دقيقة بلا نشاط.' : ''}</p>
-    <h3 class="fsep">آخر عمليات دخولك</h3>
-    ${!SECLOG.mine ? wait : SECLOG.mine.length ? tableBox(['الوقت', 'النتيجة', 'الجهاز', 'العنوان'], SECLOG.mine.map(r => `<tr><td>${esc(dtTxt(r.at))}</td><td>${logRes(r.ok)}</td><td>${logDev(r)}</td><td dir="ltr">${esc(r.ip || '')}</td></tr>`).join(''), '', 'mylog') : '<p style="margin:0">لا توجد عمليات دخول مسجلة بعد. يبدأ السجل من الإصدار 0.8.1.</p>'}</section>
-  ${mgr ? `<section class="card pad"><h2>سجل دخول مستخدمي المنشأة</h2><p style="margin:0 0 10px">كل محاولة دخول لمستخدمي «${esc(AU.org.name)}»، الناجحة والخاطئة.</p>
-    ${!SECLOG.org ? wait : SECLOG.org.length ? tableBox(['الوقت', 'المستخدم', 'النتيجة', 'الجهاز', 'العنوان'], SECLOG.org.map(r => `<tr><td>${esc(dtTxt(r.at))}</td><td><b>${esc(r.full_name || '')}</b></td><td>${logRes(r.ok)}</td><td>${logDev(r)}</td><td dir="ltr">${esc(r.ip || '')}</td></tr>`).join(''), '', 'orglog') : '<p style="margin:0">لا توجد عمليات دخول مسجلة بعد.</p>'}</section>` : ''}
-  ${isSA() ? secModeSection() : ''}`;
-  return `<h1>حسابي</h1>${tabs}${aTab === 'sec' ? sec : who + me1}`;
+  return `<h1>حسابي</h1><div class="tabs pg-tabs acc-tabs" role="tablist">${accTabs()}</div>
+  <div class="bar">${CLOUD ? '<button type="button" class="btn gold" data-act="accSave" disabled>حفظ</button><button type="button" class="btn alt" data-act="accUndo" disabled>تراجع</button>' : ''}${isGuard() || isSA() || isMaint() ? '' : '<a class="btn alt" href="#settings">الإعدادات</a>'}</div><div class="acc-host" id="accHost"></div>`;
 }
+const accKey = () => [U.cur, (AU.org || {}).id || '', SEC.mode].join('|');
+// وصول بيانات أو تغيير الثيم لا يعيد بناء الصفحة المفتوحة، حتى لا يضيع ما لم يُحفظ
+function accHold() {
+  if (view !== 'security' || !me() || !ACC.h || !ACC.host.isConnected || ACC.key !== accKey()) return false;
+  renderBars1(); if (ACC.theme !== curTheme()) { ACC.theme = curTheme(); ACC.h.setTheme(isDark() ? 'dark' : 'light', curTheme()); }
+  return true;
+}
+// رسم الأشرطة مع بقاء أزرار الصفحة المفتوحة فيها
+function renderBars1() {
+  const on = $('#mActs') && $('#mActs').children.length ? '#mActs' : '#foot .f-acts', bs = [...document.querySelectorAll('#mActs>*,#foot .f-acts>:not(.f-back)')];
+  renderBars(); const to = $(on); if (to) to.replaceChildren(...[...to.children].filter(x => x.matches('.f-back')), ...bs);
+}
+function accAdapter() {
+  if (!CLOUD) return {};
+  const base = AE.supabase(SB), mgr = AU.org && AU.org.role === 'manager' && !AU.sup;
+  const a = {
+    getLogins: async () => { const r = await SB.rpc('get_my_logins', { p_limit: 200 }); if (r.error) throw r.error; return r.data || []; },
+    sendEmailCode: base.sendEmailCode, signOutOthers: base.signOutOthers,
+    verifyEmailCode: async (em, code) => {
+      await base.verifyEmailCode(em, code); const r = await SB.rpc('sync_my_email'); if (r.error || !r.data) return;
+      AU.prof = { ...AU.prof, email: r.data };
+      if (r.data.toLowerCase() !== em) throw new Error('قُبل الرمز. بقي تأكيد بريدك القديم: افحص رسالة وصلت إليه، أو راجع الدعم الفني');
+    },
+    signOutAll: async () => { await syDrain(); await base.signOutAll(); },
+    changePassword: async (old, password) => { try { await acctFn('change_password', { old, password, device: devId() }); } catch (e) { throw /محاولات/.test(e.message) ? new Error(lockMsg(e.message)) : e; } }
+  };
+  if (mgr) a.getOrgLogins = async () => { const r = await SB.rpc('get_login_log', { p_org: AU.org.id, p_limit: 200 }); if (r.error) throw r.error; return (r.data || []).map(x => ({ ...x, name: x.full_name })); };
+  if (ACC.ok || isSA()) a.save = async ch => {
+    const { custom, ...p } = ch;
+    if (Object.keys(p).length) {
+      if (!ACC.ok) throw new Error('حفظ بيانات الحساب يحتاج تحديث قاعدة البيانات (ملف 025)');
+      const r = await base.save(p); accKeep({ photo: r.photo, idleMin: r.idle_min, cap: r.idle_cap });
+      if (p.name) { AU.prof = { ...AU.prof, full_name: p.name }; const u = U.list.find(x => x.id === U.cur); if (u) u.name = p.name; }
+    }
+    if (custom && custom.mode) { await acctFn('set_mode', { mode: custom.mode.mode }); setSec(await acctFn('status')); }
+  };
+  if (ACC.ok) { a.load = async () => { await accLoad(); return { photo: ACC.me.photo, idleMin: ACC.me.idleMin, idleCap: ACC.me.cap }; }; a.getSign = base.getSign; }
+  return a;
+}
+async function accMount() {
+  const on = view === 'security' && !!me(); document.body.classList.toggle('acc-on', on);
+  const host = on && $('#accHost'); if (ACC.h) accClose(); if (!host) return;
+  if (!AE) { host.textContent = 'لم يُحمَّل محرك «حسابي». حدّث الصفحة.'; return; }
+  if (CLOUD && ACC.ok == null) { host.innerHTML = '<p>جارٍ التحميل…</p>'; await accLoad().catch(() => {}); if (!host.isConnected || ACC.h) return; host.textContent = ''; }
+  const u = me(), p = AU.prof || {}, multi = CLOUD && (AU.orgs || []).length > 1, orgTxt = document.createElement('i'); orgTxt.innerHTML = CLOUD && AU.org ? orgLine() : '';
+  ACC.host = host; ACC.key = accKey(); ACC.theme = curTheme();
+  ACC.h = AE.mount(host, {
+    adapter: accAdapter(), storageKey: LS0, deviceId: devId(), noTabs: true, noFoot: true, tab: aTab, theme: isDark() ? 'dark' : 'light',
+    user: { name: u.name, phone: p.phone ? '+' + p.phone : '', email: realEmail(p.email) || '', photo: ACC.me.photo, idleMin: ACC.me.idleMin },
+    info: [['الدور', (isSA() ? 'صاحب النظام' : ROLES[u.role]) || ''], ...(CLOUD && AU.org ? [...(multi ? [] : [['المنشأة', AU.org.name]]), ['الاشتراك', orgTxt.textContent.replace(/(\d+)-(\d+)-(\d+)/, '$1/$2/$3')]] : [])],
+    orgs: multi ? AU.orgs.map(o => ({ id: o.id, name: o.name, current: !!AU.org && o.id === AU.org.id })) : null,
+    onSwitchOrg: id => { closePanels(); U = { list: [], cur: '' }; AU.step = 'orgs'; route(); pickOrg(id); },
+    emailHelp: 'تدخل به بدل رقم الجوال، وتستعيد كلمة السر برمز يصلك عليه.' + (CFG.auth && CFG.auth.google ? ' وإن كان بريد Gmail تدخل به بزر Google.' : ''),
+    titles: { sign: 'التوقيع' }, sign: isSA() ? null : {}, orgLogTitle: 'سجل دخول مستخدمي المنشأة',
+    idle: ACC.ok ? { min: 5, cap: ACC.me.cap || SEC.idle || 120, def: SEC.idle } : null, password: { min: 8, strong: SEC.strong },
+    themes: { list: THEMES, value: curTheme(), set: setTheme }, widths: { presets: [1000, 1200, 1500, 1800], def: 1500, set: pageWidth }, install: standalone() ? null : installApp,
+    custom: isSA() ? [{ id: 'mode', into: 'security', title: 'وضع الأمان للنظام كله', values: { mode: SEC.mode },
+      help: 'تجربة وتطوير: قفل 5 دقائق بعد 10 محاولات خاطئة، ولا خروج عند الخمول إلا لمن اختاره، وكلمة السر 8 خانات. تشغيل فعلي: قفل 15 دقيقة بعد 5 محاولات، وخروج بعد 30 دقيقة بلا نشاط، وكلمة السر الجديدة بحروف وأرقام.',
+      fields: [{ k: 'mode', label: 'الوضع', type: 'select', opts: [['dev', 'تجربة وتطوير (سهل)'], ['prod', 'تشغيل فعلي (مشدد)']] }],
+      confirm: v => v.mode === SEC.mode ? '' : v.mode === 'prod' ? 'يطبق على كل المستخدمين فوراً: قفل أسرع، وخروج تلقائي بعد 30 دقيقة بلا نشاط، وكلمة سر قوية لكل كلمة سر جديدة.' : 'يخفف القفل ويلغي الخروج الإجباري عند الخمول وشروط قوة كلمة السر لكل المستخدمين.' }] : [],
+    toast: (t, k) => toast(t, k === 'error' ? 'err' : 'ok'),
+    onTab: k => { aTab = k; const t = $('.acc-tabs'); if (t && ACC.h) { t.innerHTML = accTabs(); t.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); } },
+    onDirty: (d, busy) => document.querySelectorAll('[data-act=accSave],[data-act=accUndo]').forEach(b => { b.disabled = !d || busy; if (b.dataset.act === 'accSave') b.textContent = busy ? 'جارٍ الحفظ…' : 'حفظ'; }),
+    onSaved: () => render(), onSignedOut: async () => { await cloudLogout(); authErr('خرجت من كل الأجهزة'); }
+  });
+  aTab = ACC.h.tab; const t = $('.acc-tabs'); if (t) t.innerHTML = accTabs();
+}
+// الانتقال إلى صفحة أخرى وفي «حسابي» تغييرات لم تُحفظ: سؤال أولاً
+function onHash() {
+  const to = location.hash;
+  if (view === 'security' && to !== '#security' && ACC.h && ACC.h.isDirty()) { history.pushState(null, '', '#security'); closeNav(); accLeave().then(ok => { if (ok) location.hash = to; }); return; }
+  route();
+}
+const accLeave = async () => { if (!ACC.h || !ACC.h.isDirty()) return true; const ok = await ACC.h.canLeave(); if (ok) accClose(); return ok; };
+
 function secModeSection() {
   const prod = SEC.mode === 'prod';
   return `<section class="card pad"><h2>وضع الأمان للنظام كله</h2>
@@ -1838,44 +1898,6 @@ function secModeSection() {
     <div class="sec-modes"><div><b>تجربة وتطوير</b><small>قفل 5 دقائق بعد 10 محاولات خاطئة. لا خروج عند الخمول. كلمة السر 8 أحرف فقط.</small></div>
     <div><b>تشغيل فعلي</b><small>قفل 15 دقيقة بعد 5 محاولات خاطئة. خروج تلقائي بعد 30 دقيقة بلا نشاط. كلمة السر الجديدة 8 أحرف بحروف وأرقام، وترفض السهلة.</small></div></div>
     <div class="acts">${prod ? '<button class="btn alt" data-act="secMode" data-id="dev">رجوع لوضع التجربة</button>' : '<button class="btn warn" data-act="secMode" data-id="prod">تفعيل وضع التشغيل الفعلي</button>'}</div></section>`;
-}
-function secEmail() {
-  const cur = realEmail((AU.prof || {}).email);
-  openForm({ title: cur ? 'تغيير البريد' : 'إضافة بريد', saveText: 'إرسال الرمز', values: { email: cur }, fields: [{ k: 'email', label: 'البريد الإلكتروني', type: 'email', req: 1, full: 1 }],
-    onSave: v => {
-      const em = String(v.email || '').trim().toLowerCase(); if (!emailOk(em)) return 'اكتب البريد صحيحاً';
-      if (em === cur) return 'هذا بريدك الحالي';
-      formWait(true);
-      SB.auth.updateUser({ email: em }).then(({ error }) => {
-        if (error) { formWait(false); $('#ferr').textContent = /registered|exists|already/i.test(error.message) ? 'هذا البريد مستعمل في حساب آخر' : /rate|seconds/i.test(error.message) ? 'طلبت رموزاً كثيرة. انتظر قليلاً ثم حاول' : 'تعذّر إرسال الرمز'; return; }
-        closeForm(); setTimeout(() => secEmailCode(em), 50);
-      });
-      return 'wait';
-    } });
-}
-function secEmailCode(em) {
-  openForm({ title: 'تأكيد البريد', saveText: 'تأكيد', fields: [{ k: '_n', label: 'أرسلنا رمزاً من 6 أرقام إلى ' + em + '. افحص البريد المزعج أيضاً.', type: 'sep' }, { k: 'code', label: 'الرمز', req: 1, full: 1 }],
-    onSave: v => {
-      const code = digitsOf(v.code); if (code.length !== 6) return 'الرمز 6 أرقام';
-      formWait(true);
-      SB.auth.verifyOtp({ email: em, token: code, type: 'email_change' }).then(async ({ error }) => {
-        if (error) { formWait(false); $('#ferr').textContent = 'الرمز غير صحيح أو انتهت صلاحيته'; return; }
-        const r = await SB.rpc('sync_my_email'); if (!r.error && r.data) AU.prof = { ...AU.prof, email: r.data };
-        closeForm(); render(); toast(realEmail(AU.prof.email) ? 'تم ربط البريد بحسابك' : 'تم التأكيد. إن طُلب تأكيد البريد القديم أيضاً، فراجع الدعم الفني');
-      });
-      return 'wait';
-    } });
-}
-function secPw() {
-  openForm({ title: 'تغيير كلمة السر', saveText: 'تغيير', fields: [{ k: 'old', label: 'كلمة السر الحالية', type: 'password', req: 1, full: 1 }, { k: 'p1', label: 'كلمة السر الجديدة (' + pwHint() + ')', type: 'password', req: 1, full: 1 }, { k: 'p2', label: 'تأكيد كلمة السر الجديدة', type: 'password', req: 1, full: 1 }],
-    onSave: v => {
-      const pp = pwProblem(v.p1); if (pp) return pp; if (v.p1 !== v.p2) return 'كلمتا السر غير متطابقتين'; if (v.p1 === v.old) return 'اختر كلمة سر مختلفة عن الحالية';
-      formWait(true);
-      acctFn('change_password', { old: v.old, password: v.p1, device: devId() })
-        .then(() => { closeForm(); toast('تغيّرت كلمة السر. يُنصح بالخروج من الأجهزة الأخرى'); })
-        .catch(e => { formWait(false); $('#ferr').textContent = /محاولات/.test(e.message) ? lockMsg(e.message) : e.message; });
-      return 'wait';
-    } });
 }
 const G_LOGO = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 function vAuth() {
@@ -1995,7 +2017,7 @@ function cloudUsersSection() {
   const act = U.list.filter(u => u.active).length;
   return `<section class="card pad"><div class="bar"><h2 style="margin:0">المستخدمون والصلاحيات</h2><button class="btn" data-act="addMember">+ مستخدم</button></div>
     <p class="mute" style="margin:6px 0 10px">كل مستخدم يدخل بجواله وكلمة سره، ويرى ما يسمح به دوره فقط. ${act} مستخدم فعّال${AU.org.users_limit ? ' من ' + AU.org.users_limit + ' في باقتك' : ''}.</p>
-    <div class="ulist">${U.list.map(u => `<button class="urow mrow" data-act="editMember" data-id="${esc(u.id)}"><span class="tb-av ink">${esc(initial(u.name))}</span>
+    <div class="ulist">${U.list.map(u => `<button class="urow mrow" data-act="editMember" data-id="${esc(u.id)}">${avatar(u.id, u.name, ' ink')}
       <span class="mi"><b>${esc(u.name)}${u.id === U.cur ? ' <small class="you">(أنت)</small>' : ''}</b><small>${esc(CROLES[u.role] || u.role)} · ${esc(CROLE_TIP[u.role] || '')}</small>
       ${u.role === 'guard' ? `<small>العقارات: ${esc((u.propIds || []).map(id => prop(id)?.name).filter(Boolean).join('، ') || '-')}</small>` : ''}<small><bdi dir="ltr">${esc(showPhone(u.phone))}</bdi></small></span>
       <span class="ms">${u.active ? st('ok', 'فعّال') : st('late', 'موقوف')}</span></button>`).join('')}</div></section>`;
@@ -2146,6 +2168,8 @@ function searchHtml(q) {
 function renderTools() {
   if (!me()) { $('#tools').innerHTML = ''; return; }
   const g = isGuard() || isSA() || isMaint(), n = g ? 0 : notifs().length, on = k => panelK === k ? ' on' : '';
+  // نغمة عند زيادة الإشعارات بعد اكتمال تحميل بيانات المنشأة نفسها
+  if (AE && SY.at && SY.org === ntfSeen.org && n > ntfSeen.n) AE.sound('notify'); if (SY.at) ntfSeen = { org: SY.org, n };
   const ml = t => `<span class="ml">${t}</span>`;
   // على الجوال (كنظام الصرف): الإشعارات ثم زر ⋮ يفتح بقية الأدوات؛ وعلى الكمبيوتر تظهر كلها. «حسابي» في القائمة الجانبية لا في الشريط العلوي
   const supX = AU.sup ? `<button type="button" class="tb-supx" data-act="closeClient" title="${esc('أنت في بيانات «' + AU.sup.name + '» بإذن ' + SUP_LV[AU.sup.level][0] + '. اضغط للرجوع إلى لوحتك')}" aria-label="إغلاق بيانات العميل"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="t">إغلاق بيانات العميل</span></button>` : '';
@@ -2158,7 +2182,7 @@ function renderTools() {
     <button type="button" class="tb-ico" data-act="view" data-id="${VIEW === 'info' ? 'classic' : 'info'}" title="العرض: ${VIEW === 'info' ? 'إنفوجرافيك، اضغط للتبديل إلى الكلاسيكي' : 'كلاسيكي، اضغط للتبديل إلى الإنفوجرافيك'}" aria-label="تبديل نوع العرض">${svg(VIEW === 'info' ? TI.pie : TI.table, 22)}${ml('العرض: ' + (VIEW === 'info' ? 'إنفوجرافيك' : 'كلاسيكي'))}</button>`)
     + `<button type="button" class="tb-ico${on('theme')}" data-act="panel" data-id="theme" title="الثيم: ${themeName()}" aria-label="الثيم">${svg(isDark() ? TI.moon : TI.sun, 22)}${ml('الثيم: ' + themeName())}</button></div>`;
 }
-let tbMore = false;
+let tbMore = false, ntfSeen = { org: '', n: 0 };
 const NAV = [['home', 'الرئيسية', 'home'], ['tenants', 'المستأجرون', 'users'], ['leases', 'العقود', 'file'], ['money', 'المقبوضات والمصروفات', 'wallet'], ['maint', 'الصيانة', 'tool'], ['docs', 'المستندات', 'file'], ['statements', 'الكشوف', 'chart'], ['settings', 'الإعدادات', 'gear'], ['guide', 'دليل الاستخدام', 'help']];
 function verHtml() { const vd = dmy(CFG.versionDate); return `<span>الإصدار ${esc(CFG.version)}${vd ? ' · ' + esc(vd) : ''}</span>${showHours() ? `<span>≈ ${workTotal()} ساعة عمل</span>` : ''}`; }
 // عناصر القائمة حسب الدور: صاحب النظام لوحته وعملاؤه، والحارس التحصيل فقط
@@ -2178,7 +2202,7 @@ function renderBars() {
   syncAssistant();
   const sup = CFG.support || {}, nums = sup.numbers || [];
   $('#nav').innerHTML = u ? `<div class="nav-list">${navItems().map(([k, t, ic]) => `<a href="#${k}" class="${navKey === k ? 'on' : ''}">${svg(ic)}${t}</a>`).join('')}${AST.webhook ? `<button type="button" class="nav-ast" data-act="assistant" title="اسأل المساعد عن أي خطوة في النظام">${svg(TI.chat)}المساعد الذكي</button>` : ''}</div>
-    <div class="nav-foot"><a href="#security" class="nav-user${navKey === 'security' ? ' on' : ''}" title="حسابي"><span class="tb-av">${esc(initial(u.name))}</span><span class="nav-uinfo"><span class="nav-uname">${esc(u.name)}</span><span class="nav-urole">${esc(ROLES[u.role] || '')}</span></span></a>
+    <div class="nav-foot"><a href="#security" class="nav-user${navKey === 'security' ? ' on' : ''}" title="حسابي">${avatar(u.id, u.name)}<span class="nav-uinfo"><span class="nav-uname">${esc(u.name)}</span><span class="nav-urole">${esc(ROLES[u.role] || '')}</span></span></a>
     <button type="button" class="nav-out" data-act="logout" title="خروج">${svg(TI.out)}خروج</button></div>
     <div class="nav-ver" title="${esc(showHours() ? workTip() : '')}">${verHtml()}${nums.length ? `<div class="nav-sup">${esc(sup.label || 'للدعم الفني')}: ${nums.map(n => `<a href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' ')}</div>` : ''}</div>` : '';
   const mt = (k, t, ic, cls = '') => `<button type="button" class="mtab ${cls}${navKey === k ? ' on' : ''}" data-act="${k === 'more' ? 'more' : 'go'}" data-id="${k}">${cls ? `<span class="c">${svg(ic, 24)}</span>` : svg(ic, 22)}${t}</button>`;
@@ -4864,9 +4888,9 @@ function fitCards() {
 if (window.ResizeObserver) new ResizeObserver(() => fitCards()).observe(document.getElementById('main'));
 function render() {
   C = null; locSync();
-  if (peHold()) return;
+  if (peHold() || accHold()) return;
   renderBars();
-  const y = scrollY; mainLoc = ''; $('#main').innerHTML = (VIEWS[view] || vHome)(); $('#main').dataset.loc = mainLoc; enhanceTables($('#main')); setPageTitle(); fitCards(); tipify($('#main')); docThumbs(); peMount(); scrollTo(0, y);
+  const y = scrollY; mainLoc = ''; $('#main').innerHTML = (VIEWS[view] || vHome)(); $('#main').dataset.loc = mainLoc; enhanceTables($('#main')); setPageTitle(); fitCards(); tipify($('#main')); docThumbs(); peMount(); accMount(); scrollTo(0, y);
   if (dRe && !$('#drawer').hidden) { const d = $('#drawer'), top = d.scrollTop, more = !!d.querySelector('.dacts.open'); dRe(); d.scrollTop = top; if (more) d.querySelector('.dacts')?.classList.add('open'); }
   if (!$('#tbPanel').hidden && panelK) $('#tbPanel').innerHTML = panelHtml(panelK);
 }
@@ -4897,7 +4921,7 @@ function pgAnim() { const m = $('#main'), o = ZM.r; if (!m || !m.animate || !o |
   const r = m.getBoundingClientRect(); if (!r.width || !r.height) return; const cl = (x, mx) => Math.max(0, Math.min(mx, x));
   const t = cl(o.top - r.top, r.height - 40), b = cl(r.bottom - o.bottom, r.height - t - 40), l = cl(o.left - r.left, r.width - 40), rt = cl(r.right - o.right, r.width - l - 40);
   m.animate([{ clipPath: `inset(${t}px ${rt}px ${b}px ${l}px round 8px)`, opacity: .6 }, { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1 }], { duration: 450, easing: 'cubic-bezier(.65,0,.35,1)' }); }
-addEventListener('hashchange', route);
+addEventListener('hashchange', onHash);
 function setBind(path, v) { const ks = path.split('.'); let o = addS; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks[ks.length - 1]] = v; }
 function go(v) { if (location.hash === '#' + v) route(); else location.hash = v; }
 
@@ -4965,14 +4989,13 @@ document.addEventListener('click', e => {
     tbMore: () => { const o = !tbMore; closePanels(); tbMore = o; renderTools(); },
     tbSearch: () => { const o = $('#searchFloat').hidden; closePanels(); if (o) { $('#searchFloat').hidden = false; $('#gResults').innerHTML = searchHtml($('#gSearch').value); $('#gSearch').focus(); renderTools(); } },
     go: () => { closePanels(); if (id === 'collect') qc = { ...QC0 }; go(id); },
-    logout: () => { if (CLOUD) { cloudLogout(); return; } U.cur = ''; saveUsers(); closePanels(); route(); },
+    logout: async () => { if (!await accLeave()) return; if (CLOUD) { cloudLogout(); return; } U.cur = ''; saveUsers(); closePanels(); route(); },
     assistant: () => { closeNav(); openAssistant(); },
-    pickOrg: () => pickOrg(id), copyRef: () => { const r = dbRef(), done = () => toast('نُسخ معرّف المشروع: ' + r); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(r).then(done).catch(done); else done(); }, switchOrg: () => { closePanels(); U = { list: [], cur: '' }; AU.step = 'orgs'; route(); },
+    pickOrg: () => pickOrg(id), copyRef: () => { const r = dbRef(), done = () => toast('نُسخ معرّف المشروع: ' + r); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(r).then(done).catch(done); else done(); }, switchOrg: async () => { if (!await accLeave()) return; closePanels(); U = { list: [], cur: '' }; AU.step = 'orgs'; route(); },
     addMember: () => addMember(), editMember: () => editMember(id), addClient: () => addClient(), editClient: () => editClient(id),
     forgotPw: () => { if (!CLOUD) { toast('اطلب من مالك النظام تغيير كلمة السر'); return; } AU.fEmail = AU.lt === 'email' && $('#a_email') ? $('#a_email').value.trim() : AU.fEmail || ''; AU.step = 'forgot'; AU.err = ''; route(); },
     lgBack: () => { AU.step = 'login'; AU.err = ''; route(); }, lgTab: () => { AU.lt = id; AU.err = ''; route(); const f = $(id === 'email' ? '#a_email' : '#a_phone'); if (f) f.focus(); },
-    googleLogin: () => googleLogin(), secEmail: () => secEmail(), secPw: () => secPw(),
-    secOutAll: () => confirmOp({ op: 'sec', title: 'خروج من كل الأجهزة', rows: [['ما يحدث', 'تُغلق جلستك على كل الأجهزة ومنها هذا الجهاز، وتحتاج الدخول من جديد']], okText: 'خروج من الكل', onOk: async () => { await syDrain(); try { await SB.auth.signOut({ scope: 'global' }); } catch (x) {} await cloudLogout(); authErr('خرجت من كل الأجهزة'); } }),
+    googleLogin: () => googleLogin(),
     secMode: () => { const m = id === 'prod' ? 'prod' : 'dev'; confirmOp({ op: 'sec', title: m === 'prod' ? 'تفعيل وضع التشغيل الفعلي' : 'رجوع لوضع التجربة', rows: [['ما يحدث', m === 'prod' ? 'يطبق على كل المستخدمين فوراً: قفل أسرع، وخروج تلقائي بعد 30 دقيقة بلا نشاط، وكلمة سر قوية لكل كلمة سر جديدة.' : 'يخفف القفل ويلغي الخروج عند الخمول وشروط قوة كلمة السر لكل المستخدمين.']], okText: 'تأكيد', onOk: () => acctFn('set_mode', { mode: m }).then(() => acctFn('status')).then(x => { setSec(x); render(); toast(m === 'prod' ? 'فُعّل وضع التشغيل الفعلي' : 'رجع النظام لوضع التجربة'); }).catch(e => toast(e.message)) }); },
     pwEye: () => { const i = document.getElementById(id); if (!i) return; const sh = i.type === 'password'; i.type = sh ? 'text' : 'password'; a.innerHTML = sh ? PW_EYE_OFF : PW_EYE; a.title = sh ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'; a.setAttribute('aria-label', a.title); }, loginAs: () => loginAs(id), addUser: () => editUser(), editUser: () => editUser(id),
     pSel: () => { pSel = id; render(); },
@@ -4982,7 +5005,7 @@ document.addEventListener('click', e => {
     qcPay: () => qcPay(id, a.dataset.ck), qcNew: () => { qc = { ...QC0, method: qc.method, prop: qc.prop }; render(); const i = $('#qcQ'); if (i) i.focus(); },
     qcPrint: () => peDocPrint('t-' + id),
     view: () => { VIEW = id; document.documentElement.setAttribute('data-view', id); try { localStorage.setItem('aqar_view', id); } catch (x) {} render(); },
-    openProp: () => go('p-' + id), tab: () => { pTab = id; render(); }, stab: () => { sTab = id; LCD = null; render(); scrollTo(0, 0); }, atab: () => { aTab = id; render(); scrollTo(0, 0); }, uf: () => { uFilter = id; render(); }, lf: () => { lF = id; render(); },
+    openProp: () => go('p-' + id), tab: () => { pTab = id; render(); }, stab: () => { sTab = id; LCD = null; render(); scrollTo(0, 0); }, atab: () => { if (ACC.h) { ACC.h.open(id); scrollTo(0, 0); } }, accSave: () => ACC.h && ACC.h.save(), accUndo: () => ACC.h && ACC.h.undo(), uf: () => { uFilter = id; render(); }, lf: () => { lF = id; render(); },
     fEdit: () => { fEdit = !fEdit; render(); }, editFloor: () => editFloor(id, a.dataset.floor), copyFloor: () => copyFloor(id, a.dataset.floor), addFloor: () => addFloor(id),
     bldSel: () => { bldSel[id] = a.dataset.b; flSel = ''; render(); const on = $('.bcard.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, bldNames: () => bldNames(id), bldAdd: () => bldAdd(id),
     splitUnit: () => splitUnit(id), unsplitUnit: () => unsplitUnit(id), distUtil: () => distUtil(id), voidExtra: () => voidExtra(id), mCharge: () => maintCharge(id), leaseDoc: () => { closeDrawer(); ldId = id; go('leasedoc'); },
