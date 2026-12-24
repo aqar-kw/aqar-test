@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.26.0 · **Last updated:** 2026-12-24
+> **Covers version:** 0.27.0 · **Last updated:** 2026-12-24
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -120,7 +120,8 @@ A web system for managing rental property. It runs in the browser and can be ins
 - One print engine for leases, receipts and vouchers, bookings, statements and tables, on A4, A5 and thermal paper.
 - A settings page with live preview: separate fonts per paper size, header and footer, dimensions, ready presets, and settings transfer by file.
 - Every element of the printed page (header, body, footer, and what is inside them) is picked from one list or tapped in the preview, with all its controls in one place. Elements can be dragged, per paper size.
-- Users can add their own elements: text, image, or a Gregorian or Hijri date, in the header, body, or footer.
+- Users can add their own elements: text, image, or a Gregorian or Hijri date, in the header, body, or footer. Text can include automatic values (current user, tenant, property, dates).
+- Alignment and equal spacing for several elements, snap lines while dragging, undo and redo, ready header layouts, copying a layout to the other paper sizes, a logo of any aspect ratio, and the logo as a watermark.
 - Recorded documents carry a barcode, QR, verification code and reprint counter, plus a PDF copy with stamp and signature.
 
 ### Platform and security

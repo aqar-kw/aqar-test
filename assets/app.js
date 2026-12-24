@@ -2360,11 +2360,18 @@ async function peFiles() {
   const font = async (name, w, p) => { const k = LS0 + '-pefont:' + p; if (localStorage.getItem(k) && await window.PrintEngine.fontData(name)) return; await window.PrintEngine.addFont(name, await (await peDown(p)).arrayBuffer(), +w, true); localStorage.setItem(k, '1'); };
   await Promise.allSettled([img(f.stamp), img(f.signature), ...Object.values(f.items || {}).map(img), ...Object.entries(f.fonts || {}).flatMap(([n, o]) => Object.entries(o || {}).map(([w, p]) => font(n, w, p)))]);
 }
+/* البيانات التلقائية داخل نصوص المطبوع: {اسم المستخدم}. بيانات المستند تُترك فارغة فيما لا سجل له (كشف، جدول) */
+const PE_VARS = ['اسم المستأجر', 'هاتف المستأجر', 'العقار', 'الوحدة', 'عنوان العقار'];
+const peVars = v => { const u = me() || {}; return { 'اسم المستخدم': u.name || '', 'هاتف المستخدم': u.phone || (AU.prof || {}).phone || '', ...Object.fromEntries(PE_VARS.map((k, i) => [k, (v && v[i]) || ''])) }; };
+function peDocVars(d) {
+  const t = ten(d.tenantId) || {}, u = unit(d.o.unitId || d.unitId), p = prop((u && u.propId) || d.o.propId || d.propId);
+  return peVars([t.name || d.o.payer || d.o.payee, t.phone, p && p.name, u && u.no, p && addrLine(p)]);
+}
 let peBusy = false;
 async function pePrint(doc, { loc, ...o } = {}) {
   if (peBusy) return; if (!window.PrintEngine) { toast('لم يُحمَّل محرك الطباعة. حدّث الصفحة', 'err'); return; }
   peBusy = true;
-  try { await peFiles(); const c = peCfg(); if (loc && loc.cur !== LOC.cur) c.org.currency = { label: curSym(loc.cur, loc.sy), decimals: CURS[loc.cur][2] }; await window.PrintEngine.print({ org: c.org, prefs: c.prefs, doc, ...o }); }
+  try { await peFiles(); const c = peCfg(); if (loc && loc.cur !== LOC.cur) c.org.currency = { label: curSym(loc.cur, loc.sy), decimals: CURS[loc.cur][2] }; await window.PrintEngine.print({ org: c.org, prefs: c.prefs, doc, vars: peVars(), ...o }); }
   catch (e) { toast('تعذّرت الطباعة: ' + e.message, 'err'); }
   peBusy = false;
 }
@@ -2380,6 +2387,7 @@ function peTerm(l) {
 // مستند العقد أو السند أو الحجز كما يطبعه المحرك
 function peDoc(id) {
   const doc = inLoc(docLoc(id), () => peDocBase(id));
+  if (doc) doc.vars = peDocVars(docGet(id));
   if (doc && BC_DEF[doc.type]) doc.barcode = bcLetter(doc.type) + '-' + String(doc.number || '').replace(/^.*?(\d[\d/]*)$/, '$1');
   // العنوان فيه حروف الرقم («سند قبض»): يُطبع الرقم وحده حتى لا تتكرر الكلمة
   if (doc && doc.title && doc.number) { const n = String(doc.number), num = n.split(' ').pop(); if (num !== n && withNo(doc.title, n) === doc.title + ' ' + num) doc.number = num; }
@@ -2466,7 +2474,7 @@ async function peMount() {
   PES.host = host; peSize(); if (!window.PrintEngine) { host.textContent = 'لم يُحمَّل محرك الطباعة. حدّث الصفحة.'; return; }
   await peFiles(); if (!host.isConnected) return;
   const c = peCfg(), org = peOrg(), dr = PES.draft && PES.org === org ? PES.draft : null; PES.org = org; PES.base = c.org; PES.draft = dr; host.textContent = '';
-  PES.h = window.PrintEngine.mountSettings(host, { prefs: (dr || c).prefs, org: (dr || c).org, types: PE_TYPES, noFoot: true, theme: isDark() ? 'dark' : 'light', onChange: v => { PES.draft = { prefs: JSON.parse(JSON.stringify(v.prefs)), org: { ...v.org } }; }, onSave: peSave });
+  PES.h = window.PrintEngine.mountSettings(host, { prefs: (dr || c).prefs, org: (dr || c).org, types: PE_TYPES, vars: peVars(['سالم أحمد (مثال)', '00000000', 'عمارة المثال', '12', 'شارع المثال، المدينة']), noFoot: true, theme: isDark() ? 'dark' : 'light', onChange: v => { PES.draft = { prefs: JSON.parse(JSON.stringify(v.prefs)), org: { ...v.org } }; }, onSave: peSave });
   if (dr) PES.h.message('رجعت تعديلاتك التي لم تُحفظ', 'dirty');
 }
 const peUp = async (blob, ext, type) => { const path = [SY.org, '_', 'print', uid() + '.' + ext].join('/'), { error } = await SB.storage.from('docs').upload(path, blob, { contentType: type, upsert: false }); if (error) throw error; return path; };
