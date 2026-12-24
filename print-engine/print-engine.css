@@ -1,5 +1,5 @@
 /*
- * print-engine.css: محرك الطباعة المعياري (الإصدار 1.14.1)
+ * print-engine.css: محرك الطباعة المعياري (الإصدار 1.15.0)
  * يعمل مع print-engine.js وحده، ولا يعتمد على أي ملف آخر في النظام.
  * كل القواعد تعمل داخل Shadow DOM، فلا تؤثر على تصميم النظام ولا يؤثر تصميمه عليها.
  * الأقسام: 1) الصفحة  2) الرأس  3) المحتوى  4) التذييل  5) الحراري  6) الملصق والظرف  7) الطباعة  8) صفحة الإعدادات
@@ -35,6 +35,7 @@
   border-bottom:.75pt solid var(--ac);line-height:1.12;font-size:var(--s-hd);
 }
 .pe-head,.pe-foot{position:relative;isolation:isolate}
+.pe-body{isolation:isolate}
 /* عنصر أضافه المستخدم: يبدأ من أعلى يمين نطاقه، ومكانه إزاحة من print-engine.js */
 .pe-it{position:absolute;top:0;right:0;font-size:10pt;font-weight:600;line-height:1.15;white-space:pre;font-family:var(--f-head)}
 .pe-foot .pe-it{font-size:var(--s-foot);font-family:var(--f-foot)}
@@ -332,7 +333,9 @@
 .ui-msg.sm:not(:empty){position:static;padding:0;border:0;background:none;white-space:nowrap}
 .ui-notes:has(.ui-msg.sm:not(:empty)) .ui-dirty{display:none}
 @container (max-width:480px){
-  .ui-notes{position:absolute;top:calc(100% + 6px);left:8px;max-width:calc(100% - 16px);display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:none}
+  /* أسفل المعاينة، حتى لا تغطي تحذيرات التداخل أعلاها */
+  .ui-bar{position:static}
+  .ui-notes{position:absolute;bottom:8px;z-index:6;left:8px;max-width:calc(100% - 16px);display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:none}
   .ui-msg{position:static;max-width:100%}
   .ui-msg.sm:not(:empty){background:var(--card);border:1px solid var(--line);padding:4px 10px}
   .ui-dirty{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px}

@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.14.1';
+const VERSION = '1.15.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -76,6 +76,8 @@ const ITEM_KINDS = { text: 'نص', image: 'صورة', date: 'تاريخ', barcod
  * وأي عنصر آخر حوله إطار بمفاتيح fs النوع، fw السماكة، fc اللون، fp المسافة بالمم، fr الاستدارة. on الصفحات التي يظهر فيها */
 const SHAPES = { line: 'خط أفقي', vline: 'خط رأسي', rect: 'مربع', oval: 'دائرة' }, STROKES = [['solid', 'متصل'], ['dashed', 'متقطع'], ['dotted', 'منقط'], ['double', 'خطان']], ON = [['all', 'كل الصفحات'], ['first', 'الصفحة الأولى'], ['last', 'الصفحة الأخيرة']];
 const SHAPE_R = { bw: [2, 400], bh: [2, 420], lw: [.25, 10], r: [0, 40] }, FRAME_R = { fw: [.25, 5], fp: [0, 10], fr: [0, 20] }, isHex = v => /^#[0-9a-f]{6}$/i.test(v), isStroke = v => STROKES.some(x => x[0] === v), isShape = i => !!i && i.kind === 'shape';
+/* الطبقة z من -5 إلى 5 وافتراضها 0. عند تساوي الرقم يبقى الشكل والإطار خلف الكلام */
+const LAYERS = [-5, 5];
 const itemName = i => i.of ? ELS[i.of][0] : isShape(i) ? `${SHAPES[i.shape]} ${i.id.slice(1)}` : GFX[i.kind] ? `${ITEM_KINDS[i.kind]} (نسخة ${i.id.slice(1)})` : i.kind === 'image' ? 'صورة مضافة ' + i.id.slice(1) : (i.kind === 'date' ? (i.cal === 'hijri' ? 'تاريخ هجري' : 'تاريخ ميلادي') + ': ' : 'نص: ') + (String(i.text).split('\n')[0].slice(0, 24) || 'فارغ');
 const isText = (key, item) => item ? !GFX[item.kind] && !['image', 'shape'].includes(item.kind) : !!ELS[key] && !['logo', 'barcode', 'qr'].includes(key);
 const elements = items => Object.entries(ELS).map(([key, [name, q, zone, show]]) => ({ key, name, q, zone, show })).concat(items.map(i => ({ key: i.id, name: itemName(i), q: `[data-i="${i.id}"]`, zone: i.zone, item: i })));
@@ -164,6 +166,7 @@ function normalize(p) {
       if (!y || typeof y !== 'object') continue;
       const nums = R => { for (const q of Object.keys(R)) if (typeof y[q] === 'number' && isFinite(y[q])) t[q] = clamp(y[q], R[q]); };
       if (ON.some(x => x[0] === y.on)) t.on = y.on;
+      if (Number.isInteger(y.z) && y.z) t.z = clamp(y.z, LAYERS);
       if (isShape(item)) { nums(SHAPE_R); if (isHex(y.lc)) t.lc = y.lc; if (isHex(y.bg)) t.bg = y.bg; if (isStroke(y.ls)) t.ls = y.ls; if (y.off === true) t.off = true; if (Object.keys(t).length) d.sizes[k].sty[key] = t; continue; }
       if (isStroke(y.fs)) { t.fs = y.fs; nums(FRAME_R); if (isHex(y.fc)) t.fc = y.fc; }
       if (names.includes(y.f)) t.f = y.f; for (const q of ['s', 'w']) if (typeof y[q] === 'number' && isFinite(y[q])) t[q] = clamp(y[q], q === 's' && item && (GFX[item.kind] || item.kind === 'image' && IMG_H[item.zone]) || STY[q]);
@@ -448,7 +451,8 @@ const outRect = (n, k) => { const a = elRect(n), p = (+n.dataset.fp || 0) * k; r
 const markFrame = (c, n, key) => { const f = frameOf(c, key); if (f) n.dataset.fp = +(f.p + f.w * .3528).toFixed(2); };
 function drawFrame(c, n, key, zone, k, x, y) {
   const f = frameOf(c, key); if (!f) return; const a = outRect(n, k), z = zone.getBoundingClientRect(), mm = v => +(v / k).toFixed(2) + 'mm';
-  zone.appendChild(el(`<div class="pe-fr" data-fr="${key}" data-x="${x}" data-y="${y}" style="left:${mm(a.left - z.left - zone.clientLeft)};top:${mm(a.top - z.top - zone.clientTop)};width:${mm(a.width)};height:${mm(a.height)};border:${f.w}pt ${f.ls} ${f.col};border-radius:${f.r}mm"></div>`));
+  const lv = (c.s.sty[key] || {}).z, body = zone.matches('.pe-body');
+  zone.appendChild(el(`<div class="pe-fr" data-fr="${key}" data-x="${x}" data-y="${y}" style="left:${mm(a.left - z.left - zone.clientLeft)};top:${mm(a.top - z.top - zone.clientTop)};width:${mm(a.width)};height:${mm(a.height)};border:${f.w}pt ${f.ls} ${f.col};border-radius:${f.r}mm${lv ? `;z-index:${body ? 4 * lv + 1 : 2 * lv - 1}` : ''}"></div>`));
 }
 const onOf = (c, key, item) => (c.s.sty[key] || {}).on || item && item.zone === 'body' && item.on || 'all', offPage = (on, n, len) => on === 'first' && n > 0 || on === 'last' && n < len - 1;
 /* عنصر الرأس أو التذييل يُخفى من الصفحات التي لم تُختر له، ويبقى مكانه فارغاً فلا يتحرك جيرانه */
@@ -691,6 +695,7 @@ function moveEls(c, pg, zones, own = {}) {
       const v = c.s.pos[key] || (free && !shape ? freeSpot(a, b, its.filter(i => !i.shape).map(i => outRect(i.n, k)), k) : [0, 0]), x = clamp(v[0], lim), t = clamp(v[1], lim.slice(2)), on = !!(x || t);
       n.dataset.h = key; n.dataset.lim = lim.join(); n.dataset.g = [a.left - b.left, a.top - b.top, a.width, a.height].map(v => +(v / k).toFixed(2)).join(); n.dataset.x = Math.round(x * 10) / 10; n.dataset.y = Math.round(t * 10) / 10;
       if (on) { n.style.transform = `translate(${x}mm,${t}mm)`; any = true; }
+      if (y && y.z && !c.z.th) { if (getComputedStyle(n).position === 'static') n.style.position = 'relative'; n.style.zIndex = 2 * y.z - (shape ? 1 : 0); }
       if (n.dataset.fp) drawFrame(c, n, key, zone, k, n.dataset.x, n.dataset.y);
       its.push({ n, name, key, shape, pages: onOf(c, key, item), mv: on, on: on || !!item || !!y });
     }
@@ -727,6 +732,7 @@ function placeBody(c, pages) {
       const lim = [-(b.width - a.width) / k, 0, 0, (b.height - a.height) / k].map(r1); d.dataset.h = i.id; d.dataset.lim = lim.join(); d.dataset.g = [b.width - a.width, 0, a.width, a.height].map(v => +(v / k).toFixed(2)).join();
       if (v) { const t = [clamp(v[0], lim), clamp(v[1], lim.slice(2))]; d.style.transform = `translate(${t[0] - x}mm,${t[1] - y}mm)`; d.dataset.ox = x; d.dataset.oy = y; d.dataset.x = t[0]; d.dataset.y = t[1]; }
       else { d.dataset.ox = d.dataset.x = r1(x); d.dataset.oy = d.dataset.y = r1(y); }
+      const lv = v && !c.z.th && (c.s.sty[i.id] || {}).z; if (lv) d.style.zIndex = 4 * lv + (isShape(i) ? 0 : 2);
       if (d.dataset.fp) drawFrame(c, d, i.id, bd, k, d.dataset.x, d.dataset.y);
     }
   });
@@ -1268,7 +1274,8 @@ function mountSettings(target, opts) {
     const spot = home ? `<div class="ui-c"><span class="lb">المكان${tip('ينقل العنصر في هذا المقاس وحده، و«نسخ الترتيب» ينقله إلى الباقي')}</span><select data-place aria-label="المكان">${PLACE.map(([v, n]) => `<option value="${v}"${v === at ? ' selected' : ''}>${n}</option>`).join('')}</select></div>` : it ? cSel(P + 'zone', 'المكان', PLACE) : '';
     const where = it ? spot + (it.zone !== 'body' ? '' : sz.pos[key] && !z.th ? '' : cSel(P + 'at', 'الموضع', [['before', 'أول المتن'], ['sign', 'قبل التوقيع'], ['after', 'آخر المتن']], 'يأخذ سطره بين الكلام ولا يغطي شيئاً. اسحبه في المعاينة إن أردته في مكان ثابت.')) : spot;
     const onSel = paged && !(at === 'body' && !sz.pos[key]) ? cSel(Y + 'on', 'يظهر في', ON, at === 'body' ? 'العنصر المسحوب ثابت في مكانه. «إرجاع» يعيده بين الكلام.' : 'في مستند من صفحة واحدة تكون هي الأولى والأخيرة. ومكان العنصر يبقى فارغاً في الصفحات الأخرى.', at === 'body' && it.on || 'all') : '';
-    return arrows + show + grid(where + onSel + (typeof body === 'function' ? body() : body) + (paged && !isShape(it) ? cFrame(Y) : ''));
+    const lv = (sz.sty[key] || {}).z || 0, layer = paged && shown(e, sz) && !(at === 'body' && !sz.pos[key]) ? `<div class="ui-al"><span>الطبقة: ${lv}${tip('الأعلى رقماً يظهر فوق غيره في المكان نفسه. وعند تساوي الرقم يبقى الشكل والإطار خلف الكلام. تحذير التداخل يبقى.')}</span>${[[1, 'إلى الأمام'], [-1, 'إلى الخلف']].map(([v, n]) => `<button type="button" class="pe-btn w105" data-layer="${v}"${lv === LAYERS[v > 0 ? 1 : 0] ? ' disabled' : ''}>${n}</button>`).join('')}</div>` : '';
+    return arrows + layer + show + grid(where + onSel + (typeof body === 'function' ? body() : body) + (paged && !isShape(it) ? cFrame(Y) : ''));
   }
   function elSection(b, z, L, paged, f) {
     const sz = prefs.sizes[st.size], opt = (v, n, on) => `<option value="${v}"${v === st.sel && !st.al ? ' selected' : ''}>${st.al && all().includes(v) ? '✓ ' : ''}${esc(n)}${on ? '' : ' (مخفي)'}</option>`;
@@ -1684,6 +1691,7 @@ function mountSettings(target, opts) {
     if (d.a === 'copypos') { b.disabled = true; try { await copyLayout(); } catch (x) { msg('تعذّر النسخ: ' + x.message, 'err'); } b.disabled = false; return; }
     if (d.head) return headLayout(d.head);
     if (d.auto) { if (st.busy) return; st.busy = true; try { await autoLayout(d.auto); } catch (x) { msg('تعذّر الترتيب: ' + x.message, 'err'); } st.busy = false; return; }
+    if (d.layer) { const y = prefs.sizes[st.size].sty, o = y[st.sel] = y[st.sel] || {}, v = clamp((o.z || 0) + +d.layer, LAYERS); if (v) o.z = v; else delete o.z; if (!Object.keys(o).length) delete y[st.sel]; draw(1); return changed(); }
     if (d.mv) return nudge(...d.mv.split(',').map(Number));
     if (d.a === 'posone') { const p = prefs.sizes[st.size].pos, l = all().filter(k => p[k]); if (l.length) { l.forEach(k => { delete p[k]; }); draw(1); changed(); } return; }
     if (d.a === 'posall') { if (Object.keys(prefs.sizes[st.size].pos).length) { prefs.sizes[st.size].pos = {}; changed(); } return; }
