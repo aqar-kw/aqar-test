@@ -46,7 +46,9 @@ q = lambda s: s.replace('\\', '\\\\').replace("'", "\\'")
 c = sub1(c, r"env: '[^']*'", f"env: '{a.env}'", 'env')
 c = sub1(c, r"(supabase: \{\s*url: )'[^']*'(,\s*anonKey: )'[^']*'", rf"\1'{url}'\2'{q(a.key)}'", 'supabase')
 c = sub1(c, r"storageKey: '[^']*'", f"storageKey: '{q(a.storage_key)}'", 'storageKey')
-if a.name: c = sub1(c, r"brandName: '[^']*'", f"brandName: '{q(a.name)}'", 'brandName')
+if a.name:
+    c = sub1(c, r"brandName: '[^']*'", f"brandName: '{q(a.name)}'", 'brandName')
+    c = sub1(c, r"brandMark: '[^']*'", "brandMark: ''", 'brandMark')
 if a.sub: c = sub1(c, r"brandSub: '[^']*'", f"brandSub: '{q(a.sub)}'", 'brandSub')
 old_assist = re.search(r"webhook: '([^']*)'", c).group(1)
 if a.assistant_webhook:
