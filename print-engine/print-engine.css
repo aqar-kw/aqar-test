@@ -1,5 +1,5 @@
 /*
- * print-engine.css: محرك الطباعة المعياري (الإصدار 1.17.0)
+ * print-engine.css: محرك الطباعة المعياري (الإصدار 1.18.0)
  * يعمل مع print-engine.js وحده، ولا يعتمد على أي ملف آخر في النظام.
  * كل القواعد تعمل داخل Shadow DOM، فلا تؤثر على تصميم النظام ولا يؤثر تصميمه عليها.
  * الأقسام: 1) الصفحة  2) الرأس  3) المحتوى  4) التذييل  5) الحراري  6) الملصق والظرف  7) الطباعة  8) صفحة الإعدادات
@@ -418,33 +418,32 @@
 }
 
 /* الترتيب الجديد (ui: 'tabs') */
-.tabbed .ui-tabs{display:flex;gap:16px;align-items:center;padding:8px 10px;flex-wrap:nowrap;overflow:visible}
-.tabbed .ui-tabs label{display:flex;gap:6px;align-items:center;font-weight:700;color:#fff;min-width:0}
-.tabbed .ui-tabs select{width:150px;min-width:0;height:40px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:6px;padding:0 8px;text-align:right}
-.tabbed .ui-set{padding-top:0}
-.ui-pt{display:flex;border-bottom:2px solid var(--text);background:var(--card);margin-bottom:8px;position:sticky;top:0;z-index:3}
+.tabbed .ui-set{padding-top:8px}
+.ui-pt{display:flex;border-bottom:2px solid var(--text);background:var(--card);margin-bottom:8px;position:sticky;top:-8px;z-index:3}
 .ui-pt.sub{position:static}
-.ui-pt button{flex:1;min-width:0;height:42px;border:0;border-bottom:3px solid transparent;background:none;color:var(--text);font:inherit;font-weight:700;cursor:pointer}
+.ui-pt button{flex:1;min-width:0;height:42px;padding:0 2px;border:0;border-bottom:3px solid transparent;background:none;color:var(--text);font:inherit;font-weight:700;white-space:nowrap;cursor:pointer}
 .ui-pt button[aria-selected=true]{background:#1B2733;color:#fff;border-bottom-color:#D4AF37}
 .ui-zone{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:36px;margin:8px 0 6px;padding:4px 10px;border:1px solid var(--line);border-radius:4px;background:var(--pan);color:var(--text);font:inherit;text-align:right}
 button.ui-zone{cursor:pointer}
 .ui-zone span{font-weight:600;text-decoration:underline}
-.ui-els{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
-.ui-els button{display:flex;align-items:center;gap:6px;height:40px;min-width:0;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);font:inherit;font-weight:600;text-align:right;cursor:pointer}
-.ui-els button[aria-pressed=true]{border-color:#D4AF37;border-width:2px}
-.ui-els span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ui-els em{flex:none;display:flex;gap:4px;align-items:center;font-style:normal;font-weight:700;color:var(--ok)}
-.ui-els em.no{color:var(--warn)}
-.ui-els i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.ui-els{display:flex;flex-direction:column;gap:4px}
+.ui-row{display:flex;align-items:center;gap:6px;height:40px;flex:none;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:0 4px}
+.ui-row.on{border:2px solid #D4AF37}
+.ui-row.drag{border:2px dashed #D4AF37;background:var(--pan)}
+.ui-grip{flex:none;width:32px;height:38px;display:flex;align-items:center;justify-content:center;font-size:20px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.ui-row input{flex:none;width:22px;height:22px;margin:0 4px;accent-color:var(--ok);cursor:pointer}
+.ui-row button{flex:1;min-width:0;height:100%;display:flex;align-items:center;gap:6px;border:0;background:none;color:var(--text);font:inherit;font-weight:600;text-align:right;cursor:pointer;padding:0 4px}
+.ui-row button span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ui-row em{font-style:normal;font-weight:700;color:var(--warn)}
 .ui-eh{display:flex;gap:8px;align-items:center;margin-bottom:8px}
 .ui-eh b{flex:1;min-width:0;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tabbed:not(.nofoot) .ui-more{display:inline-flex}
-.tabbed:not(.nofoot) .ui-ex{display:none;position:absolute;bottom:calc(100% + 4px);left:8px;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;box-shadow:0 2px 12px rgba(0,0,0,.35);z-index:8}
-.tabbed:not(.nofoot) .ui-ex.open{display:flex}
+.ui-gp{border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 8px 8px;margin-top:8px}
+.ui-gp h4{margin:0 -8px 8px;padding:6px 10px;background:var(--pan);border-bottom:1px solid var(--line);border-radius:8px 8px 0 0;font-size:16px}
+/* كل الأزرار في الشريط السفلي، بلا «المزيد» */
+.tabbed:not(.nofoot) .ui-more{display:none}
+.tabbed:not(.nofoot) .ui-ex{display:contents}
+.tabbed:not(.nofoot) .ui-foot{flex-wrap:wrap}
 @media (max-width:860px){
-  .tabbed .ui-tabs{gap:8px;padding:6px 8px}
-  .tabbed .ui-tabs label{flex:1}.tabbed .ui-tabs label>span{display:none}
-  .tabbed .ui-tabs select{width:100%}
-  .tabbed .ui-set{padding-top:0}
-  .ui-els{grid-template-columns:minmax(0,1fr)}
+  .tabbed:not(.nofoot) .ui-foot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:6px 8px}
+  .tabbed:not(.nofoot) .ui-foot .pe-btn{width:auto;min-width:0;padding:0 2px}
 }
