@@ -1,6 +1,6 @@
 <div dir="rtl">
 
-# محرك الطباعة المعياري (الإصدار 1.8.0)
+# محرك الطباعة المعياري (الإصدار 1.9.0)
 
 ملفان فقط يعملان مع أي نظام: `print-engine.css` و`print-engine.js`. ضعهما في مجلد واحد. لا يحتاجان إلى مكتبات، ولا يتأثران بتصميم النظام ولا يؤثران عليه.
 
@@ -89,7 +89,7 @@ PrintEngine.mountSettings(element, { org, prefs, theme: 'light', onSave: ({ pref
 |---|---|
 | `sizes.A4.pos` | `{ title: [10, -2] }` إزاحة العنصر عن مكانه الأصلي بالمليمتر (الموجب يميناً وأسفل)، وتُقصر على حدود نطاقه |
 | `sizes.A4.sty` | `{ num: { f: 'Cairo', s: 9, w: 700 } }` الخط والحجم والوزن لعنصر وحده |
-| `sizes.A4.sty.head` و`foot` | `{ bg: '#1b2733', line: 'bold' }` الخلفية وخط الفاصل (`none` أو `bold`)، والارتفاع في `sizes.A4.hd` و`ft` |
+| `sizes.A4.sty.head` و`foot` | `{ bg: '#1b2733', line: 'thickthin', lw: 2, lc: '#b45309' }` الخلفية، وخط الفاصل (`thin` `bold` `double` `thickthin` `thinthick` `dashed` `dotted` `dashdot` `none`) وسماكته بالنقطة ولونه، والارتفاع في `sizes.A4.hd` و`ft` |
 | `sizes.A4.sty.body` | `{ bg, lh: 1.4, ts: 10, wm: true, wo: 8, wz: 50 }` خلفية فاتحة، تباعد السطور، حجم خط الجداول، والشعار خلف الكلام بوضوحه وعرضه % |
 | `general.logoShape` | نسبة إطار الشعار: `auto` حسب الصورة، `square`، `tall`، `r15`، `r2`، `rect` (2.5:1)، `r3`، `r4` |
 | `sizes.A4.logo` و`sty.logo.bw` | ارتفاع الشعار، وعرضه إن أردته مستقلاً عن النسبة |
