@@ -1,5 +1,5 @@
 /*
- * print-engine.css: محرك الطباعة المعياري (الإصدار 1.13.0)
+ * print-engine.css: محرك الطباعة المعياري (الإصدار 1.13.1)
  * يعمل مع print-engine.js وحده، ولا يعتمد على أي ملف آخر في النظام.
  * كل القواعد تعمل داخل Shadow DOM، فلا تؤثر على تصميم النظام ولا يؤثر تصميمه عليها.
  * الأقسام: 1) الصفحة  2) الرأس  3) المحتوى  4) التذييل  5) الحراري  6) الملصق والظرف  7) الطباعة  8) صفحة الإعدادات
@@ -313,9 +313,24 @@
 .ui-up input[type=color]{width:70px;height:40px;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:3px}
 .ui-hd .ar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
 .ui-foot{grid-column:1/-1;display:flex;gap:8px;align-items:center;padding:8px 10px;background:var(--card);border-top:1px solid var(--line);position:relative}
-.ui-msg{font-weight:700;color:var(--ok);display:flex;gap:6px;align-items:center;margin-inline-start:auto;min-width:0}
-.ui-msg.dirty{color:var(--warn)}.ui-msg.err{color:var(--late)}
-.ui-msg i{width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
+/* الرسائل يسار الصف العلوي، بعيداً عن أي زر عائم أسفل الصفحة. وإن ضاق الصف نزلت تحته فوق المعاينة ولا تمنع الضغط عليها */
+.ui-pv{container-type:inline-size}
+.ui-bar{position:relative;z-index:6}
+.ui-notes{margin-inline-start:auto;flex:none}
+.ui-msg,.ui-dirty{font-weight:700;color:var(--ok);display:flex;gap:6px;align-items:center;pointer-events:none}
+.ui-dirty{color:var(--warn);white-space:nowrap}.ui-msg.err{color:var(--late)}
+.ui-msg{position:absolute;top:calc(100% + 6px);left:10px;max-width:calc(100% - 20px);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px}
+.ui-msg:empty{display:none}
+/* القصيرة تأخذ مكان رسالة التعديلات في الصف نفسه، فلا تغطي الورقة */
+.ui-msg.sm:not(:empty){position:static;padding:0;border:0;background:none;white-space:nowrap}
+.ui-notes:has(.ui-msg.sm:not(:empty)) .ui-dirty{display:none}
+@container (max-width:480px){
+  .ui-notes{position:absolute;top:calc(100% + 6px);left:8px;max-width:calc(100% - 16px);display:flex;flex-direction:column;align-items:flex-end;gap:4px;pointer-events:none}
+  .ui-msg{position:static;max-width:100%}
+  .ui-msg.sm:not(:empty){background:var(--card);border:1px solid var(--line);padding:4px 10px}
+  .ui-dirty{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px}
+}
+.ui-msg i,.ui-dirty i{width:8px;height:8px;border-radius:50%;background:currentColor;flex:none}
 .ui-more{display:none}
 .ui-ex{display:flex;gap:8px}
 .ui-sec{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px}
@@ -368,8 +383,6 @@
 .nofoot .ui-foot>.pe-btn{display:none}
 .nofoot .ui-ex{display:none;position:absolute;bottom:6px;left:8px;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;box-shadow:0 2px 12px rgba(0,0,0,.35);z-index:5}
 .nofoot .ui-ex.open{display:flex}
-.nofoot .ui-msg{position:absolute;bottom:8px;left:8px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px;z-index:4}
-.nofoot .ui-msg:empty{display:none}
 @media (max-width:860px){
   .pe-ui{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 40% minmax(0,1fr) auto}
   .ui-pv{order:1;border-bottom:2px solid #D4AF37}
@@ -385,8 +398,6 @@
   .ui-ex{display:none;position:absolute;bottom:calc(100% + 4px);left:8px;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px;box-shadow:0 2px 12px rgba(0,0,0,.35);z-index:5}
   .ui-ex.open{display:flex}
   .ui-ex .pe-btn{width:150px}
-  .ui-msg{position:absolute;bottom:calc(100% + 6px);right:8px;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px}
-  .ui-msg.dirty,.ui-msg:empty{display:none}
   .ui-dt thead{display:none}
   .ui-dt tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:6px 0;border-bottom:1px solid var(--line)}
   .ui-dt td{border:0}.ui-dt td:first-child{grid-column:1/-1}

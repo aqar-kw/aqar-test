@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.13.0';
+const VERSION = '1.13.1';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -1122,10 +1122,12 @@ function mountSettings(target, opts) {
   s.box.style.height = '100%';
   s.box.innerHTML = `<div class="pe-ui${opts.noFoot ? ' nofoot' : ''}" data-theme="${opts.theme === 'dark' ? 'dark' : 'light'}"><div class="ui-tabs" role="tablist">${tabs.map(([k, n]) => `<button type="button" role="tab" data-tab="${k}">${n}</button>`).join('')}</div>
 <div class="ui-set"></div>
-<div class="ui-pv"><div class="ui-bar"><select data-pv="doc" aria-label="المستند في المعاينة">${Object.keys(docs).map(k => `<option value="${esc(k)}">${esc(docs[k].title)}</option>`).join('')}</select><div class="ui-zoom">${[['50', '50%'], ['75', '75%'], ['100', '100%'], ['fit', 'ملاءمة']].map(([k, n]) => `<button type="button" class="pe-btn${k === 'fit' ? ' fit' : ''}" data-zoom="${k}"${k === 'fit' ? ' title="ملاءمة الشاشة"' : ''}>${n}</button>`).join('')}</div><div class="ui-un"><button type="button" class="pe-btn ic" data-a="undo" disabled title="تراجع عن آخر تعديل (Ctrl+Z)" aria-label="تراجع عن آخر تعديل (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l-5 5 5 5M4 11h11a5 5 0 0 1 0 10h-3"/></svg></button><button type="button" class="pe-btn ic" data-a="redo" disabled title="إعادة ما تراجعت عنه (Ctrl+Y)" aria-label="إعادة ما تراجعت عنه (Ctrl+Y)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l5 5-5 5M20 11H9a5 5 0 0 0 0 10h3"/></svg></button></div><span class="ui-info"></span></div><div class="ui-warn" hidden></div><div class="ui-stage"></div></div>
-<div class="ui-foot"><button type="button" class="pe-btn pri" data-a="save">حفظ</button><button type="button" class="pe-btn w150 gold" data-a="test" title="يطبع المستند الظاهر في المعاينة">طباعة صفحة اختبار</button><div class="ui-ex"><button type="button" class="pe-btn w150" data-a="export" title="ملف JSON لنقل التنسيق إلى نظام آخر">تصدير الإعدادات</button><button type="button" class="pe-btn w150" data-a="import">استيراد الإعدادات</button><button type="button" class="pe-btn w150 red" data-a="reset" title="استعادة الإعدادات الافتراضية">استعادة الافتراضي</button></div><button type="button" class="pe-btn w70 ui-more" data-a="more">المزيد</button><div class="ui-msg" role="status"></div><input type="file" accept="application/json,.json" data-file="prefs" hidden></div></div>`;
+<div class="ui-pv"><div class="ui-bar"><select data-pv="doc" aria-label="المستند في المعاينة">${Object.keys(docs).map(k => `<option value="${esc(k)}">${esc(docs[k].title)}</option>`).join('')}</select><div class="ui-zoom">${[['50', '50%'], ['75', '75%'], ['100', '100%'], ['fit', 'ملاءمة']].map(([k, n]) => `<button type="button" class="pe-btn${k === 'fit' ? ' fit' : ''}" data-zoom="${k}"${k === 'fit' ? ' title="ملاءمة الشاشة"' : ''}>${n}</button>`).join('')}</div><div class="ui-un"><button type="button" class="pe-btn ic" data-a="undo" disabled title="تراجع عن آخر تعديل (Ctrl+Z)" aria-label="تراجع عن آخر تعديل (Ctrl+Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l-5 5 5 5M4 11h11a5 5 0 0 1 0 10h-3"/></svg></button><button type="button" class="pe-btn ic" data-a="redo" disabled title="إعادة ما تراجعت عنه (Ctrl+Y)" aria-label="إعادة ما تراجعت عنه (Ctrl+Y)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l5 5-5 5M20 11H9a5 5 0 0 0 0 10h3"/></svg></button></div><span class="ui-info"></span><div class="ui-notes"><div class="ui-dirty" role="status" hidden><i></i><span>تعديلات لم تُحفظ</span></div><div class="ui-msg" role="status"></div></div></div><div class="ui-warn" hidden></div><div class="ui-stage"></div></div>
+<div class="ui-foot"><button type="button" class="pe-btn pri" data-a="save">حفظ</button><button type="button" class="pe-btn w150 gold" data-a="test" title="يطبع المستند الظاهر في المعاينة">طباعة صفحة اختبار</button><div class="ui-ex"><button type="button" class="pe-btn w150" data-a="export" title="ملف JSON لنقل التنسيق إلى نظام آخر">تصدير الإعدادات</button><button type="button" class="pe-btn w150" data-a="import">استيراد الإعدادات</button><button type="button" class="pe-btn w150 red" data-a="reset" title="استعادة الإعدادات الافتراضية">استعادة الافتراضي</button></div><button type="button" class="pe-btn w70 ui-more" data-a="more">المزيد</button><input type="file" accept="application/json,.json" data-file="prefs" hidden></div></div>`;
   const ui = s.box.firstElementChild, $ = q => ui.querySelector(q), set = $('.ui-set'), stage = $('.ui-stage'), msgEl = $('.ui-msg');
-  let msgT; const msg = (t, cls) => { clearTimeout(msgT); msgEl.className = 'ui-msg ' + (cls || ''); msgEl.innerHTML = t ? `<i></i><span>${esc(t)}</span>` : ''; if (t && cls !== 'dirty') msgT = setTimeout(() => { msgEl.innerHTML = ''; }, 5000); };
+  // رسالة التعديلات تبقى ظاهرة حتى الحفظ، وباقي الرسائل تختفي وحدها
+  const unsaved = on => { $('.ui-dirty').hidden = !on; };
+  let msgT; const msg = (t, cls) => { clearTimeout(msgT); msgEl.className = 'ui-msg ' + (cls || '') + (t.length < 25 ? ' sm' : ''); msgEl.innerHTML = t ? `<i></i><span>${esc(t)}</span>` : ''; if (t) msgT = setTimeout(() => { msgEl.innerHTML = ''; }, 5000); };
 
   /* عناصر التحكم. path مثل general.digits أو sizes.A4.hd أو org.name */
   const get = p => p.split('.').reduce((o, k) => o && o[k], { ...prefs, org }), put = (p, v) => { const a = p.split('.'), k = a.pop(), o = a.reduce((o, x) => o[x] || (o[x] = {}), { general: prefs.general, sizes: prefs.sizes, docTypes: prefs.docTypes, items: prefs.items, org }); if (v === '' && /\.sty\./.test(p)) delete o[k]; else o[k] = v; };
@@ -1429,7 +1431,7 @@ function mountSettings(target, opts) {
     prefs = normalize({ ...copy(hist.cur.prefs), fonts: prefs.fonts }); org = copy(hist.cur.org); // الخطوط المضافة لا يشملها التراجع: ملفاتها محفوظة على الجهاز
     st.more = st.more.filter(elOf); if (st.sel && !ZONES[st.sel] && !elOf(st.sel)) st.sel = st.more.shift() || ''; draw(1); unBtns(); changed('', true);
   };
-  const changed = (tag, skip) => { if (!skip) record(tag); msg('تعديلات لم تُحفظ', 'dirty'); if (opts.onChange) opts.onChange({ prefs, org }); preview(); };
+  const changed = (tag, skip) => { if (!skip) record(tag); unsaved(true); if (opts.onChange) opts.onChange({ prefs, org }); preview(); };
 
   const onInput = e => {
     const t = e.target, p = t.dataset.p;
@@ -1531,7 +1533,7 @@ function mountSettings(target, opts) {
   /* كل ضغطة تنتقل إلى الاقتراح التالي الذي يتسع بلا تداخل. لا يُظهر ولا يُخفي شيئاً */
   async function autoLayout(zone) {
     const size = st.size, z = SIZES[size], name = ZONES[zone][0].replace(' كله', ''), d = ZONES[zone][3], W = z.w - 2 * z.mx, sz = prefs.sizes[size], was = prefs;
-    const mine = prefs.items.filter(i => i.zone === zone && !(sz.sty[i.id] || {}).off), done = (i, n) => { prefs = normalize(prefs); draw(1); changed(); msg(`${name}: اقتراح ${i + 1} من ${n}. اضغط مرة أخرى لاقتراح آخر`); };
+    const mine = prefs.items.filter(i => i.zone === zone && !(sz.sty[i.id] || {}).off), done = (i, n) => { prefs = normalize(prefs); draw(1); changed(); msg(`${name}: اقتراح ${i + 1} من ${n}`); };
     if (zone === 'body') {
       if (!mine.length) return msg('لا عناصر مضافة في المتن. أضف نصاً أو صورة أو رمزاً من «إضافة عنصر» أولاً', 'err');
       const seen = [], list = AUTO.body.filter(v => { const k = mine.map(i => (isText(i.id, i) ? v.slice(0, 2) : v.slice(2)).join()).join('|'); return !seen.includes(k) && seen.push(k); });
@@ -1641,7 +1643,7 @@ function mountSettings(target, opts) {
     if (d.a === 'more') return $('.ui-ex').classList.toggle('open');
     if (d.a) $('.ui-ex').classList.remove('open');
     if (d.a === 'save') {
-      try { let done; if (opts.onSave) done = await opts.onSave({ prefs: normalize(prefs), org: { ...org } }); else W.localStorage.setItem(key, JSON.stringify({ prefs, org })); msg(typeof done === 'string' ? done : 'تم الحفظ'); } catch (x) { msg('تعذّر الحفظ: ' + x.message, 'err'); }
+      try { let done; if (opts.onSave) done = await opts.onSave({ prefs: normalize(prefs), org: { ...org } }); else W.localStorage.setItem(key, JSON.stringify({ prefs, org })); unsaved(false); msg(typeof done === 'string' ? done : 'تم الحفظ'); } catch (x) { msg('تعذّر الحفظ: ' + x.message, 'err'); }
     }
     if (d.a === 'test') { b.disabled = true; try { await print({ vars: opts.vars, org, doc: docs[st.doc], prefs, size: st.size, target: st.target, test: true }); } catch (x) { msg('تعذّرت الطباعة: ' + x.message, 'err'); } b.disabled = false; }
     if (d.a === 'fontfile') return ui.querySelector('[data-file=font]').click();
