@@ -6,10 +6,11 @@
       [--env production] [--name "اسم النظام"] [--sub "السطر الثاني"] [--assistant-webhook URL|none]
 
 يعدّل: config.js (env، brandName، brandSub، supabase، storageKey، assistant)
-       و index.html (عنوان قاعدة البيانات في ترويسة الحماية CSP).
+       و index.html (عنوان قاعدة البيانات في ترويسة الحماية CSP)،
+       ومع --name: عنوان الصفحة واسم التطبيق في manifest.webmanifest وعنوان الإشعار في sw.js.
 لا يلمس مجلدات supabase وtools وملفات الإنشاء، فهي لا تُرفع لموقع العميل.
 """
-import argparse, pathlib, re, shutil, sys
+import argparse, html, json, pathlib, re, shutil, sys
 
 SRC = pathlib.Path(__file__).resolve().parent.parent
 SKIP = {'.git', 'supabase', 'tools', '.github'}
@@ -60,5 +61,14 @@ if a.assistant_webhook:
     oh = re.match(r'https://[^/]+', old_assist).group(0) if old_assist else None
     nh = re.match(r'https://[^/]+', a.assistant_webhook).group(0) if a.assistant_webhook != 'none' else ''
     if oh and oh != nh: h = h.replace(' ' + oh, (' ' + nh) if nh else '')
+if a.name:
+    e = html.escape(a.name)
+    h = sub1(h, r'<title>[^<]*<', lambda _: f'<title>{e}<', 'عنوان الصفحة')
+    h = sub1(h, r'(app-title" content=)"[^"]*"', lambda m: f'{m[1]}"{e}"', 'اسم التطبيق في index.html')
+    mf = dst / 'manifest.webmanifest'; m = json.loads(mf.read_text(encoding='utf-8'))
+    m.update(name=a.name, short_name=a.name, description=a.sub or a.name)
+    mf.write_text(json.dumps(m, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    sw = dst / 'sw.js'
+    sw.write_text(sub1(sw.read_text(encoding='utf-8'), r"d\.title \|\| '[^']*'", lambda _: f"d.title || '{q(a.name)}'", 'عنوان الإشعار'), encoding='utf-8')
 (dst / 'index.html').write_text(h, encoding='utf-8')
 print('جاهز:', dst, '| القاعدة', host, '| البيئة', a.env, '| مفتاح التخزين', a.storage_key)

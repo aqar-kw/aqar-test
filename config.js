@@ -5,14 +5,14 @@
  */
 window.APP_CONFIG = {
   // رقم الإصدار، يُحدَّث مع كل تحديث ويُسجَّل في CHANGELOG.md
-  version: '0.55.0',
+  version: '0.56.0',
   versionDate: '2026-12-24',
 
   // بيئة الموقع: 'test' لموقع التجربة، 'production' لموقع الإنتاج
   env: 'test',
 
   // الهوية
-  brandName: 'إدارة العقارات',
+  brandName: 'كيراتيك',
   brandSub: 'نظام إدارة العقارات',
   logo: 'assets/logo.svg',          // مسار صورة الشعار مثل 'assets/logo.png'، فارغ = مربع "الشعار"
 

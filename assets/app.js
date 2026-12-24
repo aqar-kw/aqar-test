@@ -1,4 +1,4 @@
-/* نظام إدارة العقارات - موقع التجربة
+/* كيراتيك (Kiraatech): نظام إدارة العقارات - موقع التجربة
  * كل الإعدادات القابلة للتغيير (الاسم، الشعار، الألوان، قاعدة البيانات) في config.js
  */
 (function () {
@@ -1533,7 +1533,7 @@ function loginAs(id) { U.cur = id; saveUsers(); qc = { ...QC0 }; closePanels(); 
 /* صفحة الدخول كنظام الصرف: نصفان، يمين لوحة الهوية الداكنة، ويسار صندوق الدخول؛ وعلى الجوال شريط داكن فوق الصندوق */
 const LOGIN_PTS = [['bld', 'العقارات والوحدات وحالاتها'], ['wallet', 'التحصيل والسندات والإيصالات'], ['chart', 'الكشوف والتقارير']];
 function loginSplit(inner) {
-  const name = CFG.brandName || 'إدارة العقارات', logo = CFG.logo || '';
+  const name = CFG.brandName || 'كيراتيك', logo = CFG.logo || '';
   return `<div class="login-split"><div class="login-brand">${logo ? `<img class="lh-logo" src="${esc(logo)}" alt="">` : ''}<div class="lh-name">${esc(name)}</div>
     <div class="lh-tag">كل دينار… من العقد إلى الإيصال</div>
     <ul class="lh-pts">${LOGIN_PTS.map(([i, t]) => `<li>${svg(ICON[i], 22)}<span>${t}</span></li>`).join('')}</ul>
@@ -1948,7 +1948,7 @@ async function accMount() {
   ACC.h = AE.mount(host, {
     adapter: accAdapter(), storageKey: LS0, deviceId: devId(), noTabs: true, noFoot: true, tab: aTab, theme: isDark() ? 'dark' : 'light',
     user: { name: u.name, phone: p.phone ? '+' + p.phone : '', email: realEmail(p.email) || '', ...ACC.me },
-    systemName: 'نظام إدارة العقارات', nameEn: ACC.dev, quiet: ACC.dev, phonePh: 'مثال: 96500000000', onPhone: ph => { const d = ph.replace(/\D/g, ''); AU.prof = { ...AU.prof, phone: d }; const x = U.list.find(u => u.id === U.cur); if (x) x.phone = d; if (ACC.dev) SB.rpc('acc_activity_tag').then(() => {}, () => {}); },
+    systemName: CFG.brandName || 'كيراتيك', nameEn: ACC.dev, quiet: ACC.dev, phonePh: 'مثال: 96500000000', onPhone: ph => { const d = ph.replace(/\D/g, ''); AU.prof = { ...AU.prof, phone: d }; const x = U.list.find(u => u.id === U.cur); if (x) x.phone = d; if (ACC.dev) SB.rpc('acc_activity_tag').then(() => {}, () => {}); },
     info: [['الدور', (isSA() ? 'صاحب النظام' : ROLES[u.role]) || ''], ...(CLOUD && AU.org ? [...(multi ? [] : [['المنشأة', AU.org.name]]), ['الاشتراك', orgTxt.textContent.replace(/(\d+)-(\d+)-(\d+)/, '$1/$2/$3')]] : [])],
     orgs: multi ? AU.orgs.map(o => ({ id: o.id, name: o.name, current: !!AU.org && o.id === AU.org.id })) : null,
     onSwitchOrg: id => { closePanels(); U = { list: [], cur: '' }; AU.step = 'orgs'; route(); pickOrg(id); },
@@ -3082,8 +3082,8 @@ async function installApp() {
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   openForm({ title: 'تثبيت التطبيق', saveText: 'تم', fields: [{ k: '_i', type: 'sep', label: ios ? 'على الآيفون من متصفح Safari:' : 'من قائمة المتصفح:' }], onSave: () => {} });
   $('#frm .fsep').insertAdjacentHTML('afterend', ios
-    ? '<ol class="inst-steps"><li>اضغط زر المشاركة (المربع والسهم للأعلى) أسفل الشاشة.</li><li>اختر «إضافة إلى الشاشة الرئيسية».</li><li>اضغط «إضافة»، فتظهر أيقونة «إدارة العقارات» مع تطبيقاتك.</li></ol>'
-    : '<ol class="inst-steps"><li>افتح قائمة المتصفح (⋮ أو ⋯).</li><li>اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</li><li>أكّد التثبيت، فتظهر أيقونة «إدارة العقارات» مع تطبيقاتك.</li></ol>');
+    ? '<ol class="inst-steps"><li>اضغط زر المشاركة (المربع والسهم للأعلى) أسفل الشاشة.</li><li>اختر «إضافة إلى الشاشة الرئيسية».</li><li>اضغط «إضافة»، فتظهر أيقونة «' + esc(CFG.brandName || 'كيراتيك') + '» مع تطبيقاتك.</li></ol>'
+    : '<ol class="inst-steps"><li>افتح قائمة المتصفح (⋮ أو ⋯).</li><li>اختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».</li><li>أكّد التثبيت، فتظهر أيقونة «' + esc(CFG.brandName || 'كيراتيك') + '» مع تطبيقاتك.</li></ol>');
 }
 /* ---------- أدوات الجداول: بحث، فلتر، ترتيب، تصدير Excel، طباعة احترافية (لكل جداول النظام) ---------- */
 const TBS = {};

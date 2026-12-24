@@ -8,7 +8,7 @@ self.addEventListener('activate', e => {
 // إشعارات الجهاز (ملف القاعدة 031): الضغط يفتح قائمة الإشعارات في النافذة المفتوحة، أو يفتح النظام
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) {}
-  e.waitUntil(self.registration.showNotification(d.title || 'إدارة العقارات', { body: d.body || '', tag: d.tag, renotify: !!d.tag, dir: 'rtl', lang: 'ar', icon: 'icons/icon-192.png' }));
+  e.waitUntil(self.registration.showNotification(d.title || 'كيراتيك', { body: d.body || '', tag: d.tag, renotify: !!d.tag, dir: 'rtl', lang: 'ar', icon: 'icons/icon-192.png' }));
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();

@@ -1,8 +1,8 @@
-# Property Management System: Overview
+# Kiraatech (كيراتيك): Property Management System Overview
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.55.0 · **Last updated:** 2026-12-24
+> **Covers version:** 0.56.0 · **Last updated:** 2026-12-24
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -24,12 +24,12 @@
 
 ## 1. What it is and who uses it
 
-A web system for managing rental property. It runs in the browser and can be installed on a phone as an app. It handles many properties, each with many units, and tracks all money in and out.
+Kiraatech (كيراتيك) is a web system for managing rental property. It runs in the browser and can be installed on a phone as an app. It handles many properties, each with many units, and tracks all money in and out.
 
 - **Market:** Kuwait first. The default currency is the Kuwaiti dinar (three decimals); each client picks its own country and currency in Settings (26 currencies), and the ID number, dialling code, address fields and payment methods follow the country. Commercial rent tax is optional and off by default (`print_cfg.tax`; on the lease, `tax: {r, from}`, with `rent` stored before tax). For Saudi Arabia, Hijri dates appear beside Gregorian ones. The interface is Arabic, right to left.
 - **Customers:** an owner managing their own property, or an office managing property for several owners.
 - **Business model:** one site shared by many customers, each with an isolated account called an organization. A private edition for customers who want their own site is intended.
-- **Current stage:** testing and development. It is not in live use, and the brand name is undecided.
+- **Current stage:** testing and development. It is not in live use. The brand name is Kiraatech (كيراتيك), chosen on 2026-12-24.
 - **Main device:** the phone, where most daily work is expected to happen.
 - **Positioning:** it does not compete with banks on rent collection. Its strength is combining accounts, leases, maintenance and paperwork the way they are done in Kuwait.
 
