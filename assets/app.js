@@ -228,7 +228,7 @@ function cancelRec(col, id, title, after) {
 /* المزامنة مع القاعدة: بيانات المنشأة في جدول records (منشأة + نوع السجل + رقمه + بياناته كما هي)، ونسخة منها في
  * هذا الجهاز للعرض الفوري وللعمل عند انقطاع الإنترنت. كل حفظ يقارن البيانات ببصمة آخر نسخة مؤكدة من القاعدة
  * (SY.snap) ويرسل الفرق وحده، فلا تحتاج أي شاشة تعديلاً: كل ما يمر عبر persist() يصل للقاعدة تلقائياً. */
-const SY0 = () => ({ on: false, org: '', snap: null, busy: false, ro: false, sup: false, at: 0, t: 0, rt: 0, pt: 0, netMsg: false, nofit: false, dirty: false, wg: 0, pulling: false, again: false, hw: '', full: 0, miss: 0 });
+const SY0 = () => ({ on: false, org: '', snap: null, busy: false, ro: false, sup: false, at: 0, t: 0, rt: 0, rn: 0, pt: 0, netMsg: false, nofit: false, dirty: false, wg: 0, pulling: false, again: false, hw: '', full: 0, miss: 0 });
 let SY = SY0();
 const SNK = () => LS + '-snap', SMK = () => LS + '-meta', PREK = () => LS + '-pre';
 const hsh = str => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); } h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); return (h2 >>> 0).toString(36) + (h1 >>> 0).toString(36) + ':' + str.length; };
@@ -317,14 +317,15 @@ async function syFlush() {
         // الحذف المرفوض لا يعطي خطأ بل لا يحذف شيئاً، فيُعد صفاً صفاً
         const got = new Set((data || []).map(r => r.id)); part.forEach(id => { if (got.has(id)) delete SY.snap[c][id]; }); locKeep();
         if (got.size < part.length) { const e = new Error('perm'); e.code = '42501'; throw e; } } }
-    ok = true; SY.netMsg = false; if (!DB_OK) { DB_OK = true; if (me()) renderBars(); }
+    ok = true; SY.netMsg = false; SY.rn = 0; if (!DB_OK) { DB_OK = true; if (me()) renderBars(); }
   } catch (e) {
     if (SY.org !== org) return false;
     if (!syPerm(e)) {
       const net = !e || !e.code || /fetch|network|load failed/i.test(String(e.message || ''));
       if (net && DB_OK) { DB_OK = false; if (me()) renderBars(); }
       if (!SY.netMsg) { SY.netMsg = true; toast(net ? 'انقطع الاتصال بقاعدة البيانات: التعديلات محفوظة في هذا الجهاز وتُرسل تلقائياً عند عودة الإنترنت' : 'الخادم مشغول الآن: تعديلك محفوظ في هذا الجهاز ويُعاد إرساله تلقائياً', 'info'); }
-      clearTimeout(SY.rt); SY.rt = setTimeout(syFlush, 15000);
+      // مهلة الإعادة تتضاعف حتى دقيقتين وتختلف بين جهاز وآخر، حتى لا ترجع كل الأجهزة معاً على خادم مزدحم فلا يتعافى
+      SY.rn = Math.min((SY.rn || 0) + 1, 4); clearTimeout(SY.rt); SY.rt = setTimeout(syFlush, Math.min(15000 * 2 ** (SY.rn - 1), 120000) * (.8 + Math.random() * .4));
       if (rej.length) await syReject(org, rej).catch(() => {});
     }
     else { toast(e.code === '42501' ? 'لم يُحفظ التعديل: ليست لديك صلاحية له، أو الحساب في وضع القراءة فقط. أُعيدت البيانات كما في القاعدة' : 'تعذّر الحفظ في قاعدة البيانات، أُعيدت البيانات كما في القاعدة', 'err'); SY.busy = false; await syPull(true).catch(() => {}); return false; }
@@ -2012,7 +2013,7 @@ async function dbPing() {
   let ok = navigator.onLine !== false;
   // 0.14.4: التحديث الدوري الناجح خلال آخر دقيقة ونصف دليل اتصال، فلا طلب زائد
   if (ok && !(SY.on && Date.now() - SY.at < 90000)) { netSilent = true; try { const { error } = await SB.from('profiles').select('id', { head: true, count: 'exact' }).eq('id', AU.user.id); ok = !error; } catch (e) { ok = false; } netSilent = false; }
-  if (ok !== DB_OK) { DB_OK = ok; if (me()) renderBars(); }
+  if (ok !== DB_OK) { DB_OK = ok; if (me()) renderBars(); if (ok) { SY.rn = 0; syKick(1000 + Math.random() * 4000); } }
 }
 function dbWatch() { clearInterval(dbTimer); dbTimer = setInterval(dbPing, 60000); dbPing(); }
 addEventListener('online', () => dbPing());
