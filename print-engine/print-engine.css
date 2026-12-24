@@ -1,5 +1,5 @@
 /*
- * print-engine.css: محرك الطباعة المعياري (الإصدار 1.18.0)
+ * print-engine.css: محرك الطباعة المعياري (الإصدار 1.19.0)
  * يعمل مع print-engine.js وحده، ولا يعتمد على أي ملف آخر في النظام.
  * كل القواعد تعمل داخل Shadow DOM، فلا تؤثر على تصميم النظام ولا يؤثر تصميمه عليها.
  * الأقسام: 1) الصفحة  2) الرأس  3) المحتوى  4) التذييل  5) الحراري  6) الملصق والظرف  7) الطباعة  8) صفحة الإعدادات
@@ -172,7 +172,7 @@
 
 /* وضع أبيض وأسود لتوفير الحبر */
 .eco .print-page,.eco.print-page{color:#000}
-.eco .pe-t th,.eco .pe-tot>.grand{background:#fff;color:#000}
+.eco .pe-t th,.eco .pe-tot>.grand{background:#d9d9d9;color:#000}
 .eco .pe-t th,.eco .pe-t td{border-color:#000}
 .eco .pe-t thead th{border-bottom:1.5pt solid #000}
 .eco .pe-t tr.z td,.eco .pe-t tr.sum td{background:#fff}
@@ -419,14 +419,41 @@
 
 /* الترتيب الجديد (ui: 'tabs') */
 .tabbed .ui-set{padding-top:8px}
-.ui-pt{display:flex;border-bottom:2px solid var(--text);background:var(--card);margin-bottom:8px;position:sticky;top:-8px;z-index:3}
-.ui-pt.sub{position:static}
+.ui-top{position:sticky;top:-8px;z-index:3;background:var(--paper);padding-top:6px;margin-bottom:8px}
+.tabbed .ui-seg{display:flex;align-items:center;gap:6px;margin:0 0 6px;min-height:40px}
+.tabbed .ui-seg .ui-c{flex:1;min-width:0}
+.ui-back{margin-inline-start:auto}
+.ui-pt{display:flex;border-bottom:2px solid var(--text);background:var(--card)}
+.ui-pt.sub{margin-bottom:8px}
 .ui-pt button{flex:1;min-width:0;height:42px;padding:0 2px;border:0;border-bottom:3px solid transparent;background:none;color:var(--text);font:inherit;font-weight:700;white-space:nowrap;cursor:pointer}
 .ui-pt button[aria-selected=true]{background:#1B2733;color:#fff;border-bottom-color:#D4AF37}
-.ui-zone{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:36px;margin:8px 0 6px;padding:4px 10px;border:1px solid var(--line);border-radius:4px;background:var(--pan);color:var(--text);font:inherit;text-align:right}
-button.ui-zone{cursor:pointer}
-.ui-zone span{font-weight:600;text-decoration:underline}
+.tabbed .ui-sw{justify-content:flex-start;gap:10px}
+.ui-zh{display:flex;align-items:center;gap:6px;margin:8px 0 6px}
+.ui-zone{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:40px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--pan);color:var(--text);font:inherit;text-align:right;cursor:pointer}
+.ui-zone i{flex:none;width:0;height:0;border:6px solid transparent;border-top:8px solid currentColor;border-bottom:0}
+.ui-zone[aria-expanded=false] i{border:6px solid transparent;border-right:8px solid currentColor;border-left:0}
+.ui-zone span{margin-inline-start:auto;font-weight:700}
+.ui-up{flex-wrap:wrap}
+/* نافذة الإضافة والمحاذاة: فوق لوحة الإعدادات، والمعاينة ظاهرة بجانبها */
+.tabbed{position:relative}
+.ui-win{position:absolute;inset:0;grid-column:1/2;grid-row:2/3;z-index:8;display:flex;flex-direction:column;min-height:0;background:var(--paper);border:2px solid var(--gold);box-shadow:0 0 16px rgba(0,0,0,.35)}
+.ui-wh{display:flex;align-items:center;gap:8px;padding:6px 8px;background:#1B2733;color:#fff}
+.ui-wh b{flex:1;font-size:16px}
+.ui-wh .pe-btn{color:var(--text)}
+.ui-wb{flex:1;min-height:0;overflow:auto;padding:8px;overscroll-behavior:contain}
+.ui-wb .ui-pan{margin:0}
+.tabbed .ui-fbtn{flex-wrap:wrap}
+.ui-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;margin-bottom:8px}
+.ui-cols label{display:flex;align-items:center;gap:8px;font-weight:700;cursor:pointer;min-width:0}
+.ui-cols input{flex:none;width:56px;height:36px;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:3px}
+.ui-cols span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ui-cks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;margin-bottom:8px}
+.ui-cks h4{grid-column:1/-1;margin:4px 0 0;font-size:15px;border-bottom:1px solid var(--line)}
+.ui-cks label{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer;font-weight:600}
+.ui-cks input{flex:none;width:20px;height:20px;margin:0;accent-color:var(--ok)}
+.ui-cks span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ui-els{display:flex;flex-direction:column;gap:4px}
+.ui-els[hidden]{display:none}
 .ui-row{display:flex;align-items:center;gap:6px;height:40px;flex:none;border:1px solid var(--line);border-radius:6px;background:var(--card);padding:0 4px}
 .ui-row.on{border:2px solid #D4AF37}
 .ui-row.drag{border:2px dashed #D4AF37;background:var(--pan)}
@@ -444,6 +471,7 @@ button.ui-zone{cursor:pointer}
 .tabbed:not(.nofoot) .ui-ex{display:contents}
 .tabbed:not(.nofoot) .ui-foot{flex-wrap:wrap}
 @media (max-width:860px){
+  .ui-win{grid-row:3/4}
   .tabbed:not(.nofoot) .ui-foot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:6px 8px}
   .tabbed:not(.nofoot) .ui-foot .pe-btn{width:auto;min-width:0;padding:0 2px}
 }
