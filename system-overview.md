@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.51.2 · **Last updated:** 2026-12-24
+> **Covers version:** 0.52.0 · **Last updated:** 2026-12-24
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -119,7 +119,7 @@ A web system for managing rental property. It runs in the browser and can be ins
 
 - Every table has search, filter, sorting, column selection, Excel export and printing. On a phone, rows become cards.
 - One print engine for leases, receipts and vouchers, bookings, statements and tables, on A4, A5 and thermal paper.
-- A settings page with live preview: separate fonts per paper size, header and footer, dimensions, ready presets, and settings transfer by file.
+- A settings page with live preview: three panels (Elements, Page, All sizes) with portrait and landscape buttons, separate fonts per paper size, dimensions, ready presets, and settings transfer by file.
 - Every element of the printed page (header, body, footer, and what is inside them) is picked from one list or tapped in the preview, with all its controls in one place. Elements can be dragged, per paper size.
 - Users can add their own elements: text, image, or a Gregorian or Hijri date, in the header, body, or footer. Text can include automatic values (current user, tenant, property, dates).
 - Alignment and equal spacing for several elements, snap lines while dragging, undo and redo, ready header layouts, copying a layout to the other paper sizes, a logo of any aspect ratio, the logo as a watermark, eight separator line styles with color and thickness, and moving or copying any element (barcode, QR, logo, number, and so on) between header, body, and footer.
