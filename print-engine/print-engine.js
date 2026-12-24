@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.11.2';
+const VERSION = '1.12.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -67,15 +67,17 @@ const ELS = {
   ftext: ['نص التذييل', '.pe-ftx,.e-ftx', 'foot', 'ftext'], ftime: ['وقت الطباعة', '.pe-ftm,.e-ftm', 'foot', 'datetime'], fpage: ['رقم الصفحة', '.pe-ftp', 'foot', 'pages'], thanks: ['عبارة الشكر', '.e-thx', 'foot', 'ftext']
 };
 /* عناصر يضيفها المستخدم: { id: 'x1', kind: 'text' | 'image' | 'date', zone: 'head' | 'body' | 'foot', text, color, align, cal, src, at, on }.
+ * مربع النص: sty.<id>.bw عرضه وbh ارتفاعه بالمم، والنص يلتف داخله. fit يختار أكبر خط يتسع له المربع.
  * في المتن: at مكانه بين الكلام (before أوله، sign قبل التوقيع، after آخره). ومن له مكان في pos يخرج من الكلام ويقف حيث سُحب، في صفحات on (all، first، last).
  * مكانها وتنسيقها لكل مقاس في pos وsty */
 /* of: عنصر أصلي نُقل من مكانه، فاسمه اسم الأصل ويخفى الأصل في المقاس الذي نُقل فيه. barcode وqr وlogo بلا مقاس في sty تأخذ مقاس الأصل */
 const ITEM_KINDS = { text: 'نص', image: 'صورة', date: 'تاريخ', barcode: 'الباركود', qr: 'رمز QR', logo: 'الشعار', sign: 'توقيع من سجّل المستند' }, MAX_ITEMS = 24, GFX = { barcode: [5, 30], qr: [10, 60], logo: [4, 70], sign: [5, 40] }, SIGN_H = 12;
 const itemName = i => i.of ? ELS[i.of][0] : GFX[i.kind] ? `${ITEM_KINDS[i.kind]} (نسخة ${i.id.slice(1)})` : i.kind === 'image' ? 'صورة مضافة ' + i.id.slice(1) : (i.kind === 'date' ? (i.cal === 'hijri' ? 'تاريخ هجري' : 'تاريخ ميلادي') + ': ' : 'نص: ') + (String(i.text).split('\n')[0].slice(0, 24) || 'فارغ');
+const isText = (key, item) => item ? !GFX[item.kind] && item.kind !== 'image' : !!ELS[key] && !['logo', 'barcode', 'qr'].includes(key);
 const elements = items => Object.entries(ELS).map(([key, [name, q, zone, show]]) => ({ key, name, q, zone, show })).concat(items.map(i => ({ key: i.id, name: itemName(i), q: `[data-i="${i.id}"]`, zone: i.zone, item: i })));
 /* النطاق نفسه يُنسَّق: الرأس والتذييل (الارتفاع، وخط الفاصل line، ولون الخلفية bg)، والمتن (bg، وتباعد السطور lh، وحجم خط الجداول ts، والشعار خلف الكلام wm بوضوح wo% وعرض wz%) */
 const ZONES = { head: ['الرأس كله', '.pe-head', 'header', 'hd'], body: ['المتن كله', '.pe-body,.pe-flow'], foot: ['التذييل كله', '.pe-foot,.pe-thanks', 'footer', 'ft'] };
-const STY = { s: [5, 40], w: [400, 700], lh: [1, 2.4], ts: [6, 18], wo: [3, 30], wz: [20, 90], bw: [5, 190], lw: [.25, 5] }, IMG_H = { head: [4, 70], body: [4, 150], foot: [4, 30] };
+const STY = { s: [5, 40], w: [400, 700], lh: [1, 2.4], ts: [6, 18], wo: [3, 30], wz: [20, 90], bw: [5, 400], bh: [3, 150], lw: [.25, 5] }, IMG_H = { head: [4, 70], body: [4, 150], foot: [4, 30] };
 /* أشكال خط الفاصل: [الاسم، السماكة الافتراضية بالنقطة]. بلا اختيار يبقى خط المقاس الأصلي، وthin للحراري لأن أصله متقطع في الأعلى وبلا خط في الأسفل */
 const LINES = { thin: ['رفيع', .75], bold: ['سميك', 2], double: ['خطان', .75], thickthin: ['عريض فوق رفيع', 2], thinthick: ['رفيع فوق عريض', 2], dashed: ['متقطع', 1], dotted: ['منقط', 1.5], dashdot: ['شرطة ونقطة', 1], none: ['بدون', 0] };
 const sizeDefaults = k => {
@@ -157,7 +159,8 @@ function normalize(p) {
       if (Array.isArray(v) && v.length === 2 && v.every(n => typeof n === 'number' && isFinite(n)) && (item || v[0] || v[1])) d.sizes[k].pos[key] = v.map(n => clamp(Math.round(n * 10) / 10, [-450, 450]));
       if (!y || typeof y !== 'object') continue;
       if (names.includes(y.f)) t.f = y.f; for (const q of ['s', 'w']) if (typeof y[q] === 'number' && isFinite(y[q])) t[q] = clamp(y[q], q === 's' && item && (GFX[item.kind] || item.kind === 'image' && IMG_H[item.zone]) || STY[q]);
-      if ((key === 'logo' || item && GFX[item.kind]) && typeof y.bw === 'number' && isFinite(y.bw)) t.bw = clamp(y.bw, STY.bw);
+      if ((key === 'logo' || item || isText(key)) && typeof y.bw === 'number' && isFinite(y.bw)) t.bw = clamp(y.bw, STY.bw);
+      if (isText(key, item)) { if (typeof y.bh === 'number' && isFinite(y.bh)) t.bh = clamp(y.bh, STY.bh); if (y.fit === true) t.fit = true; }
       if (item && y.off === true) t.off = true; if (Object.keys(t).length) d.sizes[k].sty[key] = t;
     }
   }
@@ -411,6 +414,10 @@ function zoneStyle(c, z) {
   const a = [bg && `background:${bg};box-shadow:0 0 0 1.2mm ${bg};color:${contrast(bg)}`, l && l.css, l && l.t > 1 && `height:calc(var(--${z === 'head' ? 'hd' : 'ft'}) + ${+(l.t - .75).toFixed(2)}pt)`].filter(Boolean).join(';');
   return a ? ` style="${a}"` : '';
 }
+/* مقاس مربع النص. الارتفاع حد أدنى يزيد مع الكلام، إلا مع fit فهو ثابت والخط يتبعه */
+const boxed = y => !!y && !!(y.bw || y.bh);
+const boxCss = (c, y, z) => [y.bw && `width:${Math.min(y.bw, c.z.w - 2 * c.z.mx)}mm`, y.bh && `${y.fit ? '' : 'min-'}height:${+Math.min(y.bh, zoneH(c, z)).toFixed(2)}mm`].filter(Boolean).join(';');
+const boxCls = y => boxed(y) ? ` bx${y.fit ? ' fit' : ''}` : '';
 /* ارتفاع المكان المتاح لصورة أو رمز مضاف، بالمم */
 const zoneH = (c, z) => z === 'body' ? (c.z.th ? 80 : Math.min(150, c.z.h * .6)) : isPaged(c.size) ? c.s[z === 'foot' ? 'ft' : 'hd'] - .5 : 70;
 function gfxHtml(c, i) {
@@ -428,7 +435,8 @@ function itemHtml(c, i) {
   // الأسود الافتراضي يتبع خلفية النطاق، واللون المختار يبقى كما هو
   const bg = i.zone !== 'body' && !c.g.eco && !c.z.th && (c.s.sty[i.zone] || {}).bg, col = bg && i.color === '#111111' ? contrast(bg) : i.color;
   const h = i.kind === 'date' ? i.of ? whenHtml(c, i.cal, i.text) : `${i.text ? tv(c, i.text) + ': ' : ''}${calDate(c, c.doc.date || c.now, i.cal)}` : tv(c, i.text);
-  return h ? `<div class="pe-it${i.zone === 'body' ? ' al-' + i.align : ''}" data-i="${i.id}"${sx(c, i.id, `color:${col};text-align:${i.align}`)}>${h}</div>` : '';
+  const y = c.s.sty[i.id] || {}, css = boxed(y) ? ';' + boxCss(c, y, i.zone) : '';
+  return h ? `<div class="pe-it${boxCls(y)}${i.zone === 'body' ? ' al-' + i.align : ''}" data-i="${i.id}"${sx(c, i.id, `color:${col};text-align:${i.align}${css}`)}>${h}</div>` : '';
 }
 /* بيانات تلقائية داخل النص: {اسم المستخدم}. بعضها من المستند نفسه، والباقي يمرره النظام في vars. الاسم غير المعروف يبقى كما كُتب */
 const VARS = {
@@ -482,7 +490,7 @@ function titleHtml(c) {
   const { doc, L } = c;
   const num = c.s.show.num && doc.number != null && doc.number !== '' && `${text(c, L.no)}: ${refAny(doc.number)}`, when = c.s.show.date && whenHtml(c, c.g.dateCal);
   // ما حُرّك وحده لا تتبعه النقطة الفاصلة
-  const mv = c.s.pos.num || c.s.pos.date ? ' mv' : '';
+  const mv = c.s.pos.num || c.s.pos.date || boxed(c.s.sty.num) || boxed(c.s.sty.date) ? ' mv' : '';
   return (c.s.show.title ? `<div class="pe-title"${sx(c, 'title')}>${text(c, doc.title)}</div>` : '') + (num || when ? `<div class="pe-no${mv}">${num ? `<span class="e-num"${sx(c, 'num')}>${num}</span>` : ''}${when ? `<span class="e-date"${sx(c, 'date')}>${when}</span>` : ''}</div>` : '');
 }
 /* الشعار العريض في المقاسات الطولية فوق الاسم، وغير ذلك بجانبه */
@@ -607,8 +615,26 @@ function autofit(node, fits, minPt, step) {
 }
 const inside = (a, b) => a.width <= b.width + .5 && a.height <= b.height + .5;
 const contentRect = n => { const r = D.createRange(); r.selectNodeContents(n); return r.getBoundingClientRect(); };
-const elRect = n => n.matches('.pe-name,.e-info,.pe-ftx,.pe-ftm,.pe-ftp,.e-thx,.e-ftx,.e-ftm') ? contentRect(n) : n.getBoundingClientRect();
+const elRect = n => !n.classList.contains('bx') && n.matches('.pe-name,.e-info,.pe-ftx,.pe-ftm,.pe-ftp,.e-thx,.e-ftx,.e-ftm') ? contentRect(n) : n.getBoundingClientRect();
 const hits = (p, q, g) => Math.min(p.right, q.right) - Math.max(p.left, q.left) > -g && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > -g;
+/* أكبر خط يتسع له المربع بعد لف النص */
+function fillBox(n) {
+  const b = n.getBoundingClientRect(), h = n.style.height, ok = pt => { n.style.fontSize = pt + 'pt'; return contentRect(n).width <= b.width + .5 && n.getBoundingClientRect().height <= b.height + .5; };
+  n.style.height = 'auto'; let lo = 8, hi = 160; while (lo < hi) { const m = Math.ceil((lo + hi) / 2); if (ok(m / 2)) lo = m; else hi = m - 1; }
+  const fits = ok(lo / 2); n.style.height = h; return fits;
+}
+/* عنصر أصلي حُدد مقاس مربعه: يخرج من ترتيب نطاقه وتبقى مكانه نسخة خفية، فلا يتحرك جيرانه. pt خطه المختار قبل أن يصغّره ضيق مكانه الأصلي */
+function boxText(c, n, y, zone, k, pt) {
+  const head = zone.matches('.pe-head'), css = boxCss(c, y, head ? 'head' : 'foot');
+  if (c.z.th) { n.className += boxCls(y); n.style.cssText += ';margin-inline:auto;' + css; return () => {}; }
+  const a = elRect(n), z = zone.getBoundingClientRect(), al = getComputedStyle(n).textAlign, ph = n.cloneNode(true);
+  ph.style.visibility = 'hidden'; ph.setAttribute('aria-hidden', 'true'); if (!n.previousElementSibling) ph.classList.add('ph'); n.after(ph);
+  n.className += boxCls(y); n.style.cssText += `;position:absolute;margin:0;${y.bw ? '' : `width:${(a.width / k + .3).toFixed(2)}mm;`}${css}`; if (pt) n.style.fontSize = pt + 'pt';
+  return () => {
+    const b = n.getBoundingClientRect(), x = z.right - (al === 'center' ? (a.left + a.right + b.width) / 2 : al === 'left' ? a.left + b.width : a.right), t = a.top - z.top;
+    n.style.right = (clamp(x, [0, Math.max(0, z.width - b.width)]) / k).toFixed(2) + 'mm'; n.style.top = ((clamp(t, [0, Math.max(0, z.height - b.height)]) - zone.clientTop) / k).toFixed(2) + 'mm';
+  };
+}
 /* أول مكان فارغ في النطاق لعنصر مضاف لم يحرّكه المستخدم: من الأعلى، ومن اليمين */
 function freeSpot(a, b, taken, k) {
   const w = a.width, h = a.height;
@@ -619,14 +645,16 @@ function freeSpot(a, b, taken, k) {
   return [-(b.width - w) / 2 / k, Math.max(0, b.height - h) / k];
 }
 /* يطبق إزاحات المستخدم بعد ضبط المقاسات. الإزاحة تُقصر على حدود النطاق، فلا يخرج عنصر من الرأس أو التذييل مهما طال نصه */
-function moveEls(c, pg, zones) {
+function moveEls(c, pg, zones, own = {}) {
   const k = pg.getBoundingClientRect().width / c.z.w, all = [], up = n => Math.ceil(n * 10 - .01) / 10, dn = n => Math.floor(n * 10 + .01) / 10, els = elements(c.items);
   for (const zone of zones.filter(Boolean)) {
     const b = zone.getBoundingClientRect(), its = [], th = c.z.th, l = !th && ruleOf(c, zone.matches('.pe-head') ? 'head' : 'foot', ''), in1 = l && l.t > 1 ? l.t * .3528 * k : 0, hd = zone.matches('.pe-head'), top = b.top + (hd ? 0 : in1), bot = b.bottom - (hd ? in1 : 0); let any = false;
     for (const { key, name, q, item } of els) {
       const n = zone.querySelector(q); if (!n) continue;
-      const free = item && !c.z.th, y = c.s.sty[key];
-      if (item || y && y.s) autofit(n, () => { const a = elRect(n); return a.width <= b.width + .5 && (c.z.th || a.height <= bot - top + .5); }, 4, .5);
+      const free = item && !c.z.th, y = c.s.sty[key], bx = isText(key, item) && boxed(y), put = bx && !item && boxText(c, n, y, zone, k, own[key]);
+      if (bx && y.fit) { if (!fillBox(n)) c.warn('head', `«${name}» لا يتسع له المربع، كبّر العرض أو الارتفاع`); }
+      else if (item || y && (y.s || bx)) autofit(n, () => { const a = elRect(n); return a.width <= b.width + .5 && (c.z.th || a.height <= bot - top + .5); }, 4, .5);
+      if (put) put();
       const a = elRect(n); if (a.width < 1) continue;
       const lim = [Math.min(0, up((b.left - a.left) / k)), Math.max(0, dn((b.right - a.right) / k)), Math.min(0, up((top - a.top) / k)), Math.max(0, dn((bot - a.bottom) / k))];
       const v = c.s.pos[key] || (free ? freeSpot(a, b, its.map(i => elRect(i.n)), k) : [0, 0]), x = clamp(v[0], lim), t = clamp(v[1], lim.slice(2)), on = !!(x || t);
@@ -650,15 +678,16 @@ function moveEls(c, pg, zones) {
 /* عناصر المتن بعد توزيع الصفحات: المسحوب يُضاف إلى صفحاته في مكانه، ويُسجَّل لكل عنصر حدود حركته داخل المتن */
 function placeBody(c, pages) {
   const its = itemsOf(c, 'body'), r1 = n => Math.round(n * 10) / 10; if (!its.length) return;
+  const boxFill = d => { if (!d.classList.contains('fit')) return false; if (!fillBox(d)) c.warn('body', 'نص مضاف لا يتسع له مربعه، كبّر العرض أو الارتفاع'); return true; };
   pages.forEach((pg, n) => {
     const k = pg.getBoundingClientRect().width / c.z.w, bd = pg.querySelector('.pe-body'), b = bd.getBoundingClientRect();
     for (const i of its) {
       const v = c.s.pos[i.id]; let d = pg.querySelector(`[data-i="${i.id}"]`);
       if (v) {
         if (i.on === 'first' && n || i.on === 'last' && n < pages.length - 1) continue;
-        d = el(itemHtml(c, i) || '<i></i>'); if (!d.dataset.i) continue; bd.appendChild(d); autofit(d, () => d.getBoundingClientRect().height <= b.height + .5, 4, .5);
+        d = el(itemHtml(c, i) || '<i></i>'); if (!d.dataset.i) continue; bd.appendChild(d); if (!boxFill(d)) autofit(d, () => d.getBoundingClientRect().height <= b.height + .5, 4, .5);
       }
-      if (!d) continue;
+      if (!d) continue; if (!v) boxFill(d);
       const a = d.getBoundingClientRect(), x = (a.right - b.right) / k, y = (a.top - b.top) / k;
       // الإزاحة تُقاس من أعلى يمين المتن للعنصرين، ليبقى العنصر تحت الإصبع حين يخرج من الكلام
       const lim = [-(b.width - a.width) / k, 0, 0, (b.height - a.height) / k].map(r1); d.dataset.h = i.id; d.dataset.lim = lim.join(); d.dataset.g = [b.width - a.width, 0, a.width, a.height].map(v => +(v / k).toFixed(2)).join();
@@ -671,17 +700,19 @@ function buildShell(c, host, copy, body) {
   const pg = el(`<div class="${pageCls(c)}" style="${esc(pageStyle(c, body))}">${headHtml(c)}<div class="pe-body"${zoneStyle(c, 'body')}>${logoWm(c)}<div class="pe-flow"></div></div>${footHtml(c, copy)}${c.wm ? `<div class="pe-wm"><span>${text(c, c.wm)}</span></div>` : ''}</div>`);
   host.appendChild(pg);
   const q = s => pg.querySelector(s), r = n => n.getBoundingClientRect();
+  // خط العناصر ذات المربع قبل أن يصغّره ضيق مكانها الأصلي
+  const own = {}; for (const { key, q: sel } of elements([])) { const y = c.s.sty[key], n = isText(key) && boxed(y) && q(sel); if (n) own[key] = key === 'title' || y.s ? parseFloat(getComputedStyle(n).fontSize) * .75 : 0; }
   const brand = q('.pe-brand'), org = q('.pe-org'), logo = q('.pe-logo');
   if (org) {
     const st = brand.classList.contains('stack');
     const f = autofit(org, () => r(org).height + (st && logo ? r(logo).height + 2 : 0) <= r(brand).height + .5 && org.scrollWidth <= org.clientWidth + 1, 5.5);
-    if (!f.ok) c.warn('head', 'بيانات المنشأة أطول من مساحة الرأس');
+    if (!f.ok && !('name' in own) && !('info' in own)) c.warn('head', 'بيانات المنشأة أطول من مساحة الرأس');
   }
   const mid = q('.pe-mid') || el('<i></i>'), ti = q('.pe-title'), no = q('.pe-no'), page = r(pg), used = () => [...mid.children].reduce((a, n) => a + r(n).height, 0) + mid.children.length - 1;
   const maxMid = page.width * (c.z.w < 160 ? .42 : .46);
   if (no) autofit(no, () => r(no).width <= maxMid, 5.5);
   const tf = !ti ? { ok: true } : autofit(ti, () => r(ti).width <= maxMid && used() <= r(mid).height + .5, 8, .5);
-  if (!tf.ok) c.warn('head', 'عنوان المستند أطول من مساحة الرأس');
+  if (!tf.ok && !own.title) c.warn('head', 'عنوان المستند أطول من مساحة الرأس');
   const ft = q('.pe-foot');
   if (ft) {
     const tx = q('.pe-ftx'), pn = q('.pe-ftp');
@@ -691,12 +722,12 @@ function buildShell(c, host, copy, body) {
       const cr = contentRect(tx), pt = parseFloat(getComputedStyle(tx).fontSize) * .75;
       return cr.height <= r(ft).height + .5 && (one ? tx.scrollWidth <= tx.clientWidth + .5 && cr.width <= r(tx).width + .5 : r(tx).height <= pt * lh * 2 + 1.5);
     }, 3, .25);
-    if (!f.ok) c.warn('foot', 'نص التذييل أطول من أن يتسع، اختصره');
+    if ('ftext' in own) { /* مربعه يحدد مكانه وخطه */ } else if (!f.ok) c.warn('foot', 'نص التذييل أطول من أن يتسع، اختصره');
     else if (f.pt < 6) c.warn('foot', `نص التذييل طويل، وصُغّر خطه إلى ${f.pt} نقطة`);
   }
   const wm = q('.pe-wm span'); if (wm) autofit(wm, () => wm.offsetWidth <= page.width * .85, 14, 2);
   const pn = q('.pe-ftp'); if (pn) pn.textContent = pageLabel(c, 99, 99); // عرض تقريبي لحدود الحركة
-  moveEls(c, pg, [q('.pe-head'), q('.pe-foot')]);
+  moveEls(c, pg, [q('.pe-head'), q('.pe-foot')], own);
   return pg;
 }
 function paginate(c, host, shell, atoms, opt) {
@@ -821,6 +852,7 @@ function layoutThermal(c, host, copy) {
   const pg = el(`<div class="${pageCls(c)} th" style="${esc(pageStyle(c))}">${sec.join('')}</div>`);
   host.appendChild(pg);
   const w = pg.clientWidth; if ([...pg.querySelectorAll('*')].some(n => n.scrollWidth > n.clientWidth + 2 && n.clientWidth && getComputedStyle(n).display !== 'inline')) c.warn('overflow', 'بعض المحتوى أعرض من الرول، صغّر خط المتن');
+  pg.querySelectorAll('.pe-flow .pe-it.fit').forEach(fillBox);
   moveEls(c, pg, [...pg.querySelectorAll('.pe-thh,.pe-codes,.pe-thanks')]);
   // الطول الفعلي بالمم، ويُثبَّت على الصفحة وعلى @page
   c.hMm = Math.max(c.hMm || 0, Math.ceil(pg.getBoundingClientRect().height / (w / c.z.w) + .5)); pg.remove();
@@ -862,7 +894,7 @@ async function loadFonts(list) {
   });
   const work = Promise.all(need.map(async f => {
     if (!await fontsAsked[f]) return false;
-    const r = await Promise.all([400, 700].map(w => D.fonts.load(`${w} 16px "${f}"`, 'عقد إيجار ABC 0123 ٠١٢٣')));
+    const r = await Promise.all([400, 600, 700].map(w => D.fonts.load(`${w} 16px "${f}"`, 'عقد إيجار ABC 0123 ٠١٢٣')));
     return r.every(x => x.length > 0);
   })).then(a => a.every(Boolean), () => false);
   return Promise.race([work, new Promise(ok => setTimeout(() => ok(false), 5000))]);
@@ -936,8 +968,9 @@ function build(input) {
     // الصور المضافة: تُحمَّل قبل القياس لتُعرف نسبتها، ولا تتجاوز عرض الورقة ولا ارتفاع نطاقها
     for (const i of c.items.filter(x => x.kind === 'image' && x.src)) {
       const m = await imgReady(i.src); if (!m) { c.warn('logo', `تعذّر تحميل «${itemName(i)}»`); continue; }
-      const q = (m.naturalWidth || 1) / (m.naturalHeight || 1), top = Math.min(zoneH(c, i.zone), c.z.th && i.zone !== 'body' ? 40 : 150); let h = Math.min((c.s.sty[i.id] || {}).s || 10, top); h = Math.min(h, (c.z.w - 2 * c.z.mx) / q);
-      c.imgs[i.id] = { w: +(h * q).toFixed(2), h: +h.toFixed(2), src: c.z.th ? await monoLogo(i.src, h) : i.src };
+      const q = (m.naturalWidth || 1) / (m.naturalHeight || 1), top = Math.min(zoneH(c, i.zone), c.z.th && i.zone !== 'body' ? 40 : 150), wide = c.z.w - 2 * c.z.mx, { s, bw } = c.s.sty[i.id] || {}; let h = Math.min(s || 10, top); if (!bw) h = Math.min(h, wide / q);
+      // الصورة كاملة داخل العرض والارتفاع، بلا مط ولا قص
+      c.imgs[i.id] = { w: +(bw ? Math.min(bw, wide) : h * q).toFixed(2), h: +h.toFixed(2), src: c.z.th ? await monoLogo(i.src, h) : i.src };
     }
     if (li) for (const i of c.items.filter(x => x.kind === 'logo' && !(c.s.sty[x.id] || {}).off)) {
       const y = c.s.sty[i.id] || {}, q = LOGO_R[c.g.logoShape] || c.logoQ || 1, h = Math.min(y.s || c.s.logo, zoneH(c, i.zone)), w = Math.min(y.bw || h * q, c.z.w - 2 * c.z.mx); c.imgs[i.id] = { w: +w.toFixed(2), h: +(y.bw ? h : w / q).toFixed(2), src: c.z.th ? await monoLogo(lg, h) : lg };
@@ -1134,6 +1167,8 @@ function mountSettings(target, opts) {
       + arrowsRow(true) + row('تحت بعض', [['r', 'يمين'], ['cx', 'وسط'], ['l', 'يسار']]) + row('جنب بعض', [['t', 'أعلى'], ['cy', 'وسط'], ['b', 'أسفل']]) + row('مسافات متساوية', [['dx', 'أفقي', a.length < 3], ['dy', 'رأسي', a.length < 3]]);
   }
   const arrowsRow = grp => `<div class="ui-hd">${[['1,0', 'يمين', 'M9 5l7 7-7 7'], ['0,-1', 'أعلى', 'M5 15l7-7 7 7'], ['0,1', 'أسفل', 'M5 9l7 7 7-7'], ['-1,0', 'يسار', 'M15 5l-7 7 7 7']].map(([v, n, d]) => `<button type="button" class="pe-btn ar" data-mv="${v}" title="${n} 1 مم" aria-label="تحريك إلى ${n}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></button>`).join('')}<button type="button" class="pe-btn w70" data-a="posone" title="${grp ? 'يرجع العناصر المختارة إلى مكانها الأصلي' : 'يرجع هذا العنصر إلى مكانه الأصلي'}">إرجاع</button></div>`;
+  /* مقاس العنصر كما هو في المعاينة، لتبدأ منه خانات العرض والارتفاع */
+  const natural = key => { const w = pages()[0], n = w && find(w, key), g = n && n.dataset.g ? n.dataset.g.split(',').map(Number) : [0, 0, 30, 6]; return [g[2], g[3]].map(v => Math.ceil(v * 2) / 2); };
   function elPanel(b, z, L, paged, f) {
     const key = st.sel, sz = prefs.sizes[st.size], Y = `${b}sty.${key}.`, zone = ZONES[key], it = item(), e = elOf(key), sw = (x, n) => cSw(b + 'show.' + x, n || SHOW[x]);
     if (key === 'body') return grid(cSel(b + 'bodyFont', 'الخط', f) + cRng(b + 'bodySize', 'الحجم', RANGES.bodySize, .5, 'pt') + cSel(b + 'bodyWeight', 'الوزن', WEIGHTS)
@@ -1142,24 +1177,29 @@ function mountSettings(target, opts) {
     if (zone) return `${sw(zone[2], 'إظهار')}${sz.show[zone[2]] ? heads + (paged ? grid(cRng(b + zone[3], DIMS[zone[3]][0], L[zone[3]], .5, 'مم') + cLine(Y, key) + (key === 'head' ? '' : cSel(b + 'footFont', 'خط التذييل', f) + cRng(b + 'footSize', 'حجم الخط', RANGES.footSize, .5, 'pt')) + cBg(Y)) : grid(cLine(Y, key))) : ''}`;
     if (!e) return '';
     const free = !it || it.zone !== 'body' || !z.th, arrows = shown(e, sz) && free ? arrowsRow() : '';
-    const base = BASE(sz), bw = BASE_W;
+    const base = BASE(sz), bw = BASE_W, zoneAt = it ? it.zone : e.zone, maxW = z.w - 2 * z.mx;
+    const nat = natural(key), auto = `<button type="button" class="pe-btn w70" data-a="nobox" title="يرجع العرض والارتفاع إلى مقاس المحتوى">تلقائي</button>`, hMax = z.th || zoneAt === 'body' ? STY.bh[1] : Math.floor((sz[zoneAt === 'foot' ? 'ft' : 'hd'] || 40) * 2 - 1) / 2;
+    const box = () => cRng(Y + 'bw', 'عرض المربع', [8, maxW], .5, 'مم', 'النص يلتف داخل العرض. وإن زادت كلمة عنه اتسع المربع لها', nat[0]) + cRng(Y + 'bh', 'ارتفاع المربع', [STY.bh[0], Math.max(STY.bh[0] + 1, hMax)], .5, 'مم', 'النص في وسط الارتفاع. وإن زاد الكلام عنه اتسع المربع. وحده الأعلى ارتفاع مكانه', nat[1])
+      + `<div class="ui-hd full">${cSw(Y + 'fit', 'تصغير أو تكبير الخط لملء المساحة', 'الكلمة الواحدة تكبر لتملأ المربع، والنص الطويل يصغر ليتسع له')}${auto}</div>`;
+    // مع الملء لا معنى لخانة الحجم، فالمربع يحدده
+    const txt = h => get(Y + 'fit') ? box() + font() : h + font() + box();
     const size = d => cRng(Y + 's', 'الحجم', it ? STY.s : [5, 24], .5, 'pt', 'إن لم يتسع المكان صُغّر الخط تلقائياً', d), font = () => cSel(Y + 'f', 'الخط', [['', 'تلقائي'], ...f], '', ''), wt = d => cSel(Y + 'w', 'الوزن', WEIGHTS, '', d);
     const i = it && prefs.items.indexOf(it), P = `items.${i}.`;
-    const inFlowAlign = it && it.zone === 'body' && (!sz.pos[key] || z.th) ? cSel(P + 'align', 'المحاذاة', ALIGN, '', 'center') : '', maxW = z.w - 2 * z.mx, G = it && GFX[it.kind], low = 'لا يتجاوز ارتفاع مكانه. إن صغر فزد ارتفاع الرأس أو التذييل';
+    const inFlowAlign = it && it.zone === 'body' && (!sz.pos[key] || z.th) ? cSel(P + 'align', 'المحاذاة', ALIGN, '', 'center') : '', G = it && GFX[it.kind], low = 'لا يتجاوز ارتفاع مكانه. إن صغر فزد ارتفاع الرأس أو التذييل';
     const body = it ? (G ? (it.kind === 'qr' ? cRng(Y + 's', 'المقاس', [G[0], Math.min(G[1], maxW)], .5, 'مم', low, sz.qr) + inFlowAlign + cTxt('org.verifyUrl', 'رابط التحقق', 'يُضاف كود التحقق في آخر الرابط')
-        : cRng(Y + 'bw', 'العرض', it.kind === 'logo' ? [STY.bw[0], maxW] : [25, Math.min(120, maxW)], it.kind === 'logo' ? .5 : 1, 'مم', '', it.kind === 'logo' ? logoW(sz) : it.kind === 'sign' ? 33 : sz.bcW) + cRng(Y + 's', 'الارتفاع', G, .5, 'مم', low, it.kind === 'logo' ? sz.logo : it.kind === 'sign' ? SIGN_H : sz.bcH) + inFlowAlign) : it.kind === 'image' ? cRng(Y + 's', 'ارتفاع الصورة', IMG_H[it.zone], .5, 'مم', 'لا تتجاوز الصورة ارتفاع مكانها', 10) + (it.zone === 'body' && !sz.pos[key] ? cSel(P + 'align', 'المحاذاة', ALIGN, '', 'center') : '') + `<div class="ui-c full"><div class="ui-up">${it.src ? `<img class="th" src="${esc(it.src)}" alt="">` : ''}<button type="button" class="pe-btn" data-a="itemimg">تغيير الصورة</button></div></div>`
-      : (it.kind === 'date' ? cTxt(P + 'text', 'الكلمة قبل التاريخ') + cSel(P + 'cal', 'التقويم', [['greg', 'ميلادي'], ['hijri', 'هجري'], ['both', 'الاثنان']]) : cArea(P + 'text', 'النص', 'يمكن كتابة أكثر من سطر. البيان التلقائي يُكتب بين قوسين مثل {اسم المستخدم}، وتظهر قيمته عند الطباعة.') + cVar(P + 'text')) + size(10) + font() + wt(600) + cSel(P + 'align', 'المحاذاة', ALIGN) + cCol(P + 'color', 'اللون', '#111111'))
-      : { title: () => cRng(b + 'headSize', 'الحجم', RANGES.headSize, 1, 'pt') + font() + cSel(b + 'headWeight', 'الوزن', WEIGHTS),
+        : cRng(Y + 'bw', 'العرض', it.kind === 'logo' ? [STY.bw[0], maxW] : [25, Math.min(120, maxW)], it.kind === 'logo' ? .5 : 1, 'مم', '', it.kind === 'logo' ? logoW(sz) : it.kind === 'sign' ? 33 : sz.bcW) + cRng(Y + 's', 'الارتفاع', G, .5, 'مم', low, it.kind === 'logo' ? sz.logo : it.kind === 'sign' ? SIGN_H : sz.bcH) + inFlowAlign) : it.kind === 'image' ? cRng(Y + 's', 'ارتفاع الصورة', IMG_H[it.zone], .5, 'مم', 'لا تتجاوز الصورة ارتفاع مكانها', 10) + cRng(Y + 'bw', 'عرض الصورة', [STY.bw[0], maxW], .5, 'مم', 'الصورة تظهر كاملة داخل العرض والارتفاع، بلا مط ولا قص', nat[0]) + `<div class="ui-c"><span class="lb">نسبة الصورة</span>${auto}</div>` + (it.zone === 'body' && !sz.pos[key] ? cSel(P + 'align', 'المحاذاة', ALIGN, '', 'center') : '') + `<div class="ui-c full"><div class="ui-up">${it.src ? `<img class="th" src="${esc(it.src)}" alt="">` : ''}<button type="button" class="pe-btn" data-a="itemimg">تغيير الصورة</button></div></div>`
+      : (it.kind === 'date' ? cTxt(P + 'text', 'الكلمة قبل التاريخ') + cSel(P + 'cal', 'التقويم', [['greg', 'ميلادي'], ['hijri', 'هجري'], ['both', 'الاثنان']]) : cArea(P + 'text', 'النص', 'يمكن كتابة أكثر من سطر. البيان التلقائي يُكتب بين قوسين مثل {اسم المستخدم}، وتظهر قيمته عند الطباعة.') + cVar(P + 'text')) + txt(size(10)) + wt(600) + cSel(P + 'align', 'المحاذاة', ALIGN) + cCol(P + 'color', 'اللون', '#111111'))
+      : { title: () => txt(cRng(b + 'headSize', 'الحجم', RANGES.headSize, 1, 'pt')) + cSel(b + 'headWeight', 'الوزن', WEIGHTS),
         logo: () => cSel('general.logoShape', 'شكل الشعار', [['auto', 'حسب الصورة'], ['square', 'مربع 1:1'], ['tall', 'طولي 3:4'], ['r15', 'مستطيل 1.5:1'], ['r2', 'مستطيل 2:1'], ['rect', 'مستطيل 2.5:1'], ['r3', 'مستطيل 3:1'], ['r4', 'مستطيل 4:1']], 'الشكل لكل المقاسات، والارتفاع والعرض لهذا المقاس وحده. الصورة تظهر كاملة دائماً، بلا مط ولا قص.')
           + cRng(b + 'logo', 'الارتفاع', L.logo, .5, 'مم') + cRng(Y + 'bw', 'العرض', [STY.bw[0], Math.min(STY.bw[1], z.w - 2 * z.mx)], .5, 'مم', 'اختيار «شكل الشعار» يعيد العرض إلى نسبته', logoW(sz)) + cImg('logo', 'صورة الشعار', 'أي أبعاد: مربعة أو مستطيلة'),
         barcode: () => cRng(b + 'bcW', 'العرض', L.bcW, 1, 'مم') + cRng(b + 'bcH', 'الارتفاع', L.bcH, .5, 'مم'),
         qr: () => cRng(b + 'qr', 'المقاس', L.qr, .5, 'مم') + cTxt('org.verifyUrl', 'رابط التحقق', 'يُضاف كود التحقق في آخر الرابط'),
-        date: () => cSel('general.dateCal', 'التقويم', [['greg', 'ميلادي'], ['hijri', 'هجري'], ['both', 'الاثنان']], 'لكل المقاسات. الهجري بتقويم أم القرى. وللتاريخين في مكانين مختلفين أضف عنصر تاريخ آخر.') + size(base.date) + font() + wt(600),
-        name: () => cTxt('org.name', 'الاسم', '', 1) + size(base.name) + font() + wt(700),
-        info: () => cTxt('org.sub', 'الوصف', '', 1) + sw('sub') + cTxt('org.reg', 'السجل التجاري') + cTxt('org.tax', 'الرقم الضريبي') + sw('reg') + sw('tax') + size(base.info) + font() + wt(400),
-        ftext: () => cArea('org.footerText', 'النص', 'العنوان والهاتف والبريد وأي ملاحظات') + cVar('org.footerText') + (paged && z.lines > 1 ? cSw(b + 'footOneLine', 'سطر واحد', 'يُصغَّر الخط خطوة بخطوة حتى يتسع النص كله') : '') + sw('count') + size(base.ftext) + font() + wt(400),
-        thanks: () => cTxt('general.thanks', 'النص', '', 1) + size(base.thanks) + font() + wt(400)
-      }[key] || (() => size(base[key]) + font() + wt(bw[key] || 400));
+        date: () => cSel('general.dateCal', 'التقويم', [['greg', 'ميلادي'], ['hijri', 'هجري'], ['both', 'الاثنان']], 'لكل المقاسات. الهجري بتقويم أم القرى. وللتاريخين في مكانين مختلفين أضف عنصر تاريخ آخر.') + txt(size(base.date)) + wt(600),
+        name: () => cTxt('org.name', 'الاسم', '', 1) + txt(size(base.name)) + wt(700),
+        info: () => cTxt('org.sub', 'الوصف', '', 1) + sw('sub') + cTxt('org.reg', 'السجل التجاري') + cTxt('org.tax', 'الرقم الضريبي') + sw('reg') + sw('tax') + txt(size(base.info)) + wt(400),
+        ftext: () => cArea('org.footerText', 'النص', 'العنوان والهاتف والبريد وأي ملاحظات') + cVar('org.footerText') + (paged && z.lines > 1 ? cSw(b + 'footOneLine', 'سطر واحد', 'يُصغَّر الخط خطوة بخطوة حتى يتسع النص كله') : '') + sw('count') + txt(size(base.ftext)) + wt(400),
+        thanks: () => cTxt('general.thanks', 'النص', '', 1) + txt(size(base.thanks)) + wt(400)
+      }[key] || (() => txt(size(base[key])) + wt(bw[key] || 400));
     const show = it ? `<div class="ui-hd"><label class="ui-sw"><span>إظهار في هذا المقاس</span><input type="checkbox" role="switch" data-on${(sz.sty[key] || {}).off ? '' : ' checked'}></label><button type="button" class="pe-btn w70 red" data-a="itemdel">حذف</button></div>` : key === 'info' ? '' : sw(e.show, key === 'thanks' ? 'إظهار (مع نص التذييل)' : 'إظهار');
     // المسحوب في المتن واقف في مكانه، فيُسأل عن صفحاته. وغير المسحوب بين الكلام، فيُسأل عن موضعه
     const at = it ? it.zone : e.zone, home = it ? it.of : key !== 'thanks' && key;
@@ -1394,6 +1434,8 @@ function mountSettings(target, opts) {
     if (/^sizes\.\w+\.logo$/.test(p) && !(prefs.sizes[st.size].sty.logo || {}).bw) set.querySelectorAll('[data-p$=".sty.logo.bw"]').forEach(x => { x.value = logoW(prefs.sizes[st.size]); });
     // نُقل العنصر إلى نطاق آخر: مكانه القديم لا معنى له فيه
     if (/^items\.\d+\.zone$/.test(p)) { const i = item(); Object.values(prefs.sizes).forEach(z => { delete z.pos[i.id]; }); if (v === 'body') { i.at = i.at || 'after'; i.on = i.on || 'all'; } if (ZONES[v][2]) prefs.sizes[st.size].show[ZONES[v][2]] = true; if (GFX[i.kind]) makeRoom(i.kind, v, prefs.sizes[st.size].sty[i.id] || {}); draw(1); }
+    // الملء يحتاج عرضاً وارتفاعاً، فيبدآن من المقاس الظاهر
+    if (/\.fit$/.test(p)) { const y = prefs.sizes[st.size].sty[st.sel], g = natural(st.sel); if (y.fit) { y.bw = y.bw || g[0]; y.bh = y.bh || g[1]; } else delete y.fit; draw(1); }
     if (t.tagName === 'SELECT') set.querySelectorAll(`select[data-p="${p}"]`).forEach(x => { x.value = t.value; }); if (/logoShape$|general\.dual$|\.show\.|\.cal$|\.wm$|\.line$/.test(p) ) draw(1); if (/^items\./.test(p)) { const o = set.querySelector('[data-hsel] option:checked'); if (o) o.textContent = itemName(item()); }
     if (/^docTypes\./.test(p)) { const ty = p.split('.')[1]; if (docs[ty]) { st.doc = ty; st.size = prefs.docTypes[ty].size; $('[data-pv=doc]').value = ty; } }
     changed(p);
@@ -1425,7 +1467,9 @@ function mountSettings(target, opts) {
     for (const x of to) {
       const t = prefs.sizes[x], z = SIZES[x], keep = t.sty.body || {}, own = src.sty.body || {}, body = Object.fromEntries(Object.entries({ bg: own.bg, wm: own.wm, wo: own.wo, wz: own.wz, lh: keep.lh, ts: keep.ts }).filter(e => e[1] !== undefined));
       t.show = { ...src.show }; t.sty = { ...copy(src.sty), body }; if (!Object.keys(body).length) delete t.sty.body; t.pos = {};
-      for (const k of Object.keys(DIMS)) if (a.def[k] && z.def[k]) t[k] = clamp(Math.round(z.def[k] * src[k] / a.def[k] * 2) / 2, z.lim[k]); t.headSize = src.headSize;
+      for (const k of Object.keys(DIMS)) if (a.def[k] && z.def[k]) t[k] = clamp(Math.round(z.def[k] * src[k] / a.def[k] * 2) / 2, z.lim[k]);
+      // مربعات النص والصور بنسبة عرض الورقتين، وارتفاعها بنسبة ارتفاع النطاق
+      for (const { key, item, zone } of els()) { const y = t.sty[key], d = zone === 'foot' ? 'ft' : 'hd'; if (!y || !isText(key, item) && !(item && item.kind === 'image')) continue; if (y.bw) y.bw = clamp(Math.round(y.bw * (z.w - 2 * z.mx) / (a.w - 2 * a.mx) * 2) / 2, STY.bw); if (y.bh && zone !== 'body' && src[d]) y.bh = clamp(Math.round(y.bh * t[d] / src[d] * 2) / 2, STY.bh); } t.headSize = src.headSize;
       const now = (await limits(x)).o; if (prefs !== was0) return;
       // ما تحرك نصف الطريق إلى الحافة يتحرك نصف الطريق إليها في المقاس الآخر
       const move = (d, p, q) => { const i = d < 0 ? 0 : 1; return Math.abs(p[i]) < .2 ? 0 : clamp(d / p[i], [0, 1]) * q[i]; };
@@ -1516,6 +1560,7 @@ function mountSettings(target, opts) {
     if (d.a === 'itemimg') { st.newImg = false; return set.querySelector('[data-file=item]').click(); }
     if (d.a === 'itemdel') { const id = st.sel; prefs.items = prefs.items.filter(i => i.id !== id); Object.values(prefs.sizes).forEach(z => { delete z.pos[id]; delete z.sty[id]; }); select(''); return changed(); }
     if (d.a === 'nolc') { delete prefs.sizes[st.size].sty[st.sel].lc; draw(1); return changed(); }
+    if (d.a === 'nobox') { const y = prefs.sizes[st.size].sty[st.sel]; if (y) { delete y.bw; delete y.bh; delete y.fit; } draw(1); return changed(); }
     if (d.a === 'nobg') { delete prefs.sizes[st.size].sty[st.sel].bg; draw(1); return changed(); }
     if (d.a === 'undo') return travel(hist.un, hist.re);
     if (d.a === 'redo') return travel(hist.re, hist.un);

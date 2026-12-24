@@ -1,5 +1,5 @@
 /*
- * print-engine.css: محرك الطباعة المعياري (الإصدار 1.11.2)
+ * print-engine.css: محرك الطباعة المعياري (الإصدار 1.12.0)
  * يعمل مع print-engine.js وحده، ولا يعتمد على أي ملف آخر في النظام.
  * كل القواعد تعمل داخل Shadow DOM، فلا تؤثر على تصميم النظام ولا يؤثر تصميمه عليها.
  * الأقسام: 1) الصفحة  2) الرأس  3) المحتوى  4) التذييل  5) الحراري  6) الملصق والظرف  7) الطباعة  8) صفحة الإعدادات
@@ -50,6 +50,13 @@
 .pe-it.g-barcode{padding:0 3mm}
 .pe-it.g-qr{padding:1.5mm} /* بياض الرمز: بدونه لا تقرؤه الكاميرا */
 .pe-flow .pe-it.g-barcode{padding-block:1mm}
+/* مربع نص حدد المستخدم عرضه أو ارتفاعه: النص يلتف داخله ويقف في وسط الارتفاع */
+.bx{box-sizing:border-box;white-space:normal!important;overflow-wrap:break-word!important;min-width:min-content;align-content:center}
+.pe-it.bx{white-space:pre-wrap!important}
+.pe-head .pe-it.bx,.pe-foot .pe-it.bx{max-width:100%}
+.bx.fit{min-width:0}
+.e-info.bx{justify-content:center}
+.pe-no>.bx::before,.pe-no>.ph::before{content:none!important}
 .pe-head.off{display:none}
 .pe-brand{display:flex;align-items:center;gap:1.5mm;height:calc(var(--hd) - 1mm);min-width:0}
 .pe-brand.stack{flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:var(--g)}
@@ -316,7 +323,7 @@
 .ui-seg{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
 .ui-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px}
 .ui-c{display:flex;flex-direction:column;gap:3px;min-width:0}
-.ui-c.full{grid-column:1/-1}
+.ui-c.full,.ui-hd.full{grid-column:1/-1}
 .ui-c>.lb{font-weight:700;display:flex;align-items:center;gap:5px;color:var(--text);min-height:22px}
 .ui-c input[type=text],.ui-c input[type=number],.ui-c select,.ui-bar select,.ui-c textarea{width:100%;height:40px;border:1px solid var(--line);background:var(--card);border-radius:6px;padding:0 8px;text-align:right}
 .ui-bar select{width:190px}
