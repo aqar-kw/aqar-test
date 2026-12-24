@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.12.0';
+const VERSION = '1.13.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -1080,6 +1080,27 @@ const HEADS = {
   dark: { n: 'خلفية ملونة', bg: true },
   lite: { n: 'بسيط', right: [['logo', 'name']], left: [['title'], ['num'], ['date']] }
 };
+/* اقتراحات «ترتيب تلقائي». كل عمود عناصر فوق بعضها، و[..] صف جنب بعض. extra العناصر المضافة. ما لا يظهر في الرأس أو التذييل يُحذف من الاقتراح */
+const AUTO = {
+  head: [
+    { right: [['logo', { col: ['name', 'info'] }]], center: ['title', ['num', 'date'], 'barcode', 'extra'], left: ['qr', 'code'] },
+    { right: ['name', 'info'], center: ['logo', 'title', ['num', 'date']], left: ['qr', 'code', 'barcode', 'extra'] },
+    { right: ['title', 'num', 'date', 'extra'], center: ['logo', 'name', 'info'], left: ['qr', 'code', 'barcode'] },
+    { right: ['qr', 'code'], center: ['title', ['num', 'date'], 'barcode', 'extra'], left: [[{ col: ['name', 'info'] }, 'logo']] },
+    { right: ['logo', 'name', 'info'], center: ['title', 'num', 'date', 'extra'], left: ['qr', 'code', 'barcode'] },
+    { right: [['logo', { col: ['name', 'info'] }]], center: ['extra'], left: [[{ col: ['title', 'num', 'date', 'barcode'] }, { col: ['qr', 'code'] }]] }
+  ],
+  foot: [
+    { right: ['ftext'], center: [['extra']], left: ['ftime', 'fpage'] },
+    { right: ['ftext', 'ftime'], center: [['extra']], left: ['fpage'] },
+    { right: ['ftext'], center: ['ftime'], left: [['extra', 'fpage']] },
+    { right: [['extra']], center: ['ftext', 'ftime'], left: ['fpage'] },
+    { right: ['fpage'], center: ['ftext', 'ftime'], left: [['extra']] },
+    { right: [['extra']], center: ['ftext'], left: ['ftime', 'fpage'] }
+  ],
+  // عناصر المتن سطور بين الكلام فلا تغطيه: [موضع النصوص، محاذاتها، موضع الصور والرموز، محاذاتها]
+  body: [['before', 'right', 'after', 'center'], ['after', 'right', 'after', 'right'], ['after', 'center', 'after', 'center'], ['before', 'center', 'after', 'right'], ['sign', 'right', 'after', 'left'], ['after', 'left', 'after', 'left']]
+};
 function applyPreset(prefs, key) { const p = normalize(prefs); if (PRESETS[key]) PRESETS[key].fn(p); return p; }
 
 /* ===== 12) صفحة الإعدادات والمعاينة الحية ===== */
@@ -1213,7 +1234,7 @@ function mountSettings(target, opts) {
     const list = els().filter(e => (z.th ? e.key !== 'fpage' : e.key !== 'thanks') && (e.item ? !(e.item.of && (sz.sty[e.key] || {}).off) || e.key === st.sel : !movedTo(e.key, sz) || shown(e, sz)));
     const group = k => `<optgroup label="${PLACE.find(x => x[0] === k)[1]}">${st.al || z.th && k === 'head' ? '' : opt(k, ZONES[k][0], !ZONES[k][2] || sz.show[ZONES[k][2]])}${list.filter(e => e.zone === k).map(e => opt(e.key, e.name, shown(e, sz))).join('')}</optgroup>`;
     const add = st.add ? `<div class="ui-pan ui-add"><select data-addz aria-label="مكان العنصر الجديد">${PLACE.map(([v, n]) => `<option value="${v}"${v === (ZONES[st.sel] ? st.sel : (elOf(st.sel) || {}).zone) ? ' selected' : ''}>في ${n}</option>`).join('')}</select>${[['text', 'نص'], ['image', 'صورة'], ['greg', 'تاريخ ميلادي'], ['hijri', 'تاريخ هجري']].map(([k, n]) => `<button type="button" class="pe-btn" data-add="${k}">${n}</button>`).join('')}${paged ? '<button type="button" class="pe-btn" data-a="addwm" title="الشعار شفافاً خلف كلام المتن">علامة مائية</button>' : ''}<select data-addk aria-label="نسخة من عنصر"><option value="">نسخة من عنصر…</option>${Object.keys(ELS).filter(k => k !== 'thanks' && k !== 'date' && !(z.th && k === 'fpage')).map(k => `<option value="${k}">${ELS[k][0]}</option>`).join('')}<option value="sign">${ITEM_KINDS.sign}</option></select></div>` : '';
-    return sec('عناصر الصفحة', `<div class="ui-hd"><select data-hsel aria-label="العنصر"><option value="">اختر عنصراً</option>${group('head')}${group('body')}${group('foot')}</select></div><div class="ui-hd ui-3"><button type="button" class="pe-btn" data-a="additem" aria-expanded="${!!st.add}" aria-pressed="${!!st.add}">إضافة عنصر</button><button type="button" class="pe-btn" data-a="align" aria-pressed="${st.al}" title="محاذاة عنصرين أو أكثر، وتحريكها معاً">محاذاة</button><button type="button" class="pe-btn" data-a="copypos" title="${z.th ? 'ينسخ ترتيب هذا المقاس إلى المقاس الحراري الآخر' : 'ينسخ ترتيب هذا المقاس إلى باقي مقاسات الورق'}">نسخ الترتيب</button></div>${add}${st.al ? `<div class="ui-pan">${alPanel()}</div>` : st.sel ? elPanel(b, z, L, paged, f) : ''}${Object.keys(sz.pos).length && !st.sel ? '<div class="ui-hd"><button type="button" class="pe-btn w150" data-a="posall" title="يرجع عناصر هذا المقاس إلى مكانها الأصلي">إرجاع كل المواضع</button></div>' : ''}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-file="item" hidden>`,
+    return sec('عناصر الصفحة', `<div class="ui-hd"><select data-hsel aria-label="العنصر"><option value="">اختر عنصراً</option>${group('head')}${group('body')}${group('foot')}</select></div><div class="ui-hd ui-3"><button type="button" class="pe-btn" data-a="additem" aria-expanded="${!!st.add}" aria-pressed="${!!st.add}">إضافة عنصر</button><button type="button" class="pe-btn" data-a="align" aria-pressed="${st.al}" title="محاذاة عنصرين أو أكثر، وتحريكها معاً">محاذاة</button><button type="button" class="pe-btn" data-a="copypos" title="${z.th ? 'ينسخ ترتيب هذا المقاس إلى المقاس الحراري الآخر' : 'ينسخ ترتيب هذا المقاس إلى باقي مقاسات الورق'}">نسخ الترتيب</button></div>${paged && !st.al && (!st.sel || ZONES[st.sel]) ? `<div class="ui-al"><span>ترتيب تلقائي${tip('يقترح ترتيباً للعناصر الظاهرة بلا تداخل، وكل ضغطة اقتراح آخر. لا يُظهر ولا يُخفي شيئاً، وسهم التراجع يرجع ترتيبك.')}</span>${[['head', 'الرأس'], ['body', 'المتن'], ['foot', 'التذييل']].map(([k, n]) => `<button type="button" class="pe-btn w70" data-auto="${k}">${n}</button>`).join('')}</div>` : ''}${add}${st.al ? `<div class="ui-pan">${alPanel()}</div>` : st.sel ? elPanel(b, z, L, paged, f) : ''}${Object.keys(sz.pos).length && !st.sel ? '<div class="ui-hd"><button type="button" class="pe-btn w150" data-a="posall" title="يرجع عناصر هذا المقاس إلى مكانها الأصلي">إرجاع كل المواضع</button></div>' : ''}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-file="item" hidden>`,
       'اختر العنصر من القائمة أو اضغط عليه في المعاينة، فيظهر حوله مربع تسحبه، وتحت القائمة كل إعداداته. والضغط على مكان فارغ من الرأس أو المتن أو التذييل يختاره كله. وسحب الرأس أو التذييل أعلى أو أسفل يغيّر ارتفاعه. وأثناء السحب تظهر خطوط يلتصق بها العنصر حين يستوي مع غيره. «محاذاة» لترتيب عنصرين أو أكثر معاً، و«نسخ الترتيب» ينقل ترتيب هذا المقاس إلى الباقي. ' + SHARED);
   }
   function sizeTab() {
@@ -1459,7 +1480,7 @@ function mountSettings(target, opts) {
   }
   /* نافذة خطوط الجهاز: القائمة في Chrome وEdge على الكمبيوتر، وكتابة الاسم في كل المتصفحات */
   /* حدود حركة كل عنصر في مقاس، كما يرسمه المحرك */
-  const limits = async size => { const r = await build({ vars: opts.vars, org, doc: docs[st.doc], prefs, size, target: st.target, count: 2, sample: true }), o = {}; r.pages.forEach(p => p.querySelectorAll('[data-lim]').forEach(n => { o[n.dataset.h] = o[n.dataset.h] || { lim: n.dataset.lim.split(',').map(Number), x: +n.dataset.x, y: +n.dataset.y, g: n.dataset.g.split(',').map(Number) }; })); return { o, warn: r.warnings.filter(w => w.code === 'head').length }; };
+  const limits = async size => { const r = await build({ vars: opts.vars, org, doc: docs[st.doc], prefs, size, target: st.target, count: 2, sample: true }), o = {}; r.pages.forEach(p => p.querySelectorAll('[data-lim]').forEach(n => { o[n.dataset.h] = o[n.dataset.h] || { lim: n.dataset.lim.split(',').map(Number), x: +n.dataset.x, y: +n.dataset.y, g: n.dataset.g.split(',').map(Number) }; })); return { o, warn: r.warnings.filter(w => w.code === 'head').length, msgs: r.warnings.map(w => w.msg) }; };
   /* ينسخ الترتيب بنسبة المكان لا بالمليمتر: ما كان في أقصى اليسار يبقى في أقصى اليسار مهما كان عرض الورقة */
   async function copyLayout() {
     const from = st.size, src = copy(prefs.sizes[from]), a = SIZES[from], same = x => isTh(from) ? isTh(x) : isPaged(x), to = tabs.flatMap(t => t[2]).filter(x => x !== from && same(x)), first = await limits(from), was = first.o, bad = [], was0 = prefs, zoneOf = k => elOf(k).zone;
@@ -1506,6 +1527,45 @@ function mountSettings(target, opts) {
       break;
     }
     prefs = normalize(prefs); draw(1); changed();
+  }
+  /* كل ضغطة تنتقل إلى الاقتراح التالي الذي يتسع بلا تداخل. لا يُظهر ولا يُخفي شيئاً */
+  async function autoLayout(zone) {
+    const size = st.size, z = SIZES[size], name = ZONES[zone][0].replace(' كله', ''), d = ZONES[zone][3], W = z.w - 2 * z.mx, sz = prefs.sizes[size], was = prefs;
+    const mine = prefs.items.filter(i => i.zone === zone && !(sz.sty[i.id] || {}).off), done = (i, n) => { prefs = normalize(prefs); draw(1); changed(); msg(`${name}: اقتراح ${i + 1} من ${n}. اضغط مرة أخرى لاقتراح آخر`); };
+    if (zone === 'body') {
+      if (!mine.length) return msg('لا عناصر مضافة في المتن. أضف نصاً أو صورة أو رمزاً من «إضافة عنصر» أولاً', 'err');
+      const seen = [], list = AUTO.body.filter(v => { const k = mine.map(i => (isText(i.id, i) ? v.slice(0, 2) : v.slice(2)).join()).join('|'); return !seen.includes(k) && seen.push(k); });
+      const now = v => mine.every(i => { const [at, al] = isText(i.id, i) ? v : v.slice(2); return i.at === at && i.align === al && !sz.pos[i.id]; }), n = (list.findIndex(now) + 1) % list.length, v = list[n];
+      mine.forEach(i => { [i.at, i.align] = isText(i.id, i) ? v : v.slice(2); delete sz.pos[i.id]; }); return done(n, list.length);
+    }
+    const first = (await limits(size)).o; if (prefs !== was || st.size !== size) return;
+    // عنصر منقول يأخذ مكان أصله، وما عداه مضاف
+    const base = Object.keys(ELS).filter(k => ELS[k][2] === zone), here = [...base, ...mine.map(i => i.id)].filter(k => first[k] && els().some(e => e.key === k && e.zone === zone)), role = {}, extra = [];
+    here.forEach(k => { const i = mine.find(x => x.id === k), a = i ? i.of || (i.kind === 'date' ? 'date' : i.kind) : k; if (base.includes(a) && !role[a]) role[a] = k; else extra.push(k); });
+    if (!here.length) return msg(`لا عناصر ظاهرة في ${name}`, 'err');
+    const node = n => Array.isArray(n) ? pack('row', n) : n.col ? pack('col', n.col) : n === 'extra' ? extra : role[n] ? [role[n]] : [], pack = (t, l) => { const a = l.flatMap(node); return a.length > 1 ? [{ t, a }] : a; };
+    const list = [], seen = []; for (const t of AUTO[zone]) { const o = Object.fromEntries(Object.entries(t).map(([c, l]) => [c, pack('col', l)[0]]).filter(e => e[1])), k = JSON.stringify(o); if (!seen.includes(k)) { seen.push(k); list.push(o); } }
+    const sig = [size, zone, ...here].join(), last = st.auto && st.auto.sig === sig ? st.auto : { i: -1 }, hd0 = last.now === sz[d] ? last.hd : sz[d];
+    let m; const gap = k => typeof k === 'string' && (k === role.qr || (mine.find(i => i.id === k) || {}).kind === 'qr') ? 2 : 1;
+    const box = n => { if (typeof n === 'string') return { w: m[n].g[2], h: m[n].g[3] }; const b = n.a.map(box), sum = (f, g) => b.reduce((s, x) => s + x[f], 0) + g, max = f => Math.max(...b.map(x => x[f])); return n.t === 'row' ? { w: sum('w', 2.5 * (b.length - 1)), h: max('h') } : { w: max('w'), h: sum('h', n.a.slice(1).reduce((s, x, i) => s + Math.max(gap(x), gap(n.a[i])), 0)) }; };
+    // x حافة يمين العنصر من يسار النطاق
+    const put = (n, x, y, al) => { const b = box(n); if (typeof n === 'string') { sz.pos[n] = [x - b.w - m[n].g[0], y - m[n].g[1]]; return; } n.a.forEach((c, i) => { const q = box(c); if (n.t === 'row') { put(c, x, y + (b.h - q.h) / 2, role.qr && JSON.stringify(c).includes(`"${role.qr}"`) ? 'center' : 'right'); x -= q.w + 2.5; } else { put(c, al === 'right' ? x : al === 'left' ? x - b.w + q.w : x - (b.w - q.w) / 2, y, al); y += q.h + (n.a[i + 1] ? Math.max(gap(c), gap(n.a[i + 1])) : 0); } }); };
+    const keep = copy(sz), reset = () => { for (const k of here) if (keep.pos[k]) sz.pos[k] = keep.pos[k].slice(); else delete sz.pos[k]; sz[d] = keep[d]; };
+    for (let step = 1; step <= list.length; step++) {
+      const i = (last.i + step) % list.length, o = list[i]; let ok = false; sz[d] = hd0;
+      // زيادة الارتفاع تغيّر أحجام العناصر، فيُعاد القياس
+      for (let n = 0; n < 4; n++) {
+        m = (await limits(size)).o; if (prefs !== was || st.size !== size) return; if (here.some(k => !m[k])) break;
+        const b = Object.fromEntries(Object.entries(o).map(([c, x]) => [c, box(x)])), w = c => b[c] ? b[c].w : 0, need = Math.max(...Object.values(b).map(x => x.h)) + 1.2;
+        const l = w('left') ? w('left') + 2 : 0, rt = w('right') ? W - w('right') - 2 : W; if (l + w('center') > rt) break;
+        const hd = clamp(Math.ceil(need * 2) / 2, z.lim[d]); if (hd > sz[d]) { sz[d] = hd; continue; } if (need > sz[d] + .6) break;
+        const mid = clamp((W + w('center')) / 2, [l + w('center'), rt]);
+        for (const [c, x] of Object.entries(o)) put(x, c === 'right' ? W : c === 'left' ? b[c].w : mid, Math.max(0, (sz[d] - .7 - b[c].h) / 2), c);
+        const msgs = (await limits(size)).msgs; ok = !msgs.some(t => here.some(k => t.includes(`«${nameOf(k)}»`))); if (prefs !== was || st.size !== size) return; break;
+      }
+      if (ok) { st.auto = { sig, i, hd: hd0, now: sz[d] }; return done(i, list.length); } reset();
+    }
+    msg(`لم أجد ترتيباً يتسع له ${name}. صغّر عنصراً أو أخفِه، ثم جرّب مرة أخرى`, 'err');
   }
   async function pickDevice() {
     let fams = [], why = 'هذا المتصفح لا يعرض قائمة الخطوط. اكتب اسم الخط كما هو على جهازك.';
@@ -1570,6 +1630,7 @@ function mountSettings(target, opts) {
     if (d.al) return align(d.al);
     if (d.a === 'copypos') { b.disabled = true; try { await copyLayout(); } catch (x) { msg('تعذّر النسخ: ' + x.message, 'err'); } b.disabled = false; return; }
     if (d.head) return headLayout(d.head);
+    if (d.auto) { if (st.busy) return; st.busy = true; try { await autoLayout(d.auto); } catch (x) { msg('تعذّر الترتيب: ' + x.message, 'err'); } st.busy = false; return; }
     if (d.mv) return nudge(...d.mv.split(',').map(Number));
     if (d.a === 'posone') { const p = prefs.sizes[st.size].pos, l = all().filter(k => p[k]); if (l.length) { l.forEach(k => { delete p[k]; }); draw(1); changed(); } return; }
     if (d.a === 'posall') { if (Object.keys(prefs.sizes[st.size].pos).length) { prefs.sizes[st.size].pos = {}; changed(); } return; }
