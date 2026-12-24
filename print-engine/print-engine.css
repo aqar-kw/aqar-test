@@ -1,5 +1,5 @@
 /*
- * print-engine.css: محرك الطباعة المعياري (الإصدار 1.11.0)
+ * print-engine.css: محرك الطباعة المعياري (الإصدار 1.11.1)
  * يعمل مع print-engine.js وحده، ولا يعتمد على أي ملف آخر في النظام.
  * كل القواعد تعمل داخل Shadow DOM، فلا تؤثر على تصميم النظام ولا يؤثر تصميمه عليها.
  * الأقسام: 1) الصفحة  2) الرأس  3) المحتوى  4) التذييل  5) الحراري  6) الملصق والظرف  7) الطباعة  8) صفحة الإعدادات
@@ -231,12 +231,12 @@
 
 /* ===== 8) صفحة الإعدادات ===== */
 .pe-ui{
-  --paper:#F7F6F2;--card:#fff;--line:#D9D5C8;--text:#1B2733;--ink:#1B2733;--gold:#D4AF37;--ok:#2E7D4F;--late:#B23A2E;--warn:#8F5E06;--stage:#D8D9D6;
+  --paper:#F7F6F2;--card:#fff;--line:#D9D5C8;--text:#1B2733;--ink:#1B2733;--gold:#D4AF37;--ok:#2E7D4F;--late:#B23A2E;--warn:#8F5E06;--stage:#D8D9D6;--pan:#FBF0CC;
   direction:rtl;text-align:right;color:var(--text);background:var(--paper);font:400 14px/1.4 "IBM Plex Sans Arabic",system-ui,sans-serif;
   height:100%;display:grid;grid-template-columns:minmax(400px,470px) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;
   -webkit-text-size-adjust:100%;text-size-adjust:100%;
 }
-.pe-ui[data-theme=dark]{--paper:#10161D;--card:#1B2430;--line:#3A4857;--text:#E8ECF1;--ink:#0B1118;--ok:#4CAF72;--late:#E06456;--warn:#E0A530;--stage:#0B1118}
+.pe-ui[data-theme=dark]{--paper:#10161D;--card:#1B2430;--line:#3A4857;--text:#E8ECF1;--ink:#0B1118;--ok:#4CAF72;--late:#E06456;--warn:#E0A530;--stage:#0B1118;--pan:#332D18}
 .pe-ui button,.pe-ui input,.pe-ui select,.pe-ui textarea{font:inherit;color:inherit}
 .pe-ui [hidden]{display:none!important}
 .pe-btn{height:40px;min-height:40px;flex:none;width:105px;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:6px;font-weight:600!important;font-size:14px;white-space:nowrap;cursor:pointer;padding:0 6px;display:inline-flex;align-items:center;justify-content:center}
@@ -278,6 +278,13 @@
 .ui-un{display:flex;gap:4px}
 .pe-btn.ic{width:40px;padding:0;display:flex;align-items:center;justify-content:center}
 .pe-btn.ic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.ui-pan{background:var(--pan);border:1px solid var(--gold);border-radius:6px;padding:8px;margin-bottom:8px}
+.ui-pan>:last-child{margin-bottom:0}
+.ui-pk{list-style:none;margin:0 0 8px;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.ui-pk li{display:flex;align-items:center;height:40px;border:1px solid var(--line);border-radius:6px;background:var(--card);padding-inline-start:8px}
+.ui-pk span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ui-pk button{flex:none;width:36px;height:38px;padding:0;border:0;background:none;color:var(--late);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.ui-pk svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round}
 .ui-al{display:flex;gap:6px;align-items:center;margin-bottom:6px}
 .ui-al span{flex:1;min-width:0;font-weight:600}
 .ui-n{margin:0 0 8px}

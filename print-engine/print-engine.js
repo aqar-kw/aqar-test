@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.11.0';
+const VERSION = '1.11.1';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -1129,8 +1129,8 @@ function mountSettings(target, opts) {
   /* المحاذاة: المرجع أول عنصر اختير، وإن كان واحداً فالمرجع حدود مكانه */
   function alPanel() {
     const a = all(), row = (n, l) => `<div class="ui-al"><span>${n}</span>${l.map(([k, t, off]) => `<button type="button" class="pe-btn w70" data-al="${k}"${off ? ' disabled' : ''}>${t}</button>`).join('')}</div>`;
-    if (!a.length) return '<p class="ui-n">اضغط العناصر واحداً بعد الآخر في المعاينة أو اخترها من القائمة. الأول هو المرجع.</p>';
-    return `<p class="ui-n"><b>${esc(nameOf(a[0]))}</b>${a.length > 1 ? ` (المرجع)، ${a.slice(1).map(k => esc(nameOf(k))).join('، ')}` : ': اختر عنصراً آخر، أو حاذه مع حدود مكانه'}</p>`
+    if (!a.length) return '<p class="ui-n">اضغط العناصر واحداً بعد الآخر في المعاينة أو اخترها من القائمة. الأول هو المرجع، والضغط على عنصر مرة ثانية يلغيه.</p>';
+    return `<ul class="ui-pk">${a.map((k, i) => `<li><span title="${esc(nameOf(k))}"><b>${esc(nameOf(k))}</b>${i || a.length < 2 ? '' : ' (المرجع)'}</span><button type="button" data-unpick="${esc(k)}" title="إلغاء اختياره" aria-label="إلغاء اختيار ${esc(nameOf(k))}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></li>`).join('')}</ul>${a.length > 1 ? '' : '<p class="ui-n">اختر عنصراً آخر، أو حاذه مع حدود مكانه</p>'}`
       + arrowsRow(true) + row('تحت بعض', [['r', 'يمين'], ['cx', 'وسط'], ['l', 'يسار']]) + row('جنب بعض', [['t', 'أعلى'], ['cy', 'وسط'], ['b', 'أسفل']]) + row('مسافات متساوية', [['dx', 'أفقي', a.length < 3], ['dy', 'رأسي', a.length < 3]]);
   }
   const arrowsRow = grp => `<div class="ui-hd">${[['1,0', 'يمين', 'M9 5l7 7-7 7'], ['0,-1', 'أعلى', 'M5 15l7-7 7 7'], ['0,1', 'أسفل', 'M5 9l7 7 7-7'], ['-1,0', 'يسار', 'M15 5l-7 7 7 7']].map(([v, n, d]) => `<button type="button" class="pe-btn ar" data-mv="${v}" title="${n} 1 مم" aria-label="تحريك إلى ${n}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg></button>`).join('')}<button type="button" class="pe-btn w70" data-a="posone" title="${grp ? 'يرجع العناصر المختارة إلى مكانها الأصلي' : 'يرجع هذا العنصر إلى مكانه الأصلي'}">إرجاع</button></div>`;
@@ -1169,11 +1169,11 @@ function mountSettings(target, opts) {
     return arrows + show + grid(where + (typeof body === 'function' ? body() : body));
   }
   function elSection(b, z, L, paged, f) {
-    const sz = prefs.sizes[st.size], opt = (v, n, on) => `<option value="${v}"${v === st.sel ? ' selected' : ''}>${esc(n)}${on ? '' : ' (مخفي)'}</option>`;
+    const sz = prefs.sizes[st.size], opt = (v, n, on) => `<option value="${v}"${v === st.sel && !st.al ? ' selected' : ''}>${st.al && all().includes(v) ? '✓ ' : ''}${esc(n)}${on ? '' : ' (مخفي)'}</option>`;
     const list = els().filter(e => (z.th ? e.key !== 'fpage' : e.key !== 'thanks') && (e.item ? !(e.item.of && (sz.sty[e.key] || {}).off) || e.key === st.sel : !movedTo(e.key, sz) || shown(e, sz)));
-    const group = k => `<optgroup label="${PLACE.find(x => x[0] === k)[1]}">${z.th && k === 'head' ? '' : opt(k, ZONES[k][0], !ZONES[k][2] || sz.show[ZONES[k][2]])}${list.filter(e => e.zone === k).map(e => opt(e.key, e.name, shown(e, sz))).join('')}</optgroup>`;
-    const add = st.add ? `<div class="ui-add"><select data-addz aria-label="مكان العنصر الجديد">${PLACE.map(([v, n]) => `<option value="${v}"${v === (ZONES[st.sel] ? st.sel : (elOf(st.sel) || {}).zone) ? ' selected' : ''}>في ${n}</option>`).join('')}</select>${[['text', 'نص'], ['image', 'صورة'], ['greg', 'تاريخ ميلادي'], ['hijri', 'تاريخ هجري']].map(([k, n]) => `<button type="button" class="pe-btn" data-add="${k}">${n}</button>`).join('')}<select data-addk aria-label="نسخة من عنصر"><option value="">نسخة من عنصر…</option>${Object.keys(ELS).filter(k => k !== 'thanks' && k !== 'date' && !(z.th && k === 'fpage')).map(k => `<option value="${k}">${ELS[k][0]}</option>`).join('')}<option value="sign">${ITEM_KINDS.sign}</option></select></div>` : '';
-    return sec('عناصر الصفحة', `<div class="ui-hd"><select data-hsel aria-label="العنصر"><option value="">اختر عنصراً</option>${group('head')}${group('body')}${group('foot')}</select></div><div class="ui-hd ui-3"><button type="button" class="pe-btn" data-a="additem" aria-expanded="${!!st.add}">إضافة عنصر</button><button type="button" class="pe-btn" data-a="align" aria-pressed="${st.al}" title="محاذاة عنصرين أو أكثر، وتحريكها معاً">محاذاة</button><button type="button" class="pe-btn" data-a="copypos" title="${z.th ? 'ينسخ ترتيب هذا المقاس إلى المقاس الحراري الآخر' : 'ينسخ ترتيب هذا المقاس إلى باقي مقاسات الورق'}">نسخ الترتيب</button></div>${add}${st.al ? alPanel() : st.sel ? elPanel(b, z, L, paged, f) : ''}${Object.keys(sz.pos).length && !st.sel ? '<div class="ui-hd"><button type="button" class="pe-btn w150" data-a="posall" title="يرجع عناصر هذا المقاس إلى مكانها الأصلي">إرجاع كل المواضع</button></div>' : ''}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-file="item" hidden>`,
+    const group = k => `<optgroup label="${PLACE.find(x => x[0] === k)[1]}">${st.al || z.th && k === 'head' ? '' : opt(k, ZONES[k][0], !ZONES[k][2] || sz.show[ZONES[k][2]])}${list.filter(e => e.zone === k).map(e => opt(e.key, e.name, shown(e, sz))).join('')}</optgroup>`;
+    const add = st.add ? `<div class="ui-pan ui-add"><select data-addz aria-label="مكان العنصر الجديد">${PLACE.map(([v, n]) => `<option value="${v}"${v === (ZONES[st.sel] ? st.sel : (elOf(st.sel) || {}).zone) ? ' selected' : ''}>في ${n}</option>`).join('')}</select>${[['text', 'نص'], ['image', 'صورة'], ['greg', 'تاريخ ميلادي'], ['hijri', 'تاريخ هجري']].map(([k, n]) => `<button type="button" class="pe-btn" data-add="${k}">${n}</button>`).join('')}<select data-addk aria-label="نسخة من عنصر"><option value="">نسخة من عنصر…</option>${Object.keys(ELS).filter(k => k !== 'thanks' && k !== 'date' && !(z.th && k === 'fpage')).map(k => `<option value="${k}">${ELS[k][0]}</option>`).join('')}<option value="sign">${ITEM_KINDS.sign}</option></select></div>` : '';
+    return sec('عناصر الصفحة', `<div class="ui-hd"><select data-hsel aria-label="العنصر"><option value="">اختر عنصراً</option>${group('head')}${group('body')}${group('foot')}</select></div><div class="ui-hd ui-3"><button type="button" class="pe-btn" data-a="additem" aria-expanded="${!!st.add}" aria-pressed="${!!st.add}">إضافة عنصر</button><button type="button" class="pe-btn" data-a="align" aria-pressed="${st.al}" title="محاذاة عنصرين أو أكثر، وتحريكها معاً">محاذاة</button><button type="button" class="pe-btn" data-a="copypos" title="${z.th ? 'ينسخ ترتيب هذا المقاس إلى المقاس الحراري الآخر' : 'ينسخ ترتيب هذا المقاس إلى باقي مقاسات الورق'}">نسخ الترتيب</button></div>${add}${st.al ? `<div class="ui-pan">${alPanel()}</div>` : st.sel ? elPanel(b, z, L, paged, f) : ''}${Object.keys(sz.pos).length && !st.sel ? '<div class="ui-hd"><button type="button" class="pe-btn w150" data-a="posall" title="يرجع عناصر هذا المقاس إلى مكانها الأصلي">إرجاع كل المواضع</button></div>' : ''}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-file="item" hidden>`,
       'اختر العنصر من القائمة أو اضغط عليه في المعاينة، فيظهر حوله مربع تسحبه، وتحت القائمة كل إعداداته. والضغط على مكان فارغ من الرأس أو المتن أو التذييل يختاره كله. وسحب الرأس أو التذييل أعلى أو أسفل يغيّر ارتفاعه. وأثناء السحب تظهر خطوط يلتصق بها العنصر حين يستوي مع غيره. «محاذاة» لترتيب عنصرين أو أكثر معاً، و«نسخ الترتيب» ينقل ترتيب هذا المقاس إلى الباقي. ' + SHARED);
   }
   function sizeTab() {
@@ -1281,7 +1281,7 @@ function mountSettings(target, opts) {
   const setH = v => { const z = zoneH(); if (z && clamp(v, z.lim) !== z.h) { prefs.sizes[st.size][z.key] = clamp(v, z.lim); draw(1); changed(); } };
   const inBox = e => boxes.find(x => e.composedPath().includes(x)), multiKey = e => e.ctrlKey || e.metaKey || e.shiftKey;
   stage.addEventListener('pointerdown', e => {
-    tap = { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType }; if (st.tab === 'GN' || e.button || drag) return; let bx = inBox(e);
+    moved = false; tap = { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType }; if (st.tab === 'GN' || e.button || drag) return; let bx = inBox(e);
     if (!bx) {
       if (e.pointerType !== 'mouse' || st.al || multiKey(e)) return; // الإصبع: الاختيار عند الرفع، حتى يبقى تمرير الصفحة ممكناً
       const h = hit(e); if (!h) return; select(h.key, h.i); bx = boxEl;
@@ -1301,6 +1301,8 @@ function mountSettings(target, opts) {
   const guide = (v, h) => { stage.querySelectorAll('.ui-gl').forEach(n => n.remove()); if (!drag || !drag.sn) return; const s = drag.sn; [[v, 'v', 'left', s.o.left], [h, 'h', 'top', s.o.top]].forEach(([p, c, k, o]) => { if (p == null) return; const n = D.createElement('div'); n.className = 'ui-gl ' + c; n.style[k] = p - o + 'px'; s.w.appendChild(n); }); };
   stage.addEventListener('pointermove', e => {
     if (!drag || e.pointerId !== drag.id) return;
+    // اهتزاز اليد أثناء الضغط ليس سحباً
+    if (!drag.go && Math.hypot(e.clientX - drag.cx, e.clientY - drag.cy) < (e.pointerType === 'mouse' ? 3 : 6)) return; drag.go = true;
     if (drag.zh) { const z = drag.zh, n = Math.round((clamp(z.h + z.sign * (e.clientY - drag.cy) / drag.k, z.lim)) * 2) / 2, d = (n - z.h) * drag.k; drag.n = n; drag.el.style.height = drag.bh + d + 'px'; if (z.sign < 0) drag.el.style.top = drag.t - d + 'px'; return; }
     const one = drag.g.length === 1 && drag.g[0], at = [null, null];
     // خطوة نصف مليمتر، ويلتصق بالمكان الأصلي أو بخط عنصر آخر حين يقترب منه مليمتراً. Alt يوقف الالتصاق
@@ -1317,6 +1319,8 @@ function mountSettings(target, opts) {
   let moved = false, tap = null; // الضغطة بعد السحب ليست اختياراً. ومتصفح الهاتف يزيح مكان click إلى أقرب عنصر، فيُؤخذ مكان الإصبع نفسه
   const drop = e => {
     if (!drag || e.pointerId !== drag.id) return; const d = drag, up = e.type === 'pointerup'; guide(); drag = null; boxes.forEach(x => x.classList.remove('on')); stage.querySelectorAll('.ui-gl').forEach(n => n.remove()); moved = !!(d.zh ? d.n != null : d.d[0] || d.d[1]);
+    // بلا سحب لا يُعاد رسم المربعات، وإلا ضاع حدث click ولم تلغِ الضغطة الثانية الاختيار
+    if (!d.go) { if (st.late) preview(1); st.late = false; return; }
     if (d.zh) { if (up && d.n != null && d.n !== d.zh.h) setH(d.n); else drawBox(); }
     else if (up && moved) store(d.g.map(o => [o.key, o.x + d.d[0], o.y + d.d[1]]));
     else { pages().forEach(w => d.g.forEach(o => { const n = find(w, o.key); if (n) shift(n, o.x, o.y); })); drawBox(); }
@@ -1511,7 +1515,9 @@ function mountSettings(target, opts) {
     if (d.a === 'nobg') { delete prefs.sizes[st.size].sty[st.sel].bg; draw(1); return changed(); }
     if (d.a === 'undo') return travel(hist.un, hist.re);
     if (d.a === 'redo') return travel(hist.re, hist.un);
-    if (d.a === 'align') { st.al = !st.al; st.add = false; if (ZONES[st.sel] || !st.al) { st.sel = st.al ? '' : st.sel; st.more = []; } draw(1); return fit(); }
+    // يبدأ وينتهي بلا اختيار، فلا يدخل في المحاذاة عنصر كان مختاراً قبلها
+    if (d.a === 'align') { st.al = !st.al; st.add = false; st.sel = ''; st.more = []; draw(1); return fit(); }
+    if (d.unpick) return pick(d.unpick);
     if (d.al) return align(d.al);
     if (d.a === 'copypos') { b.disabled = true; try { await copyLayout(); } catch (x) { msg('تعذّر النسخ: ' + x.message, 'err'); } b.disabled = false; return; }
     if (d.head) return headLayout(d.head);
