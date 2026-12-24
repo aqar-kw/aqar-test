@@ -1,0 +1,20 @@
+-- فحص 034 على قاعدة محلية (ليس على قاعدة الموقع). كل سطر يجب أن يبدأ بـ ok
+begin;
+create or replace function pg_temp.chk(n text, v boolean) returns void language plpgsql as $$ begin raise notice '% %', case when v then 'ok  ' else 'FAIL' end, n; end $$;
+create or replace function pg_temp.err(q text) returns text language plpgsql as $$ begin execute q; return ''; exception when others then return sqlerrm; end $$;
+insert into auth.users(id, email) select ('f0000000-0000-0000-0000-00000000000' || n)::uuid, 'p' || n || '@x.t' from generate_series(1, 2) n;
+insert into public.profiles(id, full_name, phone, is_super_admin) select id, 'م', case when email like 'p1%' then '96511110001' else '96511112222' end, email like 'p1%' from auth.users where id::text like 'f000%';
+insert into public.login_attempts(ident, ip, ok, device, user_id, ua, at) select '96511112222', '1.1.1.1', false, 'd1', 'f0000000-0000-0000-0000-000000000002', 'UA', now() - make_interval(secs => 100 - n) from generate_series(1, 10) n;
+insert into public.login_attempts(ident, ip, ok, device, at) values ('someone@x.com', '2.2.2.2', false, 'd2', now()), ('96511112222', '1.1.1.1', true, 'd1', now()), ('96599998888', null, false, null, now() - interval '100 days'), ('96577776666', null, false, null, now() - interval '2 days');
+set local role authenticated;
+select set_config('request.jwt.claim.sub', 'f0000000-0000-0000-0000-000000000002', true);
+select pg_temp.chk('غير صاحب النظام مرفوض', pg_temp.err('select * from public.sa_login_fails()') = 'هذا لصاحب النظام فقط');
+select set_config('request.jwt.claim.sub', 'f0000000-0000-0000-0000-000000000001', true);
+create temp table r as select * from public.sa_login_fails();
+select pg_temp.chk('الخاطئة فقط خلال 90 يوماً، والأحدث أولاً', (select count(*) from r) = 12 and (select last4 is null and not known from r limit 1));
+select pg_temp.chk('القفل عند العاشرة وحدها', (select count(*) from r where lock) = 1 and (select lock from r where last4 = '2222' order by at desc limit 1));
+select pg_temp.chk('مسجّل وغير مسجّل، ومجموعة لكل حساب', (select bool_and(known) from r where last4 = '2222') and (select not known from r where last4 = '6666') and (select count(distinct grp) from r) = 3);
+select pg_temp.chk('لا رقم كامل ولا بريد ولا عنوان', not exists (select 1 from r where r::text ~ '9651111|@|1\.1\.1\.1'));
+select pg_temp.chk('الحد الأعلى', (select count(*) from public.sa_login_fails(3)) = 3);
+set local role anon; select pg_temp.chk('الزائر مرفوض', pg_temp.err('select * from public.sa_login_fails()') <> '');
+rollback;

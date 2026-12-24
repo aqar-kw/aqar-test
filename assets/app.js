@@ -1862,7 +1862,7 @@ async function accPush() {
 const pushEv = () => isSA() || AU.sup || !AU.org ? [] : PUSH_EV.filter(e => isGuard() ? e[0] === 'late' : isMaint() ? e[0] === 'mnt' : true);
 // من الضغط على إشعار الجهاز: تُفتح قائمة الإشعارات، ومن لا قائمة له تكفيه صفحته
 let bellAsk = location.hash === '#bell';
-function bellOpen() { if (!me()) { bellAsk = true; return; } bellAsk = false; if (isSA()) { if (view === 'admin') laLoad(); else location.hash = 'admin'; return; } if (!(isGuard() || isSA() || isMaint()) && panelK !== 'bell') openPanel('bell'); }
+function bellOpen() { if (!me()) { bellAsk = true; return; } bellAsk = false; if (isSA()) laLoad(); if (!(isGuard() || isMaint()) && panelK !== 'bell') openPanel('bell'); }
 async function accLoad() {
   const id = ACC.id, { data, error } = await SB.rpc('acc_me'); if (ACC.id !== id) return;
   if (error) { ACC.ok = !/PGRST202|42883/.test(error.code || ''); return; }
@@ -1979,24 +1979,51 @@ const accLeave = async () => { if (!ACC.h || !ACC.h.isDirty()) return true; cons
 
 /* إشعار صاحب النظام بمحاولات الدخول الخاطئة (0.53.0، ملف القاعدة 033). الاختيار واحد لكل أجهزته، والتفعيل لكل جهاز وحده */
 const LA_M = [['all', 'فوراً مع كل محاولة خاطئة'], ['lock', 'عند قفل الحساب فقط (موصى به)'], ['day', 'ملخص يومي صباحاً'], ['off', 'إيقاف']];
-// d رد الخادم، وs حالة الإشعارات على هذا الجهاز. وبلا الملف 033 لا يظهر القسم
-let LA = { id: '', d: null, s: '' };
+// d رد الخادم، وs حالة الإشعارات على هذا الجهاز، وf سجل المحاولات (ملف 034). وبلا الملف 033 لا يظهر القسم، وبلا 034 لا يظهر السجل
+let LA = { id: '', d: null, s: '', f: null, n: -1 }, aTb = 'over';
 async function laLoad() {
-  const id = LA.id = ACC.id, r = await SB.rpc('sa_login_alert'); if (r.error || ACC.id !== id) return;
-  if (!ACC.push) await accPush().catch(() => {});
-  const s = ACC.push ? await ACC.push.status().catch(() => 'unsupported') : 'unsupported'; if (ACC.id !== id) return;
-  LA.d = r.data; LA.s = s; laDraw();
+  const id = ACC.id; if (LA.id !== id) LA = { id, d: null, s: '', f: null, n: -1 };
+  const [r, f] = await Promise.all([SB.rpc('sa_login_alert'), SB.rpc('sa_login_fails')]); if (ACC.id !== id) return;
+  const was = JSON.stringify([LA.d, LA.s, LA.f]);
+  if (!f.error) LA.f = f.data || [];
+  if (!r.error) {
+    if (!ACC.push) await accPush().catch(() => {});
+    const s = ACC.push ? await ACC.push.status().catch(() => 'unsupported') : 'unsupported'; if (ACC.id !== id) return;
+    LA.d = r.data; LA.s = s;
+  }
+  if (JSON.stringify([LA.d, LA.s, LA.f]) !== was) laDraw();
+  laBell();
 }
-function laDraw() { const e = $('#laSec'); if (e) { e.innerHTML = laHtml(); tipify(e); } }
+// تحديث اللوحة دون قطع كتابة في البحث أو الساعات
+function laDraw() { if (view === 'admin' && isSA() && !formOpen() && !document.activeElement?.matches('#main input')) render(); }
+// عدّاد الجرس، ونغمة عند زيادته بعد أول تحميل
+function laBell() { if (!isSA()) return; const n = ntfUnread(notifs()).length; if (AE && LA.n >= 0 && n > LA.n) AE.sound('notify'); LA.n = n; ntfDraw(); }
 const laCnt = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n % 100 >= 3 && n % 100 <= 10 ? n + ' ' + few : n + ' ' + many;
+const laWho = x => x.last4 ? 'رقم ينتهي بـ ' + x.last4 : 'بريد إلكتروني';
 function laHtml() {
   const d = LA.id === ACC.id ? LA.d : null; if (!d) return '';
   const on = LA.s === 'on', can = on || LA.s === 'off', other = d.devices - (on ? 1 : 0);
-  return `<section class="card pad"><h2>إشعار الدخول الخاطئ</h2><p class="mute">يصلك على أجهزتك المفعّلة والنظام مغلق، بلا اسم ولا كلمة سر، وبآخر 4 أرقام من الجوال فقط. لا يصل جهازاً خرجت منه. الملخص اليومي بعد التاسعة صباحاً عن محاولات أمس. و«كل محاولة» حدها 30 إشعاراً في الساعة، ويبقى إشعار القفل.</p>
-    <div class="la-row"><select id="laMode" aria-label="متى يصلك الإشعار">${LA_M.map(([k, t]) => `<option value="${k}"${k === d.mode ? ' selected' : ''}>${t}</option>`).join('')}</select>
-    ${can ? `<button type="button" class="btn${on ? ' alt' : ''}" data-act="laPush" data-id="${on ? 'off' : 'on'}">${on ? 'إيقاف على هذا الجهاز' : 'تفعيل الإشعارات'}</button>` : '<button type="button" class="btn" data-act="laHow">طريقة التفعيل</button>'}${on ? '<button type="button" class="btn alt" data-act="laTest">إشعار تجريبي</button>' : ''}</div>
+  return `<section class="card pad"><h2>إشعار الدخول الخاطئ</h2><p class="mute">يصلك على أجهزتك المفعّلة والنظام مغلق، بلا اسم ولا كلمة سر، وبآخر 4 أرقام من الجوال فقط. لا يصل جهازاً خرجت منه، وكل متصفح يستقبل لحساب واحد. الملخص اليومي بعد التاسعة صباحاً عن محاولات أمس. و«كل محاولة» حدها 30 إشعاراً في الساعة، ويبقى إشعار القفل.</p>
+    <div class="la-row"><select id="laMode" aria-label="متى يصلك الإشعار">${LA_M.map(([k, t]) => `<option value="${k}"${k === d.mode ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
     <p class="la-st">${on ? st('ok', 'مفعّلة على هذا الجهاز') : st('late', can ? 'غير مفعّلة على هذا الجهاز' : 'غير متاحة على هذا الجهاز بعد')}${other > 0 ? `<span>ومفعّلة على ${laCnt(other, 'جهاز آخر', 'جهازين آخرين', 'أجهزة أخرى', 'جهازاً آخر')}</span>` : ''}<span>آخر 24 ساعة: ${d.fails ? laCnt(d.fails, 'محاولة خاطئة واحدة', 'محاولتان خاطئتان', 'محاولات خاطئة', 'محاولة خاطئة') + ' على ' + laCnt(d.idents, 'حساب واحد', 'حسابين', 'حسابات', 'حساباً') : 'لا محاولات خاطئة'}</span></p></section>`;
 }
+// أزرار التفعيل والتجربة في الشريط السفلي
+function laBtns() {
+  const d = LA.id === ACC.id ? LA.d : null; if (!d) return ''; const on = LA.s === 'on';
+  return (on || LA.s === 'off' ? `<button type="button" class="btn${on ? ' alt' : ' gold'}" data-act="laPush" data-id="${on ? 'off' : 'on'}"${on ? ' title="يوقف الإشعار على هذا الجهاز وحده"' : ''}>${on ? 'إيقاف الإشعار' : 'تفعيل الإشعارات'}</button>` : '<button type="button" class="btn gold" data-act="laHow">طريقة التفعيل</button>') + (on ? '<button type="button" class="btn alt" data-act="laTest">إشعار تجريبي</button>' : '');
+}
+function laLog() {
+  const f = LA.id === ACC.id ? LA.f : null; if (!f) return '';
+  if (!f.length) return emptyBox('لا توجد محاولات دخول خاطئة خلال 90 يوماً.', '');
+  return `<h2>المحاولات الخاطئة</h2>${tableBox(['التاريخ', 'الوقت', 'الحساب', 'التسجيل', 'الجهاز', 'النتيجة'], f.map(x => { const t = dtTxt(x.at).split(' '); return `<tr><td class="n">${esc(t[0])}</td><td class="n">${esc(t[1])}</td><td><b>${esc(laWho(x))}</b></td><td>${x.known ? 'مسجّل' : 'غير مسجّل'}</td><td>${esc(AE ? AE.deviceName(x.ua) : '')}</td><td>${x.lock ? st('late', 'قُفل الدخول') : st('vac', 'رُفضت')}</td></tr>`; }).join(''), '', 'loginFails')}`;
+}
+// إشعارات جرس صاحب النظام: محاولات آخر 7 أيام مجمّعة لكل حساب، وطلبات الإغلاق، والتجارب القريبة من نهايتها
+function saNotifs() {
+  const g = new Map(), from = Date.now() - 7 * 864e5;
+  (LA.id === ACC.id && LA.f || []).forEach(x => { if (Date.parse(x.at) < from) return; const o = g.get(x.grp); if (o) { o.n++; o.lock = o.lock || x.lock; } else g.set(x.grp, { x, n: 1, lock: x.lock }); });
+  return [...[...g.values()].map(b => ({ g: 'bad', b })), ...ACC.close.map(c => ({ g: 'close', c })), ...saSoon().map(c => ({ g: 'trial', t: c }))];
+}
+const saSoon = () => (AU.clients || []).filter(c => c.status === 'trial' && c.trial_ends_at && new Date(c.trial_ends_at) - new Date() < 14 * 864e5);
 const laErr = e => toast('تعذّر: ' + (e && e.message || 'حاول مرة أخرى'), 'err');
 async function laSet(mode) {
   const r = await SB.rpc('sa_login_alert', { p_mode: mode }); if (r.error) { laDraw(); laErr(r.error); return; }
@@ -2014,11 +2041,8 @@ async function laTest(b) {
 
 function secModeSection() {
   const prod = SEC.mode === 'prod';
-  return `<section class="card pad"><h2>وضع الأمان للنظام كله</h2>
-    <p style="margin:0 0 6px">الحالي: ${prod ? st('late', 'تشغيل فعلي (مشدد)') : st('vac', 'تجربة وتطوير (سهل)')}</p>
-    <div class="sec-modes"><div><b>تجربة وتطوير</b><small>قفل 5 دقائق بعد 10 محاولات خاطئة. لا خروج عند الخمول. كلمة السر 8 أحرف فقط.</small></div>
-    <div><b>تشغيل فعلي</b><small>قفل 15 دقيقة بعد 5 محاولات خاطئة. خروج تلقائي بعد 30 دقيقة بلا نشاط. كلمة السر الجديدة 8 أحرف بحروف وأرقام، وترفض السهلة.</small></div></div>
-    <div class="acts">${prod ? '<button class="btn alt" data-act="secMode" data-id="dev">رجوع لوضع التجربة</button>' : '<button class="btn warn" data-act="secMode" data-id="prod">تفعيل وضع التشغيل الفعلي</button>'}</div></section>`;
+  return `<section class="card pad"><h2>وضع الأمان للنظام كله</h2><p class="mute">يسري على كل المستخدمين فوراً. تجربة وتطوير: قفل 5 دقائق بعد 10 محاولات خاطئة، بلا خروج عند الخمول، وكلمة السر 8 أحرف. تشغيل فعلي: قفل 15 دقيقة بعد 5 محاولات، وخروج بعد 30 دقيقة بلا نشاط، وكلمة السر الجديدة بحروف وأرقام وترفض السهلة.</p>
+    <p class="la-st">${prod ? st('ok', 'تشغيل فعلي (مشدد)') : st('vac', 'تجربة وتطوير (سهل)')}<span>${prod ? 'قفل 15 دقيقة بعد 5 محاولات · خروج بعد 30 دقيقة خمول' : 'قفل 5 دقائق بعد 10 محاولات · بلا خروج عند الخمول'}</span></p></section>`;
 }
 const G_LOGO = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
 function vAuth() {
@@ -2063,6 +2087,7 @@ async function dbPing() {
   let ok = navigator.onLine !== false;
   // 0.14.4: التحديث الدوري الناجح خلال آخر دقيقة ونصف دليل اتصال، فلا طلب زائد
   if (ok && !(SY.on && Date.now() - SY.at < 90000)) { netSilent = true; try { const { error } = await SB.from('profiles').select('id', { head: true, count: 'exact' }).eq('id', AU.user.id); ok = !error; } catch (e) { ok = false; } netSilent = false; }
+  if (ok && isSA() && !document.hidden) laLoad().catch(() => {});
   if (ok !== DB_OK) { DB_OK = ok; if (me()) renderBars(); if (ok) { SY.rn = 0; syKick(1000 + Math.random() * 4000); } }
 }
 function dbWatch() { clearInterval(dbTimer); dbTimer = setInterval(dbPing, 60000); dbPing(); }
@@ -2084,30 +2109,33 @@ function loadClients() {
     const gs = await allRows(() => SB.from('support_grants').select('org_id,level,ends_at,revoked_at').order('id'));
     const cn = await allRows(() => SB.rpc('org_counts').order('org_id')).catch(() => []); const cm = {}; cn.forEach(x => cm[x.org_id] = x);
     AU.clients = (os || []).map(o => { const g = (gs || []).filter(x => x.org_id === o.id && supLive(x)).sort((a, b) => (b.ends_at ? 0 : 1) - (a.ends_at ? 0 : 1))[0]; const mm = (ms || []).filter(m => m.org_id === o.id && m.active); const mg = mm.find(m => m.role === 'manager'); return { ...o, sup: g || null, nProps: (cm[o.id] || {}).props || 0, nUnits: (cm[o.id] || {}).units || 0, users: mm.length, mgrId: mg ? mg.user_id : '', mgr: mg ? pm[mg.user_id] || {} : null }; });
-    AU.clientsAt = Date.now(); render();
+    AU.clientsAt = Date.now(); render(); laBell();
   })().catch(() => { AU.clients = []; AU.clientsAt = Date.now(); toast('تعذّر تحميل العملاء'); render(); });
 }
 const kindT = c => c.kind === 'office' ? 'مكتب إدارة عقارات' : 'مالك عقار';
 function clientsReady() { if (AU.clients === null) loadClients(); return !!AU.clientsAt; }
 function vAdmin() {
-  if (LA.id !== ACC.id) laLoad().catch(() => {});
-  const ready = clientsReady(), cs = AU.clients || [], cnt = k => cs.filter(c => c.status === k).length;
-  const soon = cs.filter(c => c.status === 'trial' && c.trial_ends_at && new Date(c.trial_ends_at) - new Date() < 14 * 864e5);
-  return `<h1>لوحة صاحب النظام</h1>
-    <div class="kpis"><div class="kpi">${st('ink', 'العملاء')}<b>${ready ? cs.length : '…'}</b></div><div class="kpi">${st('info', 'في التجربة')}<b>${cnt('trial')}</b></div><div class="kpi">${st('ok', 'مشتركون')}<b>${cnt('active')}</b></div><div class="kpi">${st('late', 'موقوف أو قراءة فقط')}<b>${cnt('readonly') + cnt('suspended') + cnt('grace')}</b></div></div>
-    <section class="card pad"><div class="bar"><h2 style="margin:0">تجارب تنتهي خلال 14 يوماً</h2><a class="btn alt" href="#clients">كل العملاء</a></div>
-    ${soon.length ? `<div class="ulist" style="margin-top:10px">${soon.map(c => `<button class="urow mrow" data-act="editClient" data-id="${esc(c.id)}"><span class="tb-av ink">${esc(initial(c.name))}</span><span class="mi"><b>${esc(c.name)}</b><small>التجربة حتى ${esc(dmy(String(c.trial_ends_at).slice(0, 10)))}${c.mgr ? ' · ' + esc(c.mgr.full_name || '') + ' · <bdi dir="ltr">' + esc(showPhone(c.mgr.phone)) + '</bdi>' : ''}</small></span></button>`).join('')}</div>` : `<p style="margin:10px 0 0">لا توجد تجارب قريبة الانتهاء.</p>`}</section>
-    ${ACC.close.length ? `<section class="card pad"><h2>طلبات إغلاق حساب</h2><div class="ulist">${ACC.close.map(c => `<div class="urow mrow"><span class="tb-av ink">${esc(initial(c.name))}</span><span class="mi"><b>${esc(c.name)}</b><small><bdi dir="ltr">${esc(showPhone(c.phone))}</bdi> · ${esc(dmy(String(c.at).slice(0, 10)))}${c.note ? ' · ' + esc(c.note) : ''}</small></span></div>`).join('')}</div></section>` : ''}
-    <div id="laSec">${laHtml()}</div>
-    ${secModeSection()}
-    <section class="card pad"><h2>ساعات العمل على النظام</h2><p style="margin:0 0 8px">تظهر لك وحدك بجانب رقم الإصدار. ${esc(workTip())}</p>
-    <div class="acts"><label class="field" style="flex-direction:row;align-items:center;gap:8px">تعديل يدوي (ساعات)<input id="workBase" type="text" inputmode="numeric" value="${workAdj() || ''}" style="width:100px"></label><button class="btn" data-act="saveWork">حفظ</button></div></section>
-    <p style="font-size:var(--fs-label)">لتجربة النظام كعميل: افتح عميلاً تجريبياً برقم جوال آخر، ثم اخرج وادخل بذلك الرقم.</p>`;
+  if (LA.id !== ACC.id) { LA = { id: ACC.id, d: null, s: '', f: null, n: -1 }; laLoad().catch(() => {}); }
+  const tabs = `<h1>لوحة صاحب النظام</h1><div class="tabs pg-tabs" role="tablist">${[['over', 'نظرة عامة'], ['sec', 'الأمان والدخول'], ['work', 'ساعات العمل']].map(([k, t]) => `<button role="tab" aria-selected="${aTb === k}" class="${aTb === k ? 'on' : ''}" data-act="admTab" data-id="${k}">${t}</button>`).join('')}</div>`;
+  if (aTb === 'sec') return `${tabs}<div class="bar">${laBtns()}${SEC.mode === 'prod' ? '<button type="button" class="btn alt" data-act="secMode" data-id="dev" title="يخفف القفل ويلغي الخروج عند الخمول">وضع التجربة</button>' : '<button type="button" class="btn warn" data-act="secMode" data-id="prod" title="يشدد القفل ويفعّل الخروج عند الخمول لكل المستخدمين">تشغيل فعلي</button>'}</div>
+    <div class="sa-two">${laHtml()}${secModeSection()}</div>${laLog()}`;
+  if (aTb === 'work') return `${tabs}<div class="bar"><button type="button" class="btn" data-act="saveWork">حفظ</button></div><section class="card pad"><h2>ساعات العمل على النظام</h2><p style="margin:0 0 8px">تظهر لك وحدك بجانب رقم الإصدار. ${esc(workTip()).replace(/\d\d-\d\d-\d{4}/g, '<span class="nw">$&</span>')}</p>
+    <div class="acts"><label class="field" style="flex-direction:row;align-items:center;gap:8px">تعديل يدوي (ساعات)<input id="workBase" type="text" inputmode="numeric" value="${workAdj() || ''}" style="width:100px"></label></div></section>`;
+  const ready = clientsReady(), cs = AU.clients || [], soon = saSoon(), cnt = k => cs.filter(c => CL_F[k][1](c)).length;
+  const kpi = (k, c, t) => `<button type="button" class="kpi" data-act="clKpi" data-id="${k}" title="فتح العملاء: ${t}">${st(c, t)}<b>${ready ? cnt(k) : '…'}</b></button>`;
+  return `${tabs}<div class="bar"><button type="button" class="btn gold" data-act="addClient">+ عميل جديد</button><a class="btn alt" href="#clients">كل العملاء</a></div>
+    <div class="kpis sa-k">${kpi('', 'ink', 'العملاء')}${kpi('trial', 'info', 'في التجربة')}${kpi('active', 'ok', 'مشتركون')}${kpi('stop', 'late', 'موقوف أو محدود')}</div>
+    <section class="card pad"><h2>تجارب تنتهي خلال 14 يوماً</h2><p class="mute">لتجربة النظام كعميل: افتح عميلاً تجريبياً برقم جوال آخر، ثم اخرج وادخل بذلك الرقم.</p>
+    ${soon.length ? `<div class="ulist">${soon.map(c => `<button class="urow mrow" data-act="editClient" data-id="${esc(c.id)}"><span class="tb-av ink">${esc(initial(c.name))}</span><span class="mi"><b>${esc(c.name)}</b><small>التجربة حتى ${esc(dmy(String(c.trial_ends_at).slice(0, 10)))}${c.mgr ? ' · ' + esc(c.mgr.full_name || '') + ' · <bdi dir="ltr">' + esc(showPhone(c.mgr.phone)) + '</bdi>' : ''}</small></span></button>`).join('')}</div>` : `<p style="margin:0">${ready ? 'لا توجد تجارب قريبة الانتهاء.' : 'جارٍ التحميل…'}</p>`}</section>
+    ${ACC.close.length ? `<section class="card pad"><h2>طلبات إغلاق حساب</h2><div class="ulist">${ACC.close.map(c => `<div class="urow mrow"><span class="tb-av ink">${esc(initial(c.name))}</span><span class="mi"><b>${esc(c.name)}</b><small><bdi dir="ltr">${esc(showPhone(c.phone))}</bdi> · ${esc(dmy(String(c.at).slice(0, 10)))}${c.note ? ' · ' + esc(c.note) : ''}</small></span></div>`).join('')}</div></section>` : ''}`;
 }
+// فلتر حالة العملاء، ومنه تفتح بطاقات اللوحة
+const CL_F = { '': ['الكل', () => true], trial: ['في التجربة', c => c.status === 'trial'], active: ['مشتركون', c => c.status === 'active'], stop: ['موقوف أو محدود', c => ['readonly', 'suspended', 'grace'].includes(c.status)] };
+let clF = '';
 function vClients() {
-  const ready = clientsReady(), cs = AU.clients || [];
+  const ready = clientsReady(), all = AU.clients || [], cs = all.filter(CL_F[clF][1]);
   return `<div class="bar"><h1>العملاء</h1><button class="btn gold" data-act="addClient">+ عميل جديد</button></div>
-    ${!ready ? '<p>جارٍ التحميل…</p>' : cs.length ? tableBox(['العميل', 'النوع', 'المدير', 'الحجم', 'المستخدمون', 'فُتح', 'الحالة', 'إذن الدعم', ''], cs.map(c => { const s = ORG_ST[c.status] || ['info', c.status]; return `<tr><td><b>${esc(c.name)}</b>${c.demo ? '<small class="sub2">منشأة تجريبية</small>' : ''}</td><td>${kindT(c)}</td><td><b>${esc(c.mgr ? c.mgr.full_name || '' : '-')}</b>${c.mgr ? `<small class="sub2"><bdi dir="ltr">${esc(showPhone(c.mgr.phone))}</bdi></small>` : ''}</td><td>${c.nProps} عقار<small class="sub2">${c.nUnits} وحدة</small></td><td class="n">${c.users}</td><td class="n">${esc(dmy(String(c.created_at).slice(0, 10)))}</td><td>${st(s[0], s[1])}${c.trial_ends_at ? `<small class="sub2" style="white-space:nowrap">التجربة حتى ${esc(dmy(String(c.trial_ends_at).slice(0, 10)))}</small>` : ''}</td><td>${c.sup ? st('ok', SUP_LV[c.sup.level || 'view'][0]) + `<small class="sub2">${c.sup.ends_at ? 'حتى ' + esc(dtTxt(c.sup.ends_at)) : 'دائم'}</small>` : st('info', 'لا يوجد')}</td><td><div class="acts">${c.sup ? `<button class="btn sm" data-act="openClient" data-id="${esc(c.id)}" title="يفتح بيانات العميل بمستوى الإذن الذي منحه، ويُسجَّل الاطلاع في سجل يراه العميل">فتح البيانات</button>` : ''}<button class="btn sm alt" data-act="editClient" data-id="${esc(c.id)}">تعديل</button></div></td></tr>`; }).join(''), '', 'clients')
+    ${!ready ? '<p>جارٍ التحميل…</p>' : all.length ? `<div class="fsel"><label>الحالة<select id="clF">${Object.entries(CL_F).map(([k, x]) => `<option value="${k}"${k === clF ? ' selected' : ''}>${x[0]}</option>`).join('')}</select></label></div>` + tableBox(['العميل', 'النوع', 'المدير', 'الحجم', 'المستخدمون', 'فُتح', 'الحالة', 'إذن الدعم', ''], cs.map(c => { const s = ORG_ST[c.status] || ['info', c.status]; return `<tr><td><b>${esc(c.name)}</b>${c.demo ? '<small class="sub2">منشأة تجريبية</small>' : ''}</td><td>${kindT(c)}</td><td><b>${esc(c.mgr ? c.mgr.full_name || '' : '-')}</b>${c.mgr ? `<small class="sub2"><bdi dir="ltr">${esc(showPhone(c.mgr.phone))}</bdi></small>` : ''}</td><td>${c.nProps} عقار<small class="sub2">${c.nUnits} وحدة</small></td><td class="n">${c.users}</td><td class="n">${esc(dmy(String(c.created_at).slice(0, 10)))}</td><td>${st(s[0], s[1])}${c.trial_ends_at ? `<small class="sub2" style="white-space:nowrap">التجربة حتى ${esc(dmy(String(c.trial_ends_at).slice(0, 10)))}</small>` : ''}</td><td>${c.sup ? st('ok', SUP_LV[c.sup.level || 'view'][0]) + `<small class="sub2">${c.sup.ends_at ? 'حتى ' + esc(dtTxt(c.sup.ends_at)) : 'دائم'}</small>` : st('info', 'لا يوجد')}</td><td><div class="acts">${c.sup ? `<button class="btn sm" data-act="openClient" data-id="${esc(c.id)}" title="يفتح بيانات العميل بمستوى الإذن الذي منحه، ويُسجَّل الاطلاع في سجل يراه العميل">فتح البيانات</button>` : ''}<button class="btn sm alt" data-act="editClient" data-id="${esc(c.id)}">تعديل</button></div></td></tr>`; }).join('') || '<tr><td colspan="9">لا يوجد عملاء بهذه الحالة.</td></tr>', '', 'clients')
       : emptyBox('لا يوجد عملاء بعد.', '<button class="btn gold" data-act="addClient">+ افتح أول عميل</button>')}`;
 }
 function editClient(id) {
@@ -2246,6 +2274,7 @@ const themeName = () => (THEMES.find(t => t[0] === curTheme()) || THEMES[0])[1];
 
 /* ---------- الإشعارات ---------- */
 function notifs() {
+  if (isSA()) return saNotifs();
   const t = today(), ids = new Set(myProps().map(p => p.id)), out = [];
   const inMine = l => ids.has(unit(l.unitId)?.propId);
   L('leases').filter(inMine).map(l => ({ l, a: lateA(l) })).filter(x => x.a > EPS).sort((a, b) => b.a - a.a).forEach(x => out.push({ g: 'late', l: x.l, a: x.a }));
@@ -2260,7 +2289,7 @@ function notifs() {
   return out;
 }
 // المقروء (0.37.0، كنظام الصرف): يُحفظ على هذا الجهاز لكل مستخدم ومنشأة. مفتاح الإشعار فيه تاريخه، والمتأخر يُحفظ بمبلغه، فيعود غير مقروء إذا تغيّر الموعد أو زاد المبلغ
-const ntfKey = n => n.g === 'close' ? 'close:' + n.c.user_id + ':' + n.c.at : n.g === 'mnt' ? 'mnt:' + n.m.id : n.g === 'dsp' ? 'dsp:' + n.u.id + ':' + n.u.dispute.hearing : n.g === 'end' ? 'end:' + n.l.id + ':' + n.l.end : n.g === 'bkin' ? 'bkin:' + n.l.id + ':' + n.l.start : 'late:' + n.l.id;
+const ntfKey = n => n.g === 'bad' ? 'bad:' + n.b.x.grp + ':' + n.b.x.id : n.g === 'trial' ? 'trial:' + n.t.id + ':' + n.t.trial_ends_at : n.g === 'close' ? 'close:' + n.c.user_id + ':' + n.c.at : n.g === 'mnt' ? 'mnt:' + n.m.id : n.g === 'dsp' ? 'dsp:' + n.u.id + ':' + n.u.dispute.hearing : n.g === 'end' ? 'end:' + n.l.id + ':' + n.l.end : n.g === 'bkin' ? 'bkin:' + n.l.id + ':' + n.l.start : 'late:' + n.l.id;
 const ntfLs = k => LS0 + '-ntf-' + k + '-' + (CLOUD ? (AU.user?.id || '') + '-' + (AU.org?.id || '') : U.cur || '');
 const ntfRead = () => { try { return JSON.parse(localStorage.getItem(ntfLs('read')) || '{}') || {}; } catch (e) { return {}; } };
 const ntfNew = (n, rd) => { const v = rd[ntfKey(n)]; return v == null || n.g === 'late' && n.a > v + EPS; };
@@ -2282,7 +2311,9 @@ function bellHtml() {
   const who = l => whoHtml(ten(l.tenantId)?.name, unit(l.unitId));
   return `<div class="ntf-h"><h3>الإشعارات</h3>${lv ? `<button type="button" class="ntf-i" data-act="ntfSnd" title="صوت الإشعارات: ${lv[1]}. اضغط لتغييره">${svg(lv[0] ? TI.snd : TI.mute, 20)}<span>${lv[1]}</span></button>` : ''}<button type="button" class="ntf-i x" data-act="ntfX" title="إغلاق" aria-label="إغلاق">×</button></div>
   ${ns.length ? '' : `<p class="ntf-e">${all.length ? 'لا توجد إشعارات غير مقروءة' : 'لا توجد إشعارات'}</p>`}
-  ${grp('close', 'طلبات إغلاق حساب', n => row(n, 'editMember', n.c.user_id, `<span>${esc(n.c.name)}${n.c.note ? `<br><small>${esc(n.c.note)}</small>` : ''}</span>${st('late', 'يطلب الإغلاق')}`))}
+  ${grp('bad', 'دخول خاطئ خلال 7 أيام', n => row(n, 'saGo', 'sec', `<span>${esc(laWho(n.b.x))}<br><small>${n.b.x.known ? '' : 'غير مسجّل · '}<span class="nw">${esc(dtTxt(n.b.x.at))}</span></small></span>${st(n.b.lock ? 'late' : 'vac', n.b.lock ? 'قُفل الدخول' : laCnt(n.b.n, 'محاولة واحدة', 'محاولتان', 'محاولات', 'محاولة'))}`))}
+  ${grp('trial', 'تجارب تنتهي خلال 14 يوماً', n => row(n, 'editClient', n.t.id, `<span>${esc(n.t.name)}</span>${st('vac', dmy(String(n.t.trial_ends_at).slice(0, 10)))}`))}
+  ${grp('close', 'طلبات إغلاق حساب', n => row(n, isSA() ? 'saGo' : 'editMember', isSA() ? 'over' : n.c.user_id, `<span>${esc(n.c.name)}${n.c.note ? `<br><small>${esc(n.c.note)}</small>` : ''}</span>${st('late', 'يطلب الإغلاق')}`))}
   ${grp('bkin', 'دخول ضيوف اليوم وغداً', n => row(n, 'bk', n.l.id, who(n.l) + st(...bkState(n.l).slice(0, 1), n.l.start === today() ? 'اليوم' : 'غداً')))}
   ${grp('late', 'متأخرات إيجار', n => row(n, 'qcOpen', n.l.id, who(n.l) + st('late', kd(n.a))))}
   ${grp('end', 'عقود تنتهي خلال 60 يوماً', n => row(n, 'unit', n.l.unitId, who(n.l) + st('vac', dmy(n.l.end))))}
@@ -2323,14 +2354,13 @@ function searchHtml(q) {
 /* ---------- الشريط العلوي والجانبي والسفلي ---------- */
 function renderTools() {
   if (!me()) { $('#tools').innerHTML = ''; return; }
-  const g = isGuard() || isSA() || isMaint(), n = g ? 0 : ntfUnread(notifs()).length, on = k => panelK === k ? ' on' : '';
+  const g = isGuard() || isSA() || isMaint(), nb = isGuard() || isMaint(), n = nb ? 0 : ntfUnread(notifs()).length, on = k => panelK === k ? ' on' : '';
   // نغمة عند زيادة الإشعارات بعد اكتمال تحميل بيانات المنشأة نفسها
   if (AE && SY.at && SY.org === ntfSeen.org && n > ntfSeen.n) AE.sound('notify'); if (SY.at) ntfSeen = { org: SY.org, n };
   const ml = t => `<span class="ml">${t}</span>`;
   // على الجوال (كنظام الصرف): الإشعارات ثم زر ⋮ يفتح بقية الأدوات؛ وعلى الكمبيوتر تظهر كلها. «حسابي» في القائمة الجانبية لا في الشريط العلوي
   const supX = AU.sup ? `<button type="button" class="tb-supx" data-act="closeClient" title="${esc('أنت في بيانات «' + AU.sup.name + '» بإذن ' + SUP_LV[AU.sup.level][0] + '. اضغط للرجوع إلى لوحتك')}" aria-label="إغلاق بيانات العميل"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="t">إغلاق بيانات العميل</span></button>` : '';
-  $('#tools').innerHTML = supX + (g ? '' : `<button type="button" class="tb-collect" data-act="go" data-id="collect">${svg(TI.cash, 20)}<span class="t">تحصيل سريع</span></button>
-    <button type="button" class="tb-ico${on('bell')}" data-act="panel" data-id="bell" title="الإشعارات" aria-label="الإشعارات">${svg(TI.bell, 22)}${n ? `<span class="tb-badge">${n > 99 ? '99+' : n}</span>` : ''}</button>`)
+  $('#tools').innerHTML = supX + (g ? '' : `<button type="button" class="tb-collect" data-act="go" data-id="collect">${svg(TI.cash, 20)}<span class="t">تحصيل سريع</span></button>`) + (nb ? '' : `<button type="button" class="tb-ico${on('bell')}" data-act="panel" data-id="bell" title="الإشعارات" aria-label="الإشعارات">${svg(TI.bell, 22)}${n ? `<span class="tb-badge">${n > 99 ? '99+' : n}</span>` : ''}</button>`)
     + `<button type="button" class="tb-ico tb-more${tbMore ? ' on' : ''}" data-act="tbMore" title="أدوات أخرى" aria-label="أدوات أخرى" aria-expanded="${tbMore}">${svg(TI.kebab, 24)}</button>
     <div class="tb-more-p${tbMore ? ' open' : ''}">`
     + (g ? '' : `<button type="button" class="tb-ico${$('#searchFloat').hidden ? '' : ' on'}" data-act="tbSearch" title="البحث" aria-label="البحث">${svg(TI.search, 22)}${ml('البحث')}</button>
@@ -4787,7 +4817,7 @@ async function closeClient() {
 }
 /* ---------- العرض والتنقل ---------- */
 // سطر التعريف بكل صفحة (الصف الفاتح) حين لا تكتب الصفحة سطرها
-const VNOTE = { guide: '', security: '', home: '', tenants: 'كل مستأجريك. اضغط أي مستأجر لفتح بطاقته وكل إجراءاته.', leases: 'عقود الإيجار وحالة سدادها. اختر من الأقسام أعلاه.', money: '', maint: 'طلبات الصيانة وحالتها. عند إنجاز الطلب بتكلفة يُسجَّل سند صرف تلقائياً.', statements: '', settings: '', collect: '', add: '', imp: 'استيراد العقارات والوحدات والمستأجرين والعقود من ملف Excel، بمراجعة كل صف قبل الحفظ.', admin: 'عملاؤك وتجاربهم واشتراكاتهم.', clients: 'كل العملاء. اضغط «تعديل» لتغيير بيانات العميل أو حالته.' };
+const VNOTE = { guide: '', security: '', home: '', tenants: 'كل مستأجريك. اضغط أي مستأجر لفتح بطاقته وكل إجراءاته.', leases: 'عقود الإيجار وحالة سدادها. اختر من الأقسام أعلاه.', money: '', maint: 'طلبات الصيانة وحالتها. عند إنجاز الطلب بتكلفة يُسجَّل سند صرف تلقائياً.', statements: '', settings: '', collect: '', add: '', imp: 'استيراد العقارات والوحدات والمستأجرين والعقود من ملف Excel، بمراجعة كل صف قبل الحفظ.', admin: '', clients: 'كل العملاء. اضغط «تعديل» لتغيير بيانات العميل أو حالته.' };
 const vTenant = () => tenantHtml(tenSel) || emptyBox('المستأجر غير موجود.');
 /* ---------- المستندات والأرشفة (0.14.0) ----------
  * كل معاملة ورقية لها «مستند» في S.docs: الحالة، وعدد مرات الطباعة، والنسخة الموقّعة، ومكان الأصل، وسجل الحركات.
@@ -5422,6 +5452,7 @@ document.addEventListener('change', e => {
   const id = e.target.id, v = e.target.value;
   if (e.target.classList.contains('ph-cc')) { const l = e.target.previousElementSibling; if (l) l.textContent = ccLab(v); const inp = e.target.closest('.ph-row').querySelector('input'); if (inp) { if (inp.placeholder) inp.placeholder = 'X'.repeat((CCS.find(c => c[0] === v) || CCS[0])[3]); inp.focus(); } return; }
   if (id === 'importFile') { importData(e.target.files[0]); return; }
+  if (id === 'clF') { clF = v; render(); return; }
   if (id === 'laMode') { laSet(v); return; }
   if (id === 'sigUp') { const f = [...e.target.files]; e.target.value = ''; sigUpload(f); return; }
   if (id === 'docCam' || id === 'docPick') { const d = e.target.dataset.id, f = [...e.target.files]; e.target.value = ''; docAddFiles(d, f); return; }
@@ -5486,6 +5517,7 @@ document.addEventListener('click', e => {
     forgotPw: () => { if (!CLOUD) { toast('اطلب من مالك النظام تغيير كلمة السر'); return; } AU.fEmail = AU.lt === 'email' && $('#a_email') ? $('#a_email').value.trim() : AU.fEmail || ''; AU.step = 'forgot'; AU.err = ''; route(); },
     lgBack: () => { AU.step = 'login'; AU.err = ''; route(); }, lgTab: () => { AU.lt = id; AU.err = ''; route(); const f = $(id === 'email' ? '#a_email' : '#a_phone'); if (f) f.focus(); },
     googleLogin: () => googleLogin(),
+    admTab: () => { aTb = id; render(); }, clKpi: () => { clF = id; location.hash = 'clients'; }, saGo: () => { aTb = id; closePanels(); if (view === 'admin') render(); else location.hash = 'admin'; },
     laPush: () => laPush(id === 'on', a), laTest: () => laTest(a), laHow: () => { aTab = 'alerts'; location.hash = '#security'; },
     secMode: () => { const m = id === 'prod' ? 'prod' : 'dev'; confirmOp({ op: 'sec', title: m === 'prod' ? 'تفعيل وضع التشغيل الفعلي' : 'رجوع لوضع التجربة', rows: [['ما يحدث', m === 'prod' ? 'يطبق على كل المستخدمين فوراً: قفل أسرع، وخروج تلقائي بعد 30 دقيقة بلا نشاط، وكلمة سر قوية لكل كلمة سر جديدة.' : 'يخفف القفل ويلغي الخروج عند الخمول وشروط قوة كلمة السر لكل المستخدمين.']], okText: 'تأكيد', onOk: () => acctFn('set_mode', { mode: m }).then(() => acctFn('status')).then(x => { setSec(x); render(); toast(m === 'prod' ? 'فُعّل وضع التشغيل الفعلي' : 'رجع النظام لوضع التجربة'); }).catch(e => toast(e.message)) }); },
     pwEye: () => { const i = document.getElementById(id); if (!i) return; const sh = i.type === 'password'; i.type = sh ? 'text' : 'password'; a.innerHTML = sh ? PW_EYE_OFF : PW_EYE; a.title = sh ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'; a.setAttribute('aria-label', a.title); }, loginAs: () => loginAs(id), addUser: () => editUser(), editUser: () => editUser(id),
