@@ -191,7 +191,10 @@ Deno.serve(async (req) => {
       if (isBusy(se)) return fail(BUSY, 503);
       // أول دخول بعد الملف 032: تُحوَّل كلمة السر ثم يُعاد الدخول بها، لأن التغيير يُنهي الجلسات. إن تعذّر يبقى الدخول الأول وتُعاد المحاولة لاحقاً
       if (first.raw && !se && sg?.session) {
-        const { error: ue } = await admin.auth.admin.updateUserById(sg.user!.id, { password: await seal(pw) });
+        const uid = sg.user!.id, t0 = new Date(Date.now() - 5000).toISOString();
+        const { error: ue } = await admin.auth.admin.updateUserById(uid, { password: await seal(pw) });
+        // المستخدم لم يغيّر كلمة سره، فلا يظهر هذا التحويل في سجل نشاطه
+        if (!ue) await admin.from('account_activity').delete().eq('user_id', uid).eq('kind', 'password').is('session_id', null).gte('at', t0);
         if (!ue) { const again = await tryPassword(authEmail!, await seal(pw), ip); if (again.error || !again.data?.session) return fail(BUSY, 503); sg = again.data; }
       }
       const ok = !!(authEmail && sg?.session && !se);
