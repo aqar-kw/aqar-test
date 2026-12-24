@@ -3997,7 +3997,7 @@ function vSettings() {
   // الإعدادات بتبويبات في الشريط الداكن (كصفحة العقار)، وزر كل قسم في الشريط السفلي
   // الترتيب حسب الاستخدام (0.21.1)
   const own = isOwner();
-  const T = [...(own ? [['office', 'الشركة والشعار'], ['loc', 'الدولة والعملة']] : []), ['props', 'العقارات'], ...(own && !AU.sup ? [['users', 'المستخدمون']] : []), ...(CLOUD && own && AU.org && !AU.sup ? [['support', 'إذن الدعم الفني']] : []), ...(own ? [['print', 'الطباعة'], ['letters', 'حروف الأرقام'], ['clauses', 'بنود العقد']] : []), ['backup', 'النسخ الاحتياطي'], ...(own ? [['arch', 'المؤرشفات']] : []), ['about', 'عن الموقع']];
+  const T = [...(own ? [['office', 'الشركة والشعار'], ['loc', 'الدولة والعملة']] : []), ['props', 'العقارات'], ...(own && !AU.sup ? [['users', 'المستخدمون']] : []), ...(CLOUD && own && AU.org && !AU.sup ? [['support', 'إذن الدعم الفني']] : []), ...(own ? [['print', 'الطباعة'], ['letters', 'حروف الأرقام'], ['clauses', 'العقد والتوقيع']] : []), ['backup', 'النسخ الاحتياطي'], ...(own ? [['arch', 'المؤرشفات']] : []), ['about', 'عن الموقع']];
   if (!T.some(t => t[0] === sTab)) sTab = T[0][0];
   const tf = h => String(h).replace(/<div class="bar"><h2/g, '<div class="bar to-foot"><h2');
   const sec = {
@@ -4015,7 +4015,7 @@ function vSettings() {
     office: () => officeSection(),
     loc: () => locSection(),
     letters: () => lettersSection(),
-    clauses: () => clausesSection(),
+    clauses: () => clausesSection() + sigSection(),
     print: () => peSettingsHtml(),
     users: () => tf(`  ${CLOUD && isOwner() ? cloudUsersSection() : ''}
   ${!CLOUD && isOwner() ? `<section class="card pad"><div class="bar"><h2 style="margin:0">المستخدمون والصلاحيات</h2><button class="btn" data-act="addUser">+ مستخدم</button></div>
@@ -4668,20 +4668,42 @@ function tabDocs(p) { return docsPanel(propDocs(p.id), { propId: p.id }); }
 
 /* ---- التنبيهات ---- */
 const daysFrom = d => Math.round((pd(today()) - pd(String(d).slice(0, 10))) / 864e5);
+// مهلة التنبيه لكل منشأة (print_cfg.sig): أيام بعد الطباعة قبل أن يُنبَّه. الإيصالات لا تُطلب لها نسخة موقّعة إلا باختيار
+const sigCfg = () => ({ v: 3, c: 7, rc: 0, ...(peRaw().sig || {}) });
+const SIG_G = [['c', 'عقود بلا نسخة موقّعة', ['contract', 'booking', 'addendum']], ['voucher', 'سندات صرف بلا توقيع', ['voucher']], ['receipt', 'إيصالات بلا توقيع', ['receipt']]];
+const sigKind = d => (SIG_G.find(g => g[2].includes(d.type)) || ['o'])[0];
+function sigDue(d) {
+  const c = sigCfg(), k = sigKind(d);
+  return d.status === 'printed' && !(k === 'receipt' && !c.rc) && daysFrom(d.printedAt) >= (k === 'voucher' || k === 'receipt' ? c.v : c.c);
+}
 function docAlerts(list) {
   const ls = list.filter(d => !d.hidden && !isMv(d.propId));
   return {
-    unsigned: ls.filter(d => d.status === 'printed').sort((a, b) => String(a.printedAt).localeCompare(String(b.printedAt))),
+    unsigned: ls.filter(sigDue).sort((a, b) => String(a.printedAt).localeCompare(String(b.printedAt))),
     expiry: ls.filter(d => d.exp && d.exp <= addD(today(), 30)).sort((a, b) => a.exp.localeCompare(b.exp)),
     nowhere: ls.filter(d => !d.cust && (d.status === 'signed' || d.status === 'printed'))
   };
 }
 function alertRows(a) {
   const row = (d, right) => `<button type="button" class="irow i2 irow-b" data-act="doc" data-id="${esc(d.id)}"><span class="who2"><b>${esc(d.title)} <bdi>${esc(d.no || '')}</bdi></b><small>${esc([docParty(d), docWhere(d)].filter(Boolean).join(' · '))}</small></span>${right}</button>`;
-  const sec = (title, ls, right) => ls.length ? `<div class="doc-al"><h3>${title} (${ls.length})</h3>${ls.slice(0, 5).map(d => row(d, right(d))).join('')}</div>` : '';
-  return sec('لم تُرفع نسختها الموقّعة', a.unsigned, d => st('vac', 'منذ ' + daysFrom(d.printedAt) + ' يوم'))
+  const sec = (title, ls, right, list) => ls.length ? `<div class="doc-al"><h3>${title} (${ls.length})</h3>${ls.slice(0, 5).map(d => row(d, right(d))).join('')}${list ? `<button type="button" class="btn sm alt" data-act="docWait" data-id="${new Set(ls.map(d => d.type)).size === 1 ? ls[0].type : 'all'}">عرض القائمة</button>` : ''}</div>` : '';
+  const waited = d => st('vac', 'منذ ' + daysFrom(d.printedAt) + ' يوم');
+  return SIG_G.map(([k, t]) => sec(t, a.unsigned.filter(d => sigKind(d) === k), waited, 1)).join('')
+    + sec('مستندات أخرى بلا توقيع', a.unsigned.filter(d => sigKind(d) === 'o'), waited)
     + sec('انتهت صلاحيتها أو تنتهي خلال 30 يوماً', a.expiry, d => d.exp < today() ? st('late', 'منتهي ' + dmy(d.exp)) : st('vac', 'ينتهي ' + dmy(d.exp)))
     + sec('لم يُحدَّد مكان أصلها', a.nowhere, () => st('info', 'حدّد المكان'));
+}
+let docPre = ''; // فلتر «بانتظار التوقيع» يُطبَّق بعد الانتقال لصفحة المستندات
+function sigSection() {
+  const c = sigCfg(), num_ = (id, t, v) => `<label class="field">${t}<input id="${id}" type="number" min="0" max="90" value="${v}"></label>`;
+  return `<section class="card pad"><div class="bar"><h2 style="margin:0">التنبيه على غير الموقّع</h2><button class="btn" data-act="sigSave">حفظ المهلة</button></div>
+    <div class="let-g">${num_('sig_c', 'العقود: بعد كم يوم', c.c)}${num_('sig_v', 'السندات: بعد كم يوم', c.v)}<label class="field">نسخة موقّعة لإيصالات القبض<select id="sig_rc">${opts([{ v: '0', t: 'لا تُطلب' }, { v: '1', t: 'تُطلب' }], c.rc ? '1' : '0')}</select></label></div></section>`;
+}
+async function saveSig() {
+  if (SY.ro) { toast('للمشاهدة فقط'); return; }
+  const d = id => Math.min(90, Math.max(0, Math.round(+($('#' + id) || {}).value || 0)));
+  try { await officePut({ pr: { ...peRaw(), sig: { c: d('sig_c'), v: d('sig_v'), rc: +$('#sig_rc').value } } }); } catch (e) { toast('تعذّر الحفظ: ' + e.message, 'err'); return; }
+  toast('تم الحفظ'); render();
 }
 function docAlertPanel(list) {
   const h = alertRows(docAlerts(list));
@@ -4851,6 +4873,7 @@ function render() {
 function route() {
   const h = location.hash.slice(1);
   dF = ''; dFl = DF0(); dOpen = false; alOpen = false; dTab = 'list';
+  if (docPre && h === 'docs') { dF = 'wait'; if (docPre !== 'all') dFl.type = docPre; } docPre = '';
   closePanels(); closeNav();
   if (!me()) { view = 'login'; propSel = null; closeDrawer(); render(); return; }
   if (isSA()) { view = ['admin', 'clients', 'security'].includes(h) ? h : 'admin'; propSel = null; closeDrawer(); render(); scrollTo(0, 0); return; }
@@ -4988,7 +5011,7 @@ document.addEventListener('click', e => {
     leaseTen: () => { closeDrawer(); editLease(null, { tenantId: id }); }, rcpt: () => { closeDrawer(); showReceipt(id); },
     stmtUnit: () => { stK = 'unit'; stId = id; go('statements'); }, stmtProp: () => { stK = 'prop'; stId = id; go('statements'); }, stmtTen: () => { stK = 'tenant'; stId = id; go('statements'); },
     installApp: () => installApp(),
-    clSave: () => saveClauses(), clReset: () => saveClauses(CL_DEF),
+    docWait: () => { docPre = id; go('docs'); }, sigSave: () => saveSig(), clSave: () => saveClauses(), clReset: () => saveClauses(CL_DEF),
     clAdd: () => { const l = $('#clList'), r = l.lastElementChild.cloneNode(true); r.querySelector('textarea').value = ''; l.append(r); r.querySelector('textarea').focus(); },
     clDel: () => { const r = a.closest('.cl-row'); if (document.querySelectorAll('#clList .cl-row').length > 1) r.remove(); },
     letSave: () => saveLetters(), locSave: () => saveLoc(() => { toast('تم الحفظ'); render(); }), ofcSave: () => { const v = (($('#ofcName') || {}).value || '').trim(); if (!v) { toast('اكتب اسم الشركة', 'err'); return; } saveOffice(namePatch(v)); },
@@ -5206,6 +5229,9 @@ function seedDocs(P, leases, txns, tenants) {
   if (inP[1]) { const l = inP[1]; src('l-' + l.id, 'l', l.id, 'contract', l, { printed: { n: 1, first: iso(12), last: iso(12) }, log: [{ t: 'طباعة', n: 'رقم 1', by, at: iso(12) }] }, 12); }
   const v = txns.find(x => x.kind === 'out' && x.ref);
   if (v) src('t-' + v.id, 't', v.id, 'voucher', v, { printed: { n: 1, first: iso(3), last: iso(3) }, signed: { by, at: iso(2) }, loc: LOC, files: [file('سند صرف موقّع', 2)], cust: { where: 'office', file: '7', drawer: '1', on: addD(t, -2) }, log: [{ t: 'طباعة', n: 'رقم 1', by, at: iso(3) }, { t: 'اعتماد: موقّع ومؤرشف', by, at: iso(2) }] }, 3);
+  // سند صرف طُبع ولم تُرفع نسخته الموقّعة (يظهر في تنبيهات غير الموقّع)
+  const v2 = txns.find(x => x.kind === 'out' && x !== v && !x.void);
+  if (v2) src('t-' + v2.id, 't', v2.id, 'voucher', v2, { printed: { n: 1, first: iso(8), last: iso(8) }, log: [{ t: 'طباعة', n: 'رقم 1', by, at: iso(8) }] }, 8);
   let k = 0; const add = (type, o, n = 5) => { const id = uid(); put(id, { type, no: letter('doc') + ' ' + (++k) + '/' + t.slice(0, 4), date: addD(t, -n), files: [file(o.title || DTYPES[type], n)], cust: o.cust || { where: 'digital', on: addD(t, -n) }, log: [{ t: 'إنشاء', n: DTYPES[type], by, at: iso(n) }], ...o }, n); };
   if (inP[0]) add('id', { tenantId: inP[0].tenantId, unitId: inP[0].unitId, propId: P[1].id, exp: addD(t, 10) }, 200);
   add('insurance', { propId: P[1].id, title: 'وثيقة تأمين المبنى', exp: addD(t, -6) }, 371);
