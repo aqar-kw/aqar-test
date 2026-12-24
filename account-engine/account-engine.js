@@ -1,0 +1,615 @@
+/*
+ * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.0.0)
+ * صفحة حساب واحدة لأي نظام. لا يعرف قاعدة البيانات: النظام يمرر بيانات المستخدم ودوال الحفظ (adapter)،
+ * والقسم الذي لا دالة له لا يظهر. لا يحتاج إلا account-engine.css بجانبه. الشرح في README.md.
+ *
+ *   AccountEngine.mount(element, { user, adapter, ... })   الصفحة
+ *   AccountEngine.supabase(client, { ... })                ربط جاهز لـ Supabase
+ *   AccountEngine.webPush({ vapidKey, ... })               إشعارات الجهاز
+ *   AccountEngine.idleWatch({ minutes, onTimeout })        الخروج عند الخمول
+ *   AccountEngine.sound('ok' | 'err' | 'notify')           الأصوات حسب اختيار المستخدم
+ *
+ * الأقسام: 1) أدوات  2) تفضيلات الجهاز والأصوات  3) كلمة السر  4) الصور  5) تصدير السجل
+ *          6) الخمول  7) إشعارات الجهاز  8) ربط Supabase  9) الصفحة
+ */
+(function (W, factory) {
+  const api = factory(W);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  W.AccountEngine = api;
+})(typeof window !== 'undefined' ? window : globalThis, function (W) {
+'use strict';
+const VERSION = '1.0.0';
+const D = W.document;
+const SELF = D && D.currentScript && D.currentScript.src || '';
+const cssUrl = SELF ? SELF.replace(/account-engine\.js/, 'account-engine.css') : 'account-engine.css';
+
+/* ===== 1) أدوات ===== */
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const digits = s => String(s == null ? '' : s).replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c));
+const emailOk = e => /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i.test(e);
+const isImg = s => /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/.test(String(s || '')) || /^(https:|blob:)/.test(String(s || ''));
+const store = { get(k) { try { return W.localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { W.localStorage.setItem(k, v); } catch (e) { } } };
+const two = n => String(n).padStart(2, '0');
+// التاريخ يُقرأ من اليمين: اليوم ثم الشهر ثم السنة
+const when = t => { const d = new Date(t); return isNaN(d) ? '' : `${two(d.getDate())}/${two(d.getMonth() + 1)}/${d.getFullYear()} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+const minutesTxt = n => n + (n >= 3 && n <= 10 ? ' دقائق' : ' دقيقة');
+function deviceName(ua) {
+  ua = String(ua || '');
+  const os = /iPhone/.test(ua) ? 'آيفون' : /iPad/.test(ua) ? 'آيباد' : /Android/.test(ua) ? 'أندرويد' : /Windows/.test(ua) ? 'ويندوز' : /Mac OS/.test(ua) ? 'ماك' : /Linux/.test(ua) ? 'لينكس' : 'جهاز';
+  const br = /Edg/.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /SamsungBrowser/.test(ua) ? 'Samsung' : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /CriOS|Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : '';
+  return os + (br ? ' · ' + br : '');
+}
+const ICON = {
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/>',
+  eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', pen: '<path d="M4 20l1-5L16 4l4 4L9 19z"/>',
+  up: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>', play: '<path d="M7 5l12 7-12 7z"/>'
+};
+const ico = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+const st = (c, t) => `<span class="st ${c}">${t}</span>`;
+
+/* ===== 2) تفضيلات الجهاز والأصوات ===== */
+const PREF0 = { notify: 3, ok: true, err: true, width: 0 };
+let prefKey = 'account-engine';
+function prefs(key) { try { return { ...PREF0, ...JSON.parse(store.get((key || prefKey) + '-prefs') || '{}') }; } catch (e) { return { ...PREF0 }; } }
+function setPref(k, v) { const p = prefs(); p[k] = v; store.set(prefKey + '-prefs', JSON.stringify(p)); }
+const LEVELS = [[3, 'عالٍ', 1], [2, 'متوسط', .5], [1, 'منخفض', .16], [0, 'صامت', 0]];
+let actx = null; const lastSnd = {};
+function sound(kind, force) {
+  const p = prefs(), g = (LEVELS.find(l => l[0] === +p.notify) || LEVELS[0])[2];
+  if (kind === 'notify' ? !g : (!force && !p[kind])) return false;
+  const n = Date.now(); if (!force && n - (lastSnd[kind] || 0) < 400) return false; lastSnd[kind] = n;
+  try {
+    const C = W.AudioContext || W.webkitAudioContext; if (!C) return false;
+    actx = actx || new C(); if (actx.state === 'suspended') actx.resume();
+    const t = actx.currentTime;
+    const notes = kind === 'err' ? [[440, 0, .13, 'triangle', .2], [294, .13, .2, 'triangle', .2]]
+      : kind === 'ok' ? [[660, 0, .09, 'sine', .13], [990, .09, .14, 'sine', .13]]
+        : [[880, 0, .11, 'sine', g], [1175, .11, .13, 'sine', g]];
+    for (const [f, at, dur, wave, vol] of notes) {
+      const o = actx.createOscillator(), a = actx.createGain(), s = t + at;
+      o.type = wave; o.frequency.value = f;
+      a.gain.setValueAtTime(.0001, s); a.gain.exponentialRampToValueAtTime(vol, s + .012); a.gain.exponentialRampToValueAtTime(.0001, s + dur);
+      o.connect(a); a.connect(actx.destination); o.start(s); o.stop(s + dur + .02);
+    }
+    return true;
+  } catch (e) { return false; }
+}
+
+/* ===== 3) كلمة السر ===== */
+const COMMON = ['12345678', '123456789', '1234567890', '87654321', '12341234', '11223344', 'password', 'password1', 'password123', 'qwerty123', 'qwertyuiop', 'abc12345', 'abcd1234', 'aa123456', 'a1234567', 'q1w2e3r4', '1q2w3e4r', 'admin123', 'pass1234', 'asdf1234', 'zxcv1234', 'welcome1', 'iloveyou1'];
+const easy = p => COMMON.includes(p.toLowerCase()) || /^(.)\1+$/.test(p);
+function passProblem(p, o = {}) {
+  p = String(p || ''); const min = o.min || 8;
+  if (p.length < min) return `كلمة السر ${min} خانات على الأقل`;
+  if (new TextEncoder().encode(p).length > 72) return 'كلمة السر طويلة جداً';
+  if (o.strong) {
+    if (!/[A-Za-z\u0600-\u065F\u066E-\u06EF]/.test(p) || !/[0-9٠-٩]/.test(p)) return 'كلمة السر تحتاج حروفاً وأرقاماً معاً';
+    if (easy(p)) return 'كلمة السر سهلة التخمين، اختر غيرها';
+  }
+  return '';
+}
+// [الدرجة من 1 إلى 4، الاسم، اللون]
+function passStrength(p, o = {}) {
+  p = String(p || ''); if (!p) return [0, '', ''];
+  if (p.length < (o.min || 8)) return [1, 'قصيرة', 'bad'];
+  if (easy(p)) return [1, 'سهلة التخمين', 'bad'];
+  let n = 0; if (p.length >= 12) n++; if (/[a-z]/.test(p) && /[A-Z]/.test(p)) n++; if (/\d/.test(digits(p)) && /\D/.test(digits(p))) n++; if (/[^A-Za-z0-9\u0600-\u06FF]/.test(p)) n++;
+  return n <= 1 ? [2, 'ضعيفة', 'warn'] : n === 2 ? [3, 'مقبولة', 'info'] : [4, 'قوية', 'ok'];
+}
+
+/* ===== 4) الصور: تُصغَّر على الجهاز قبل الحفظ ===== */
+function readImage(file) {
+  return new Promise((ok, no) => {
+    if (!file || !/^image\//.test(file.type) || /svg/.test(file.type)) return no(new Error('اختر ملف صورة'));
+    if (file.size > 20e6) return no(new Error('الصورة أكبر من 20 ميغابايت'));
+    const r = new FileReader(), bad = () => no(new Error('تعذّرت قراءة الصورة'));
+    r.onerror = bad; r.onload = () => { const i = new Image(); i.onload = () => i.naturalWidth ? ok(i) : bad(); i.onerror = bad; i.src = r.result; };
+    r.readAsDataURL(file);
+  });
+}
+const canvas = (w, h) => { const c = D.createElement('canvas'); c.width = w; c.height = h; return c; };
+async function squarePhoto(file, size = 256) {
+  const i = await readImage(file), m = Math.min(i.naturalWidth, i.naturalHeight), c = canvas(size, size), g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
+  g.drawImage(i, (i.naturalWidth - m) / 2, (i.naturalHeight - m) / 2, m, m, 0, 0, size, size);
+  return c.toDataURL('image/jpeg', .85);
+}
+// التوقيع والختم: PNG يحفظ الشفافية، ويُصغَّر أكثر إن بقي كبيراً
+async function fitImage(file, w = 600, h = 300) {
+  const i = await readImage(file);
+  for (let k = Math.min(1, w / i.naturalWidth, h / i.naturalHeight); ; k *= .75) {
+    const c = canvas(Math.max(1, Math.round(i.naturalWidth * k)), Math.max(1, Math.round(i.naturalHeight * k)));
+    c.getContext('2d').drawImage(i, 0, 0, c.width, c.height);
+    const u = c.toDataURL('image/png'); if (u.length < 390000 || c.width < 80) return u;
+  }
+}
+
+/* ===== 5) تصدير السجل: Excel وCSV وطباعة، من اليمين إلى اليسار ===== */
+function save(name, blob) { const a = D.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; D.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+// خلية تبدأ بعلامة معادلة تُحفظ كنص حتى لا ينفذها Excel
+const csvCell = s => { s = String(s == null ? '' : s); if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g, '""') + '"'; };
+const toCsv = rows => '\ufeff' + rows.map(r => r.map(csvCell).join(',')).join('\r\n');
+function zip(files) { // حاوية ZIP بلا ضغط، تكفي ملف Excel صغيراً
+  const T = zip.t || (zip.t = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; }));
+  const crc = b => { let c = ~0; for (const x of b) c = T[(c ^ x) & 255] ^ (c >>> 8); return ~c >>> 0; };
+  const en = new TextEncoder(), out = [], dir = []; let off = 0;
+  const head = (sig, f) => { const v = new DataView(new ArrayBuffer(f.length * 4 + 4)); let p = 0; v.setUint32(p, sig, true); p += 4; for (const [n, s] of f) { s === 2 ? v.setUint16(p, n, true) : v.setUint32(p, n, true); p += s; } return new Uint8Array(v.buffer, 0, p); };
+  for (const [name, text] of files) {
+    const n = en.encode(name), b = en.encode(text), c = crc(b), base = [[20, 2], [2048, 2], [0, 2], [0, 2], [33, 2], [c, 4], [b.length, 4], [b.length, 4], [n.length, 2], [0, 2]];
+    const h = head(0x04034b50, base);
+    dir.push(head(0x02014b50, [[20, 2], ...base, [0, 2], [0, 2], [0, 2], [0, 4], [off, 4]]), n);
+    out.push(h, n, b); off += h.length + n.length + b.length;
+  }
+  const size = dir.reduce((s, x) => s + x.length, 0);
+  return new Blob([...out, ...dir, head(0x06054b50, [[0, 2], [0, 2], [files.length, 2], [files.length, 2], [size, 4], [off, 4], [0, 2]])], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+function toXlsx(rows) {
+  const x = s => esc(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ''), X = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', M = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', P = 'http://schemas.openxmlformats.org/package/2006/';
+  const xf = (f, b) => `<xf numFmtId="0" fontId="${f}" fillId="${b}" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="right" vertical="center" readingOrder="2"/></xf>`;
+  const fill = c => `<fill><patternFill patternType="solid"><fgColor rgb="FF${c}"/></patternFill></fill>`;
+  return zip([
+    ['[Content_Types].xml', `${X}<Types xmlns="${P}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`],
+    ['_rels/.rels', `${X}<Relationships xmlns="${P}relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `${X}<workbook xmlns="${M}" xmlns:r="${R}"><sheets><sheet name="سجل الدخول" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `${X}<Relationships xmlns="${P}relationships"><Relationship Id="rId1" Type="${R}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${R}/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml', `${X}<styleSheet xmlns="${M}"><fonts count="2"><font><sz val="12"/><name val="Arial"/></font><font><b/><sz val="13"/><color rgb="FFFFFFFF"/><name val="Arial"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fill('1B2733')}${fill('EEF2F6')}</fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3">${xf(0, 0)}${xf(1, 2)}${xf(0, 3)}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`],
+    ['xl/worksheets/sheet1.xml', `${X}<worksheet xmlns="${M}"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews><cols><col min="1" max="${rows[0].length}" width="24" customWidth="1"/></cols><sheetData>${rows.map((r, i) => `<row r="${i + 1}">${r.map((c, j) => `<c r="${String.fromCharCode(65 + j)}${i + 1}" s="${!i ? 1 : i % 2 ? 0 : 2}" t="inlineStr"><is><t xml:space="preserve">${x(c)}</t></is></c>`).join('')}</row>`).join('')}</sheetData></worksheet>`]
+  ]);
+}
+function printRows(title, rows) {
+  const f = D.createElement('iframe'); f.style.cssText = 'position:fixed;width:0;height:0;border:0;left:0;bottom:0'; D.body.appendChild(f);
+  const d = f.contentDocument; d.open();
+  d.write(`<!doctype html><html lang="ar" dir="rtl"><head><title>${esc(title)}</title><style>@page{margin:12mm}body{font:12pt Arial,sans-serif;margin:0;text-align:right}h1{font-size:16pt;margin:0 0 4mm}table{width:100%;border-collapse:collapse}th,td{border:1px solid #999;padding:2mm;text-align:right}th{background:#1B2733;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}tr{break-inside:avoid}</style></head><body><h1>${esc(title)}</h1><table><thead><tr>${rows[0].map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.slice(1).map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></body></html>`);
+  d.close(); f.contentWindow.onafterprint = () => setTimeout(() => f.remove(), 500); setTimeout(() => { f.contentWindow.focus(); f.contentWindow.print(); }, 150);
+}
+
+/* نافذة داخل Shadow DOM: العنوان ثابت أعلى والأزرار ثابتة أسفل، وتكبر من الزر الذي فُتحت منه */
+function dialog(root, { title, body, buttons, wide, from, onOpen, sticky }) {
+  const ov = D.createElement('div'); ov.className = 'ov';
+  ov.innerHTML = `<div class="dlg${wide ? ' wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="dh">${esc(title)}</div><div class="db">${body}</div><div class="df">${buttons.map((b, i) => `<button type="button" class="btn ${b.cls || ''}" data-b="${i}">${esc(b.text)}</button>`).join('')}</div></div>`;
+  const back = root.activeElement, box = ov.firstChild; root.appendChild(ov);
+  if (from) { const a = from.getBoundingClientRect(), b = box.getBoundingClientRect(); box.style.transformOrigin = `${a.left + a.width / 2 - b.left}px ${a.top + a.height / 2 - b.top}px`; }
+  const h = { el: ov, $: s => ov.querySelector(s), closed: false, close(v) { if (h.closed) return; h.closed = true; ov.remove(); if (back && back.isConnected) back.focus(); if (h.onClose) h.onClose(v); },
+    busy(on) { h.isBusy = on; ov.querySelectorAll('.df .btn').forEach(b => { b.disabled = on; }); } };
+  let typed = false; ov.addEventListener('input', () => { typed = true; });
+  ov.addEventListener('click', e => {
+    const b = e.target.closest('[data-b]'); if (b) { const x = buttons[+b.dataset.b]; return x.act ? x.act(h) : h.close(); }
+    if (e.target === ov && !typed && !sticky && !h.isBusy) h.close();
+  });
+  ov.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !sticky && !h.isBusy) { e.stopPropagation(); h.close(); }
+    if (e.key === 'Enter' && e.target.matches('input') && !h.isBusy) { e.preventDefault(); ov.querySelector('.df .btn').click(); }
+    if (e.key === 'Tab') { const f = [...ov.querySelectorAll('button,input,select')].filter(x => !x.disabled), i = f.indexOf(root.activeElement); if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); } }
+  });
+  if (onOpen) onOpen(h);
+  const first = ov.querySelector('.db input:not([type=color])') || ov.querySelector('.df .btn'); if (first) first.focus();
+  return h;
+}
+function shadow(host) {
+  const r = host.shadowRoot || host.attachShadow({ mode: 'open' }); r.innerHTML = '';
+  const l = D.createElement('link'); l.rel = 'stylesheet'; l.href = cssUrl; r.appendChild(l);
+  return r;
+}
+
+/* ===== 6) الخمول: آخر نشاط مشترك بين كل نوافذ المتصفح، وتنبيه قبل الخروج بدقيقة ===== */
+function idleWatch({ minutes, onTimeout, warnMs = 60000, key = prefKey, theme, every = 5000 }) {
+  const K = key + '-act', now = () => Date.now(), lim = () => (+(typeof minutes === 'function' ? minutes() : minutes) || 0) * 60000;
+  let last = 0, warn = null, host = null, done = false, tick = null;
+  const seen = () => Math.max(last, +store.get(K) || 0), left = () => seen() + lim() - now();
+  const hide = () => { if (warn) { warn = null; host.remove(); host = null; clearInterval(tick); } };
+  const mark = () => { last = now(); store.set(K, String(last)); };
+  const stop = () => { done = true; hide(); clearInterval(t); EV.forEach(e => W.removeEventListener(e, touch, true)); D.removeEventListener('visibilitychange', check); };
+  const fire = () => { if (done) return; stop(); onTimeout(); };
+  // الفحص قبل التسجيل: لمسة بعد انتهاء المدة (جهاز كان نائماً) لا تعيد الجلسة
+  function touch(e) { if (done || !lim() || (host && e && e.composedPath && e.composedPath().includes(host))) return; if (left() <= 0) return fire(); if (warn) { mark(); hide(); } else if (now() - last > 5000) mark(); }
+  function check() {
+    if (done || !lim()) return hide();
+    const l = left(); if (l <= 0) return fire(); if (l > warnMs) return hide(); if (warn) return;
+    host = D.createElement('div'); D.body.appendChild(host); const r = shadow(host), w = D.createElement('div');
+    w.className = 'ae' + ((typeof theme === 'function' ? theme() : theme) === 'dark' ? ' dark' : ''); r.appendChild(w); w.activeElement = null;
+    warn = dialog(w, { title: 'هل ما زلت هنا؟', sticky: true, body: '<p>سيخرج حسابك تلقائياً لعدم النشاط بعد <b class="left"></b>.</p>', buttons: [{ text: 'ابقَ متصلاً', cls: 'm', act: () => { mark(); hide(); } }, { text: 'خروج الآن', cls: 'alt', act: fire }] });
+    const show = () => { const s = Math.ceil(left() / 1000); if (s <= 0) return fire(); if (left() > warnMs) return hide(); warn.$('.left').textContent = s + ' ثانية'; };
+    tick = setInterval(show, 1000); show();
+  }
+  const EV = ['pointerdown', 'keydown', 'wheel', 'touchmove'];
+  mark(); EV.forEach(e => W.addEventListener(e, touch, { capture: true, passive: true })); D.addEventListener('visibilitychange', check);
+  const t = setInterval(check, every);
+  return { stop, check, stay: mark };
+}
+
+/* ===== 7) إشعارات الجهاز (Web Push) =====
+ * register(sub, ua) وremove(endpoint) يحفظان الاشتراك في الخادم. events أنواع اختيارية [[مفتاح، اسم]]. */
+function webPush({ vapidKey, register, remove, events, getEvents, setEvents, ready }) {
+  const N = W.navigator || {}, can = () => 'serviceWorker' in N && 'PushManager' in W && 'Notification' in W;
+  const reg = () => Promise.race([ready ? ready() : N.serviceWorker.ready, new Promise((_, no) => setTimeout(() => no(new Error('عامل الخدمة غير مشغّل في هذا الموقع')), 5000))]);
+  const cur = async () => (await reg()).pushManager.getSubscription();
+  const bytes = s => Uint8Array.from(atob((s + '='.repeat((4 - s.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  return {
+    events: events || [],
+    async status() {
+      const ios = /iphone|ipad|ipod/i.test(N.userAgent) || (N.platform === 'MacIntel' && N.maxTouchPoints > 1);
+      if (ios && !(W.matchMedia('(display-mode: standalone)').matches || N.standalone)) return 'ios';
+      if (!can()) return 'unsupported';
+      if (W.Notification.permission === 'denied') return 'denied';
+      try { return await cur() ? 'on' : 'off'; } catch (e) { return 'unsupported'; }
+    },
+    async enable() {
+      if (await W.Notification.requestPermission() !== 'granted') throw new Error('لم يُسمح بالإشعارات');
+      const pm = (await reg()).pushManager, old = await pm.getSubscription();
+      const s = old || await pm.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(vapidKey) });
+      // إن رفض الخادم الحفظ يُلغى الاشتراك الجديد، فلا يظهر «مفعّلة» وهي لا تصل
+      try { await register(s.toJSON(), N.userAgent); } catch (e) { if (!old) await s.unsubscribe(); throw e; }
+    },
+    async disable() { const s = await cur(); if (!s) return; await remove(s.endpoint); await s.unsubscribe(); },
+    async getEvents() { const s = await cur(); return s && getEvents ? (await getEvents(s.endpoint)) || [] : []; },
+    async setEvents(l) { const s = await cur(); if (!s) throw new Error('فعّل الإشعارات على هذا الجهاز أولاً'); await setEvents(s.endpoint, l); }
+  };
+}
+
+/* ===== 8) ربط Supabase: يعمل مع sql/001_account_engine.sql =====
+ * أي دالة يمكن استبدالها: { ...AccountEngine.supabase(client, o), changePassword: دالة النظام } */
+function supabase(c, o = {}) {
+  // رسائل القاعدة العربية تظهر كما هي، وغيرها رسالة عامة
+  const fail = (e, msg) => { throw new Error(/[\u0600-\u06FF]/.test(e.message || '') ? e.message : /rate|seconds|many/i.test(e.message || '') ? 'محاولات كثيرة. انتظر قليلاً ثم حاول' : msg); };
+  const rpc = async (f, a, msg) => { const { data, error } = await c.rpc(f, a); if (error) fail(error, msg || 'تعذّر الاتصال بالخادم، حاول مرة أخرى'); return data; };
+  const auth = async (p, msg) => { const { data, error } = await p; if (error) fail(error, msg); return data; };
+  const row = r => ({ at: r.at, ok: r.ok, ua: r.ua, device: r.device, ip: r.ip, name: r.full_name || r.name });
+  const a = {
+    load: async () => { const r = await rpc('acc_me'); return { photo: r.photo, idleMin: r.idle_min, idleCap: r.idle_cap }; },
+    save: p => rpc('acc_save', { p }, 'تعذّر الحفظ، ولم يتغير شيء'),
+    getSign: () => rpc('acc_sign_get'),
+    getLogins: async () => (await rpc('acc_logins', { p_limit: 200 }) || []).map(row),
+    sendEmailCode: async email => { const { error } = await c.auth.updateUser({ email }); if (error) fail(/registered|exists|already/i.test(error.message) ? { message: 'هذا البريد مستعمل في حساب آخر' } : error, 'تعذّر إرسال الرمز'); },
+    verifyEmailCode: async (email, token) => { await auth(c.auth.verifyOtp({ email, token, type: 'email_change' }), 'الرمز غير صحيح أو انتهت صلاحيته'); if (o.afterEmail) await o.afterEmail(email); },
+    signOutOthers: () => auth(c.auth.signOut({ scope: 'others' }), 'تعذّر الخروج من الأجهزة الأخرى'),
+    signOutAll: () => auth(c.auth.signOut({ scope: 'global' }), 'تعذّر الخروج من كل الأجهزة')
+  };
+  // التحقق من كلمة السر الحالية بجلسة مؤقتة تُغلق فوراً. وللمنع من الخادم فعّل «Require current password» في إعدادات Supabase
+  if (o.url && o.key) a.changePassword = async (old, password) => {
+    const u = (await auth(c.auth.getUser(), 'سجّل الدخول أولاً')).user;
+    const id = u.email ? { email: u.email } : { phone: u.phone }, H = { apikey: o.key, 'Content-Type': 'application/json' };
+    const r = await fetch(o.url + '/auth/v1/token?grant_type=password', { method: 'POST', headers: H, body: JSON.stringify({ ...id, password: old }) });
+    if (r.status === 429 || r.status >= 500) throw new Error('الخادم مشغول الآن، حاول بعد دقيقة');
+    if (!r.ok) throw new Error('كلمة السر الحالية غير صحيحة');
+    const t = (await r.json()).access_token; fetch(o.url + '/auth/v1/logout?scope=local', { method: 'POST', headers: { ...H, Authorization: 'Bearer ' + t } }).catch(() => { });
+    const { error } = await c.auth.updateUser({ password, current_password: old });
+    if (error) fail(/different|same/i.test(error.message) ? { message: 'اختر كلمة سر مختلفة عن الحالية' } : error, 'تعذّر تغيير كلمة السر');
+  };
+  if (o.google) a.linkGoogle = () => auth(c.auth.linkIdentity({ provider: 'google', options: { redirectTo: W.location.origin + W.location.pathname } }), 'ربط Google غير مفعّل بعد في إعدادات الخادم');
+  if (o.orgLogins) a.getOrgLogins = async () => (await rpc(o.orgLogins.fn, o.orgLogins.args) || []).map(row);
+  if (o.vapidKey) a.push = webPush({
+    vapidKey: o.vapidKey, events: o.pushEvents,
+    register: (s, ua) => rpc('acc_push_subscribe', { p_endpoint: s.endpoint, p_p256dh: s.keys.p256dh, p_auth: s.keys.auth, p_ua: ua }),
+    remove: e => rpc('acc_push_unsubscribe', { p_endpoint: e }), getEvents: e => rpc('acc_push_events', { p_endpoint: e }), setEvents: (e, l) => rpc('acc_push_set_events', { p_endpoint: e, p_events: l })
+  });
+  return a;
+}
+
+/* ===== 9) الصفحة ===== */
+const TITLES = { me: 'بياناتي', security: 'الأمان', alerts: 'الإشعارات والأصوات', view: 'العرض', sign: 'التوقيع والختم' };
+function mount(host, o) {
+  const A = o.adapter || {}, user = { ...(o.user || {}) }, custom = o.custom || [], pwo = o.password || {};
+  prefKey = o.storageKey || prefKey;
+  const root = shadow(host), ae = D.createElement('div'); root.appendChild(ae); ae.style.visibility = 'hidden';
+  const link = root.querySelector('link'), shown = () => { ae.style.visibility = ''; }; link.onload = link.onerror = shown; setTimeout(shown, 3000);
+  if (o.font) host.style.setProperty('--ae-font', o.font);
+  let dead = false, tab = '', saving = false, theme = o.theme, idleCap = (o.idle || {}).cap || 60, signState = '', push = { s: '', ev: [] }, waiting = !!A.load;
+  const logs = { mine: { get: A.getLogins, title: 'آخر عمليات دخولك' }, org: { get: A.getOrgLogins, title: o.orgLogTitle || 'سجل دخول المستخدمين' } };
+  Object.values(logs).forEach(l => Object.assign(l, { rows: null, f: '', q: '', asc: false, page: 0, size: 5 }));
+
+  // base ما في الخادم، وdraft ما غيّره المستخدم ولم يُحفظ. المفاتيح: name، photo، f:حقل، c:قسم:حقل
+  const base = {}, draft = {}, errs = {};
+  const val = k => k in draft ? draft[k] : base[k];
+  const same = (a, b) => (a == null || a === '' ? '' : a) === (b == null || b === '' ? '' : b) || (typeof a === 'object' && JSON.stringify(a) === JSON.stringify(b));
+  const dirty = () => Object.keys(draft).length > 0;
+  function set(k, v) { if (same(v, base[k])) delete draft[k]; else draft[k] = v; if (errs[k]) { delete errs[k]; const m = ae.querySelector(`[data-msg="${CSS.escape(k)}"]`); if (m) { m.textContent = ''; m.parentNode.querySelectorAll('.bad').forEach(x => x.classList.remove('bad')); } } foot(); }
+  function setBase() {
+    base.name = user.name || ''; base.photo = user.photo || null; base.idleMin = user.idleMin || null;
+    for (const f of o.fields || []) base['f:' + f.k] = (user.fields || {})[f.k];
+    for (const c of custom) for (const [k, v] of Object.entries(c.values || {})) base[`c:${c.id}:${k}`] = v;
+  }
+  setBase();
+
+  const has = {
+    me: () => true, sign: () => !!(o.sign && A.save && A.getSign), alerts: () => !!A.push || o.sounds !== false, view: () => !!(o.themes || o.widths || o.install),
+    security: () => !!(A.changePassword || A.signOutOthers || A.signOutAll || A.getLogins || A.getOrgLogins || (o.idle && A.save))
+  };
+  const names = { ...TITLES, ...(o.titles || {}) };
+  if (!A.push && !(o.titles || {}).alerts) names.alerts = 'الأصوات';
+  const own = custom.filter(c => !c.into);
+  const order = (o.tabs || ['me', ...own.map(c => c.id), 'sign', 'alerts', 'view', 'security']).filter(t => has[t] ? has[t]() : own.some(c => c.id === t));
+  own.forEach(c => { names[c.id] = c.title; });
+  tab = order.includes(o.tab) ? o.tab : order[0];
+
+  /* ----- رسائل ----- */
+  let tt = null;
+  function toast(msg, bad) {
+    sound(bad ? 'err' : 'ok'); if (o.toast) return o.toast(msg, bad ? 'error' : 'success');
+    const old = ae.querySelector('.toast'); if (old) old.remove(); clearTimeout(tt);
+    const t = D.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.setAttribute('role', bad ? 'alert' : 'status'); t.textContent = msg; ae.appendChild(t); tt = setTimeout(() => t.remove(), bad ? 6000 : 3500);
+  }
+  const dlg = x => dialog(proxy, x);
+  // focus داخل Shadow DOM يُقرأ من الجذر لا من الصندوق
+  const proxy = { appendChild: n => ae.appendChild(n), get activeElement() { return root.activeElement; } };
+  const ask = (title, text, okText, cls, from) => new Promise(res => { const h = dlg({ title, from, body: `<p>${esc(text)}</p>`, buttons: [{ text: okText, cls: 'm ' + (cls || ''), act: x => x.close(true) }, { text: 'إلغاء', cls: 'alt', act: x => x.close(false) }] }); h.onClose = v => res(!!v); });
+  const errText = e => (e && e.message) || 'حدث خطأ، حاول مرة أخرى';
+  const tip = t => t ? `<button type="button" class="tip" data-tip="${esc(t)}" aria-label="شرح">${ico('info')}</button>` : '';
+  const head = (t, help, extra) => `<div class="chead"><h2>${esc(t)}</h2>${tip(help)}<span class="sp"></span>${extra || ''}</div>`;
+
+  /* ----- الحقول ----- */
+  const all = sec => { const v = {}; for (const s of [base, draft]) for (const k in s) if (k.startsWith(sec)) v[k.slice(sec.length)] = s[k]; return v; };
+  function field(d, pre) {
+    const k = pre + d.k, vals = all(pre); if (d.show && !d.show(vals)) return '';
+    const v = val(k), off = !A.save || (d.off && d.off(vals)), id = 'i-' + k, at = `id="${esc(id)}" data-k="${esc(k)}" data-t="${esc(d.type || 'text')}"${off ? ' disabled' : ''}`, bad = errs[k] ? ' bad' : '';
+    const cls = `f${d.half ? ' half' : ''}`, msg = `<div class="msg" data-msg="${esc(k)}" role="alert">${esc(errs[k] || '')}</div>`;
+    if (d.type === 'info') return `<div class="${cls} fact"><div class="lab">${esc(d.label)}${tip(d.help)}</div><b${d.dir ? ` class="${d.dir}"` : ''}>${esc(v == null || v === '' ? '—' : v)}</b></div>`;
+    if (d.type === 'check') return `<div class="${cls}"><div class="row"><label class="chk"><input type="checkbox" ${at}${v ? ' checked' : ''}>${esc(d.label)}</label>${tip(d.help)}</div>${msg}</div>`;
+    const lab = `<div class="lab"><label for="${esc(id)}">${esc(d.label)}</label>${tip(d.help)}</div>`;
+    const inp = d.type === 'select' ? `<select class="in${bad}" ${at}>${(typeof d.opts === 'function' ? d.opts(vals) : d.opts || []).map(([a, b]) => `<option value="${esc(a)}"${String(a) === String(v == null ? '' : v) ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>`
+      : d.type === 'textarea' ? `<textarea class="in${bad}" ${at} maxlength="${d.max || 1000}">${esc(v)}</textarea>`
+        : `<input class="in${bad}" ${at} type="${d.type === 'tel' || d.type === 'email' ? d.type : 'text'}"${d.type === 'number' ? ' inputmode="numeric"' : ''}${d.dir === 'ltr' || /number|tel|email/.test(d.type) ? ' dir="ltr"' : ''} maxlength="${d.max || 200}" placeholder="${esc(d.ph || '')}" value="${esc(v)}">`;
+    return `<div class="${cls}">${lab}${inp}${msg}</div>`;
+  }
+  const grid = (defs, pre) => `<div class="grid">${defs.map(d => field(d, pre)).join('')}</div>`;
+
+  /* ----- التبويبات ----- */
+  const V = {
+    me() {
+      const ph = val('photo'), noPhoto = o.photo === false;
+      const pic = noPhoto ? '' : `<div class="who">${isImg(ph) ? `<img class="av" src="${esc(ph)}" alt="صورتك">` : `<span class="av" aria-hidden="true">${esc((val('name') || '؟').trim().charAt(0))}</span>`}
+        ${A.save ? `<div class="row"><label class="btn alt pick">${ico('up')}${ph ? 'تغيير الصورة' : 'إضافة صورة'}<input type="file" accept="image/*" data-pic="photo"></label>${ph ? `<button type="button" class="btn del sq" data-a="clear" data-id="photo" title="حذف الصورة" aria-label="حذف الصورة">${ico('trash')}</button>` : ''}${tip('تُقص الصورة مربعة من وسطها وتُصغَّر تلقائياً.')}</div>` : ''}</div>`;
+      const info = [...(o.info || [])]; if (user.phone) info.push(['رقم الهاتف', user.phone, 'ltr']);
+      const orgs = o.orgs && o.orgs.length > 1 && o.onSwitchOrg;
+      return `<section class="card">${pic}<div class="grid">${field({ k: 'name', label: o.nameLabel || 'الاسم', max: 120, off: () => o.nameLocked }, '')}
+        ${info.map(([l, v, dir]) => `<div class="f half fact"><div class="lab">${esc(l)}</div><b${dir ? ' class="ltr"' : ''}>${esc(v || '—')}</b></div>`).join('')}
+        ${orgs ? `<div class="f"><div class="lab"><label for="org">المنشأة</label></div><select class="in" id="org">${o.orgs.map(x => `<option value="${esc(x.id)}"${x.current ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>` : ''}
+        ${(o.fields || []).map(d => field(d, 'f:')).join('')}</div></section>
+      ${A.sendEmailCode || user.email ? `<section class="card">${head('البريد الإلكتروني', o.emailHelp || 'يُؤكَّد برمز من 6 أرقام يصلك على البريد. ويصلك عليه رمز استعادة كلمة السر.')}
+        <div class="row" style="flex-wrap:wrap"><div style="flex:1 1 180px;min-width:0">${user.email ? `<b class="ltr note">${esc(user.email)}</b>` : st('warn', 'لم تُضف بريداً بعد')}</div>
+        ${A.sendEmailCode ? `<button type="button" class="btn alt" data-a="email">${user.email ? 'تغيير البريد' : 'إضافة بريد'}</button>` : ''}${A.linkGoogle ? (user.google ? st('ok', 'مربوط بحساب Google') : '<button type="button" class="btn alt m" data-a="google">ربط حساب Google</button>') : ''}</div></section>` : ''}`;
+    },
+    sign() {
+      if (!signState) loadSign();
+      if (signState !== 'ok') return `<section class="card">${head(names.sign)}${signState === 'bad' ? `<p>${st('bad', 'تعذّر تحميل التوقيع')}</p><button type="button" class="btn alt" data-a="resign" style="margin-top:8px">إعادة المحاولة</button>` : '<p role="status">جارٍ التحميل…</p>'}</section>`;
+      const s = o.sign === true ? { stamp: true } : o.sign, box = (k, t, draw) => { const v = val(k); return `<div><div class="lab">${esc(t)}</div><div class="sbox">${isImg(v) ? `<img src="${esc(v)}" alt="${esc(t)}">` : 'لا يوجد'}</div>
+        <div class="row">${draw ? `<button type="button" class="btn alt" data-a="draw" data-id="${k}">${ico('pen')}رسم</button>` : ''}<label class="btn alt pick">${ico('up')}رفع صورة<input type="file" accept="image/*" data-pic="${k}"></label>${v ? `<button type="button" class="btn del sq" data-a="clear" data-id="${k}" title="حذف ${esc(t)}" aria-label="حذف ${esc(t)}">${ico('trash')}</button>` : ''}</div></div>`; };
+      return `<section class="card">${head(names.sign, 'محفوظ لك وحدك، ولا يُرسل إلى أجهزة بقية المستخدمين. صورة PNG بخلفية شفافة تظهر أفضل في الطباعة.')}
+        <div class="signs">${box('signature', 'التوقيع', true)}${s.stamp ? box('stamp', s.stampLabel || 'الختم') : ''}${s.stamp2 ? box('stamp2', s.stamp2Label || 'الختم الثاني') : ''}</div>
+        ${s.mode ? `<div class="grid" style="margin-top:10px">${field({ k: 'signMode', label: 'طريقة التوقيع عند الاعتماد', type: 'select', opts: [['fixed', 'التوقيع المحفوظ تلقائياً'], ['manual', 'توقيع يدوي كل مرة']] }, '')}</div>` : ''}</section>`;
+    },
+    alerts() {
+      const p = prefs(); let h = '';
+      if (A.push) {
+        if (!push.s) loadPush();
+        const T = { '': 'جارٍ الفحص…', ios: 'على الآيفون: افتح النظام في Safari، ثم «مشاركة» ثم «إضافة إلى الشاشة الرئيسية». افتحه من الأيقونة، ثم فعّل الإشعارات من هنا.', unsupported: 'إشعارات الجهاز غير متاحة في هذا المتصفح. جرّب Chrome أو Edge أو Safari حديثاً.', denied: 'الإشعارات محظورة لهذا الموقع. غيّرها إلى «سماح» من إعدادات المتصفح للموقع، ثم ارجع هنا.' };
+        const on = push.s === 'on', ev = A.push.events || [];
+        h += `<section class="card">${head('إشعارات الجهاز', 'تصلك على هذا الجهاز حتى والنظام مغلق. تُفعَّل لكل جهاز وحده.')}
+          ${push.s in T ? `<p>${T[push.s]}</p>` : `<div class="row"><div style="flex:1">${on ? st('ok', 'مفعّلة هنا') : st('warn', 'غير مفعّلة هنا')}</div><button type="button" class="btn ${on ? 'alt' : ''} m" data-a="${on ? 'pushOff' : 'pushOn'}">${on ? 'إيقاف الإشعارات' : 'تفعيل الإشعارات'}</button></div>`}
+          ${on && ev.length ? `<div class="grid" style="margin-top:6px"><label class="chk f"><input type="checkbox" data-ev="*"${ev.every(e => push.ev.includes(e[0])) ? ' checked' : ''}>كل الأنواع</label>${ev.map(([k, t]) => `<label class="chk f half"><input type="checkbox" data-ev="${esc(k)}"${push.ev.includes(k) ? ' checked' : ''}>${esc(t)}</label>`).join('')}</div>` : ''}</section>`;
+      }
+      if (o.sounds !== false) h += `<section class="card">${head('الأصوات', 'تُحفظ فوراً على هذا الجهاز.')}
+        <div class="line"><div class="t"><label for="lv">الإشعارات</label></div><select class="in" id="lv">${LEVELS.map(l => `<option value="${l[0]}"${l[0] === +p.notify ? ' selected' : ''}>${l[1]}</option>`).join('')}</select><button type="button" class="btn alt s" data-a="play" data-id="notify">${ico('play')}تجربة</button></div>
+        ${[['ok', 'نجاح الحفظ'], ['err', 'رسائل الخطأ']].map(([k, t]) => `<div class="line"><label class="chk" style="flex:1"><input type="checkbox" data-snd="${k}"${p[k] ? ' checked' : ''}>${t}</label><button type="button" class="btn alt s" data-a="play" data-id="${k}">${ico('play')}تجربة</button></div>`).join('')}</section>`;
+      return h;
+    },
+    view() {
+      const w = o.widths && { presets: [1000, 1200, 1400, 1600], min: 820, max: 2400, ...o.widths }, cur = +prefs().width || 0;
+      return `${o.themes ? `<section class="card">${head('الثيم')}<div class="ths">${o.themes.list.map(([k, t, c]) => `<button type="button" class="${k === o.themes.value ? 'on' : ''}" aria-pressed="${k === o.themes.value}" data-a="theme" data-id="${esc(k)}"><i style="background:${esc(c)}"></i>${esc(t)}</button>`).join('')}</div></section>` : ''}
+      ${w ? `<section class="card">${head('عرض الصفحات على الكمبيوتر', 'يُحفظ على هذا الجهاز وحده، ولا يغيّر شيئاً على الهاتف.')}<div class="seg">${[...w.presets, 0].map(v => `<button type="button" class="${cur === v ? 'on' : ''}" aria-pressed="${cur === v}" data-a="width" data-id="${v}">${v ? v + ' بكسل' : 'كامل الشاشة'}</button>`).join('')}</div>
+        <div class="row" style="margin-top:8px;max-width:340px"><label for="wd"><b>عرض آخر</b></label><input class="in" id="wd" dir="ltr" inputmode="numeric" placeholder="${w.min} - ${w.max}" value="${cur && !w.presets.includes(cur) ? cur : ''}"><button type="button" class="btn alt s" data-a="widthIn">تطبيق</button></div></section>` : ''}
+      ${o.install ? `<section class="card">${head('التطبيق', 'أيقونة على شاشة الجهاز تفتح النظام مباشرة.')}<button type="button" class="btn alt m" data-a="install">تثبيت التطبيق</button></section>` : ''}`;
+    },
+    security() {
+      const cap = idleCap, idle = o.idle && A.save, min = (o.idle || {}).min || 5, def = Math.min((o.idle || {}).def || 30, cap);
+      return `${A.changePassword || idle ? `<section class="card"><div class="grid">${A.changePassword ? '<div class="f half"><div class="lab">كلمة السر</div><button type="button" class="btn alt w" data-a="pass">تغيير كلمة السر</button></div>' : ''}
+        ${idle ? field({ k: 'idleMin', label: 'الخروج بعد (دقيقة)', half: 1, type: 'number', max: 4, ph: String(def), help: `يخرج حسابك بعد هذه المدة بلا نشاط. من ${min} إلى ${cap} حسب دورك، وإن تركتها فارغة فهي ${def}.` }, '') : ''}</div></section>` : ''}
+      ${A.signOutOthers || A.signOutAll ? `<section class="card">${head('الأجهزة', 'إن فقدت جهازاً أو شككت أن أحداً يعرف كلمة سرك: غيّرها، ثم اخرج من الأجهزة الأخرى. قد يحتاج الخروج حتى ساعة ليكتمل على جهاز مفتوح.')}<div class="row" style="flex-wrap:wrap">${A.signOutOthers ? '<button type="button" class="btn alt m" data-a="others">خروج الأجهزة الأخرى</button>' : ''}${A.signOutAll ? '<button type="button" class="btn del" data-a="allOut">خروج من الكل</button>' : ''}</div></section>` : ''}
+      ${['mine', 'org'].filter(k => logs[k].get).map(k => `<section class="card" data-log="${k}">${logHtml(k)}</section>`).join('')}`;
+    }
+  };
+
+  /* ----- سجل الدخول ----- */
+  const thisDev = r => !!(o.deviceId && r.device === o.deviceId);
+  function logRows(k) {
+    const l = logs[k], q = l.q.trim();
+    return (l.rows || []).filter(r => (!l.f || (l.f === 'ok') === !!r.ok) && (!q || [r.name, r.ip, deviceName(r.ua)].some(x => String(x || '').includes(q)))).sort((a, b) => (new Date(a.at) - new Date(b.at)) * (l.asc ? 1 : -1));
+  }
+  function logHtml(k) {
+    const l = logs[k], org = k === 'org';
+    if (l.bad) return `${head(l.title)}<p>${st('bad', 'تعذّر تحميل السجل')}</p><button type="button" class="btn alt" data-a="logRe" data-id="${k}" style="margin-top:8px">إعادة المحاولة</button>`;
+    if (!l.rows) { loadLog(k); return `${head(l.title)}<p role="status">جارٍ التحميل…</p>`; }
+    const rows = logRows(k), pages = Math.max(1, Math.ceil(rows.length / l.size)); l.page = Math.min(l.page, pages - 1);
+    const part = rows.slice(l.page * l.size, (l.page + 1) * l.size), at = l.page * l.size;
+    return `${head(l.title)}<div class="tools"><select class="in" data-lf="${k}" aria-label="النتيجة">${[['', 'كل النتائج'], ['ok', 'ناجح'], ['no', 'خاطئ']].map(([v, t]) => `<option value="${v}"${v === l.f ? ' selected' : ''}>${t}</option>`).join('')}</select>${org ? `<input class="in" data-lq="${k}" placeholder="بحث بالاسم" aria-label="بحث" value="${esc(l.q)}">` : ''}
+      <select class="in" data-lx="${k}" aria-label="تصدير"><option value="">تصدير</option><option value="xlsx">Excel</option><option value="csv">CSV</option><option value="pdf">طباعة أو PDF</option></select></div>
+      ${part.length ? `<table class="log${org ? ' org' : ''}"><thead><tr><th><button type="button" data-a="logSort" data-id="${k}" title="ترتيب">الوقت ${l.asc ? '▲' : '▼'}</button></th>${org ? '<th>المستخدم</th>' : ''}<th>النتيجة</th><th>الجهاز</th><th>العنوان</th></tr></thead><tbody>${part.map(r => `<tr><td class="ltr" style="text-align:right">${when(r.at)}</td>${org ? `<td><b>${esc(r.name || '')}</b></td>` : ''}<td>${r.ok ? st('ok', 'ناجح') : st('bad', 'خاطئ')}</td><td>${esc(deviceName(r.ua))}${thisDev(r) ? ' <b>(هذا الجهاز)</b>' : ''}</td><td><span class="ltr">${esc(r.ip || '')}</span></td></tr>`).join('')}</tbody></table>
+      <div class="pager"><button type="button" class="btn alt s" data-a="logPrev" data-id="${k}"${l.page ? '' : ' disabled'}>السابق</button><button type="button" class="btn alt s" data-a="logNext" data-id="${k}"${l.page < pages - 1 ? '' : ' disabled'}>التالي</button><span>${at + 1} إلى ${at + part.length} من ${rows.length}</span><span class="sp"></span><select class="in" data-ls="${k}" aria-label="عدد الصفوف">${[5, 10, 20, 50, 100].map(n => `<option${n === l.size ? ' selected' : ''}>${n}</option>`).join('')}</select></div>` : '<p class="empty">لا توجد عمليات دخول هنا.</p>'}`;
+  }
+  const drawLog = k => { const e = ae.querySelector(`[data-log="${k}"]`); if (e) e.innerHTML = logHtml(k); };
+  function loadLog(k) { const l = logs[k]; if (l.busy) return; l.busy = true; l.bad = false; Promise.resolve().then(l.get).then(r => { l.rows = r || []; }, () => { l.bad = true; }).then(() => { l.busy = false; if (!dead) drawLog(k); }); }
+  function exportLog(k, type) {
+    const l = logs[k], org = k === 'org', rows = [['الوقت', ...(org ? ['المستخدم'] : []), 'النتيجة', 'الجهاز', 'العنوان'], ...logRows(k).map(r => [when(r.at), ...(org ? [r.name] : []), r.ok ? 'ناجح' : 'خاطئ', deviceName(r.ua), r.ip || ''])];
+    if (type === 'pdf') return printRows(l.title, rows);
+    save(`سجل-الدخول.${type}`, type === 'csv' ? new Blob([toCsv(rows)], { type: 'text/csv;charset=utf-8' }) : toXlsx(rows));
+  }
+
+  /* ----- تحميل عند الحاجة ----- */
+  function loadSign() { signState = 'wait'; Promise.resolve().then(A.getSign).then(r => { r = r || {}; base.signature = r.signature || null; base.stamp = r.stamp || null; base.stamp2 = r.stamp2 || null; base.signMode = r.mode || 'fixed'; signState = 'ok'; }, () => { signState = 'bad'; }).then(() => { if (!dead && tab === 'sign') panel(); }); }
+  async function loadPush() { push.s = push.s || 'wait'; let s = 'unsupported', ev = []; try { s = await A.push.status(); if (s === 'on' && (A.push.events || []).length) ev = await A.push.getEvents(); } catch (e) { } push = { s, ev }; if (!dead && tab === 'alerts') panel(); }
+
+  /* ----- الرسم ----- */
+  function cards(t) {
+    const c = custom.filter(x => x.id === t || x.into === t);
+    return (V[t] ? V[t]() : '') + c.map(x => `<section class="card">${head(x.title, x.help)}${x.note ? `<p class="note" style="margin-bottom:8px">${esc(x.note)}</p>` : ''}${x.fields ? grid(x.fields, `c:${x.id}:`) : ''}${x.render ? `<slot name="c-${esc(x.id)}"></slot>` : ''}</section>`).join('');
+  }
+  function panel() {
+    const p = ae.querySelector('.panel'), f = root.activeElement, k = f && f.dataset && f.dataset.k, pos = k && f.selectionStart;
+    p.innerHTML = waiting && tab === 'me' && !user.name ? '<p role="status">جارٍ التحميل…</p>' : cards(tab);
+    // محتوى القسم الخاص يبقى في صفحة النظام نفسها، فيأخذ شكل النظام
+    for (const c of custom) if (c.render && (c.id === tab || c.into === tab) && !c._el) { c._el = D.createElement('div'); c._el.slot = 'c-' + c.id; host.appendChild(c._el); c.render(c._el, { user, toast, ask, get: x => val(`c:${c.id}:${x}`), set: (x, v) => set(`c:${c.id}:${x}`, v), save: doSave }); }
+    if (k) { const n = p.querySelector(`[data-k="${CSS.escape(k)}"]`); if (n) { n.focus({ preventScroll: true }); try { n.setSelectionRange(pos, pos); } catch (e) { } } }
+  }
+  function foot() {
+    const d = dirty(), t = saving ? 'جارٍ الحفظ…' : d ? 'تغييرات لم تُحفظ' : '';
+    ae.querySelectorAll('.foot .btn').forEach(b => { b.disabled = !d || saving; b.title = d ? '' : 'لم تغيّر شيئاً بعد'; });
+    const s = ae.querySelector('.foot .say'); if (s) s.textContent = t;
+    if (o.onDirty) o.onDirty(d, saving);
+  }
+  function tabsHtml() { return order.map(t => `<button type="button" role="tab" aria-selected="${t === tab}" class="${t === tab ? 'on' : ''}${Object.keys(errs).some(k => tabOf(k) === t) ? ' err' : ''}" data-tab="${esc(t)}">${esc(names[t])}</button>`).join(''); }
+  function tabOf(k) { if (k.startsWith('c:')) { const c = custom.find(x => k.startsWith(`c:${x.id}:`)); return c ? c.into || c.id : 'me'; } return k === 'idleMin' ? 'security' : /^(sign|stamp)/.test(k) ? 'sign' : 'me'; }
+  function draw() {
+    const dk = (typeof theme === 'function' ? theme() : theme) === 'dark';
+    ae.className = 'ae' + (dk ? ' dark' : '');
+    ae.innerHTML = `<div class="tabs" role="tablist">${tabsHtml()}</div><div class="panel"></div>${o.noFoot || !A.save ? '' : '<div class="foot"><button type="button" class="btn main" data-a="save">حفظ</button><button type="button" class="btn alt" data-a="undo">تراجع</button><span class="say" role="status"></span></div>'}`;
+    panel(); foot();
+  }
+  function open(t) { if (!order.includes(t)) return false; tab = t; ae.querySelector('.tabs').innerHTML = tabsHtml(); panel(); const b = ae.querySelector('.tabs .on'); if (b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'center' }); if (o.onTab) o.onTab(t); return true; }
+
+  /* ----- الحفظ: تُفحص كل الخانات أولاً، ثم طلب واحد. إن فشل لا يتغير شيء ويبقى ما كتبته ----- */
+  function validate() {
+    for (const k in errs) delete errs[k];
+    if ('name' in draft && String(draft.name).trim().length < 2) errs.name = 'اكتب الاسم';
+    if ('idleMin' in draft && draft.idleMin != null && draft.idleMin !== '') { const n = +draft.idleMin, min = (o.idle || {}).min || 5; if (!Number.isInteger(n) || n < min || n > idleCap) errs.idleMin = `المدة من ${min} إلى ${idleCap} دقيقة`; }
+    const run = (defs, pre) => {
+      const v = all(pre); if (!Object.keys(draft).some(k => k.startsWith(pre))) return;
+      for (const d of defs || []) {
+        if (d.type === 'info' || (d.show && !d.show(v)) || (d.off && d.off(v))) continue;
+        const x = v[d.k], none = x == null || x === '' || x === false;
+        const e = d.req && none ? 'هذا الحقل مطلوب' : !none && d.type === 'email' && !emailOk(x) ? 'اكتب البريد صحيحاً' : d.check ? d.check(x, v) : ''; if (e) errs[pre + d.k] = e;
+      }
+    };
+    run(o.fields, 'f:');
+    for (const c of custom) { const pre = `c:${c.id}:`; run(c.fields, pre); if (c.validate && Object.keys(draft).some(k => k.startsWith(pre))) { const e = c.validate(all(pre)); if (e) errs[pre + (e.k || '_')] = e.msg || e; } }
+    return Object.keys(errs);
+  }
+  async function doSave() {
+    if (saving || !dirty() || !A.save) return false;
+    const bad = validate();
+    if (bad.length) { const t = tabOf(bad[0]); open(order.includes(t) ? t : tab); const f = ae.querySelector(`[data-k="${CSS.escape(bad[0])}"]`); if (f) f.focus(); toast(errs[bad[0]], true); return false; }
+    const sent = { ...draft }, ch = {};
+    for (const k in sent) {
+      let v = sent[k]; if (typeof v === 'string') v = v.trim();
+      const m = /^c:([^:]+):(.+)$/.exec(k);
+      if (m) ((ch.custom = ch.custom || {})[m[1]] = ch.custom[m[1]] || {})[m[2]] = v; else if (k.startsWith('f:')) (ch.fields = ch.fields || {})[k.slice(2)] = v;
+      else ch[k] = k === 'idleMin' ? (v ? +v : null) : v;
+    }
+    // القسم الخاص يصل كاملاً، فلا يحتاج النظام إلى دمجه مع القديم
+    for (const id in ch.custom || {}) ch.custom[id] = { ...all(`c:${id}:`), ...ch.custom[id] };
+    for (const c of custom) if (c.confirm && ch.custom && ch.custom[c.id]) { const q = c.confirm(ch.custom[c.id]); if (q && !(await ask(c.title, q, 'متابعة'))) return false; }
+    saving = true; foot();
+    try { await A.save(ch); } catch (e) { saving = false; if (!dead) { foot(); toast(errText(e), true); } return false; }
+    saving = false;
+    // ما كُتب أثناء الحفظ يبقى تغييراً لم يُحفظ
+    for (const k in sent) { base[k] = k === 'idleMin' ? ch.idleMin : typeof sent[k] === 'string' ? sent[k].trim() : sent[k]; if (k in draft && same(draft[k], sent[k])) delete draft[k]; }
+    user.name = base.name; user.photo = base.photo; user.idleMin = base.idleMin;
+    if (dead) return true;
+    open(tab); foot(); toast('تم الحفظ'); if (o.onSaved) o.onSaved(ch); return true;
+  }
+  async function undo() { if (!dirty() || saving || !(await ask('تراجع عن التغييرات', 'يرجع كل ما غيّرته ولم تحفظه إلى ما كان.', 'تراجع', 'del'))) return; for (const k in draft) delete draft[k]; for (const k in errs) delete errs[k]; for (const c of custom) if (c._el) { c._el.remove(); c._el = null; } open(tab); foot(); }
+
+  /* ----- النوافذ ----- */
+  const run = async (h, f) => { h.busy(true); h.$('.err').textContent = ''; try { await f(); return true; } catch (e) { if (!h.closed) { h.busy(false); h.$('.err').textContent = errText(e); } sound('err'); return false; } };
+  const ERR = '<div class="msg err" role="alert"></div>';
+  function passDlg(from) {
+    const inp = (id, t, ac) => `<div><div class="lab"><label for="${id}">${t}</label></div><div class="row"><input class="in" id="${id}" type="password" dir="ltr" autocomplete="${ac}" maxlength="72"><button type="button" class="btn alt sq" data-eye="${id}" title="إظهار أو إخفاء" aria-label="إظهار أو إخفاء">${ico('eye')}</button></div></div>`;
+    dlg({ title: 'تغيير كلمة السر', from, body: `${inp('p0', 'كلمة السر الحالية', 'current-password')}${inp('p1', `الجديدة (${pwo.min || 8} خانات على الأقل${pwo.strong ? '، حروف وأرقام' : ''})`, 'new-password')}<div id="pm" hidden></div>${inp('p2', 'تأكيد الجديدة', 'new-password')}${ERR}`,
+      buttons: [{ text: 'تغيير', cls: 'm', act: async h => {
+        const [a, b, c] = ['p0', 'p1', 'p2'].map(i => h.$('#' + i).value), e = !a ? 'اكتب كلمة السر الحالية' : passProblem(b, pwo) || (b !== c ? 'كلمتا السر غير متطابقتين' : a === b ? 'اختر كلمة سر مختلفة عن الحالية' : '');
+        if (e) { h.$('.err').textContent = e; return sound('err'); }
+        if (await run(h, () => A.changePassword(a, b))) { h.close(); toast(A.signOutOthers ? 'تغيّرت كلمة السر. يُنصح بالخروج من الأجهزة الأخرى' : 'تغيّرت كلمة السر'); }
+      } }, { text: 'إلغاء', cls: 'alt' }],
+      onOpen: h => {
+        h.el.addEventListener('click', e => { const b = e.target.closest('[data-eye]'); if (b) { const i = h.$('#' + b.dataset.eye); i.type = i.type === 'password' ? 'text' : 'password'; } });
+        h.$('#p1').addEventListener('input', e => { const [n, t, c] = passStrength(e.target.value, pwo), m = h.$('#pm'); m.hidden = !n; m.innerHTML = n ? `<div class="meter c-${c}">${[1, 2, 3, 4].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div>${st(c, t)}` : ''; });
+      } });
+  }
+  function emailDlg(from) {
+    dlg({ title: user.email ? 'تغيير البريد' : 'إضافة بريد', from, body: `<div><div class="lab"><label for="em">البريد الجديد</label></div><input class="in" id="em" type="email" dir="ltr" autocomplete="email" maxlength="200" placeholder="name@example.com"></div>${ERR}`,
+      buttons: [{ text: 'إرسال الرمز', cls: 'm', act: async h => {
+        const em = h.$('#em').value.trim().toLowerCase(), e = !emailOk(em) ? 'اكتب البريد صحيحاً' : em === String(user.email || '').toLowerCase() ? 'هذا بريدك الحالي' : '';
+        if (e) { h.$('.err').textContent = e; return sound('err'); }
+        if (await run(h, () => A.sendEmailCode(em))) { h.close(); codeDlg(em, from); }
+      } }, { text: 'إلغاء', cls: 'alt' }] });
+  }
+  function codeDlg(em, from) {
+    let t = null, n = 60;
+    const h = dlg({ title: 'تأكيد البريد', from, body: `<p>أرسلنا رمزاً من 6 أرقام إلى <b class="ltr">${esc(em)}</b>. افحص البريد المزعج أيضاً.</p><input class="in" id="cd" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="10" aria-label="الرمز" placeholder="000000">${ERR}`,
+      buttons: [{ text: 'تأكيد', act: async x => {
+        const c = digits(x.$('#cd').value).replace(/\D/g, ''); if (c.length !== 6) { x.$('.err').textContent = 'الرمز 6 أرقام'; return sound('err'); }
+        if (await run(x, () => A.verifyEmailCode(em, c))) { x.close(); user.email = em; if (!dead) panel(); toast('تم تأكيد البريد'); if (o.onEmail) o.onEmail(em); }
+      } }, { text: 'إعادة الإرسال', cls: 'alt', act: async x => { if (n > 0) { x.$('.err').textContent = `أعد الإرسال بعد ${n} ثانية`; return; } if (await run(x, () => A.sendEmailCode(em))) { x.busy(false); n = 60; } } }, { text: 'إلغاء', cls: 'alt s' }], sticky: true });
+    t = setInterval(() => { n--; }, 1000); h.onClose = () => clearInterval(t);
+  }
+  function drawDlg(k, from) {
+    dlg({ title: 'رسم التوقيع', from, wide: true, sticky: true, body: `<canvas class="pad" aria-label="مساحة الرسم"></canvas><div class="row"><label for="pc"><b>اللون</b></label><input type="color" class="colr" id="pc" value="#1B2733"><label for="pw"><b>السماكة</b></label><select class="in" id="pw"><option value="2">رفيع</option><option value="3.2" selected>متوسط</option><option value="5">غامق</option></select></div>${ERR}`,
+      buttons: [{ text: 'اعتماد', act: h => { const u = h.out(); if (!u) { h.$('.err').textContent = 'ارسم توقيعك أولاً'; return; } set(k, u); h.close(); panel(); } }, { text: 'مسح', cls: 'alt s', act: h => h.clear() }, { text: 'إلغاء', cls: 'alt s' }],
+      onOpen: h => {
+        const c = h.$('.pad'), g = c.getContext('2d', { willReadFrequently: true }); c.width = Math.max(300, c.clientWidth * 2 || 1000); c.height = 400;
+        let on = false, x = 0, y = 0, ink = false; g.lineCap = g.lineJoin = 'round';
+        const at = e => { const r = c.getBoundingClientRect(); return [(e.clientX - r.left) * c.width / r.width, (e.clientY - r.top) * c.height / r.height]; };
+        const to = e => { const [a, b] = at(e); g.strokeStyle = h.$('#pc').value; g.lineWidth = +h.$('#pw').value * 2; g.beginPath(); g.moveTo(x, y); g.lineTo(a, b); g.stroke(); [x, y] = [a, b]; ink = true; };
+        c.addEventListener('pointerdown', e => { e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (_) { } on = true; [x, y] = at(e); to(e); });
+        c.addEventListener('pointermove', e => { if (on) (e.getCoalescedEvents && e.getCoalescedEvents().length ? e.getCoalescedEvents() : [e]).forEach(to); });
+        ['pointerup', 'pointercancel'].forEach(v => c.addEventListener(v, () => { on = false; }));
+        h.clear = () => { g.clearRect(0, 0, c.width, c.height); ink = false; };
+        h.out = () => { // يُقص الفراغ حول التوقيع وتبقى الخلفية شفافة
+          if (!ink) return ''; const d = g.getImageData(0, 0, c.width, c.height).data; let l = c.width, r = 0, t = c.height, b = 0;
+          for (let i = 3, n = 0; i < d.length; i += 4, n++) if (d[i]) { const X = n % c.width, Y = (n / c.width) | 0; if (X < l) l = X; if (X > r) r = X; if (Y < t) t = Y; if (Y > b) b = Y; }
+          const w = r - l + 1, q = b - t + 1, s = Math.min(1, 600 / w, 300 / q), z = canvas(Math.max(1, Math.round(w * s)), Math.max(1, Math.round(q * s))); z.getContext('2d').drawImage(c, l, t, w, q, 0, 0, z.width, z.height); return z.toDataURL('image/png');
+        };
+      } });
+  }
+
+  /* ----- الأحداث ----- */
+  const act = {
+    save: doSave, undo, email: (id, b) => emailDlg(b), pass: (id, b) => passDlg(b), draw: (id, b) => drawDlg(id, b), resign: () => { signState = ''; panel(); },
+    clear: id => { set(id, null); panel(); },
+    google: async () => { try { await A.linkGoogle(); } catch (e) { toast(errText(e), true); } },
+    others: async (id, b) => { if (await ask('خروج من الأجهزة الأخرى', 'يبقى دخولك على هذا الجهاز، ويُطلب الدخول من جديد على كل جهاز آخر.', 'خروج منها', 'del', b)) try { await A.signOutOthers(); toast('خرجت من الأجهزة الأخرى'); } catch (e) { toast(errText(e), true); } },
+    allOut: async (id, b) => { if (await ask('خروج من كل الأجهزة', `يُغلق دخولك على كل الأجهزة ومنها هذا الجهاز${dirty() ? '، وتضيع التغييرات التي لم تحفظها' : ''}.`, 'خروج من الكل', 'del', b)) try { await A.signOutAll(); for (const k in draft) delete draft[k]; if (o.onSignedOut) o.onSignedOut(); } catch (e) { toast(errText(e), true); } },
+    pushOn: async (id, b) => { b.disabled = true; try { await A.push.enable(); toast('فُعّلت الإشعارات على هذا الجهاز'); } catch (e) { toast(errText(e), true); } loadPush(); },
+    pushOff: async (id, b) => { b.disabled = true; try { await A.push.disable(); toast('أُوقفت الإشعارات على هذا الجهاز'); } catch (e) { toast(errText(e), true); } loadPush(); },
+    play: id => { if (!sound(id, true) && id === 'notify' && !+prefs().notify) toast('صوت الإشعارات صامت', true); },
+    theme: id => { o.themes.value = id; o.themes.set(id); if (typeof theme !== 'function') theme = id === 'dark' ? 'dark' : 'light'; draw(); },
+    width: id => { setPref('width', +id); if (o.widths.set) o.widths.set(+id); panel(); },
+    widthIn: () => { const w = { min: 820, max: 2400, ...o.widths }, n = +digits(ae.querySelector('#wd').value); if (!(n >= w.min && n <= w.max)) return toast(`العرض من ${w.min} إلى ${w.max} بكسل`, true); act.width(n); },
+    install: () => o.install(),
+    logRe: id => { logs[id].bad = false; drawLog(id); }, logSort: id => { logs[id].asc = !logs[id].asc; drawLog(id); }, logPrev: id => { logs[id].page--; drawLog(id); }, logNext: id => { logs[id].page++; drawLog(id); }
+  };
+  const hideTip = () => { const t = ae.querySelector('.tipbox'); if (t) t.remove(); return t; };
+  ae.addEventListener('click', e => {
+    const tp = e.target.closest('[data-tip]'), old = hideTip();
+    if (tp) { if (old && old._b === tp) return; const b = D.createElement('div'); b.className = 'tipbox'; b.setAttribute('role', 'status'); b._b = tp; b.textContent = tp.dataset.tip; ae.appendChild(b); const r = tp.getBoundingClientRect(), z = b.getBoundingClientRect(); b.style.left = Math.max(12, Math.min(r.right - z.width, W.innerWidth - z.width - 12)) + 'px'; b.style.top = (r.bottom + z.height + 8 > W.innerHeight ? Math.max(8, r.top - z.height - 4) : r.bottom + 4) + 'px'; return; }
+    const tb = e.target.closest('[data-tab]'); if (tb) return open(tb.dataset.tab);
+    const b = e.target.closest('[data-a]'); if (b && !b.disabled) act[b.dataset.a](b.dataset.id, b);
+  });
+  const read = t => t.dataset.t === 'check' ? t.checked : t.dataset.t === 'number' || t.dataset.t === 'tel' ? digits(t.value).trim() : t.value;
+  ae.addEventListener('input', e => { const t = e.target; if (t.dataset.k) set(t.dataset.k, read(t)); if (t.dataset.lq) { const l = logs[t.dataset.lq], p = t.selectionStart; l.q = t.value; l.page = 0; drawLog(t.dataset.lq); const n = ae.querySelector(`[data-lq="${t.dataset.lq}"]`); n.focus(); n.setSelectionRange(p, p); } });
+  ae.addEventListener('change', async e => {
+    const t = e.target, d = t.dataset;
+    if (d.pic) { const f = t.files[0]; t.value = ''; if (!f) return; try { set(d.pic, d.pic === 'photo' ? await squarePhoto(f) : await fitImage(f)); panel(); } catch (x) { toast(errText(x), true); } return; }
+    if (d.k) { set(d.k, read(t)); if (/check|select/.test(d.t)) panel(); return; }
+    if (d.snd) { setPref(d.snd, t.checked); if (t.checked) sound(d.snd, true); return; }
+    if (t.id === 'lv') { setPref('notify', +t.value); sound('notify'); return; }
+    if (t.id === 'org') { if (dirty() && !(await ask('تبديل المنشأة', 'عندك تغييرات لم تُحفظ. تضيع إن بدّلت الآن.', 'تبديل', 'del'))) return panel(); for (const k in draft) delete draft[k]; foot(); return o.onSwitchOrg(t.value); }
+    if (d.ev) { const ks = A.push.events.map(x => x[0]), old = push.ev; push.ev = d.ev === '*' ? (t.checked ? ks : []) : ks.filter(k => k === d.ev ? t.checked : old.includes(k)); panel(); try { await A.push.setEvents(push.ev); } catch (x) { push.ev = old; panel(); toast(errText(x), true); } return; }
+    if (d.lf) { logs[d.lf].f = t.value; logs[d.lf].page = 0; drawLog(d.lf); } if (d.ls) { logs[d.ls].size = +t.value; logs[d.ls].page = 0; drawLog(d.ls); }
+    if (d.lx && t.value) { const v = t.value; t.value = ''; exportLog(d.lx, v); }
+  });
+  const leave = e => { if (dirty()) { e.preventDefault(); e.returnValue = ''; } }; W.addEventListener('beforeunload', leave);
+  W.addEventListener('scroll', hideTip, { passive: true, capture: true });
+
+  draw();
+  if (A.load) Promise.resolve().then(A.load).then(r => { r = r || {}; if (r.idleCap) idleCap = r.idleCap; delete r.idleCap; Object.assign(user, r); setBase(); }, () => { if (!dead) toast('تعذّر تحميل بعض بيانات حسابك', true); }).then(() => { waiting = false; if (!dead) { panel(); foot(); } });
+
+  return {
+    open, save: doSave, undo, isDirty: dirty, get tab() { return tab; }, tabs: order.map(t => [t, names[t]]),
+    // قبل الانتقال إلى صفحة أخرى داخل النظام: if (await page.canLeave()) ...
+    canLeave: async () => !dirty() || ask('تغييرات لم تُحفظ', 'إن خرجت الآن يضيع ما غيّرته.', 'خروج بلا حفظ', 'del'),
+    setTheme(t, name) { theme = t; if (o.themes) o.themes.value = name || t; draw(); }, update(u) { Object.assign(user, u); setBase(); for (const k in draft) if (same(draft[k], base[k])) delete draft[k]; panel(); foot(); },
+    destroy() { dead = true; W.removeEventListener('beforeunload', leave); W.removeEventListener('scroll', hideTip, true); custom.forEach(c => { if (c._el) { c._el.remove(); c._el = null; } }); root.innerHTML = ''; }
+  };
+}
+
+return { VERSION, mount, supabase, webPush, idleWatch, sound, prefs, passProblem, passStrength, deviceName, _: { toXlsx, toCsv, squarePhoto, fitImage } };
+});
