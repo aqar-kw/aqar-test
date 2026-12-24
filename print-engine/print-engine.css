@@ -1,5 +1,5 @@
 /*
- * print-engine.css: محرك الطباعة المعياري (الإصدار 1.10.0)
+ * print-engine.css: محرك الطباعة المعياري (الإصدار 1.11.0)
  * يعمل مع print-engine.js وحده، ولا يعتمد على أي ملف آخر في النظام.
  * كل القواعد تعمل داخل Shadow DOM، فلا تؤثر على تصميم النظام ولا يؤثر تصميمه عليها.
  * الأقسام: 1) الصفحة  2) الرأس  3) المحتوى  4) التذييل  5) الحراري  6) الملصق والظرف  7) الطباعة  8) صفحة الإعدادات
@@ -45,7 +45,7 @@
 .pe-flow .pe-it.al-left{margin-inline-start:auto}
 .pe-it img{display:block;width:100%;height:100%;object-fit:contain}
 .pe-it svg{display:block}
-.pe-it.g-qr,.pe-it.g-barcode,.pe-it.g-logo{line-height:0}
+.pe-it.g-qr,.pe-it.g-barcode,.pe-it.g-logo,.pe-it.g-sign{line-height:0}
 .pe-it.g-qr,.pe-it.g-barcode{background:#fff}
 .pe-it.g-barcode{padding:0 3mm}
 .pe-it.g-qr{padding:1.5mm} /* بياض الرمز: بدونه لا تقرؤه الكاميرا */
@@ -127,6 +127,7 @@
 .pe-sg b{font-family:var(--f-head)}
 .pe-sg .ln{margin-top:auto;border-top:.5pt dotted #111;padding-top:.5mm;font-size:.86em;position:relative;z-index:1}
 .pe-sg img{position:absolute;inset:0;margin:auto;object-fit:contain;width:var(--stw);height:var(--stw);max-width:94%;max-height:96%;opacity:var(--sto)}
+.pe-sg img.us{inset:4mm 0 4.2mm;width:auto;height:calc(var(--sgh) - 8.4mm);opacity:1}
 .pe-note{border-inline-start:1.5pt solid var(--ac);padding-inline-start:2mm;font-size:.88em;overflow-wrap:anywhere}
 .pe-sp{height:var(--sp)}
 .pe-wm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:2;overflow:hidden}

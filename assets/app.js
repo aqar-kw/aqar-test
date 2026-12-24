@@ -2460,7 +2460,7 @@ function peDocBase(id) {
     const place = where + (x.unitId ? '' : where ? ' (العقار كله)' : '');
     if (!(d.signed && !d.tpl)) return { ...base, type: out ? 'payment' : 'receipt', title: out ? 'سند صرف' : rent ? (bk ? 'إيصال حجز' : 'إيصال استلام إيجار') : 'سند قبض', total: num(x.amount), data: {},
       blocks: [{ type: 'amount', label: 'المبلغ', value: num(x.amount) }, ...voucherLines(x).map(t => ({ type: 'text', text: bidiD(t) })), { type: 'fields', items: peF(voucherFacts(x).map(([k, v, kind, wide]) => [k, kind || v === '' ? v : bidiD(v), kind, wide])) },
-        out ? { type: 'signatures', stamp: false, items: [{ label: 'المستلم', name: x.payee || '' }, { label: 'المحاسب' }, { label: 'المعتمد', org: true }] } : { type: 'signatures', items: [{ label: 'المستلم', name: x.by || '', org: true }] }] };
+        out ? { type: 'signatures', stamp: false, items: [{ label: 'المستلم', name: x.payee || '' }, { label: 'المحاسب', user: true, userName: x.by || '' }, { label: 'المعتمد', org: true }] } : { type: 'signatures', items: [{ label: 'المستلم', name: x.by || '', org: true, user: true }] }] };
     return { ...base, type: out ? 'payment' : 'receipt', title: out ? 'سند صرف' : rent ? (bk ? 'إيصال حجز' : 'إيصال استلام إيجار') : 'سند قبض', total: num(x.amount),
       data: bk ? { من: { v: l.start, kind: 'date' }, إلى: { v: bkOut(l), kind: 'date' } } : {},
       blocks: [amt('المبلغ', x.amount), { type: 'fields', items: out
@@ -2469,7 +2469,7 @@ function peDocBase(id) {
           ...(bk ? [{ label: 'فترة الحجز', text: '{{من}} إلى {{إلى}}' }] : l && rent ? peF([[PER[perOf(l)].l, num(l.rent), 'money']]) : []),
           ...(rest == null ? [] : peF([rest > EPS ? ['المتبقي بعد الدفع', num(rest), 'money'] : rest < -EPS ? ['رصيد مقدّم لكم', num(-rest), 'money'] : ['المتبقي بعد الدفع', 'لا يوجد']])),
           ...peF([['رقم مرجعي / شيك', x.ref, 'ref'], ['البيان', rent ? '' : bidiD(x.note), '', 1]])] },
-        out ? { type: 'signatures', stamp: false, items: [{ label: 'المستلم', name: x.payee || '' }, { label: 'المحاسب' }, { label: 'المعتمد', org: true }] } : { type: 'signatures', items: [{ label: 'المستلم', name: x.by || '', org: true }] }] };
+        out ? { type: 'signatures', stamp: false, items: [{ label: 'المستلم', name: x.payee || '' }, { label: 'المحاسب', user: true, userName: x.by || '' }, { label: 'المعتمد', org: true }] } : { type: 'signatures', items: [{ label: 'المستلم', name: x.by || '', org: true, user: true }] }] };
   }
   const l = x, u = unit(l.unitId) || {}, p = prop(u.propId) || {}, off = isBk(l) && bkOff(l);
   if (isBk(l)) {
@@ -2479,7 +2479,7 @@ function peDocBase(id) {
         { label: 'الدخول', text: h(at(l.start, 'دخول'), l.bk.inT) }, { label: 'الخروج', text: h(at(bkOut(l), 'خروج'), l.bk.outT) },
         ...peF([['عدد الليالي', nights(l.start, bkOut(l)), 'num'], ['المدفوع', num(idx().paid[l.id] || 0), 'money'], off ? ['أُلغي في', l.bk.cancel.date, 'date'] : r > EPS ? ['المتبقي يوم الدخول', num(r), 'money'] : ['المتبقي', 'لا يوجد، مدفوع بالكامل'],
           ['التأمين المسترد', l.deposit ? num(l.deposit) : '', 'money'], ['ملاحظات', bidiD(l.notes), '', 1]])] },
-        { type: 'signatures', items: [{ label: 'المكتب', org: true }, { label: 'توقيع الضيف', name: t.name || '' }] }] };
+        { type: 'signatures', items: [{ label: 'المكتب', org: true, user: true, userName: (l.created || {}).by || '' }, { label: 'توقيع الضيف', name: t.name || '' }] }] };
   }
   const pa = parentOf(u), subs = u.split ? subUnits(u) : [], own = p.owner || orgName();
   if (!leaseSignedOld(d)) { const c = leaseText(l); return { ...base, type: 'lease', title: 'عقد إيجار', total: num(l.rent), blocks: [
@@ -2500,8 +2500,17 @@ function peDocBase(id) {
     { type: 'signatures', items: [{ label: 'الطرف الأول (المؤجر)', name: own, org: true }, { label: 'الطرف الثاني (المستأجر)', name: t.name || '' }] }] };
 }
 // target: 'digital' لنسخة PDF التي يظهر فيها الختم والتوقيع. كل طباعة تُسجَّل في سجل المستند
-function peDocPrint(id, target) {
-  const doc = peDoc(id); if (!doc) return;
+/* توقيع من سجّل السند أو الحجز، من الخادم (doc_signature): يتأكد أنه سجّله ولم يغيّره غيره. بلا توقيع يُطبع كما كان. العقد يوقّعه المؤجر بيده */
+async function peUserSign(id) {
+  const d = docGet(id); if (!CLOUD || !d || !d.o || !(d.src === 't' || d.src === 'l' && isBk(d.o))) return '';
+  const wait = new Promise(ok => setTimeout(() => ok({ late: 1 }), 6000));
+  const r = await Promise.race([SB.rpc('doc_signature', { p_org: AU.org.id, p_col: d.src === 't' ? 'txns' : 'leases', p_id: d.o.id }), wait]).catch(() => ({ late: 1 }));
+  if (r.late) toast('تعذّر تحميل التوقيع، فطُبع المستند بدونه', 'err');
+  return safeImg(r.data) ? r.data : '';
+}
+async function peDocPrint(id, target) {
+  const doc = peDoc(id); if (!doc || peBusy) return;
+  peBusy = true; try { doc.userSign = await peUserSign(id); } finally { peBusy = false; }
   pePrint(doc, { target, loc: docLoc(id), onPrint: () => {
     const x = S.txns[id.slice(2)]; if (id.startsWith('t-') && x && (!x.printed || !x.for) && !voucherOld(x)) { S.txns[x.id] = { ...x, printed: x.printed || stamp(), for: voucherFor(x) }; persist(); }
     if (canDocEdit() && !SY.ro) docPrinted(id);

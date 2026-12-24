@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.10.0';
+const VERSION = '1.11.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -59,7 +59,7 @@ const FN = Object.keys(FONTS), FONT_KEYS = ['headFont', 'bodyFont', 'footFont'];
 const fontName = n => typeof n === 'string' && /^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} ._-]{0,59}$/u.test(n) ? n : '';
 const DOC_TYPES = { lease: 'العقود', statement: 'الكشوف والتقارير', receipt: 'سندات القبض', payment: 'سندات الصرف', booking: 'الحجوزات', table: 'طباعة الجداول', invoice: 'الفواتير', order: 'طلبات المطاعم والمتاجر', request: 'طلبات الصرف', label: 'ملصقات الباركود', envelope: 'الأظرف' };
 const REF_PREFIX = { lease: 'LS', statement: 'ST', receipt: 'RC', payment: 'PV', booking: 'BK', table: 'TB', invoice: 'INV', order: 'OR', request: 'RQ', label: 'LB', envelope: 'EN' };
-const SHOW = { header: 'الرأس كله', title: 'العنوان', num: 'رقم المستند', date: 'التاريخ', logo: 'الشعار', name: 'اسم الشركة', sub: 'الوصف', reg: 'السجل التجاري', tax: 'الرقم الضريبي', barcode: 'الباركود Code 128', qr: 'رمز QR', code: 'كود التحقق', pages: 'ترقيم الصفحات', datetime: 'التاريخ والوقت', ftext: 'نص التذييل', footer: 'التذييل كله', frame: 'الإطار (كلاسيكي)', initials: 'التأشير المصغّر', count: 'عدّاد إعادة الطباعة', stamp: 'الختم والتوقيع الرقمي' };
+const SHOW = { header: 'الرأس كله', title: 'العنوان', num: 'رقم المستند', date: 'التاريخ', logo: 'الشعار', name: 'اسم الشركة', sub: 'الوصف', reg: 'السجل التجاري', tax: 'الرقم الضريبي', barcode: 'الباركود Code 128', qr: 'رمز QR', code: 'كود التحقق', pages: 'ترقيم الصفحات', datetime: 'التاريخ والوقت', ftext: 'نص التذييل', footer: 'التذييل كله', frame: 'الإطار (كلاسيكي)', initials: 'التأشير المصغّر', usign: 'توقيع من سجّل المستند', count: 'عدّاد إعادة الطباعة', stamp: 'الختم والتوقيع الرقمي' };
 /* عناصر الصفحة التي تُحرَّك وتُنسَّق: المفتاح ← الاسم، مكانه في الصفحة، نطاقه، مفتاح إظهاره */
 const ELS = {
   title: ['العنوان', '.pe-title', 'head', 'title'], num: ['رقم المستند', '.e-num', 'head', 'num'], date: ['التاريخ', '.e-date', 'head', 'date'], logo: ['الشعار', '.pe-logo', 'head', 'logo'],
@@ -70,7 +70,7 @@ const ELS = {
  * في المتن: at مكانه بين الكلام (before أوله، sign قبل التوقيع، after آخره). ومن له مكان في pos يخرج من الكلام ويقف حيث سُحب، في صفحات on (all، first، last).
  * مكانها وتنسيقها لكل مقاس في pos وsty */
 /* of: عنصر أصلي نُقل من مكانه، فاسمه اسم الأصل ويخفى الأصل في المقاس الذي نُقل فيه. barcode وqr وlogo بلا مقاس في sty تأخذ مقاس الأصل */
-const ITEM_KINDS = { text: 'نص', image: 'صورة', date: 'تاريخ', barcode: 'الباركود', qr: 'رمز QR', logo: 'الشعار' }, MAX_ITEMS = 24, GFX = { barcode: [5, 30], qr: [10, 60], logo: [4, 70] };
+const ITEM_KINDS = { text: 'نص', image: 'صورة', date: 'تاريخ', barcode: 'الباركود', qr: 'رمز QR', logo: 'الشعار', sign: 'توقيع من سجّل المستند' }, MAX_ITEMS = 24, GFX = { barcode: [5, 30], qr: [10, 60], logo: [4, 70], sign: [5, 40] }, SIGN_H = 12;
 const itemName = i => i.of ? ELS[i.of][0] : GFX[i.kind] ? `${ITEM_KINDS[i.kind]} (نسخة ${i.id.slice(1)})` : i.kind === 'image' ? 'صورة مضافة ' + i.id.slice(1) : (i.kind === 'date' ? (i.cal === 'hijri' ? 'تاريخ هجري' : 'تاريخ ميلادي') + ': ' : 'نص: ') + (String(i.text).split('\n')[0].slice(0, 24) || 'فارغ');
 const elements = items => Object.entries(ELS).map(([key, [name, q, zone, show]]) => ({ key, name, q, zone, show })).concat(items.map(i => ({ key: i.id, name: itemName(i), q: `[data-i="${i.id}"]`, zone: i.zone, item: i })));
 /* النطاق نفسه يُنسَّق: الرأس والتذييل (الارتفاع، وخط الفاصل line، ولون الخلفية bg)، والمتن (bg، وتباعد السطور lh، وحجم خط الجداول ts، والشعار خلف الكلام wm بوضوح wo% وعرض wz%) */
@@ -415,7 +415,7 @@ function zoneStyle(c, z) {
 const zoneH = (c, z) => z === 'body' ? (c.z.th ? 80 : Math.min(150, c.z.h * .6)) : isPaged(c.size) ? c.s[z === 'foot' ? 'ft' : 'hd'] - .5 : 70;
 function gfxHtml(c, i) {
   const y = c.s.sty[i.id] || {}, top = zoneH(c, i.zone) - (i.kind === 'qr' && !c.z.th ? 3 : 0), dot = c.z.th && DOT, wide = c.z.w - 2 * c.z.mx; let h = '', cut = 0;
-  if (i.kind === 'logo') { const m = c.imgs[i.id]; h = m ? `<img src="${esc(m.src)}" alt="" style="width:${m.w}mm;height:${m.h}mm">` : ''; }
+  if (i.kind === 'logo' || i.kind === 'sign') { const m = c.imgs[i.id]; h = m ? `<img src="${esc(m.src)}" alt="" style="width:${m.w}mm;height:${m.h}mm">` : ''; }
   else if (i.kind === 'qr') { if (c.doc.verify === false) return ''; const want = Math.min(y.s || c.s.qr, wide), v = Math.min(want, top); cut = want - v; const q = v >= 8 && qrSvg(c.qr, v, dot); if (!q) c.warn('qr', cut ? `«${itemName(i)}» لا يتسع له المكان، زد ارتفاع ${i.zone === 'foot' ? 'التذييل' : 'الرأس'}` : 'نص رمز QR أطول من المسموح'); else { h = q.svg; if (q.mod < .25) c.warn('qr', 'نص رمز QR طويل على هذا المقاس، وقد لا تقرؤه الكاميرا'); } }
   else if (c.barcode) { const want = y.s || c.s.bcH, v = Math.min(want, top); cut = want - v; const b = code128Svg(c.barcode, Math.min(y.bw || c.s.bcW, wide - (c.z.th ? 0 : 6)), v, dot); if (b) { h = b.svg; if (b.mod < .15) c.warn('barcode', 'رقم الباركود طويل على هذا المقاس، وقد لا يقرؤه الماسح'); } }
   if (h && cut > .3) c.warn(i.kind, `«${itemName(i)}» صُغّر ليتسع له المكان، زد ارتفاع ${i.zone === 'foot' ? 'التذييل' : 'الرأس'}`);
@@ -529,9 +529,10 @@ function totalsHtml(c, b) {
   return `<div class="pe-tot">${b.items.map(i => `<div class="${i.grand ? 'grand' : ''}"><span>${text(c, i.tax ? taxLabel(c) : i.label)}</span><span>${val(c, i.value, i.kind || 'money')}</span></div>`).join('')}</div>`;
 }
 function signHtml(c, b) {
-  const on = stampOn(c), cells = b.items.map(i => ({ ...i, img: i.org && on && safeImg(c.org.signature) }));
+  // user: خانة من سجّل المستند. توقيعه (doc.userSign) يُطبع على الورق أيضاً، ويسبق توقيع المنشأة
+  const on = stampOn(c), cells = b.items.map(i => { const us = i.user && c.userSign; return { ...i, us, name: us && i.userName || i.name, img: us || i.org && on && safeImg(c.org.signature) }; });
   if (b.stamp !== false) cells.push({ label: c.L.stamp, img: on && safeImg(c.org.stamp), st: 1 });
-  return `<div class="pe-sign" style="--cols:${cells.length}">${cells.map(i => `<div class="pe-sg"><b>${text(c, i.label)}</b>${i.img ? `<img src="${esc(i.img)}" alt="">` : ''}${i.st ? '' : `<div class="ln">${i.name ? text(c, i.name) : '&nbsp;'}</div>`}</div>`).join('')}</div>`;
+  return `<div class="pe-sign" style="--cols:${cells.length}">${cells.map(i => `<div class="pe-sg"><b>${text(c, i.label)}</b>${i.img ? `<img${i.us ? ' class="us"' : ''} src="${esc(i.img)}" alt="">` : ''}${i.st ? '' : `<div class="ln">${i.name ? text(c, i.name) : '&nbsp;'}</div>`}</div>`).join('')}</div>`;
 }
 function amountHtml(c, b) { return `<div class="pe-amt"><span>${text(c, b.label || 'المبلغ')}</span><span class="val pe-v">${money(c, b.value, { cur: 1 })}</span>${b.words ? `<span class="words">${text(c, b.words)}</span>` : ''}</div>`; }
 /* فقرة قابلة للقسمة: words قطع HTML لا يُقطع داخلها وسم */
@@ -941,6 +942,13 @@ function build(input) {
     if (li) for (const i of c.items.filter(x => x.kind === 'logo' && !(c.s.sty[x.id] || {}).off)) {
       const y = c.s.sty[i.id] || {}, q = LOGO_R[c.g.logoShape] || c.logoQ || 1, h = Math.min(y.s || c.s.logo, zoneH(c, i.zone)), w = Math.min(y.bw || h * q, c.z.w - 2 * c.z.mx); c.imgs[i.id] = { w: +w.toFixed(2), h: +(y.bw ? h : w / q).toFixed(2), src: c.z.th ? await monoLogo(lg, h) : lg };
     }
+    // توقيع من سجّل المستند: يمرره النظام في doc.userSign، وفي شاشة الإعدادات مثال مكانه
+    const us = safeImg(c.doc.userSign), uo = us && await imgReady(us); if (us && !uo) c.warn('sign', 'تعذّر تحميل توقيع من سجّل المستند');
+    c.userSign = uo && c.s.show.usign ? c.z.th ? await monoLogo(us, SIGN_H) : us : '';
+    for (const i of c.items.filter(x => x.kind === 'sign' && !(c.s.sty[x.id] || {}).off)) {
+      const src = uo ? us : c.sample && SAMPLE_SIGN; if (!src) continue; const o = uo || await imgReady(src); if (!o) continue;
+      const y = c.s.sty[i.id] || {}, q = (o.naturalWidth || 1) / (o.naturalHeight || 1), h = Math.min(y.s || SIGN_H, zoneH(c, i.zone)), w = Math.min(y.bw || h * q, c.z.w - 2 * c.z.mx); c.imgs[i.id] = { w: +w.toFixed(2), h: +(y.bw ? h : w / q).toFixed(2), src: c.z.th ? await monoLogo(src, h) : src };
+    }
     if (stampOn(c)) await Promise.all([c.org.stamp, c.org.signature].map(safeImg).filter(Boolean).map(imgReady));
     const one = copy => c.z.th ? layoutThermal(c, m.box, copy) : c.z.lb ? layoutLabel(c, m.box) : c.z.env ? layoutEnvelope(c, m.box) : layoutPaged(c, m.box, copy);
     const dual = c.g.dual && !c.z.lb && !c.z.env, duplex = c.g.duplex && isPaged(c.size), pages = one(dual ? c.g.copy1 : '');
@@ -1093,7 +1101,7 @@ function mountSettings(target, opts) {
   const styOf = (k, z) => GFX[k] ? {} : { s: BASE(z)[k], w: k === 'title' ? z.headWeight : BASE_W[k] || 400, ...z.sty[k] };
   const nextId = () => 'x' + (Math.max(0, ...prefs.items.map(i => +i.id.slice(1))) + 1);
   /* الرمز لا يُقص: يرتفع نطاقه بقدر ما يحتاج */
-  const makeRoom = (kind, z, y) => { const key = z === 'foot' ? 'ft' : 'hd', sz = prefs.sizes[st.size], L = SIZES[st.size].lim[key], need = { qr: (y.s || sz.qr) + 3, barcode: y.s || sz.bcH, logo: Math.min(y.s || sz.logo, 14) }[kind]; if (L && z !== 'body' && need) sz[key] = clamp(Math.max(sz[key], Math.ceil((need + 1) * 2) / 2), L); };
+  const makeRoom = (kind, z, y) => { const key = z === 'foot' ? 'ft' : 'hd', sz = prefs.sizes[st.size], L = SIZES[st.size].lim[key], need = { qr: (y.s || sz.qr) + 3, barcode: y.s || sz.bcH, logo: Math.min(y.s || sz.logo, 14), sign: y.s || SIGN_H }[kind]; if (L && z !== 'body' && need) sz[key] = clamp(Math.max(sz[key], Math.ceil((need + 1) * 2) / 2), L); };
   /* نقل عنصر إلى نطاق آخر في هذا المقاس وحده. الرجوع إلى نطاقه الأول يعيد العنصر الأصلي نفسه */
   function place(to) {
     const sz = prefs.sizes[st.size], it = item(), of = it ? it.of : st.sel, all = Object.entries(prefs.sizes), flags = of === 'info' ? ['sub', 'reg', 'tax'] : [ELS[of][3]]; let sel = of;
@@ -1139,7 +1147,7 @@ function mountSettings(target, opts) {
     const i = it && prefs.items.indexOf(it), P = `items.${i}.`;
     const inFlowAlign = it && it.zone === 'body' && (!sz.pos[key] || z.th) ? cSel(P + 'align', 'المحاذاة', ALIGN, '', 'center') : '', maxW = z.w - 2 * z.mx, G = it && GFX[it.kind], low = 'لا يتجاوز ارتفاع مكانه. إن صغر فزد ارتفاع الرأس أو التذييل';
     const body = it ? (G ? (it.kind === 'qr' ? cRng(Y + 's', 'المقاس', [G[0], Math.min(G[1], maxW)], .5, 'مم', low, sz.qr) + inFlowAlign + cTxt('org.verifyUrl', 'رابط التحقق', 'يُضاف كود التحقق في آخر الرابط')
-        : cRng(Y + 'bw', 'العرض', it.kind === 'logo' ? [STY.bw[0], maxW] : [25, Math.min(120, maxW)], it.kind === 'logo' ? .5 : 1, 'مم', '', it.kind === 'logo' ? logoW(sz) : sz.bcW) + cRng(Y + 's', 'الارتفاع', G, .5, 'مم', low, it.kind === 'logo' ? sz.logo : sz.bcH) + inFlowAlign) : it.kind === 'image' ? cRng(Y + 's', 'ارتفاع الصورة', IMG_H[it.zone], .5, 'مم', 'لا تتجاوز الصورة ارتفاع مكانها', 10) + (it.zone === 'body' && !sz.pos[key] ? cSel(P + 'align', 'المحاذاة', ALIGN, '', 'center') : '') + `<div class="ui-c full"><div class="ui-up">${it.src ? `<img class="th" src="${esc(it.src)}" alt="">` : ''}<button type="button" class="pe-btn" data-a="itemimg">تغيير الصورة</button></div></div>`
+        : cRng(Y + 'bw', 'العرض', it.kind === 'logo' ? [STY.bw[0], maxW] : [25, Math.min(120, maxW)], it.kind === 'logo' ? .5 : 1, 'مم', '', it.kind === 'logo' ? logoW(sz) : it.kind === 'sign' ? 33 : sz.bcW) + cRng(Y + 's', 'الارتفاع', G, .5, 'مم', low, it.kind === 'logo' ? sz.logo : it.kind === 'sign' ? SIGN_H : sz.bcH) + inFlowAlign) : it.kind === 'image' ? cRng(Y + 's', 'ارتفاع الصورة', IMG_H[it.zone], .5, 'مم', 'لا تتجاوز الصورة ارتفاع مكانها', 10) + (it.zone === 'body' && !sz.pos[key] ? cSel(P + 'align', 'المحاذاة', ALIGN, '', 'center') : '') + `<div class="ui-c full"><div class="ui-up">${it.src ? `<img class="th" src="${esc(it.src)}" alt="">` : ''}<button type="button" class="pe-btn" data-a="itemimg">تغيير الصورة</button></div></div>`
       : (it.kind === 'date' ? cTxt(P + 'text', 'الكلمة قبل التاريخ') + cSel(P + 'cal', 'التقويم', [['greg', 'ميلادي'], ['hijri', 'هجري'], ['both', 'الاثنان']]) : cArea(P + 'text', 'النص', 'يمكن كتابة أكثر من سطر. البيان التلقائي يُكتب بين قوسين مثل {اسم المستخدم}، وتظهر قيمته عند الطباعة.') + cVar(P + 'text')) + size(10) + font() + wt(600) + cSel(P + 'align', 'المحاذاة', ALIGN) + cCol(P + 'color', 'اللون', '#111111'))
       : { title: () => cRng(b + 'headSize', 'الحجم', RANGES.headSize, 1, 'pt') + font() + cSel(b + 'headWeight', 'الوزن', WEIGHTS),
         logo: () => cSel('general.logoShape', 'شكل الشعار', [['auto', 'حسب الصورة'], ['square', 'مربع 1:1'], ['tall', 'طولي 3:4'], ['r15', 'مستطيل 1.5:1'], ['r2', 'مستطيل 2:1'], ['rect', 'مستطيل 2.5:1'], ['r3', 'مستطيل 3:1'], ['r4', 'مستطيل 4:1']], 'الشكل لكل المقاسات، والارتفاع والعرض لهذا المقاس وحده. الصورة تظهر كاملة دائماً، بلا مط ولا قص.')
@@ -1164,7 +1172,7 @@ function mountSettings(target, opts) {
     const sz = prefs.sizes[st.size], opt = (v, n, on) => `<option value="${v}"${v === st.sel ? ' selected' : ''}>${esc(n)}${on ? '' : ' (مخفي)'}</option>`;
     const list = els().filter(e => (z.th ? e.key !== 'fpage' : e.key !== 'thanks') && (e.item ? !(e.item.of && (sz.sty[e.key] || {}).off) || e.key === st.sel : !movedTo(e.key, sz) || shown(e, sz)));
     const group = k => `<optgroup label="${PLACE.find(x => x[0] === k)[1]}">${z.th && k === 'head' ? '' : opt(k, ZONES[k][0], !ZONES[k][2] || sz.show[ZONES[k][2]])}${list.filter(e => e.zone === k).map(e => opt(e.key, e.name, shown(e, sz))).join('')}</optgroup>`;
-    const add = st.add ? `<div class="ui-add"><select data-addz aria-label="مكان العنصر الجديد">${PLACE.map(([v, n]) => `<option value="${v}"${v === (ZONES[st.sel] ? st.sel : (elOf(st.sel) || {}).zone) ? ' selected' : ''}>في ${n}</option>`).join('')}</select>${[['text', 'نص'], ['image', 'صورة'], ['greg', 'تاريخ ميلادي'], ['hijri', 'تاريخ هجري']].map(([k, n]) => `<button type="button" class="pe-btn" data-add="${k}">${n}</button>`).join('')}<select data-addk aria-label="نسخة من عنصر"><option value="">نسخة من عنصر…</option>${Object.keys(ELS).filter(k => k !== 'thanks' && k !== 'date' && !(z.th && k === 'fpage')).map(k => `<option value="${k}">${ELS[k][0]}</option>`).join('')}</select></div>` : '';
+    const add = st.add ? `<div class="ui-add"><select data-addz aria-label="مكان العنصر الجديد">${PLACE.map(([v, n]) => `<option value="${v}"${v === (ZONES[st.sel] ? st.sel : (elOf(st.sel) || {}).zone) ? ' selected' : ''}>في ${n}</option>`).join('')}</select>${[['text', 'نص'], ['image', 'صورة'], ['greg', 'تاريخ ميلادي'], ['hijri', 'تاريخ هجري']].map(([k, n]) => `<button type="button" class="pe-btn" data-add="${k}">${n}</button>`).join('')}<select data-addk aria-label="نسخة من عنصر"><option value="">نسخة من عنصر…</option>${Object.keys(ELS).filter(k => k !== 'thanks' && k !== 'date' && !(z.th && k === 'fpage')).map(k => `<option value="${k}">${ELS[k][0]}</option>`).join('')}<option value="sign">${ITEM_KINDS.sign}</option></select></div>` : '';
     return sec('عناصر الصفحة', `<div class="ui-hd"><select data-hsel aria-label="العنصر"><option value="">اختر عنصراً</option>${group('head')}${group('body')}${group('foot')}</select></div><div class="ui-hd ui-3"><button type="button" class="pe-btn" data-a="additem" aria-expanded="${!!st.add}">إضافة عنصر</button><button type="button" class="pe-btn" data-a="align" aria-pressed="${st.al}" title="محاذاة عنصرين أو أكثر، وتحريكها معاً">محاذاة</button><button type="button" class="pe-btn" data-a="copypos" title="${z.th ? 'ينسخ ترتيب هذا المقاس إلى المقاس الحراري الآخر' : 'ينسخ ترتيب هذا المقاس إلى باقي مقاسات الورق'}">نسخ الترتيب</button></div>${add}${st.al ? alPanel() : st.sel ? elPanel(b, z, L, paged, f) : ''}${Object.keys(sz.pos).length && !st.sel ? '<div class="ui-hd"><button type="button" class="pe-btn w150" data-a="posall" title="يرجع عناصر هذا المقاس إلى مكانها الأصلي">إرجاع كل المواضع</button></div>' : ''}<input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" data-file="item" hidden>`,
       'اختر العنصر من القائمة أو اضغط عليه في المعاينة، فيظهر حوله مربع تسحبه، وتحت القائمة كل إعداداته. والضغط على مكان فارغ من الرأس أو المتن أو التذييل يختاره كله. وسحب الرأس أو التذييل أعلى أو أسفل يغيّر ارتفاعه. وأثناء السحب تظهر خطوط يلتصق بها العنصر حين يستوي مع غيره. «محاذاة» لترتيب عنصرين أو أكثر معاً، و«نسخ الترتيب» ينقل ترتيب هذا المقاس إلى الباقي. ' + SHARED);
   }
@@ -1172,7 +1180,7 @@ function mountSettings(target, opts) {
     const tab = tabs.find(t => t[0] === st.tab), k = st.size, z = SIZES[k], b = `sizes.${k}.`, L = z.lim, paged = isPaged(k), f = FN.concat(prefs.fonts.map(x => x.name)).map(x => [x, x]);
     const seg = tab[2].length > 4 ? `<div class="ui-seg"><div class="ui-c" style="width:100%"><select data-size aria-label="المقاس">${tab[2].map(x => `<option value="${x}"${x === k ? ' selected' : ''}>${SIZES[x].n}</option>`).join('')}</select></div></div>` : tab[2].length > 1 ? `<div class="ui-seg">${tab[2].map(x => `<button type="button" class="pe-btn" data-size="${x}" aria-pressed="${x === k}">${SIZES[x].n.replace(' مم', '')}</button>`).join('')}</div>` : '';
     const keys = Object.keys(SHOW).filter(x => paged || (z.th ? !['pages', 'frame', 'initials'].includes(x) : z.lb ? ['name', 'barcode', 'qr'].includes(x) : ['logo', 'name', 'sub', 'reg', 'tax', 'barcode', 'frame'].includes(x) && x !== 'frame'));
-    const ui2 = paged || z.th, rest = ['initials', 'stamp'];
+    const ui2 = paged || z.th, rest = ['initials', 'stamp', 'usign'];
     return seg
       + (ui2 ? elSection(b, z, L, paged, f) : '')
       + (z.th ? sec('اتجاه الطباعة', cSel(b + 'reverse', 'ترتيب الإيصال', [['false', 'عادي (من الأعلى للأسفل)'], ['true', 'مقلوب (من الأسفل للأعلى)']], 'المقلوب يبدأ بعبارة الشكر والرموز وينتهي بالشعار. ومسافة القص 10 مم تبقى في نهاية الورقة.')) : '')
