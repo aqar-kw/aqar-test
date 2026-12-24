@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.8.0';
+const VERSION = '1.9.0';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 let cssUrl = SELF ? SELF.replace(/print-engine\.js/, 'print-engine.css') : 'print-engine.css';
@@ -97,7 +97,7 @@ function defaults() {
     general: {
       accent: '#1B2733',
       logoShape: 'square', dense: true, highlight: 'bold', digits: 'west', neg: 'paren', dateFmt: 'dmy', dateCal: 'greg', smallFrac: true,
-      layout: 'multi', eco: false, watermark: 'auto', dual: false, duplex: false, copy1: 'نسخة للمكتب', copy2: 'نسخة للعميل',
+      layout: 'multi', eco: false, watermark: 'auto', dual: false, twoUp: false, duplex: false, copy1: 'نسخة للمكتب', copy2: 'نسخة للعميل',
       stampMode: 'digital', stampSize: 24, stampOpacity: 85, thanks: 'شكراً لتعاملكم معنا'
     },
     sizes: Object.fromEntries(Object.keys(SIZES).map(k => [k, sizeDefaults(k)])),
@@ -918,7 +918,7 @@ function build(input) {
     if (dual) pages.push(...one(c.g.copy2));
     if (c.z.th) pages.forEach(p => { p.style.height = c.hMm + 'mm'; });
     m.box.textContent = '';
-    return { pages, logoQ: c.logoQ, warnings: c.warnings, note: c.note || '', duplexHint: duplex ? `للطباعة على وجهين: اخترها من نافذة الطباعة مع القلب على الحافة ${c.z.land ? 'القصيرة' : 'الطويلة'}` : '', size: c.size, sizeName: c.z.n, widthMm: c.z.w, heightMm: c.z.h || c.hMm, copies: dual ? 2 : 1, code: c.code };
+    return { pages, logoQ: c.logoQ, warnings: c.warnings, note: c.note || '', duplexHint: duplex ? `للطباعة على وجهين: اخترها من نافذة الطباعة مع القلب على الحافة ${c.z.land ? 'القصيرة' : 'الطويلة'}` : '', size: c.size, sizeName: c.z.n, widthMm: c.z.w, heightMm: c.z.h || c.hMm, copies: dual ? 2 : 1, twoUp: !!(dual && c.g.twoUp && !c.z.th && c.z.w === 210 && c.z.h === 148), code: c.code };
   });
   queue = job.catch(() => {}); return job;
 }
@@ -944,11 +944,13 @@ async function print(input) {
   if (ov.length && !(input.onWarning ? await input.onWarning(ov) : await ask(ov.map(w => w.msg).join('، ')))) return { ...r, printed: false };
   if (cleanup) cleanup();
   const h = D.createElement('div'); h.id = 'pe-print-host'; const s = shadow(h), st = D.createElement('style');
-  st.textContent = `@page{size:${r.widthMm}mm ${r.heightMm}mm;margin:0}
+  st.textContent = `@page{size:${r.widthMm}mm ${r.twoUp ? 297 : r.heightMm}mm;margin:0}
 @media screen{#pe-print-host{display:none!important}}
 @media print{html,body{display:block!important;margin:0!important;padding:0!important;border:0!important;background:#fff!important;width:auto!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;position:static!important;transform:none!important}
 body>*:not(#pe-print-host){display:none!important}#pe-print-host{display:block!important}}`;
   D.body.appendChild(h); await s.ready; s.box.append(...r.pages); D.head.appendChild(st);
+  // نسختان على ورقة A4: كل ورقة صفحتان A5 عرضي، بينهما خط قص
+  if (r.twoUp) s.box.append(el('<style>@media print{.print-page{break-after:auto!important;page-break-after:auto!important}.print-page:nth-of-type(2n){break-after:page!important;page-break-after:always!important}.print-page:last-of-type{break-after:auto!important;page-break-after:auto!important}.print-page:nth-of-type(odd){border-bottom:.2mm dashed #888}}</style>'));
   await Promise.all([...s.box.querySelectorAll('img')].map(i => i.decode ? i.decode().catch(() => {}) : 0));
   const title = D.title; if (input.doc.number) D.title = `${input.doc.title || ''} ${String(input.doc.number).replace(/[\\/:*?"<>|]/g, '-')}`.trim();
   cleanup = () => { cleanup = null; h.remove(); st.remove(); D.title = title; W.removeEventListener('afterprint', late); };
@@ -1129,7 +1131,7 @@ function mountSettings(target, opts) {
         + cImg('stamp', 'صورة الختم', 'PNG بخلفية شفافة') + cImg('signature', 'صورة التوقيع', 'PNG بخلفية شفافة') + cRng(g + 'stampSize', 'مقاس الختم', RANGES.stampSize, 1, 'مم') + cRng(g + 'stampOpacity', 'وضوح الختم', RANGES.stampOpacity, 5, '%') + cSel('@target', 'المعاينة والاختبار', [['paper', 'نسخة ورقية'], ['digital', 'نسخة رقمية PDF']])))
       + sec('اللون', grid(`<div class="ui-c"><span class="lb">لون الرؤوس والخطوط</span><input type="color" data-p="general.accent" value="${esc(prefs.general.accent)}" aria-label="لون الرؤوس"></div>`))
       + sec('الأرقام والتواريخ', grid(cSel(g + 'digits', 'نظام الأرقام', [['west', '0123456789'], ['hindi', '٠١٢٣٤٥٦٧٨٩']], 'في الطباعة فقط. الباركود وQR والأرقام المرجعية تبقى 0-9 دائماً.') + cSel(g + 'neg', 'الأرقام السالبة', [['paren', 'أقواس (150)'], ['minus', 'ناقص -150']]) + cSel(g + 'dateFmt', 'التاريخ', [['dmy', 'DD/MM/YYYY'], ['ymd', 'YYYY/MM/DD']]) + cSel(g + 'highlight', 'تمييز البيانات المتغيرة', [['none', 'بدون تمييز'], ['bold', 'عريض'], ['dot', 'عريض مع خط منقّط']])) + cSw(g + 'smallFrac', 'كسر المبلغ بخط أصغر'))
-      + sec('الصفحات والمظهر', grid(cSel(g + 'layout', 'المستندات الطويلة', [['multi', 'صفحات متعددة مريحة'], ['single', 'صفحة واحدة مضغوطة']], 'المضغوطة تصغّر خط المتن حتى 8، وتنبّهك إن لم يتسع المحتوى') + cSel(g + 'watermark', 'العلامة المائية', [['auto', 'حسب حالة المستند'], ['none', 'بدون'], ['draft', WM.draft], ['void', WM.void], ['copy', WM.copy]])) + cSw(g + 'dense', 'مسافات مصغّرة') + cSw(g + 'eco', 'أبيض وأسود / توفير الحبر') + cSw(g + 'duplex', 'تجهيز للطباعة على وجهين', 'تشغيل الوجهين نفسه من نافذة الطباعة أو الطابعة. هذا الخيار يبدأ كل نسخة على ورقة جديدة، ويذكّرك باتجاه القلب.') + cSw(g + 'dual', 'الطباعة بنسختين') + (prefs.general.dual ? grid(cTxt(g + 'copy1', 'وسم النسخة الأولى') + cTxt(g + 'copy2', 'وسم النسخة الثانية')) : ''))
+      + sec('الصفحات والمظهر', grid(cSel(g + 'layout', 'المستندات الطويلة', [['multi', 'صفحات متعددة مريحة'], ['single', 'صفحة واحدة مضغوطة']], 'المضغوطة تصغّر خط المتن حتى 8، وتنبّهك إن لم يتسع المحتوى') + cSel(g + 'watermark', 'العلامة المائية', [['auto', 'حسب حالة المستند'], ['none', 'بدون'], ['draft', WM.draft], ['void', WM.void], ['copy', WM.copy]])) + cSw(g + 'dense', 'مسافات مصغّرة') + cSw(g + 'eco', 'أبيض وأسود / توفير الحبر') + cSw(g + 'duplex', 'تجهيز للطباعة على وجهين', 'تشغيل الوجهين نفسه من نافذة الطباعة أو الطابعة. هذا الخيار يبدأ كل نسخة على ورقة جديدة، ويذكّرك باتجاه القلب.') + cSw(g + 'dual', 'الطباعة بنسختين') + (prefs.general.dual ? cSw(g + 'twoUp', 'النسختان على ورقة A4 واحدة', 'للمقاس A5 العرضي: أصل وصورة على ورقة واحدة تُقص من المنتصف') + grid(cTxt(g + 'copy1', 'وسم النسخة الأولى') + cTxt(g + 'copy2', 'وسم النسخة الثانية')) : ''))
       + sec('تخصيص حسب نوع المستند', `<table class="ui-dt"><thead><tr><th>المستند</th><th>المقاس</th><th>الصفحات</th><th>الإطار</th><th>النسختان</th></tr></thead><tbody>${types.map(k => [k, DOC_TYPES[k]]).map(([k, n]) => { const o = (f, l, a) => `<td><select data-p="docTypes.${k}.${f}" aria-label="${n}: ${l}" title="${l}">${a.map(([v, t]) => `<option value="${v}"${prefs.docTypes[k][f] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></td>`; return `<tr><td><b>${n}</b></td>${o('size', 'المقاس', tabs.flatMap(x => x[2]).map(a => [a, SIZES[a].n]))}${o('layout', 'الصفحات', [['', 'صفحات: العام'], ['multi', 'متعددة'], ['single', 'واحدة']])}${o('frame', 'الإطار', [['', 'إطار: العام'], ['modern', 'عصري'], ['classic', 'كلاسيكي']])}${o('dual', 'النسختان', [['', 'نسختان: العام'], ['on', 'نعم'], ['off', 'لا']])}</tr>`; }).join('')}</tbody></table>`, 'كل نوع مستند يفتح على مقاسه تلقائياً');
   }
   const draw = keep => {

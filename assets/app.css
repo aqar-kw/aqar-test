@@ -1255,3 +1255,16 @@ html:has(body.r-login){scrollbar-gutter:auto}
 .su-paper.loc-p .loc-amt{font-size:var(--fs-h2)}
 .su-paper.loc-p>span{white-space:normal;font-weight:600}
 .loc-g select{width:100%;min-width:0}
+
+/* 0.27.0: بنود العقد ونص السند */
+.ldoc ol.cl{margin:6px 0;padding-inline-start:22px;line-height:1.9}
+.ldoc ol.cl li{margin-bottom:4px}
+.rcpt-text{line-height:2;margin:8px 0}
+.rcpt-text p{margin:0}
+.cl-keys{font-size:var(--fs-hint);margin:0 0 8px;line-height:1.9}
+.cl-list{display:grid;gap:8px;counter-reset:cl}
+.cl-row{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:start;counter-increment:cl}
+.cl-row>b::before{content:counter(cl)}
+.cl-row textarea{width:100%;min-width:0;resize:vertical}
+@media (max-width:700px){.cl-row{grid-template-columns:24px minmax(0,1fr)}.cl-row>.btn{grid-column:2;justify-self:end}}
+.rcpt-amt{white-space:nowrap}
