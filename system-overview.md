@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.47.0 · **Last updated:** 2026-12-24
+> **Covers version:** 0.48.0 · **Last updated:** 2026-12-24
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -26,7 +26,7 @@
 
 A web system for managing rental property. It runs in the browser and can be installed on a phone as an app. It handles many properties, each with many units, and tracks all money in and out.
 
-- **Market:** Kuwait first. The default currency is the Kuwaiti dinar (three decimals); each client picks its own country and currency in Settings (26 currencies), and the ID number, dialling code, address fields and payment methods follow the country. The interface is Arabic, right to left.
+- **Market:** Kuwait first. The default currency is the Kuwaiti dinar (three decimals); each client picks its own country and currency in Settings (26 currencies), and the ID number, dialling code, address fields and payment methods follow the country. Commercial rent tax is optional and off by default (`print_cfg.tax`; on the lease, `tax: {r, from}`, with `rent` stored before tax). For Saudi Arabia, Hijri dates appear beside Gregorian ones. The interface is Arabic, right to left.
 - **Customers:** an owner managing their own property, or an office managing property for several owners.
 - **Business model:** one site shared by many customers, each with an isolated account called an organization. A private edition for customers who want their own site is intended.
 - **Current stage:** testing and development. It is not in live use, and the brand name is undecided.
@@ -62,7 +62,7 @@ A web system for managing rental property. It runs in the browser and can be ins
 | **Receipts and expenses** | All transactions, with filters and totals |
 | **Maintenance** | Requests, their status, cost and who pays |
 | **Statements** | Tenant, unit or property statement for any period, and a review report of documents awaiting signature |
-| **Settings** | Three tabs, each with its own sections. Properties: properties (and Excel files), contract clauses and signing, archive. Users and support: users, support access, about. General (set once at the start): company name and logo, country and currency, printing, number prefixes, backup |
+| **Settings** | Three tabs, each with its own sections. Properties: properties (and Excel files), contract clauses and signing, archive. Users and support: users, support access, about. General (set once at the start): company name and logo, country, currency and tax, printing, number prefixes, backup |
 | **First-run setup** | Shown to the manager on first login: company name, country and currency, logo, document number prefixes, then next steps. Can be skipped and reopened from Settings |
 | **My account** | Name (Arabic and English) and photo, phone and email, signature and stamp, sounds and quiet hours, font size and page width, password, devices, idle sign-out, activity and login history, data download, account-closure request |
 | **Guide and AI assistant** | Built-in help, and an assistant that answers how-to questions |

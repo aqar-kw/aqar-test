@@ -1306,7 +1306,7 @@ body.acc-on .main{padding:0;gap:0}
 .cmp-sys{overflow:hidden}
 @media (max-width:900px){.cmp-g{grid-template-columns:minmax(0,1fr)}}
 .drawer.wide .dh .x{display:block}
-/* تبويب «المراجعة» في الكشوف (0.46.0): على الجوال البطاقات في صف واحد، والفلتران جنب بعض */
+/* تبويب «المراجعة» في الكشوف (0.48.0): على الجوال البطاقات في صف واحد، والفلتران جنب بعض */
 @media (max-width:700px){
   .rv .kpis{grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin-bottom:8px}
   .rv .kpis>.kpi.kpi{grid-column:auto;display:flex;flex-direction:column;justify-content:space-between;padding:8px}
@@ -1316,3 +1316,6 @@ body.acc-on .main{padding:0;gap:0}
   .rv .tt-f{flex:1 1 calc(50% - 3px);min-width:0;width:calc(50% - 3px)}
   .rv .tt-n{margin-inline:0 auto}
 }
+/* ضريبة الإيجار والتاريخ الهجري (0.48.0) */
+.tax-g{align-items:end}.tax-g .chk{height:40px}.tax-g .chk input{width:18px;flex:0 0 18px}.tax-n{margin:8px 0 0;font-size:var(--fs-hint)}
+small.hj{font-size:var(--fs-hint);font-weight:600;color:inherit;margin-inline-start:6px}
