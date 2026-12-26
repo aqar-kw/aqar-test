@@ -1093,6 +1093,11 @@ h2 .itip{vertical-align:middle}
 .f-rows .rw select,.f-rows .rw input{width:100%;min-width:0}
 .f-rows .rw-x{width:40px;min-width:40px;height:40px;padding:0;font-size:20px}
 .f-rows .rw-add{align-self:flex-start;width:auto;min-width:150px}
+.f-rows.f-lab{grid-column:1/-1}
+.f-rows.f-lab .rw{grid-template-columns:minmax(0,.7fr) minmax(0,1.5fr) minmax(0,1fr) minmax(0,.9fr) 40px;align-items:end;border-bottom:1px solid var(--line,#999);padding-bottom:8px}
+.f-rows.f-lab .rw-c{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-label);font-weight:700;margin:0;min-width:0}
+@media(max-width:640px){.f-rows.f-lab .rw{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) 40px}.f-rows.f-lab .rw-c:nth-of-type(3){grid-column:1}.f-rows.f-lab .rw-c:nth-of-type(4){grid-column:2/4}.f-rows.f-lab .rw-x{grid-column:3;grid-row:1}}
+.qc-lift{flex-wrap:wrap}.qc-lift>b{flex-basis:100%}
 /* 0.15.0 إعدادات محرك الطباعة: تملأ الصفحة بين شريط التبويبات والشريط السفلي، وأزرارها في الشريط السفلي */
 body.pe-on{padding-bottom:var(--foot-h)}
 body.pe-on .main{padding:0;gap:0;max-width:none}
