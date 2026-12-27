@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.62.0 · **Last updated:** 2026-12-27
+> **Covers version:** 0.63.0 · **Last updated:** 2026-12-27
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -46,6 +46,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 
 - **Support access:** the organization's manager grants it at a level (view, view and edit, full control) for a set period. It expires automatically and can be revoked at any time. Every time the account is opened, it is logged where the customer can see it.
 - Permissions are enforced in the database, not only in the screens.
+- User management (0.63.0): adding, changing a role, suspending and removing all go through one server path that checks and logs; the browser cannot write to the memberships table. The last manager cannot be removed or demoted.
 - A tenant role is planned but not built.
 
 ## 3. Screens

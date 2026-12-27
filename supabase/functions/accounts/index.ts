@@ -4,7 +4,8 @@
 //   status        هل جُهّز النظام (يوجد صاحب نظام)؟ للزائر هذا فقط. ولمن دخل حسابه: قواعد الخمول وكلمة السر، واسم وضع الأمان للمدير وصاحب النظام فقط
 //   bootstrap     أول حساب في النظام فقط: يصبح صاحب النظام (بلا منشأة)
 //   create_client صاحب النظام يفتح حساب عميل (منشأة + مديرها) بمدة تجربة يختارها (الافتراضي 3 أشهر)
-//   add_member    مدير المنشأة يضيف موظفاً بدوره وعقاراته
+//   add_member    مدير المنشأة يضيف موظفاً بدوره وعقاراته. العضوية نفسها تكتبها دالة القاعدة member_add (ملف 042) بفحوصها.
+//                 وتعديل الدور والإيقاف والإزالة لا تمر من هنا: يستدعي المتصفح member_update وmember_remove في القاعدة
 //   set_password  مدير المنشأة يغيّر كلمة سر موظف لا ينتمي لمنشأة أخرى
 //   change_password المستخدم يغيّر كلمة سره، ويتحقق الخادم من الحالية
 //   reset_password كلمة سر جديدة بعد رمز الاستعادة الذي وصل إلى البريد
@@ -350,9 +351,13 @@ Deno.serve(async (req) => {
       const { data: sp } = await admin.from('profiles').select('is_super_admin').eq('phone', phone).maybeSingle();
       if (sp?.is_super_admin) return fail('هذا جوال صاحب النظام، ولا يُضاف لمنشأة');
       const u = await ensureUser(phone, b.password, name);
-      const { data: m, error } = await admin.from('memberships').insert({ org_id, user_id: u.id, role, prop_ids }).select('id').single();
-      if (error) return fail(error.code === '23505' ? 'هذا المستخدم موجود في المنشأة' : 'تعذّر إضافة المستخدم');
-      await audit(org_id, 'add_member', 'memberships', m.id, { role, phone });
+      // الفحوص والتسجيل في سجل العمليات داخل القاعدة، باسم من أضاف
+      const { error } = await admin.rpc('member_add', { p_by: caller.id, p_org: org_id, p_user: u.id, p_role: role, p_props: prop_ids });
+      if (error) {
+        // حساب أُنشئ في هذا الطلب ولم يُضف إلى المنشأة لا يبقى معلّقاً
+        if (u.created) await admin.auth.admin.deleteUser(u.id);
+        return fail(/[\u0600-\u06FF]/.test(error.message || '') ? error.message : 'تعذّر إضافة المستخدم', error.code === '42501' ? 403 : 400);
+      }
       return json({ ok: true, existing_user: !u.created });
     }
 
