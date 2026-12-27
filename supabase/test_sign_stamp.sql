@@ -1,5 +1,6 @@
 -- فحص ملف 028 (مقاس التوقيع والختم وطباعتهما): داخل عملية تُلغى في آخرها. يحتاج قاعدة فارغة طُبِّق عليها setup.sql.
 \set ON_ERROR_STOP on
+update private.rec_modes set mode = 'log' where true; -- بيانات هذا الاختبار ناقصة عمداً، وفرض المخطط له اختباره test_record_enforce.sql
 begin;
 insert into auth.users(id, email) select ('a0000000-0000-4000-8000-00000000000' || i)::uuid, i || '@t' from generate_series(1, 3) i;
 insert into public.profiles(id, full_name) select ('a0000000-0000-4000-8000-00000000000' || i)::uuid, 'مستخدم ' || i from generate_series(1, 3) i on conflict (id) do nothing;

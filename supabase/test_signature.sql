@@ -1,6 +1,7 @@
 -- اختبار دالة توقيع من سجّل السند (026) على قاعدة تجريبية: psql -f supabase/test_signature.sql
 -- المتوقع مكتوب قبل كل نتيجة، ولا يُشغَّل على القاعدة الفعلية.
 \set ON_ERROR_STOP 0
+update private.rec_modes set mode = 'log' where true; -- بيانات هذا الاختبار ناقصة عمداً، وفرض المخطط له اختباره test_record_enforce.sql
 \set A '''00000000-0000-0000-0000-0000000000a1'''
 \set M '''00000000-0000-0000-0000-0000000000a2'''
 \set G '''00000000-0000-0000-0000-0000000000c1'''
@@ -18,7 +19,7 @@ insert into public.records(org_id,col,id,prop_id,data) values (:'o','txns','t1',
  (:'o','leases','K1',null,jsonb_build_object('id','K1','start','2026-03-01','end','2026-03-02','unitId','u2','bk',jsonb_build_object('inT','2'),'created',jsonb_build_object('byId',:M)));
 \echo 1 owner SIG-M
 select public.doc_signature(:'o','txns','t1');
-\echo 2 forged byId null
+\echo 2 forged byId ignored, server seals the real creator: SIG-M
 select public.doc_signature(:'o','txns','t2');
 \echo 3 lease null, booking SIG-M
 select public.doc_signature(:'o','leases','L1'); select public.doc_signature(:'o','leases','K1');

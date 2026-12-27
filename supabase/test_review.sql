@@ -1,5 +1,6 @@
 -- اختبار ملف 018 على قاعدة تجريبية: psql -f supabase/test_review.sql (المتوقع في سطر === ، لا يُشغَّل على القاعدة الفعلية)
 \set ON_ERROR_STOP 0
+update private.rec_modes set mode = 'log' where true; -- بيانات هذا الاختبار ناقصة عمداً، وفرض المخطط له اختباره test_record_enforce.sql
 \set A '00000000-0000-0000-0000-0000000018a1'
 \set M '00000000-0000-0000-0000-0000000018b1'
 \set S '00000000-0000-0000-0000-0000000018d1'

@@ -1,6 +1,7 @@
 -- اختبار مخطط السجلات بوضع التسجيل فقط (039) على قاعدة تجريبية: psql -f supabase/test_record_schema.sql
 -- المتوقع مكتوب في كل سطر === ، ولا يُشغَّل على القاعدة الفعلية.
 \set ON_ERROR_STOP 1
+update private.rec_modes set mode = 'log' where true; -- بيانات هذا الاختبار ناقصة عمداً، وفرض المخطط له اختباره test_record_enforce.sql
 insert into auth.users(id, email) values ('00000000-0000-0000-0000-0000000039a1','a39@x'),('00000000-0000-0000-0000-0000000039b1','b39@x'),('00000000-0000-0000-0000-0000000039c1','c39@x'),('00000000-0000-0000-0000-0000000039d1','d39@x');
 insert into public.profiles(id, is_super_admin) values ('00000000-0000-0000-0000-0000000039d1', true) on conflict (id) do update set is_super_admin = true;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000039a1',false);
@@ -75,7 +76,7 @@ insert into want select 'عطل الفحص', count(*) = 1 from public.records wh
 reset role; alter table public.record_issues_off rename to record_issues;
 commit;
 begin;
-create or replace function private.rec_log(p_rows public.records[]) returns int language plpgsql as $$ begin perform pg_sleep(3); return 0; end $$;
+create or replace function private.rec_log(p_rows public.records[], p_found jsonb default null) returns int language plpgsql as $$ begin perform pg_sleep(3); return 0; end $$;
 set local statement_timeout = '300ms'; set local role authenticated; select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000039a1',true);
 insert into public.records(org_id,col,id,data) values (:'org','units','y2','{"id":"y2","rent":"5"}');
 reset role; set local statement_timeout = 0;

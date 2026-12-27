@@ -1,4 +1,5 @@
 \set ON_ERROR_STOP 0
+update private.rec_modes set mode = 'log' where true; -- بيانات هذا الاختبار ناقصة عمداً، وفرض المخطط له اختباره test_record_enforce.sql
 insert into auth.users values
  ('00000000-0000-0000-0000-00000000000a','a@x'),('00000000-0000-0000-0000-00000000000b','b@x'),
  ('00000000-0000-0000-0000-00000000000c','g@x'),('00000000-0000-0000-0000-00000000000d','s@x'),
