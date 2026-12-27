@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.63.0 · **Last updated:** 2026-12-27
+> **Covers version:** 0.64.0 · **Last updated:** 2026-12-27
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -39,14 +39,15 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 | --- | --- |
 | **Platform owner** | Adds customers, sets trial periods (followed by 7 grace days, then read-only) and the security mode. Cannot see a customer's data without that customer's permission |
 | **Manager** | Everything in their organization, including users, settings and deletion |
-| **Accountant** | Receipts, payments, leases, tenants, maintenance and statements. Cannot change properties or units |
-| **Maintenance** | Maintenance requests and their vouchers, plus the tenant's name and phone, with no financial data |
-| **Guard or collector** | The quick collection screen only, for their assigned properties |
+| **Accountant** | Receipts, payments, leases, tenants, maintenance and statements. Cannot change properties or units. All properties, or only those the manager selects |
+| **Maintenance** | Maintenance requests and their vouchers, plus the tenant's name and phone for units with an open request, with no financial data |
+| **Guard or collector** | The quick collection screen only: receipts for their assigned properties |
 | **Viewer** | Can look but not edit |
 
 - **Support access:** the organization's manager grants it at a level (view, view and edit, full control) for a set period. It expires automatically and can be revoked at any time. Every time the account is opened, it is logged where the customer can see it.
 - Permissions are enforced in the database, not only in the screens.
 - User management (0.63.0): adding, changing a role, suspending and removing all go through one server path that checks and logs; the browser cannot write to the memberships table. The last manager cannot be removed or demoted.
+- Staff scope (0.64.0): all properties or selected ones, enforced by the server on every read and save. Full ID numbers live in a protected table; staff other than managers see the last 4 digits and cannot open contract, ID or signed-document files unless the manager grants it.
 - A tenant role is planned but not built.
 
 ## 3. Screens
