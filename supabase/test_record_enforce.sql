@@ -84,7 +84,7 @@ select pg_temp.try('إعادة إرساله ومعه مستحق ثانٍ', pg_te
 insert into want(t, ok, got) select 'المستحقان باسم المحاسب', data->'extras'->0->>'by' = 'المحاسب الحقيقي' and data->'extras'->1->>'by' = 'المحاسب الحقيقي' and data->'extras'->0->>'at' > '2026', data->>'extras' from public.records where org_id = :'org' and id = 'l1';
 
 \echo === 7) قواعد الأدوار
-select pg_temp.try('المحاسب لا يلغي عقداً', pg_temp.upd(:'org','leases','l1','{"void":{"reason":"x"}}'), 'للمدير فقط');
+select pg_temp.try('المحاسب لا يلغي عقداً', pg_temp.upd(:'org','leases','l1','{"void":{"reason":"x"}}'), 'للمدير أو من منحه');
 select pg_temp.try('المحاسب لا يضيف خصماً', pg_temp.upd(:'org','leases','l1','{"adj":[]}'), 'للمدير فقط');
 select pg_temp.try('المحاسب لا ينشئ ملحقاً', pg_temp.put(:'org','docs','{"id":"zz","type":"addendum","parent":"l-l1","ref":"l1"}'), 'للمدير فقط');
 reset role;
