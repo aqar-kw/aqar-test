@@ -898,7 +898,7 @@ $('#frm').addEventListener('click', e => {
   if (a.dataset.fact === 'addrow') { const w = a.closest('.f-rows'), n = w.querySelector('template').content.cloneNode(true); w.querySelector('.rws').appendChild(n); const r = w.querySelector('.rws').lastElementChild; r.querySelector('input:not([type=hidden]),select')?.focus(); $('#frm').dispatchEvent(new Event('input')); }
   if (a.dataset.fact === 'delrow') { const ws = a.closest('.rws'); if (ws.children.length > 1 || a.closest('.f-lab')) a.closest('.rw').remove(); else a.closest('.rw').querySelectorAll('input').forEach(x => x.value = ''); $('#frm').dispatchEvent(new Event('input')); }
   if (a.dataset.fact === 'nodraft') { const d = formState && formState.draft; if (d) try { localStorage.removeItem(DRK(d)); } catch (x) {} a.closest('.drft').textContent = 'مُسحت المسودة، وتبقى الخانات كما هي حتى تغلق النموذج.'; }
-  if (a.dataset.fact === 'del') { if (!formState.armed) { formState.armed = true; a.textContent = 'اضغط للتأكيد'; a.title = 'اضغط مرة أخرى لتأكيد ' + a.dataset.t0; return; } const r = formState.onDelete(); if (typeof r === 'string') { $('#ferr').textContent = r; return; } $('#dlg').close(); formState = null; }
+  if (a.dataset.fact === 'del') { if (!formState.armed) { formState.armed = true; a.textContent = 'اضغط للتأكيد'; a.title = 'اضغط مرة أخرى لتأكيد ' + a.dataset.t0; return; } const r = formState.onDelete(); if (r === 'wait') return; if (typeof r === 'string') { $('#ferr').textContent = r; return; } $('#dlg').close(); formState = null; }
 });
 function closeForm() { if ($('#dlg').open) $('#dlg').close(); formState = null; }
 
@@ -2350,6 +2350,11 @@ function addMember() {
       return 'wait';
     } });
 }
+// 0.63.0: تعديل العضوية وإيقافها وإزالتها بدوال الخادم وحدها (ملف 042)، وهي التي تفحص وتسجّل. الجدول لا يقبل كتابة من المتصفح
+async function memberFn(fn, args) {
+  const { error } = await SB.rpc(fn, { p_org: AU.org.id, ...args });
+  if (error) throw new Error(/[\u0600-\u06FF]/.test(error.message || '') ? error.message : 'تعذّر الحفظ، تحقق من الإنترنت ثم حاول');
+}
 function editMember(id) {
   const o = U.list.find(x => x.id === id); if (!o) return; const self = id === U.cur;
   openForm({ title: 'المستخدم: ' + o.name, values: { role: o.role, propIds: o.propIds, active: o.active ? '1' : '0', phone: o.phone ? '+' + o.phone : '' }, fields: [
@@ -2361,23 +2366,24 @@ function editMember(id) {
     { k: 'propIds', label: 'العقارات المخصصة (للحارس والمندوب)', type: 'checks', opts: memberProps().map(p => ({ v: p.id, t: p.name })), full: 1 }],
     deleteText: 'إزالة من المنشأة',
     onSave: v => {
-      if (self && (v.role !== 'manager' || v.active !== '1')) return 'لا يمكنك تغيير دورك أو إيقاف نفسك';
       if (v.role === 'guard' && !v.propIds.length) return 'اختر عقاراً واحداً على الأقل للحارس أو المندوب';
       if (v.password && v.password.length < 8) return 'كلمة السر 8 أحرف على الأقل';
       const ph = 'phone' in v ? normPhone(v.phone) : ''; if (ph === null) return 'اكتب رقم الجوال صحيحاً مع مفتاح الدولة';
       formWait(true);
       (async () => {
         if (ph && ph !== o.phone) await acctFn('set_phone', { org_id: AU.org.id, user_id: id, phone: ph });
-        const { error } = await SB.from('memberships').update({ role: v.role, active: v.active === '1', prop_ids: v.role === 'guard' ? v.propIds : [] }).eq('id', o.mid);
-        if (error) throw new Error('تعذّر الحفظ: ليست لديك صلاحية أو الحساب للقراءة فقط');
+        await memberFn('member_update', { p_user: id, p_role: v.role, p_active: v.active === '1', p_props: v.role === 'guard' ? v.propIds : [] });
         if (v.password) await acctFn('set_password', { org_id: AU.org.id, user_id: id, password: v.password });
         if ((v.out || []).length) { const x = await SB.rpc('acc_user_end', { p_user: id }); if (x.error) throw new Error('حُفظ الباقي، ولم يُخرج من أجهزته: ' + (/[\u0600-\u06FF]/.test(x.error.message || '') ? x.error.message : 'تعذّر الاتصال')); return x.data; }
       })().then(async n => { closeForm(); await loadMembers(); render(); toast(n != null ? (n ? 'أُخرج ' + o.name + ' من أجهزته' : 'لا توجد أجهزة داخلة بحساب ' + o.name) : v.password ? 'تم الحفظ وتغيير كلمة السر' : 'تم حفظ المستخدم'); })
         .catch(e => { formWait(false); $('#ferr').textContent = e.message; });
       return 'wait';
     },
-    onDelete: self ? null : () => {
-      SB.from('memberships').delete().eq('id', o.mid).then(async ({ error }) => { if (error) { toast('تعذّرت الإزالة'); return; } await loadMembers(); render(); toast('أُزيل المستخدم من المنشأة'); });
+    onDelete: () => {
+      formWait(true); $('#ferr').textContent = '';
+      memberFn('member_remove', { p_user: id }).then(async () => { closeForm(); await loadMembers(); render(); toast('أُزيل المستخدم من المنشأة'); })
+        .catch(e => { formWait(false); $('#ferr').textContent = e.message; $('#ferr').scrollIntoView({ block: 'nearest' }); });
+      return 'wait';
     } });
 }
 function formWait(b) { const s = $('#frm button[type=submit]'); if (s) { s.disabled = b; if (b) { s.dataset.t = s.textContent; s.textContent = 'لحظة…'; } else if (s.dataset.t) s.textContent = s.dataset.t; } }
