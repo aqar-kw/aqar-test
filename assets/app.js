@@ -4056,13 +4056,17 @@ const xfBusy = new Set();
 async function xfFiles(pid) {
   if (!xfOn() || SY.ro || !isMgr() || xfBusy.has(pid)) return; xfBusy.add(pid);
   try {
-    const fs = await xfRpc('transfer_files', { p_prop: pid }) || [], B = SB.storage.from('docs'), done = [];
+    const fs = await xfRpc('transfer_files', { p_prop: pid }) || [], B = SB.storage.from('docs'), done = []; let bad = 0;
     for (const f of fs) {
+      // 0.62.0: يُقرأ المحتوى قبل نسخه، وما ليس صورة أو PDF لا يُنسخ ولا تُعاد محاولته
+      const type = await signedUrl(f.path_from).then(urlType).catch(() => null);
+      if (type === '') { bad++; done.push(f.path_to); continue; }
       let { error } = await B.copy(f.path_from, f.path_to);
-      if (error && !/exist|duplicate/i.test(error.message || '')) { const g = await B.download(f.path_from); error = g.error || (await B.upload(f.path_to, g.data, { contentType: g.data.type, upsert: false })).error; }
+      if (error && !/exist|duplicate/i.test(error.message || '')) { const g = await B.download(f.path_from); error = g.error || (await B.upload(f.path_to, g.data, { contentType: type || g.data.type, upsert: false })).error; }
       if (!error || /exist|duplicate/i.test(error.message || '')) done.push(f.path_to);
     }
     await xfRpc('transfer_files_done', { p_prop: pid, p_paths: done }); syPull(false, true).catch(() => {});
+    if (bad) toast('لم يُنقل ' + bad + ' من الملفات: محتواه ليس صورة ولا PDF', 'err');
     if (done.length < fs.length) toast('لم يُنسخ ' + (fs.length - done.length) + ' من ملفات العقود الموقّعة. يُعاد عند فتح العقار مرة أخرى', 'err');
   } catch (e) { toast('تعذّر نسخ ملفات العقود الموقّعة: ' + e.message, 'err'); }
 }
@@ -5174,16 +5178,20 @@ async function docAddFiles(id, list) {
   const files = [...(list || [])]; if (!files.length) return;
   const v = docGet(id); if (!v || v.signed || v.status === 'cancelled') { toast('لا يُضاف ملف: المستند مقفل أو ملغي', 'err'); return; }
   if (!canDocOn(v)) { toast('لا تملك صلاحية الرفع على هذا المستند', 'err'); return; }
+  // 0.62.0: مع قاعدة البيانات مكان الملف المخزن فقط، ولا يُحفظ محتواه داخل السجل
+  if (CLOUD && !SY.on) { toast('لا يمكن رفع الملف قبل اكتمال الاتصال بقاعدة البيانات', 'err'); return; }
   const out = []; toast('جارٍ تجهيز الملف…', 'info');
   for (const f of files) {
-    const pdf = f.type === 'application/pdf';
-    if (!pdf && !/^image\//.test(f.type)) { toast('نوع الملف غير مقبول: ' + f.name + ' (صور أو PDF فقط)', 'err'); continue; }
+    // الصيغة من محتوى الملف نفسه لا من اسمه. والصورة يُعاد رسمها قبل الرفع فلا يبقى فيها غير الصورة
+    const pdf = sniff(await f.slice(0, 1024).arrayBuffer().catch(() => new ArrayBuffer(0))) === 'application/pdf';
+    if (!pdf && f.type === 'application/pdf') { toast('الملف ' + f.name + ' ليس PDF سليماً، فلم يُرفع', 'err'); continue; }
+    if (!pdf && (!/^image\//.test(f.type) || /svg/i.test(f.type))) { toast('نوع الملف غير مقبول: ' + f.name + ' (صور أو PDF فقط)', 'err'); continue; }
     if (pdf && f.size > PDF_MAX) { toast('تعذّر رفع ' + f.name + ': حجم PDF أكبر من 5 ميجا', 'err'); continue; }
     try {
       const data = pdf ? await readURL(f) : await compressImg(f, 1800, 0.72);
       const rec = { id: uid(), name: f.name || (pdf ? 'ملف.pdf' : 'صورة.jpg'), type: pdf ? 'application/pdf' : 'image/jpeg', size: Math.round((data.length - data.indexOf(',')) * 0.75), ...(({ by, at }) => ({ by, at }))(stamp()) };
       if (SY.on) {
-        const blob = await (await fetchData(data));
+        const raw = fetchData(data), blob = raw.slice(0, raw.size, rec.type);
         rec.path = [SY.org, (v.propId || '_'), id, rec.id + (pdf ? '.pdf' : '.jpg')].join('/');
         const { error } = await SB.storage.from('docs').upload(rec.path, blob, { contentType: rec.type, upsert: false });
         if (error) throw error;
@@ -5197,18 +5205,53 @@ async function docAddFiles(id, list) {
 }
 // تحويل data URL إلى Blob دون fetch (ترويسة الحماية تمنع fetch على data:)
 function fetchData(u) { const [h, b] = u.split(','), bin = atob(b), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i); return new Blob([a], { type: h.slice(5, h.indexOf(';')) }); }
-async function docFileUrl(f) {
-  if (f.data) return URL.createObjectURL(fetchData(f.data));
-  if (!SY.on) return '';
-  const { data, error } = await SB.storage.from('docs').createSignedUrl(f.path, 300);
-  return error ? '' : data.signedUrl;
+/* 0.62.0: لا يُعرض ملف إلا بعد قراءة أول محتواه: صورة أو PDF. وغير ذلك (مثل صفحة أو SVG) لا يُفتح، ويُنزَّل فقط */
+const DOC_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'application/pdf': '.pdf' };
+function sniff(buf) {
+  const a = new Uint8Array(buf).subarray(0, 1024), s = String.fromCharCode(...a);
+  return s.startsWith('\xFF\xD8\xFF') ? 'image/jpeg' : s.startsWith('\x89PNG\r\n\x1A\n') ? 'image/png' : s.startsWith('RIFF') && s.slice(8, 12) === 'WEBP' ? 'image/webp' : s.includes('%PDF-') ? 'application/pdf' : '';
 }
+// اسم التنزيل بامتداد المحتوى الحقيقي، وما لم يُعرف محتواه بامتداد لا يفتحه المتصفح
+function dlName(name, type) {
+  const n = String(name || 'ملف').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').trim(), ext = DOC_EXT[type] || '.bin';
+  return (type === 'image/jpeg' && /\.jpe?g$/i.test(n)) || n.toLowerCase().endsWith(ext) ? n : (type ? n.replace(/\.[A-Za-z0-9]{1,5}$/, '') : n) + ext;
+}
+async function signedUrl(path, dl) {
+  const { data, error } = await SB.storage.from('docs').createSignedUrl(path, 300); if (error) throw error;
+  return data.signedUrl + (dl ? '&download=' + encodeURIComponent(dl) : '');
+}
+// أول المحتوى فقط ثم يُقطع التنزيل
+async function urlType(url) {
+  const res = await fetch(url); if (!res.ok) throw new Error('HTTP ' + res.status);
+  const rd = res.body.getReader(); let a = new Uint8Array(0);
+  while (a.length < 1024) { const { done, value } = await rd.read(); if (done) break; const b = new Uint8Array(a.length + value.length); b.set(a); b.set(value, a.length); a = b; }
+  rd.cancel().catch(() => {}); return sniff(a);
+}
+// يرجع نوع المحتوى الحقيقي (فارغ لغير المقبول) ورابط العرض ورابط التنزيل القسري، أو null إن تعذّر الوصول إليه
+async function docFile(f) {
+  try {
+    if (f.data) {
+      const raw = fetchData(f.data), type = sniff(await raw.slice(0, 1024).arrayBuffer()), url = URL.createObjectURL(new Blob([raw], { type: type || 'application/octet-stream' }));
+      return { type, url: type ? url : '', dl: url, name: dlName(f.name, type) };
+    }
+    if (!SY.on || !f.path) return null;
+    const url = await signedUrl(f.path), type = await urlType(url), name = dlName(f.name, type);
+    return { type, url: type ? url : '', dl: await signedUrl(f.path, name), name };
+  } catch (e) { return null; }
+}
+// رابط المعاينة المصغّرة داخل وسم صورة
+async function docFileUrl(f) {
+  if (f.data) { const x = await docFile(f); return x && /^image\//.test(x.type) ? x.url : ''; }
+  if (!SY.on) return '';
+  try { return await signedUrl(f.path); } catch (e) { return ''; }
+}
+const BAD_FILE = 'محتوى هذا الملف ليس صورة ولا PDF، فلا يُعرض حمايةً لحسابك.';
 async function docView(id, fid) {
   const v = docGet(id), f = v && v.files.find(x => x.id === fid); if (!f) return;
-  const url = await docFileUrl(f); if (!url) { toast('تعذّر فتح الملف. تأكد من الاتصال', 'err'); return; }
+  const x = await docFile(f); if (!x) { toast('تعذّر فتح الملف. تأكد من الاتصال', 'err'); return; }
   openDrawer(`<div class="dh c-ok"><div><big style="font-size:var(--fs-h2)">${esc(f.name)}</big><b>${esc(v.title + ' ' + (v.no || ''))}</b></div><button class="x" data-act="closeD" aria-label="إغلاق">×</button></div>
-  <div class="db">${f.type === 'application/pdf' ? '<p style="margin:0">ملف PDF يُفتح في صفحة مستقلة.</p>' : `<div class="doc-zoom"><img src="${esc(url)}" alt="${esc(f.name)}" data-act="docZoom"></div>`}
-  <div class="dacts"><a class="btn" href="${esc(url)}" target="_blank" rel="noopener">فتح بالحجم الكامل</a><a class="btn alt" href="${esc(url)}" download="${esc(f.name)}">تنزيل</a></div></div>`);
+  <div class="db">${!x.type ? `<p style="margin:0">${BAD_FILE}</p>` : x.type === 'application/pdf' ? '<p style="margin:0">ملف PDF يُفتح في صفحة مستقلة.</p>' : `<div class="doc-zoom"><img src="${esc(x.url)}" alt="${esc(f.name)}" data-act="docZoom"></div>`}
+  <div class="dacts">${x.type ? `<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">فتح بالحجم الكامل</a>` : ''}<a class="btn alt" href="${esc(x.dl)}" download="${esc(x.name)}">تنزيل</a></div></div>`);
 }
 // معاينة مصغّرة تُحمَّل بعد العرض
 function docThumbs() {
@@ -5436,8 +5479,8 @@ async function docCompare(id) {
   $('#drawer').classList.add('wide');
   const up = $('#cmpUp');
   for (const f of files) {
-    const url = await docFileUrl(f); if (!up.isConnected) return;
-    up.insertAdjacentHTML('beforeend', !url ? '<p>تعذّر فتح الملف. تأكد من الاتصال.</p>' : f.type === 'application/pdf' ? `<p><a class="btn alt" href="${esc(url)}" target="_blank" rel="noopener">فتح ${esc(f.name)}</a></p>` : `<img src="${esc(url)}" alt="${esc(f.name)}">`);
+    const x = await docFile(f), url = x && x.url; if (!up.isConnected) return;
+    up.insertAdjacentHTML('beforeend', !x ? '<p>تعذّر فتح الملف. تأكد من الاتصال.</p>' : !x.type ? `<p>${BAD_FILE}</p>` : x.type === 'application/pdf' ? `<p><a class="btn alt" href="${esc(url)}" target="_blank" rel="noopener">فتح ${esc(f.name)}</a></p>` : `<img src="${esc(url)}" alt="${esc(f.name)}">`);
   }
   try {
     await peFiles(); const c = peCfg(), loc = docLoc(id), host = $('#cmpSys'); if (!host) return;
@@ -5468,10 +5511,11 @@ async function docZip({ tenantId, propId }) {
   toast('جارٍ تجهيز الملف…', 'info');
   for (const d of docs) for (const f of d.files) {
     try {
-      const data = f.data ? fetchData(f.data) : await (await fetch(await docFileUrl(f))).blob();
-      let name = clean(d.title + ' ' + (d.no || '')) + '/' + (f.off ? 'مستبعد ' : '') + clean(f.name);
+      const res = f.data ? null : await fetch(await signedUrl(f.path)); if (res && !res.ok) throw 0;
+      const buf = await (res ? res : fetchData(f.data)).arrayBuffer();
+      let name = clean(d.title + ' ' + (d.no || '')) + '/' + (f.off ? 'مستبعد ' : '') + dlName(f.name, sniff(buf));
       if (seen[name]) name = name.replace(/(\.[^.]*)?$/, ' (' + ++seen[name] + ')$1'); else seen[name] = 1;
-      out.push({ name, data: new Uint8Array(await data.arrayBuffer()) });
+      out.push({ name, data: new Uint8Array(buf) });
     } catch (e) { miss++; }
   }
   if (!out.length) { toast('لا توجد مرفقات يمكن تنزيلها', 'err'); return; }
@@ -6046,22 +6090,29 @@ function demoImg(title) {
   g.fillStyle = '#1B2733'; g.font = '20px sans-serif'; g.fillText('التوقيع: ............', 210, 540);
   return c.toDataURL('image/jpeg', 0.6);
 }
+// 0.62.0: مع قاعدة البيانات تُرفع صور الأمثلة إلى المخزن باسم ثابت، فلا تتكرر مع كل تحميل للبيانات التجريبية
+function demoFile(title, key) {
+  const data = demoImg(title), o = { type: 'image/jpeg', size: Math.round(data.length * 0.75) }; if (!CLOUD) return { ...o, data };
+  const path = [SY.org || AU.org.id, '_', 'demo', key + '.jpg'].join('/');
+  SB.storage.from('docs').upload(path, fetchData(data), { contentType: 'image/jpeg', upsert: false }).catch(() => {});
+  return { ...o, path };
+}
 function seedDocs(P, leases, txns, tenants) {
   const t = today(), by = 'بيانات تجريبية', iso = n => new Date(pd(addD(t, -n)).getTime() + 36e5 * 10).toISOString();
-  const file = (title, n) => { const data = demoImg(title); return { id: uid(), name: title + '.jpg', type: 'image/jpeg', size: Math.round(data.length * 0.75), data, at: iso(n), by }; };
+  const file = (title, n, key) => ({ id: uid(), name: title + '.jpg', ...demoFile(title, key), at: iso(n), by });
   const put = (id, o, n) => { S.docs[id] = { id, ver: 1, src: '', code: dCode(id), files: [], demo: 1, created: { by, at: iso(n) }, log: [], ...o }; };
   const src = (id, s, ref, type, o, extra, n) => put(id, { src: s, ref, type, no: o.no || '', tenantId: o.tenantId || '', unitId: o.unitId || '', propId: o.propId || S.units[o.unitId]?.propId || '', ...extra }, n);
   const inP = leases.filter(l => !isBk(l) && S.units[l.unitId]?.propId === P[1].id && leaseOn(l));
-  if (inP[0]) { const l = inP[0]; src('l-' + l.id, 'l', l.id, 'contract', l, { printed: { n: 2, first: iso(30), last: iso(29) }, signed: { by, at: iso(28) }, snap: { no: l.no || '', date: l.start, tenantId: l.tenantId, unitId: l.unitId, propId: P[1].id, loc: LOC }, files: [file('عقد إيجار موقّع', 28)], cust: { where: 'office', file: '12', drawer: '2', shelf: 'أ', on: addD(t, -28) },
+  if (inP[0]) { const l = inP[0]; src('l-' + l.id, 'l', l.id, 'contract', l, { printed: { n: 2, first: iso(30), last: iso(29) }, signed: { by, at: iso(28) }, snap: { no: l.no || '', date: l.start, tenantId: l.tenantId, unitId: l.unitId, propId: P[1].id, loc: LOC }, files: [file('عقد إيجار موقّع', 28, 'contract')], cust: { where: 'office', file: '12', drawer: '2', shelf: 'أ', on: addD(t, -28) },
     log: [{ t: 'طباعة', n: 'رقم 1', by, at: iso(30) }, { t: 'إعادة طباعة', n: 'رقم 2', by, at: iso(29) }, { t: 'رفع مرفق', by, at: iso(28) }, { t: 'اعتماد: موقّع ومؤرشف', by, at: iso(28) }, { t: 'مكان الأصل', n: 'في أرشيف المكتب', by, at: iso(28) }] }, 40);
     // ملحق عدّل بنداً في عقد موقّع (0.61.0)
     put(uid(), { type: 'addendum', parent: 'l-' + l.id, title: 'ملحق تعديل الغرض من العقد', date: addD(t, -10), note: 'الغرض: من سكن إلى ' + (l.purpose || 'سكن عائلي'), no: (l.no || '') + ' / م1', tenantId: l.tenantId, unitId: l.unitId, propId: P[1].id, printed: { n: 1, first: iso(10), last: iso(10) }, log: [{ t: 'إنشاء', n: 'ملحق ' + (l.no || '') + ' / م1', by, at: iso(10) }, { t: 'طباعة', n: 'رقم 1', by, at: iso(10) }] }, 10); }
   if (inP[1]) { const l = inP[1]; src('l-' + l.id, 'l', l.id, 'contract', l, { printed: { n: 1, first: iso(12), last: iso(12) }, log: [{ t: 'طباعة', n: 'رقم 1', by, at: iso(12) }] }, 12); }
   // عقد عُدّل بعد توقيعه: النسخة القديمة محفوظة والجديدة بحاجة لتوقيع (0.41.0)
-  if (inP[2]) { const l = inP[2], nid = 'l-' + l.id + '-v2'; src('l-' + l.id, 'l', l.id, 'contract', l, { next: nid, printed: { n: 1, first: iso(60), last: iso(60) }, signed: { by, at: iso(59) }, snap: { no: l.no || '', date: l.start, tenantId: l.tenantId, unitId: l.unitId, propId: P[1].id, loc: LOC }, files: [file('عقد إيجار موقّع', 59)], log: [{ t: 'اعتماد: موقّع ومؤرشف', by, at: iso(59) }, { t: 'استُبدل بنسخة أحدث', by, at: iso(4) }] }, 60);
+  if (inP[2]) { const l = inP[2], nid = 'l-' + l.id + '-v2'; src('l-' + l.id, 'l', l.id, 'contract', l, { next: nid, printed: { n: 1, first: iso(60), last: iso(60) }, signed: { by, at: iso(59) }, snap: { no: l.no || '', date: l.start, tenantId: l.tenantId, unitId: l.unitId, propId: P[1].id, loc: LOC }, files: [file('عقد إيجار موقّع', 59, 'contract')], log: [{ t: 'اعتماد: موقّع ومؤرشف', by, at: iso(59) }, { t: 'استُبدل بنسخة أحدث', by, at: iso(4) }] }, 60);
     src(nid, 'l', l.id, 'contract', l, { ver: 2, prev: 'l-' + l.id, redo: 'new', log: [{ t: 'إنشاء نسخة محدّثة', by, at: iso(4) }] }, 4); }
   const v = txns.find(x => x.kind === 'out' && x.ref);
-  if (v) src('t-' + v.id, 't', v.id, 'voucher', v, { printed: { n: 1, first: iso(3), last: iso(3) }, signed: { by, at: iso(2) }, loc: LOC, files: [file('سند صرف موقّع', 2)], cust: { where: 'office', file: '7', drawer: '1', on: addD(t, -2) }, log: [{ t: 'طباعة', n: 'رقم 1', by, at: iso(3) }, { t: 'اعتماد: موقّع ومؤرشف', by, at: iso(2) }] }, 3);
+  if (v) src('t-' + v.id, 't', v.id, 'voucher', v, { printed: { n: 1, first: iso(3), last: iso(3) }, signed: { by, at: iso(2) }, loc: LOC, files: [file('سند صرف موقّع', 2, 'voucher')], cust: { where: 'office', file: '7', drawer: '1', on: addD(t, -2) }, log: [{ t: 'طباعة', n: 'رقم 1', by, at: iso(3) }, { t: 'اعتماد: موقّع ومؤرشف', by, at: iso(2) }] }, 3);
   // سند صرف طُبع ولم تُرفع نسخته الموقّعة (يظهر في تنبيهات غير الموقّع)
   const v2 = txns.find(x => x.kind === 'out' && x !== v && !x.void);
   if (v2) src('t-' + v2.id, 't', v2.id, 'voucher', v2, { printed: { n: 1, first: iso(8), last: iso(8) }, log: [{ t: 'طباعة', n: 'رقم 1', by, at: iso(8) }] }, 8);
@@ -6074,7 +6125,7 @@ function seedDocs(P, leases, txns, tenants) {
   // إشعار لمستأجر بيت استلمنا إدارته، جاهز للطباعة (0.49.0)
   const mL = leases.find(l => num(l.prevDue) > 0), mP = mL && P.find(p => p.id === S.units[mL.unitId]?.propId);
   if (mL && FORMS().mgmt) { const id = uid(), v = { date: addD(t, -1), eff: mL.mgFrom, prev: mP.got.from, next: orgName() || 'الإدارة الجديدة', meth: METH().slice(), pay: 'بنك المثال، حساب إدارة العقارات', tel: '2222 0000' }, d = formDoc('mgmt', v, mL.id, id, { demo: 1, mg: { ...v, out: 0 } }, mgCx(mP, [mL], v)); d.no = 'م 91/' + t.slice(0, 4); S.docs[id] = d; }
-  let k = 0; const add = (type, o, n = 5) => { const id = uid(); put(id, { type, no: letter('doc') + ' ' + (++k) + '/' + t.slice(0, 4), date: addD(t, -n), files: [file(o.title || DTYPES[type], n)], cust: o.cust || { where: 'digital', on: addD(t, -n) }, log: [{ t: 'إنشاء', n: DTYPES[type], by, at: iso(n) }], ...o }, n); };
+  let k = 0; const add = (type, o, n = 5) => { const id = uid(); put(id, { type, no: letter('doc') + ' ' + (++k) + '/' + t.slice(0, 4), date: addD(t, -n), files: [file(o.title || DTYPES[type], n, type)], cust: o.cust || { where: 'digital', on: addD(t, -n) }, log: [{ t: 'إنشاء', n: DTYPES[type], by, at: iso(n) }], ...o }, n); };
   if (inP[0]) add('id', { tenantId: inP[0].tenantId, unitId: inP[0].unitId, propId: P[1].id, exp: addD(t, 10) }, 200);
   add('insurance', { propId: P[1].id, title: 'وثيقة تأمين المبنى', exp: addD(t, -6) }, 371);
   add('mcontract', { propId: P[1].id, title: 'عقد صيانة المصاعد', exp: addD(t, 90), cust: { where: 'office', file: '3', drawer: '1', on: addD(t, -275) } }, 275);

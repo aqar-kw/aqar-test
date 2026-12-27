@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.61.0 · **Last updated:** 2026-12-27
+> **Covers version:** 0.62.0 · **Last updated:** 2026-12-27
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -83,6 +83,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 - Legal dispute tracking per unit: stage, case and next hearing.
 - Violations log (0.60.0): every record that breaks its type schema (unknown field, wrong type, out of range, broken link, oversized) is listed for the manager.
 - Server-side schema enforcement (0.61.0): the system owner switches each record type between log-only and reject. The server stamps creator and time; a document cannot be marked signed without an uploaded signed copy; a signed contract changes only through an addendum or a new version; a receipt is manager-only after its day.
+- Document file safety (0.62.0): only images and PDF; the actual content is checked before display and downloads are forced. The server rejects file content embedded in a record or a path outside the organization's storage, and a property transfer copies only valid storage files.
 - Discounts and extra amounts on the contract rent (0.59.0): lines with a description and duration; amount due = contract − discounts + additions; the collector can keep or lift a discount; optional detail on the receipt; change log and contract addendum. Past months never change.
 - Ending management of a property and handing it to another company: a check before confirming, a printed handover statement signed by both parties and the owner, an Excel file for that property, and undo by the manager. History and vouchers stay.
 - Direct property transfer between two organizations with a single-use code: summary, then accept or reject, with leases and balances copied in one transaction.
@@ -221,7 +222,7 @@ Every suggestion should respect these rules:
 
 - If two devices edit the same lease or maintenance request at the same moment, only the last edit is kept.
 - A lease number can repeat across two devices, because it is sometimes typed by hand.
-- Receipt photos are stored inside the record itself. There is no file storage for attachments yet.
+- File storage is private and accepts only images, PDF and fonts (5 MB), trusting the type declared at upload. The actual content is checked by the app on upload, display and transfer. There is no virus scanning.
 - Device notifications (web push, 0.51.0) cover late rent, ending leases and new maintenance requests, plus failed-login alerts for the platform owner (0.53.0, file 033: every attempt, on lockout, daily summary or off), as one notification per number with a running attempt count (0.57.2, file 037). They need database file 031 and the `push` function, and the daily one was confirmed on an Android phone. iPhone is not yet tested.
 - Printing has been tested on Chrome only, not yet on Safari or a physical thermal printer.
 - All front-end logic is in one large file.

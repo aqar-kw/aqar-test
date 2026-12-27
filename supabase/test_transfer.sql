@@ -31,10 +31,13 @@ insert into public.records(org_id,col,id,data) values
  (:'o1','maint','m1','{"id":"m1","propId":"p1","unitId":"u2","title":"تصليح","status":"new","cost":"9","note":"سر"}'),
  (:'o1','maint','m2','{"id":"m2","propId":"p1","title":"تم","status":"done"}'),
  (:'o1','docs','l-l1',jsonb_build_object('id','l-l1','src','l','ref','l1','type','contract','ver',1,'code','VRF-1','signed','{"by":"أ"}'::jsonb,'cust','{"where":"سر"}'::jsonb,'log','[{"n":"سر"}]'::jsonb,
-   'files',jsonb_build_array(jsonb_build_object('id','f1','name','a.pdf','type','application/pdf','path',:'o1'||'/p1/l-l1/f1.pdf'),jsonb_build_object('id','f2','path',:'o2'||'/zz/x/f2.pdf'),jsonb_build_object('id','f3','off',1,'path',:'o1'||'/p1/l-l1/f3.pdf')))),
+   'files',jsonb_build_array(jsonb_build_object('id','f1','name','a.pdf','type','application/pdf','path',:'o1'||'/p1/l-l1/f1.pdf','data','data:text/html;base64,PHNjcmlwdD4='),jsonb_build_object('id','f2','path',:'o2'||'/zz/x/f2.pdf'),jsonb_build_object('id','f3','off',1,'path',:'o1'||'/p1/l-l1/f3.pdf'),
+   -- ملفات ملوثة (0.62.0): صفحة داخل السجل، وصورة SVG في المخزن، ومسار بلا ملف
+   jsonb_build_object('id','f4','name','x.html','type','text/html','data','data:text/html;base64,PHNjcmlwdD4='),jsonb_build_object('id','f5','type','image/png','path',:'o1'||'/p1/l-l1/f5.png'),jsonb_build_object('id','f6','path',:'o1'||'/p1/l-l1/none.pdf')))),
  (:'o2','tenants','k1','{"id":"k1","name":"مسجل عند ب","civil":"٢٨٠٠٠٠٠٠٠٠٠١"}'),
  (:'o2','leases','kb','{"id":"kb","no":"ح 8/2026","unitId":"zz","start":"2026-01-01","end":"2026-01-02"}');
-insert into storage.objects(bucket_id,name) values ('docs',:'o1'||'/p1/l-l1/f1.pdf'),('docs',:'o1'||'/p1/l-l1/f3.pdf'),('docs',:'o1'||'/p1/other.pdf');
+insert into storage.objects(bucket_id,name,metadata) values ('docs',:'o1'||'/p1/l-l1/f1.pdf','{"mimetype":"application/pdf"}'),('docs',:'o1'||'/p1/l-l1/f3.pdf','{"mimetype":"application/pdf"}'),('docs',:'o1'||'/p1/other.pdf','{"mimetype":"application/pdf"}'),
+ ('docs',:'o1'||'/p1/l-l1/f5.png','{"mimetype":"image/svg+xml"}');
 select (now() + interval '1 second')::text as seen \gset
 \set bal '{"l1":25,"l2":-200,"l4":-20}'
 set role authenticated;
@@ -98,6 +101,9 @@ select count(*) = 1 from public.records where org_id=:'o2' and col='maint';
 select count(*) = 0 from public.records where org_id=:'o2' and col='txns';
 select count(*) = 0 from public.records where org_id=:'o2' and data::text like '%سر%';
 select jsonb_array_length(data->'files')=1 and data->>'code'='VRF-1' and data->'snap'->>'tenantId'='k1' from public.records where org_id=:'o2' and col='docs';
+\echo === المستند الملوث: لا ينتقل إلا ملف المخزن السليم، بلا أي محتوى داخل السجل، ويُذكر عدد ما لم ينتقل (041)
+select data->'files'->0->>'type'='application/pdf' and data->'files'->0->>'path' like :'o2'||'/%.pdf' and not data->'files'->0 ? 'data' and data->'log'->0->>'n' like '%لم تنتقل: 4 %' from public.records where org_id=:'o2' and col='docs';
+select count(*)=0 from public.records where org_id=:'o2' and data::text ~* 'data:|text/html|svg';
 \echo === الرمز لمرة واحدة، والملفات تُقرأ حتى تُنسخ فقط
 select pg_temp.err(format('select public.transfer_accept(%L,%L,%L)',:'o2',:'c1','x')) = 'xfer: accepted';
 select count(*) = 1 from storage.objects;
