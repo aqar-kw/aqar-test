@@ -4491,7 +4491,7 @@ function vSettings() {
   const G = [
     ['props', 'العقارات', [['props', 'العقارات'], ...(own ? [['clauses', 'العقد والتوقيع'], ['arch', 'المؤرشفات']] : [])]],
     ...(usr ? [['users', 'المستخدمون والدعم', [['users', 'المستخدمون'], ...(CLOUD && AU.org ? [['support', 'إذن الدعم الفني']] : []), ['about', 'عن الموقع']]]] : []),
-    ['gen', 'عامة', [...(own ? [['office', 'الشركة والشعار'], ['loc', 'الدولة والعملة والضريبة'], ['print', 'الطباعة'], ['letters', 'حروف الأرقام']] : []), ['backup', 'النسخ الاحتياطي'], ...(usr ? [] : [['about', 'عن الموقع']])]]
+    ['gen', 'عامة', [...(own ? [['office', 'الشركة والشعار'], ['loc', 'الدولة والعملة والضريبة'], ['print', 'الطباعة'], ['letters', 'حروف الأرقام']] : []), ['backup', 'النسخ الاحتياطي'], ...(own && CLOUD && AU.org ? [['issues', 'سجل المخالفات']] : []), ...(usr ? [] : [['about', 'عن الموقع']])]]
   ];
   const T = G.flatMap(g => g[2]), hasG = own;  // غير المدير يرى ثلاثة أقسام فقط، فتبقى في صف واحد
   if (!T.some(t => t[0] === sTab)) sTab = T[0][0];
@@ -4533,6 +4533,7 @@ function vSettings() {
       ${isOwner() && hasDemo() ? '<div><button class="btn del" data-act="purgeDemo">حذف البيانات التجريبية</button><small>يحذف البيانات التجريبية وحدها، وما سُجل عليها من عقود وسندات وصيانة. بياناتك الحقيقية تبقى كما هي.</small></div>' : ''}
       </div></section>
 `,
+    issues: () => tf(issuesSection()),
     about: () => `  <section class="card pad"><h2>عن الموقع</h2><p style="margin:0">الإصدار <b>${esc(CFG.version)}</b> · البيئة ${CFG.env === 'production' ? st('ok', 'إنتاج') : st('vac', 'تجربة')}</p></section>  ${showHours() ? `<section class="card pad"><h2>ساعات العمل على النظام</h2><p class="mute" style="margin:0 0 8px">تظهر لك وحدك بجانب رقم الإصدار. ${esc(workTip())}</p>
     <div class="acts"><label class="field" style="flex-direction:row;align-items:center;gap:8px">تعديل يدوي (ساعات)<input id="workBase" type="text" inputmode="numeric" value="${workAdj() || ''}" style="width:100px"></label><button class="btn" data-act="saveWork">حفظ</button></div></section>` : ''}
 `
@@ -4928,6 +4929,43 @@ async function loadSupport() {
 }
 const supLive = g => !g.revoked_at && (!g.ends_at || new Date(g.ends_at) > new Date());
 const dtTxt = s => { const d = new Date(s); return isNaN(d) ? '' : dmy(ds(d)) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+/* ---- سجل المخالفات (039): ما خالف مخطط السجلات. للمدير وحده، ولا يمنع أي حفظ ---- */
+let ISS = null, ISS_P = 0;   // { org, list, missing, err }
+const IS_COL = { props: 'عقار', units: 'وحدة', tenants: 'مستأجر', leases: 'عقد', txns: 'سند', maint: 'صيانة', docs: 'مستند' };
+const IS_RULE = { unknown: 'خانة غير معروفة', type: 'نوع خاطئ', empty: 'رقم فارغ محفوظ كنص', value: 'قيمة غير معروفة', range: 'خارج الحدود', date: 'تاريخ خاطئ', order: 'النهاية قبل البداية', missing: 'خانة مطلوبة ناقصة', link: 'رابط مقطوع', match: 'لا يطابق السجل المرتبط', len: 'نص أطول من المسموح', size: 'حجم كبير' };
+async function loadIssues(scan) {
+  if (ISS_P || !CLOUD || !AU.org) return; ISS_P = 1;
+  const org = AU.org.id, list = []; let err = null;
+  try {
+    if (scan) err = (await SB.rpc('check_records', { p_org: org })).error;
+    for (let from = 0; !err; from += 1000) {
+      const r = await SB.from('record_issues').select('*').eq('org_id', org).order('at', { ascending: false }).order('col').order('rec_id').order('field').order('rule').range(from, from + 999);
+      if (r.error) { err = r.error; break; }
+      list.push(...r.data); if (r.data.length < 1000 || list.length >= 5000) break;
+    }
+  } catch (e) { err = e; }
+  ISS_P = 0;
+  const missing = !!err && /42P01|PGRST20[25]|record_issues|check_records/.test((err.code || '') + ' ' + (err.message || ''));
+  ISS = { org, list, missing, err: !!err };
+  if (scan) toast(err ? 'تعذّر الفحص' : 'اكتمل الفحص', err ? 'err' : undefined);
+  if (view === 'settings' && sTab === 'issues') render();
+}
+function issueName(x) {
+  const o = (S[x.col] || {})[x.rec_id]; if (!o) return x.rec_id.slice(0, 8);
+  if (x.col === 'units') return unitLabel(o);
+  if (x.col === 'leases') return [o.no, (ten(o.tenantId) || {}).name, o.unitId && unit(o.unitId) ? unitLabel(unit(o.unitId)) : ''].filter(Boolean).join(' · ');
+  if (x.col === 'txns') return [o.no, o.date && dmy(o.date)].filter(Boolean).join(' · ') || x.rec_id.slice(0, 8);
+  return o.name || o.title || o.no || x.rec_id.slice(0, 8);
+}
+function issuesSection() {
+  if (!ISS || ISS.org !== AU.org.id) { loadIssues(); return `<section class="card pad"><h2>سجل المخالفات</h2><p>جارٍ التحميل…</p></section>`; }
+  if (ISS.missing) return `<section class="card pad"><h2>سجل المخالفات</h2><p>${st('info', 'لم يُفعَّل بعد')} ملف القاعدة 039 لم يُطبَّق.</p></section>`;
+  const open = ISS.list.filter(x => !x.fixed_at);
+  return `<section class="card pad"><div class="bar"><h2 style="margin:0">سجل المخالفات</h2><button class="btn" data-act="issScan">فحص الآن</button></div>
+    <p class="mute">كل سجل يخالف مخطط نوعه يُكتب هنا، والحفظ يتم عادياً ولا يُرفض. «فحص الآن» يمر على كل السجلات.</p>
+    ${ISS.err ? `<p>${st('late', 'تعذّر التحميل')} اضغط «سجل المخالفات» مرة أخرى.</p>` : `<p style="margin:0 0 8px;font-weight:700">قائمة ${open.length} · صُحّحت ${ISS.list.length - open.length}</p>`}
+    ${ISS.list.length ? tableBox(['الوقت', 'النوع', 'السجل', 'الخانة', 'المخالفة', 'البيان', 'البيانات', 'الحالة'], ISS.list.map(x => `<tr><td class="n">${esc(dtTxt(x.at))}</td><td>${IS_COL[x.col] || esc(x.col)}</td><td><b>${esc(issueName(x))}</b></td><td>${esc(x.title || x.field)}</td><td>${IS_RULE[x.rule] || esc(x.rule)}</td><td>${esc(x.detail)}</td><td>${x.demo ? st('info', 'تجريبي') : st('ink', 'غير تجريبي')}</td><td>${x.fixed_at ? st('ok', 'صُحّحت') : st('late', 'قائمة')}</td></tr>`).join(''), '', 'issues') : ISS.err ? '' : `<p>${st('ok', 'لا توجد مخالفات')}</p>`}</section>`;
+}
 function supportSection() {
   if (!SUPG) { loadSupport(); return `<section class="card pad"><h2>إذن الدعم الفني</h2><p>جارٍ التحميل…</p></section>`; }
   const live = SUPG.list.filter(supLive), who = n => (U.list.find(u => u.id === n) || {}).name || '';
@@ -5697,7 +5735,7 @@ document.addEventListener('click', e => {
     qcPay: () => qcPay(id, a.dataset.ck), qcNew: () => { qc = { ...QC0, method: qc.method, prop: qc.prop }; render(); const i = $('#qcQ'); if (i) i.focus(); },
     qcPrint: () => peDocPrint('t-' + id),
     view: () => { VIEW = id; document.documentElement.setAttribute('data-view', id); try { localStorage.setItem('aqar_view', id); } catch (x) {} render(); },
-    openProp: () => go('p-' + id), tab: () => { pTab = id; render(); }, stab: () => { sTab = id; LCD = null; render(); scrollTo(0, 0); }, atab: () => { if (ACC.h) { ACC.h.open(id); scrollTo(0, 0); } }, accSave: () => ACC.h && ACC.h.save(), accUndo: () => ACC.h && ACC.h.undo(), uf: () => { uFilter = id; render(); }, lf: () => { lF = id; render(); },
+    openProp: () => go('p-' + id), tab: () => { pTab = id; render(); }, stab: () => { sTab = id; if (id === 'issues') ISS = null; LCD = null; render(); scrollTo(0, 0); }, atab: () => { if (ACC.h) { ACC.h.open(id); scrollTo(0, 0); } }, accSave: () => ACC.h && ACC.h.save(), accUndo: () => ACC.h && ACC.h.undo(), uf: () => { uFilter = id; render(); }, lf: () => { lF = id; render(); },
     fEdit: () => { fEdit = !fEdit; render(); }, editFloor: () => editFloor(id, a.dataset.floor), copyFloor: () => copyFloor(id, a.dataset.floor), addFloor: () => addFloor(id),
     bldSel: () => { bldSel[id] = a.dataset.b; flSel = ''; render(); const on = $('.bcard.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, bldNames: () => bldNames(id), bldAdd: () => bldAdd(id),
     splitUnit: () => splitUnit(id), unsplitUnit: () => unsplitUnit(id), distUtil: () => distUtil(id), voidExtra: () => voidExtra(id), mCharge: () => maintCharge(id), leaseDoc: () => { closeDrawer(); ldId = id; go('leasedoc'); },
@@ -5734,7 +5772,7 @@ document.addEventListener('click', e => {
     letSave: () => saveLetters(), locSave: () => locSave(), ofcSave: () => { const v = (($('#ofcName') || {}).value || '').trim(); if (!v) { toast('اكتب اسم الشركة', 'err'); return; } saveOffice(namePatch(v)); },
     suGo: () => suGo(+id), suNext: () => suNext(a), suSkip: () => suSkip(), suOpen: () => suOpen(), suTo: () => { const [v, t] = id.split(':'); if (t) sTab = t; go(v); }, ofcDel: () => saveOffice({ logo: '' }), peA: () => PES.h && PES.h.action(id),
     impTpl: () => impTemplate(), impSave: () => impSave(), impCancel: () => { IMP = null; sTab = 'props'; go('settings'); }, impGenDl: () => impGenDl(), expProps: () => exportProps(),
-    syRetry: () => { syPull().catch(() => {}); }, supGrant: () => supGrant(), supRevoke: () => supRevoke(id, a), openClient: () => openClient(id), closeClient: () => closeClient(), preUp: () => preUpload(a), preDl: () => { const d = preData(); if (d) dlJson({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), data: d }, 'نسخة-المتصفح-' + today() + '.json'); },
+    syRetry: () => { syPull().catch(() => {}); }, supGrant: () => supGrant(), supRevoke: () => supRevoke(id, a), issScan: () => { toast('جارٍ الفحص…', 'info'); loadIssues(true); }, openClient: () => openClient(id), closeClient: () => closeClient(), preUp: () => preUpload(a), preDl: () => { const d = preData(); if (d) dlJson({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), data: d }, 'نسخة-المتصفح-' + today() + '.json'); },
     purgeDemo: () => { if (!a.dataset.armed) { a.dataset.armed = '1'; a.style.width = a.offsetWidth + 'px'; a.title = a.textContent; a.textContent = 'اضغط للتأكيد'; return; } const n = purgeDemo(); toast(n ? 'حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية' : 'لا توجد بيانات تجريبية'); go('settings'); },
     mvProp: () => mvProp(id), mgNotice: () => mgNotice(id), mvUndo: () => mvUndo(id), mvXls: () => exportProps(id), xfNew: () => xfNew(id), xfGet: () => xfGet(), xfOk: () => xfAccept(a), xfNo: () => xfReject(), xfCancel: () => xfCancel(id),
     xfCopy: () => { const c = xfCode(((XF[id] || {}).d || {}).code), done = () => toast('نُسخ الرمز: ' + c); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(c).then(done, () => toast('تعذّر النسخ. الرمز: ' + c, 'info')); else toast('الرمز: ' + c, 'info'); },

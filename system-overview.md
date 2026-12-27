@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.59.1 · **Last updated:** 2026-12-27
+> **Covers version:** 0.60.0 · **Last updated:** 2026-12-27
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -81,6 +81,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 - Split apartments: a parent unit with one electricity meter and one PACI address number, containing sub-units rented separately.
 - Electricity and water bills divided among units equally or by percentage.
 - Legal dispute tracking per unit: stage, case and next hearing.
+- Violations log (0.60.0): every record that breaks its type schema (unknown field, wrong type, out of range, broken link, oversized) is listed for the manager; saves are never rejected.
 - Discounts and extra amounts on the contract rent (0.59.0): lines with a description and duration; amount due = contract − discounts + additions; the collector can keep or lift a discount; optional detail on the receipt; change log and contract addendum. Past months never change.
 - Ending management of a property and handing it to another company: a check before confirming, a printed handover statement signed by both parties and the owner, an Excel file for that property, and undo by the manager. History and vouchers stay.
 - Direct property transfer between two organizations with a single-use code: summary, then accept or reject, with leases and balances copied in one transaction.
