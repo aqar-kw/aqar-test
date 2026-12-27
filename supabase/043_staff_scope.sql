@@ -683,3 +683,6 @@ drop function if exists private.guard_props();
 drop function if exists private.maint_orgs();
 
 notify pgrst, 'reload schema';
+
+-- نتيجة التشغيل: يجب أن يظهر هذا السطر أسفل المحرر. إن لم يظهر فالملف لم يعمل
+select 'تم تطبيق ملف 043 بنجاح' as "النتيجة", (select count(*) from private.tenant_ids) as "أرقام هوية محفوظة", (select count(*) from public.memberships where all_props) as "مستخدمون على كل العقارات";
