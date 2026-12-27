@@ -1073,7 +1073,7 @@ h2 .itip{vertical-align:middle}
 @media (max-width:700px){
   #dlg,#dlg.f-wide{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0}
   #frm{height:100dvh;max-height:100dvh}
-  #frm>.f-body.f-grid{grid-template-columns:1fr}
+  #frm>.f-body.f-grid{grid-template-columns:minmax(0,1fr)}
   #frm>h3{padding-top:calc(14px + var(--sat))}
   #frm>.ffoot{padding-bottom:calc(12px + var(--sab))}
 }
@@ -1337,3 +1337,13 @@ small.hj{font-size:var(--fs-hint);font-weight:600;color:inherit;margin-inline-st
 /* تقرير الضريبة المحصّلة (0.50.0) */
 .tx-r .fsel{margin-bottom:10px}.tx-r .kpi b{font-size:20px;white-space:nowrap}
 @media (max-width:700px){.tx-r .kpis.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.tx-r .kpi b{font-size:17px}}
+/* جدول صلاحيات المستخدم (0.65.0) */
+.opt table{width:100%;border-collapse:collapse;direction:rtl;table-layout:fixed}
+.opt th,.opt td{border:1px solid var(--line);padding:0 6px;height:40px;text-align:center;font-size:var(--fs-hint);font-weight:700;color:var(--text)}
+.opt tr>th:first-child{text-align:right;width:34%}
+.opt td{padding:0}.opt td label{display:flex;align-items:center;justify-content:center;height:39px;cursor:pointer;margin:0}
+.opt td input{width:20px;height:20px!important;margin:0;flex:0 0 20px}
+.opt .op-df{box-shadow:inset 0 0 0 2px var(--ink-text)}
+.op-b{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;min-height:40px}
+.op-c{font-size:var(--fs-hint)}
+@media (max-width:700px){.opt th,.opt td{padding:0 3px}.opt td{padding:0}.opt tr>th:first-child{width:32%}}

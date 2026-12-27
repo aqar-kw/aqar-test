@@ -840,6 +840,7 @@ function field(f, val) {
     const rs = Array.isArray(val) && val.length ? val : f.lab ? [] : [{}];
     return `<div class="field f-rows${f.lab ? ' f-lab' : ''}" data-rows="${f.k}"><span>${esc(f.label)}</span>${f.lab ? '' : `<div class="rw rw-h">${f.cols.map(c => `<b>${esc(c.t)}</b>`).join('')}<i></i></div>`}<div class="rws">${rs.map(rw).join('')}</div><template>${rw({})}</template><button type="button" class="btn alt rw-add" data-fact="addrow">${esc(f.add || '+ سطر آخر')}</button></div>`; }
   if (f.type === 'select') inp = `<select id="${id}" name="${f.k}"${req}>${opts(f.opts, val, f.blank)}</select>`;
+  else if (f.type === 'ops') return `<div class="field" data-ops="1"><span>${esc(f.label)}</span><div class="opx"></div></div>`;
   else if (f.type === 'checks') return `<div class="field"><span>${esc(f.label)}</span><div class="checks">${f.all && f.opts.length > 1 ? `<label class="chk chk-all"><input type="checkbox" data-chkall="${f.k}">تحديد الكل</label>` : ''}${f.opts.length ? f.opts.map(o => `<label class="chk"><input type="checkbox" name="${f.k}" value="${esc(o.v)}"${(val || []).includes(o.v) ? ' checked' : ''}>${esc(o.t)}</label>`).join('') : '<span class="mute">لا توجد عقارات بعد.</span>'}</div></div>`;
   else if (f.type === 'tel') { const x = telSplit(val); inp = `<span class="ph-row" dir="ltr">${ccSel(`name="${f.k}__cc"`, x.cc)}<input id="${id}" name="${f.k}" type="tel" inputmode="tel" dir="ltr" value="${esc(x.loc)}"${req}></span>`; }
   else if (f.type === 'textarea') inp = `<textarea id="${id}" name="${f.k}" rows="2">${esc(val)}</textarea>`;
@@ -852,19 +853,21 @@ function field(f, val) {
 const DRK = k => LS + '-draft-' + k;
 // live(frm, e): يُستدعى مع كل تغيير في الخانات (تغيير عنوان خانة الإيجار حسب نظام الدفع، وحساب مبلغ الحجز)
 const isMoney = f => String(f.label || '').includes('(' + CUR + ')');
-function openForm({ title, fields, values = {}, onSave, onDelete, saveText = 'حفظ', deleteText = 'أرشفة', draft, extra, live }) {
+// saveOp وdelOp: صلاحية الحفظ وصلاحية زر الأرشفة أو الإلغاء، ومن لا يملكها لا يرى الزر
+function openForm({ title, fields, values = {}, onSave, onDelete, saveText = 'حفظ', deleteText = 'أرشفة', draft, extra, live, saveOp, delOp }) {
+  if (delOp && !can(delOp)) onDelete = null; const noSave = saveOp && !can(saveOp);
   formState = { fields, onSave, onDelete, armed: false, draft, extra, live };
   let dr = null; if (draft) { try { dr = JSON.parse(localStorage.getItem(DRK(draft)) || 'null'); } catch (e) {} if (dr) values = { ...values, ...dr }; }
   const g = [], wide = fields.filter(f => f.type !== 'sep' && f.k[0] !== '_').length > 6;
   for (let i = 0; i < fields.length; i++) {
     const f = fields[i];
     // النافذة العريضة (0.10.7): أكثر من 6 خانات تُعرض على ثلاثة أعمدة، والخانة الكاملة تأخذ السطر
-    if (wide) { g.push(f.full || f.type === 'textarea' || f.type === 'sep' || f.type === 'checks' || f.type === 'rows' ? `<div class="f-full">${field(f, values[f.k])}</div>` : field(f, values[f.k])); continue; }
+    if (wide) { g.push(f.full || f.type === 'textarea' || f.type === 'sep' || f.type === 'checks' || f.type === 'ops' || f.type === 'rows' ? `<div class="f-full">${field(f, values[f.k])}</div>` : field(f, values[f.k])); continue; }
     if (f.full || f.type === 'textarea' || f.type === 'sep') g.push(field(f, values[f.k]));
     else { const nx = fields[i + 1]; if (nx && !nx.full && nx.type !== 'textarea' && nx.type !== 'sep') { g.push(`<div class="two">${field(f, values[f.k])}${field(nx, values[nx.k])}</div>`); i++; } else g.push(field(f, values[f.k])); }
   }
   // العنوان ثابت أعلى النافذة والأزرار ثابتة أسفلها وظاهرة دائماً، والخانات وحدها تتحرك بينهما
-  $('#frm').innerHTML = `<h3>${esc(title)}</h3><div class="f-body${wide ? ' f-grid' : ''}">${dr ? '<div class="drft f-full">استُرجع ما كتبته سابقاً ولم تحفظه. <button type="button" class="btn sm alt" data-fact="nodraft">مسح المسودة</button></div>' : ''}${g.join('')}<div class="err f-full" id="ferr"></div></div><div class="ffoot"><div class="acts"><button type="submit" class="btn">${esc(saveText)}</button><button type="button" class="btn alt" data-fact="close">إلغاء</button>${extra ? `<button type="button" class="btn alt" data-fact="extra">${esc(extra.text)}</button>` : ''}</div>${onDelete ? `<button type="button" class="btn del" data-fact="del" data-t0="${esc(deleteText)}">${esc(deleteText)}</button>` : ''}</div>`;
+  $('#frm').innerHTML = `<h3>${esc(title)}</h3><div class="f-body${wide ? ' f-grid' : ''}">${dr ? '<div class="drft f-full">استُرجع ما كتبته سابقاً ولم تحفظه. <button type="button" class="btn sm alt" data-fact="nodraft">مسح المسودة</button></div>' : ''}${g.join('')}<div class="err f-full" id="ferr"></div></div><div class="ffoot"><div class="acts">${noSave ? '' : `<button type="submit" class="btn">${esc(saveText)}</button>`}<button type="button" class="btn alt" data-fact="close">${noSave ? 'إغلاق' : 'إلغاء'}</button>${extra ? `<button type="button" class="btn alt" data-fact="extra">${esc(extra.text)}</button>` : ''}</div>${onDelete ? `<button type="button" class="btn del" data-fact="del" data-t0="${esc(deleteText)}">${esc(deleteText)}</button>` : ''}</div>`;
   $('#dlg').classList.toggle('f-wide', wide); $('#dlg').showModal();
   if (live) live($('#frm'), null);
   const first = $('#frm').querySelector('input,select,textarea'); if (first) first.focus();
@@ -894,7 +897,7 @@ $('#frm').addEventListener('input', e => { const lb = e.target.closest('.f-bad')
 $('#frm').addEventListener('submit', e => {
   e.preventDefault(); if (!formState) return;
   const fd = new FormData($('#frm')), v = {};
-  for (const f of formState.fields) { if (f.type === 'sep') continue; if (f.type === 'checks') { v[f.k] = fd.getAll(f.k).map(String); continue; } if (f.type === 'rows') { v[f.k] = rowsVal(fd, f); continue; } let x = (fd.get(f.k) ?? '').toString().trim(); if (f.type === 'number') x = x === '' ? '' : isMoney(f) ? mny(x) : num(x);
+  for (const f of formState.fields) { if (f.type === 'sep') continue; if (f.type === 'checks' || f.type === 'ops') { v[f.k] = fd.getAll(f.k).map(String); continue; } if (f.type === 'rows') { v[f.k] = rowsVal(fd, f); continue; } let x = (fd.get(f.k) ?? '').toString().trim(); if (f.type === 'number') x = x === '' ? '' : isMoney(f) ? mny(x) : num(x);
     if (f.type === 'tel' && x !== '') { const cc = String(fd.get(f.k + '__cc') || orgCC()), ph = parsePhone(cc, x); if (!ph) { fieldErr(f.k, 'الرقم ' + ccLen(cc) + ' بعد المفتاح'); $('#ferr').textContent = 'رقم «' + f.label + '» غير صحيح: ' + ccLen(cc) + ' بعد مفتاح الدولة'; return; } x = telStore(ph); try { localStorage.setItem(LS0 + '-cc', ph.cc); } catch (e) {} }
     v[f.k] = x; if (f.req && (x === '' || x === null)) { fieldErr(f.k, 'هذا الحقل مطلوب'); $('#ferr').textContent = 'أكمل الحقل: ' + f.label; return; } }
   const msg = formState.onSave(v); if (msg === 'wait') return; if (typeof msg === 'string') { $('#ferr').textContent = msg; $('#ferr').scrollIntoView({ block: 'nearest' }); return; }
@@ -938,7 +941,7 @@ function txCk(kind, lid) {
   for (const x of Object.values(S.txns)) if (x.leaseId === lid && x.kind === kind && (!last || txAt(x) > txAt(last) || (txAt(x) === txAt(last) && x.id > last.id))) last = x;
   return kind + ':' + lid + ':' + (last ? last.id : '0');
 }
-const canVoid = x => isOwner() || String(x.at || x.date).slice(0, 10) === today();
+const canVoid = x => isOwner() || can('txns.void') && String(x.at || x.date).slice(0, 10) === today();
 
 const propOpts = () => L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(p => ({ v: p.id, t: p.name }));
 const unitOpts = pid => L('units').filter(u => (!pid || u.propId === pid) && rentable(u)).sort((a, b) => unitLabel(a).localeCompare(unitLabel(b), 'ar', { numeric: true })).map(u => ({ v: u.id, t: unitLabel(u) + (u.split ? ' (مقسمة: كاملة)' : '') }));
@@ -954,7 +957,7 @@ function editTenant(id) {
     { k: 'name', label: 'الاسم الكامل', req: 1, full: 1 }, { k: 'civil', label: ctry().id[0] }, { k: 'phone', label: 'الهاتف', type: 'tel' },
     { k: 'nat', label: 'الجنسية' }, { k: 'kind', label: 'النوع', type: 'select', opts: ['فرد', 'شركة'] }, { k: 'work', label: 'جهة العمل' }, { k: 'email', label: 'البريد الإلكتروني', type: 'email' }, { k: 'notes', label: 'ملاحظات', type: 'textarea' }],
     onSave: v => { v.civil = v.civil === o.civil ? v.civil : idFix(v.civil); const ie = idErr(v.civil, o.civil); if (ie) return ie; save('tenants', { ...o, ...v, id: id || uid() }); },
-    onDelete: id && (() => { if (tenantLeases(id).length) return 'للمستأجر عقود مسجلة، فلا يُؤرشف'; remove('tenants', id); }) });
+    delOp: 'people.void', onDelete: id && (() => { if (tenantLeases(id).length) return 'للمستأجر عقود مسجلة، فلا يُؤرشف'; remove('tenants', id); }) });
 }
 /* ---------- المستأجر في مكان واحد: شاشة «مستأجر جديد» (بياناته + الوحدة + العقد + التحصيل) وبطاقة المستأجر ---------- */
 const vacOpts = () => L('units').filter(u => rentable(u) && !leaseClash(u.id, today(), u.type === 'شاليه' ? today() : '9999')).sort((a, b) => unitLabel(a).localeCompare(unitLabel(b), 'ar', { numeric: true })).map(u => ({ v: u.id, t: unitLabel(u) + (u.split ? ' (الشقة كاملة)' : '') + (u.rent ? ' · ' + kd(u.rent) : '') }));
@@ -990,6 +993,7 @@ function newTenant(preset = {}) {
       const ab = adjBuild({ start: v.start, per: perOf(v), rent: v.rent }, adjRows(v)); if (ab.err) return ab.err; delete v.disc; delete v.addn; if (ab.list.length) v.adj = ab.list;
       taxPick(v); const ci = COLLECT.indexOf(v.collect), dep = (ci === 1 || ci === 3) ? num(v.deposit) : 0, first = (ci === 2 || ci === 3) ? rentG(v, v.start) : 0;
       if ((ci === 1 || ci === 3) && !(dep > 0)) return 'اكتب مبلغ التأمين لتحصيله';
+      if (dep + first > 0 && !can('txns.create')) return NOTX;
       const total = dep + first;
       confirmOp({ op: 'lease', title: 'تسجيل مستأجر جديد وتأجير الوحدة', amount: total || v.rent, amountLabel: total ? 'المحصَّل الآن' : PER[perOf(v)].l,
         rows: [['المستأجر', v.name + (v.kind === 'شركة' ? ' (شركة)' : '')], ['الهاتف', v.phone], [idL(v.civil), v.civil], ['العقار / الوحدة', unitLabel(unit(v.unitId))], ['من', v.start + hjS(v.start)], ['إلى', v.end ? v.end + hjS(v.end) : 'مفتوح'], ['نوع الإيجار', PER[perOf(v)].t + ' مقدماً'], [PER[perOf(v)].l, kdc(v.rent)], ...taxInfo(v), ...adjInfo(v), ['التأمين', v.deposit ? kdc(v.deposit) : ''], ['على المستأجر', onT.length ? onT.join('، ') : 'لا شيء (شامل في الإيجار)'],
@@ -1083,7 +1087,7 @@ function editLease(id, preset = {}) {
         } });
       return 'wait';
     },
-    deleteText: 'إلغاء العقد', onDelete: id && !adv && (() => { if (allTx().some(t => t.leaseId === id)) return 'على العقد سندات مسجلة، لا يمكن إلغاؤه. استخدم «إخلاء الوحدة» لإنهائه'; if (!isMgr()) return 'إلغاء العقد يحتاج صلاحية المدير'; setTimeout(() => cancelRec('leases', id, withNo('إلغاء العقد', o.no), () => { if (o.from) swBack(o.from, id); }), 0); }) });
+    deleteText: 'إلغاء العقد', delOp: 'people.void', onDelete: id && !adv && (() => { if (allTx().some(t => t.leaseId === id)) return 'على العقد سندات مسجلة، لا يمكن إلغاؤه. استخدم «إخلاء الوحدة» لإنهائه'; if (!can('people.void')) return OPDENY; setTimeout(() => cancelRec('leases', id, withNo('إلغاء العقد', o.no), () => { if (o.from) swBack(o.from, id); }), 0); }) });
 }
 /* ---------- أسطر الخصم والمبلغ الإضافي (0.59.0) ---------- */
 const adjCols = [{ k: 'id', type: 'hidden' }, { k: 'a', t: 'المبلغ', dec: 1 }, { k: 'desc', t: 'البيان', type: 'text' }, { k: 'from', t: 'من تاريخ', type: 'date' }, { k: 'n', t: 'عدد الدفعات (فارغ = دائماً)' }];
@@ -1217,6 +1221,7 @@ function editBooking(id, preset = {}) {
       v.newCivil = idFix(v.newCivil); const ie = idErr(v.newCivil); if (ie) return ie;
       const n = nights(v.start, v.out), paid = num(v.paid), sec = v.secNow ? num(v.deposit) : 0;
       if (v.secNow && !(sec > 0)) return 'اكتب مبلغ التأمين لتحصيله';
+      if (paid + sec > 0 && !can('txns.create')) return NOTX;
       if (paid > num(v.amount)) return 'المدفوع أكبر من مبلغ الحجز';
       const who = v.tenantId ? ten(v.tenantId)?.name : o0 ? ten(o0.tenantId)?.name : v.newName + ' (ضيف جديد)';
       confirmOp({ op: 'book', title: o0 ? 'تعديل الحجز' : 'حجز ' + (v.per === 'w' ? 'أسبوعي' : 'يومي'), amount: v.amount, amountLabel: 'مبلغ الحجز',
@@ -1236,7 +1241,7 @@ function editBooking(id, preset = {}) {
         } });
       return 'wait';
     },
-    deleteText: 'إلغاء السجل', onDelete: o0 && (() => { if (allTx().some(t => t.leaseId === id)) return 'على الحجز سندات مسجلة. استخدم «إلغاء الحجز»'; if (!isMgr()) return 'إلغاء سجل الحجز يحتاج صلاحية المدير'; setTimeout(() => cancelRec('leases', id, withNo('إلغاء سجل الحجز', o0.no || ''), closeDrawer), 0); }) });
+    deleteText: 'إلغاء السجل', delOp: 'people.void', onDelete: o0 && (() => { if (allTx().some(t => t.leaseId === id)) return 'على الحجز سندات مسجلة. استخدم «إلغاء الحجز»'; if (!can('people.void')) return OPDENY; setTimeout(() => cancelRec('leases', id, withNo('إلغاء سجل الحجز', o0.no || ''), closeDrawer), 0); }) });
 }
 // ما دفعه الضيف للحجز، والتأمين المحصّل وما رُد منه
 const bkSec = l => { const tx = L('txns').filter(x => x.leaseId === l.id); return num(sum(tx.filter(x => x.kind === 'in' && x.cat === 'تأمين'), x => x.amount) - sum(tx.filter(x => x.kind === 'out' && x.cat === 'رد تأمين'), x => x.amount)); };
@@ -1286,7 +1291,7 @@ function bookingDrawer(id) {
   <div class="dacts">${dActs(A)}</div></div>`, () => bookingDrawer(id));
 }
 // 0.17.4: حتى ستة أزرار ظاهرة مباشرة، وما زاد خلف «المزيد»
-const dActs = A => A.length > 6 ? A.slice(0, 5).join('') + `<button class="btn alt d-more" data-act="dMore">المزيد</button><div class="d-rest">${A.slice(5).join('')}</div>` : A.join('');
+const dActs = B => { const A = B.filter(b => { const m = /data-act="(\w+)"/.exec(b); return !m || opAct(m[1]); }); return A.length > 6 ? A.slice(0, 5).join('') + `<button class="btn alt d-more" data-act="dMore">المزيد</button><div class="d-rest">${A.slice(5).join('')}</div>` : A.join(''); };
 function editTxn(id, preset = {}) {
   if (id) return txnInfo(id);
   const o = { date: today(), method: M1(), ...preset }; const kind = o.kind || 'in';
@@ -1317,13 +1322,14 @@ function txMaintInfo(x) { const m = x.kind === 'out' && L('maint').find(q => q.t
 function txnInfo(id) {
   const x = S.txns[id]; if (!x) return;
   if (x.void) { toast('هذا السند ملغى: ' + x.void.reason); return; }
+  if (!canAny('txns.edit', 'txns.void')) { closeDrawer(); showReceipt(id); return; }
   if (S.docs['t-' + id] && S.docs['t-' + id].signed) { closeDrawer(); go('d-' + lastDoc('t-' + id)); return; }
   const lk = !canVoid(x); if (lk && x.kind !== 'in') { toast('السند بعد يوم تسجيله لا يعدّله إلا المدير', 'info'); closeDrawer(); showReceipt(id); return; }
   openForm({ title: withNo(x.kind === 'in' ? 'سند قبض' : 'سند صرف', x.no) + ' · ' + kdc(x.amount) + ' · ' + x.date, values: x, saveText: 'حفظ', deleteText: 'إلغاء السند', extra: x.void ? null : { text: 'طباعة السند', fn: () => { closeDrawer(); showReceipt(id); } }, fields: [
     ...txMaintInfo(x),
     ...(lk ? [{ k: '_lk', type: 'sep', label: 'بعد يوم تسجيل السند لا يعدّل باقي بياناته إلا المدير' }, { k: 'manualNo', label: 'رقم الإيصال اليدوي', full: 1 }] : [{ k: 'method', label: 'طريقة الدفع', type: 'select', opts: methOpts(x.method) }, { k: 'ref', label: 'رقم مرجعي / شيك' }, { k: 'bank', label: 'اسم البنك (للشيك)' }, ...(x.kind === 'in' ? [{ k: 'manualNo', label: 'رقم الإيصال اليدوي' }] : []), { k: 'note', label: 'البيان', type: 'textarea' }])],
     onSave: v => { save('txns', { ...x, ...v }); toast('تم حفظ البيانات'); },
-    onDelete: () => { if (!canVoid(x)) return 'إلغاء السند بعد يوم تسجيله يحتاج صلاحية مالك النظام'; setTimeout(() => voidTxn(id), 0); } });
+    saveOp: 'txns.edit', delOp: 'txns.void', onDelete: () => { if (!canVoid(x)) return 'إلغاء السند بعد يوم تسجيله يحتاج صلاحية مالك النظام'; setTimeout(() => voidTxn(id), 0); } });
 }
 function voidTxn(id) {
   const x = S.txns[id]; if (!x || x.void) return;
@@ -1353,7 +1359,7 @@ function editProp(id) {
       save('props', { ...o, ...v, costs, bkc, cat: PTYPES[v.ptype].t }); },
     // خارج الكويت: تتبدل مقترحات المدن مع المحافظة
     live: (frm, e) => { const G = ctry().gov, dl = $('#f_area_l'); if (e && e.target.name === 'gov' && dl) dl.innerHTML = (G[e.target.value] || allAreas(ctry())).map(x => `<option value="${esc(x)}"></option>`).join(''); },
-    onDelete: () => { if (propUnits(id).some(u => unitUsed(u.id))) return 'في العقار وحدات عليها عقود أو حركات مالية، فلا يُؤرشف'; const a = archived(o); propUnits(id).forEach(u => S.units[u.id] = { ...u, void: a.void }); save('props', a); toast('أُرشف العقار. يُسترجع من الإعدادات ← العقارات ← المؤرشفات'); go('home'); } });
+    delOp: UV, onDelete: () => { if (propUnits(id).some(u => unitUsed(u.id))) return 'في العقار وحدات عليها عقود أو حركات مالية، فلا يُؤرشف'; const a = archived(o); propUnits(id).forEach(u => S.units[u.id] = { ...u, void: a.void }); save('props', a); toast('أُرشف العقار. يُسترجع من الإعدادات ← العقارات ← المؤرشفات'); go('home'); } });
 }
 function editUnit(id, pid, floor) {
   const p0 = prop((S.units[id] || {}).propId || pid || propSel), o = S.units[id] || { propId: pid || propSel || '', ...(isCmp(p0) ? { bld: curBld(p0.id) || p0.blds[0].id } : {}), floor: floor ?? '', type: floor === 'الأرضي' ? 'محل' : defUType(p0) };
@@ -1367,7 +1373,7 @@ function editUnit(id, pid, floor) {
     { k: 'link', label: 'مربوط بالوحدة', type: 'select', opts: unitOpts(o.propId).filter(x => x.v !== id), blank: '- بدون ربط -' },
     { k: 'elec', label: 'رقم عداد الكهرباء' }, { k: 'notes', label: 'ملاحظات', type: 'textarea' }],
     onSave: v => { const pv = prop(v.propId); if (!isCmp(pv)) delete v.bld; else if (!pv.blds.some(b => b.id === v.bld)) return 'اختر العمارة'; if (L('units').some(u => u.propId === v.propId && (u.bld || '') === (v.bld || '') && String(u.no) === String(v.no) && u.id !== id)) return 'رقم الوحدة مكرر في ' + (v.bld ? 'هذه العمارة' : 'هذا العقار'); if (v.pk === 'assigned' && !v.link) return 'اختر الوحدة التي يُخصص لها الموقف'; if (v.pk === 'assigned' && L('leases').some(l => l.unitId === id)) return 'على الموقف عقد منفصل، اجعله للإيجار أو احذف العقد'; if (v.pk && v.type !== 'موقف') v.type = 'موقف'; const nu = { ...o, ...v, id: id || uid() }; if (nu.type !== o.type) DETS.forEach(d => { if (!DGRP[ucat(nu.type)].includes(d.k)) delete nu[d.k]; }); save('units', nu); if (id && nu.type !== o.type && detsFor(nu.type).length) toast('تغيّر النوع: افتح «تعديل الوحدة» مرة أخرى لإضافة تفاصيل ' + nu.type); },
-    onDelete: id && (() => { if (o.split) return 'الوحدة مقسمة. ألغِ التقسيم أولاً من تفاصيلها'; if (L('leases').some(l => l.unitId === id)) return 'للوحدة عقود مسجلة، فلا تُؤرشف'; L('maint').filter(m => m.unitId === id).forEach(m => S.maint[m.id] = archived(m)); remove('units', id); closeDrawer(); }) });
+    delOp: UV, onDelete: id && (() => { if (o.split) return 'الوحدة مقسمة. ألغِ التقسيم أولاً من تفاصيلها'; if (L('leases').some(l => l.unitId === id)) return 'للوحدة عقود مسجلة، فلا تُؤرشف'; L('maint').filter(m => m.unitId === id).forEach(m => S.maint[m.id] = archived(m)); remove('units', id); closeDrawer(); }) });
 }
 function editDispute(id) {
   const u = S.units[id]; if (!u) return; const d = inDsp(u) ? u.dispute : { stage: DSTG[0], since: today() };
@@ -1392,7 +1398,7 @@ function editFloor(pid, f) {
     { k: 'floor', label: 'اسم الدور أو رقمه', req: 1, full: 1 }, { k: 'type', label: 'نوع الوحدات', type: 'select', opts: UTYPES, blank: 'بدون تغيير' }, { k: 'desc', label: 'الوصف' }, { k: 'rent', label: 'الإيجار المطلوب (' + CUR + ')', type: 'number' },
     ...(detsFor(mainT).length ? [{ k: '_d', type: 'sep', label: 'تفاصيل ' + mainT + ' (الفارغ يبقى بدون تغيير)' }] : []), ...detsFor(mainT).map(d => d.opts ? { k: d.k, label: d.t, type: 'select', opts: d.opts, blank: 'بدون تغيير' } : { k: d.k, label: d.t, type: 'number' })],
     onSave: v => { const ch = {}; if (v.floor !== f) ch.floor = v.floor; ['type', 'desc', 'rent', ...DETS.map(d => d.k)].forEach(k => { if (v[k] !== '' && v[k] != null) ch[k] = v[k]; }); if (!Object.keys(ch).length) return 'لم تغيّر شيئاً'; saveMany('units', us.map(u => ({ ...u, ...ch }))); toast('تم تعديل ' + us.length + ' وحدة'); },
-    onDelete: () => { if (us.some(u => unitUsed(u.id))) return 'في هذا الدور وحدات عليها عقود أو حركات مالية، فلا يُؤرشف'; us.forEach(u => S.units[u.id] = archived(S.units[u.id], 'أرشفة الدور')); C = null; persist(); render(); toast('أُرشف الدور ووحداته'); } });
+    delOp: UV, onDelete: () => { if (us.some(u => unitUsed(u.id))) return 'في هذا الدور وحدات عليها عقود أو حركات مالية، فلا يُؤرشف'; us.forEach(u => S.units[u.id] = archived(S.units[u.id], 'أرشفة الدور')); C = null; persist(); render(); toast('أُرشف الدور ووحداته'); } });
 }
 // أرقام وحدات جديدة لأي دور: المرقّم بطريقة ترقيم العقار، والدور الخاص (سرداب، سطح...) بحرف وتسلسل
 function floorNos(pid, f, c, ex, type) {
@@ -1576,7 +1582,7 @@ function maintWhoSt(m) {
   const w = maintWho(m);
   return w === 'tenant' ? st('vac', m.status === 'done' && num(m.cost) > 0 ? 'على المستأجر: بانتظار الاعتماد' : 'على المستأجر') : st('ink', 'على المالك');
 }
-const canCharge = m => !isMaint() && m.status === 'done' && num(m.cost) > 0 && !(m.charge && m.charge.ok) && maintWho(m) === 'tenant';
+const canCharge = m => !isMaint() && opAct('mCharge') && m.status === 'done' && num(m.cost) > 0 && !(m.charge && m.charge.ok) && maintWho(m) === 'tenant';
 // 0.17.4: الشقة الأم المقسمة بلا عقد لا يُحمَّل عليها مستأجر، فتُختار الوحدة الفرعية
 const splitFree = uId => { const u = uId && unit(uId); return u && u.split && !costLease(u.id) ? u : null; };
 const whoAutoTxt = r => 'تلقائي: ' + (splitFree(r.unitId) ? 'على المالك (الشقة مقسمة)' : (maintWho({ ...r, who: '' }) === 'tenant' ? 'على المستأجر' : 'على المالك') + ' حسب العقد');
@@ -1596,17 +1602,17 @@ function editMaint(id, preset = {}) {
       if (r.charge && r.charge.ok && (num(r.cost) !== num(o.cost) || r.unitId !== o.unitId)) return 'التكلفة حُمّلت على المستأجر، فلا يتغير مبلغها أو وحدتها';
       const after = () => { if (canCharge(r)) setTimeout(() => maintCharge(r.id), 250); };
       const old = r.txnId && S.txns[r.txnId];
-      if (r.status === 'done' && num(r.cost) > 0 && !(old && !old.void)) {
+      if (r.status === 'done' && num(r.cost) > 0 && !(old && !old.void) && (isMaint() || can('txns.create'))) {
         confirmOp({ op: 'out', title: 'سند صرف بتكلفة الصيانة', amount: num(r.cost), rows: [['العقار', prop(r.propId)?.name], ['الوحدة', r.unitId ? unit(r.unitId)?.no : 'على العقار كله'], ['المستفيد', r.vendor], ['البيان', r.title], ['على من', isMaint() ? '' : maintWho(r) === 'tenant' ? 'على المستأجر (تعتمده بعد الصرف)' : 'على المالك']], okText: 'تأكيد الصرف',
           onOk: () => { closeForm(); const tid = uid(); S.txns[tid] = { id: tid, kind: 'out', cat: 'صيانة', amount: num(r.cost), date: today(), method: 'نقداً', propId: r.propId, unitId: r.unitId || '', leaseId: '', tenantId: '', payee: r.vendor || '', note: r.title, no: nextNo('out'), ck: 'mt:' + r.id + ':' + (o.txnId || '0'), ...stamp() }; r.txnId = tid; save('maint', r); toast('سُجّل سند صرف ' + S.txns[tid].no); after(); } });
         return 'wait';
       }
       if (old && !old.void && num(old.amount) !== num(r.cost)) return withNo('سند الصرف', old.no) + ' مسجَّل بمبلغ ' + kd(old.amount) + '. لتغيير المبلغ ألغِ السند من المقبوضات والمصروفات أولاً';
       // وحدة السند تتبع وحدة الطلب إن تغيرت
-      if (!isMaint() && old && !old.void && canVoid(old) && (old.unitId || '') !== (r.unitId || '')) save('txns', { ...old, unitId: r.unitId || '', propId: r.propId });
+      if (!isMaint() && can('txns.edit') && old && !old.void && canVoid(old) && (old.unitId || '') !== (r.unitId || '')) save('txns', { ...old, unitId: r.unitId || '', propId: r.propId });
       save('maint', r); after();
     },
-    onDelete: id && (() => { if (o.charge && o.charge.ok) return 'التكلفة حُمّلت على المستأجر، فلا يُلغى الطلب'; setTimeout(() => cancelRec('maint', id, 'إلغاء طلب الصيانة'), 0); }), deleteText: 'إلغاء الطلب' });
+    delOp: 'maint.void', onDelete: id && (() => { if (o.charge && o.charge.ok) return 'التكلفة حُمّلت على المستأجر، فلا يُلغى الطلب'; setTimeout(() => cancelRec('maint', id, 'إلغاء طلب الصيانة'), 0); }), deleteText: 'إلغاء الطلب' });
 }
 
 /* ---------- الحالة العامة والتنقل ---------- */
@@ -1646,11 +1652,71 @@ const mContact = uId => { const u = uId && unit(uId), c = u && (MC[u.id] || MC[u
 // يُسأل عنه مع التحديث الدوري وعند التنقل وعند أي رفض، فيسري تغيير المدير دون خروج ودخول
 const AX0 = () => ({ ids: true, docs: true, all: true, sig: '', at: 0 });
 let AX = AX0();
+// 0.65.0: جدول الصلاحيات. نسخة من private.op_keys وop_rule في القاعدة (044): on للدور أصلاً، off يمكن منحها، '' لا تُمنح للدور
+const OPK = ['props.create', 'props.edit', 'props.void', 'props.export', 'people.create', 'people.edit', 'people.void', 'people.export', 'txns.create', 'txns.edit', 'txns.void', 'txns.export', 'maint.view', 'maint.create', 'maint.edit', 'maint.void', 'maint.export', 'docs.view', 'docs.create', 'docs.edit', 'docs.void', 'docs.export', 'settings.edit'];
+function opRule(r, k) {
+  if (!OPK.includes(k)) return '';
+  if (['manager', 'owner', 'sa'].includes(r)) return 'on';
+  if (r === 'accountant' || r === 'staff') return ['props.create', 'props.edit', 'props.void', 'people.void', 'maint.void', 'docs.void', 'settings.edit'].includes(k) ? 'off' : 'on';
+  if (r === 'viewer') return /\.(view|export)$/.test(k) ? 'on' : 'off';
+  if (r === 'maint') return ['maint.create', 'maint.edit'].includes(k) ? 'on' : ['maint.void', 'maint.export'].includes(k) ? 'off' : '';
+  if (r === 'guard') return ['txns.create', 'txns.edit', 'txns.void'].includes(k) ? 'on' : '';
+  return '';
+}
+// الصلاحية الفعلية لدور باستثناءاته ops. من لا يرى القسم لا يعمل فيه
+function opOk(r, ops, k) {
+  const s = k.split('.')[0], o = ops || {}, x = opRule(r, k);
+  if (!x) return false; if (opRule(r, 'props.edit') === 'on') return true;
+  if ((s === 'maint' || s === 'docs') && opRule(r, s + '.view') && o[s + '.view'] === false) return false;
+  return x === 'on' ? o[k] !== false : o[k] === true;
+}
+const can = k => { const u = me(); return !!u && opOk(u.role, CLOUD && !AU.sup ? AX.ops : null, k); };
+const canAny = (...a) => a.some(can);
+const OPW = OPK.filter(k => !/\.(view|export)$/.test(k));
+// الزر وما يحتاجه من صلاحية (كلها معاً). الزر غير المسموح يغيب من كل الشاشات، والضغط عليه إن بقي لا يعمل، والخادم يرفض الحفظ
+const PC = 'people.create', PE_ = 'people.edit', TC = 'txns.create', UE = 'props.edit', UC = 'props.create', UV = 'props.void', DV_ = 'docs.void';
+const OPACT = { addIn: [TC], addOut: [TC], addOutProp: [TC], collect: [TC], qcPay: [TC], qcOpen: [TC], qcNew: [TC], copyTxn: [TC], rcptDet: ['txns.edit'],
+  addTenant: [PC], newTenant: [PC], addLease: [PC], leaseUnit: [PC], leaseUnitM: [PC], leaseTen: [PC], newBk: [PC], bookTen: [PC], calDay: [PC], renew: [PC], newLease: [PC, PE_],
+  editTenant: [PE_], editLease: [PE_], evict: [PE_], editBk: [PE_], bkCancel: [PE_, TC], bkSec: [PE_, TC], mCharge: [PE_, 'maint.edit'],
+  addFloor: [UC], addUnit: [UC], addUnitFloor: [UC], bldAdd: [UC, UE], copyFloor: [UC, UE], splitUnit: [UC, UE], unsplitUnit: [UE, UV], mergeUnit: [UE, UV, 'maint.edit'], editProp: [UE], editUnit: [UE], editFloor: [UE], renum: [UE], bldNames: [UE], fEdit: [UE], dspEdit: [UE], dspEnd: [UE], distUtil: [UE, PE_, TC],
+  addMaint: ['maint.create'], maintUnit: ['maint.create'], editMaint: ['maint.edit'],
+  docNew: ['docs.create'], formNew: ['docs.create'], leaseForms: ['docs.create'], docCust: ['docs.edit'], docData: ['docs.edit'], docSign: ['docs.edit'], docArch: [DV_], docVoid: [DV_], docUnarch: [DV_], docReplace: [DV_, 'docs.create'], docVer: [DV_, 'docs.create'],
+  docZip: ['docs.export'], expProps: ['props.export', 'people.export'], mvXls: ['props.export', 'people.export'], export: ['props.export', 'people.export', 'txns.export', 'maint.export', 'docs.export'] };
+const canRest = () => canAddProp() && ['people', 'txns', 'maint', 'docs'].every(s => can(s + '.create'));
+const OPNAV = { collect: TC, maint: 'maint.view', docs: 'docs.view' };
+// الحارس مستنداته من سنداته، والصيانة لا جدول لعرض قسمها
+const opAct = act => { const a = OPACT[act]; return !a || isSA() || (isGuard() && /^doc/.test(act) ? canAny('txns.create', 'txns.edit') && !a.includes(DV_) : a.every(can)); };
+const opNav = v => !OPNAV[v] || isSA() || (v === 'maint' && isMaint()) || (v === 'collect' && isGuard()) || can(OPNAV[v]);
+const canAddProp = () => can(UC) && AX.all;
+function opCss() {
+  let e = document.getElementById('opCss'); if (!e) { e = document.createElement('style'); e.id = 'opCss'; document.head.appendChild(e); }
+  const h = []; if (me() && !isSA()) {
+    Object.keys(OPACT).forEach(a => { if (a !== 'calDay' && !opAct(a)) h.push(`button[data-act="${a}"]`, `a[data-act="${a}"]`); });
+    Object.keys(OPNAV).forEach(v => { if (!opNav(v)) h.push(`a[href="#${v}"]`, `[data-act="go"][data-id="${v}"]`, `[data-act="tab"][data-id="${v}"]`); });
+    if (!opNav('docs')) h.push('[data-act="tnTab"][data-id="docs"]', '[data-act="udTab"][data-id="docs"]');
+    if (!canAddProp()) h.push('a[href="#add"]');
+  }
+  const t = h.length ? h.join(',') + '{display:none!important}' : ''; if (e.textContent !== t) e.textContent = t;
+}
+const NOTX = 'ليست لديك صلاحية تسجيل السندات: احفظ بلا تحصيل الآن';
+const OPDENY = 'ليست لديك صلاحية لهذه العملية. يمنحها المدير من «المستخدمون»';
+// التصدير يمر على الخادم أولاً: يرفض من لا يملكه ويسجّله
+async function exportOk(secs, what) {
+  if (isSA() || !secs.length) return true;
+  if (!secs.every(s => can(s + '.export'))) { toast('ليست لديك صلاحية التصدير. يمنحها المدير من «المستخدمون»', 'err'); return false; }
+  if (!CLOUD || !SY.on) return true;
+  let r; try { r = await SB.rpc('export_start', { p_org: SY.org, p_secs: secs, p_what: what }); } catch (e) { r = { error: e }; }
+  if (!r.error || /PGRST202|42883/.test(r.error.code || '')) return true;
+  toast(/[\u0600-\u06FF]/.test(r.error.message || '') ? r.error.message : 'تعذّر التصدير: تحقق من الاتصال ثم حاول', 'err'); if (r.error.code === '42501') axCheck(true); return false;
+}
+// قسم الجدول المعروض، لصلاحية تصديره
+const xlsSec = () => ({ tenants: 'people', tenant: 'people', leases: 'people', maint: 'maint', docs: 'docs', doc: 'docs', add: 'props', import: 'props', prop: ({ leases: 'people', maint: 'maint', docs: 'docs', acc: 'txns' })[pTab] || 'props', home: 'txns', money: 'txns', statements: 'txns', collect: 'txns', settings: 'props' })[view] || '';
 function axSet(o) {
   const mg = o.role === 'manager', p = o.perms || {}, g = !mg && o.role !== 'maint';
   // قبل ملف القاعدة 043 لا يوجد نطاق ولا منح، فيبقى كل شيء كما كان
   AX = o.perms === undefined ? { ...AX0(), all: o.role !== 'guard', at: Date.now() } : { all: mg || !!o.all && o.role !== 'guard', ids: mg || g && p.ids === true, docs: mg || g && p.docs === true, on: 1, at: Date.now() };
-  AX.sig = JSON.stringify([o.role, AX.all, AX.all ? [] : [...(o.propIds || [])].sort(), AX.ids, AX.docs]);
+  AX.ops = p.ops || null;
+  AX.sig = JSON.stringify([o.role, AX.all, AX.all ? [] : [...(o.propIds || [])].sort(), AX.ids, AX.docs, OPK.filter(k => opOk(o.role, AX.ops, k))]);
 }
 let axBusy = false;
 async function axCheck(now) {
@@ -1660,7 +1726,7 @@ async function axCheck(now) {
     const { data, error } = await SB.rpc('my_access', { p_org: o.id }); if (error || AU.org !== o || !SY.on) return;
     AX.at = Date.now();
     if (!data) { if (formOpen()) closeForm(); toast('أوقف المدير دخولك إلى هذه المنشأة', 'err'); syStop(); locWipe(AU.user.id); U = { list: [], cur: '' }; LS = LS0; UK = LS + '-users'; COLS.forEach(c => S[c] = {}); C = null; AU.org = null; closePanels(); await afterLogin(AU.user); return; }
-    const old = AX.sig, was = AX, n = { role: data.role, all: data.all, propIds: data.props || [], perms: { ids: data.ids, docs: data.docs } };
+    const old = AX.sig, was = AX, n = { role: data.role, all: data.all, propIds: data.props || [], perms: { ids: data.ids, docs: data.docs, ...(data.ops ? { ops: data.ops } : {}) } };
     axSet(n); const same = AX.sig === old; AX = was; if (same) return;
     // نموذج مفتوح: لا يُغلق على صاحبه، ويُعاد السؤال بعد إغلاقه. والقاعدة تفرض الجديد من الآن
     if (formOpen()) { AX.at = 0; return; }
@@ -1840,10 +1906,10 @@ async function pickOrg(id) {
   AU.sup = null; locAdopt(id, AU.user.id); LS = LS0 + '-' + id + '-' + AU.user.id; UK = LS + '-users';
   COLS.forEach(c => S[c] = {}); C = null; loadLocal();
   await loadMembers();
-  const started = syStart(o, { ro: o.role === 'viewer' || trialOver(o), exp: trialOver(o), role: o.role });
+  const started = syStart(o, { ro: trialOver(o) || !OPW.some(k => opOk(o.role, AX.ops, k)), exp: trialOver(o), role: o.role });
   if (trialNote(o)) setTimeout(() => toast(trialNote(o), 'err'), 1200);
   AU.step = 'in'; qc = { ...QC0 }; closePanels(); MC = {}; route(); dbWatch(); loadContacts(); setTimeout(photoMigrate, 20000);
-  if (await started && !o.demo && o.role !== 'maint' && hasDemo()) { const n = purgeDemo(); if (n) setTimeout(() => toast('حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية'), 800); }
+  if (await started && !o.demo && o.role === 'manager' && hasDemo()) { const n = purgeDemo(); if (n) setTimeout(() => toast('حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية'), 800); }
 }
 async function loadMembers() {
   const o = AU.org, myId = AU.user.id;
@@ -2368,7 +2434,7 @@ function cloudUsersSection() {
     <p class="mute" style="margin:6px 0 10px">كل مستخدم يدخل بجواله وكلمة سره، ويرى ما يسمح به دوره وعقاراته فقط، والخادم يفرض ذلك. وأي تغيير هنا يسري دون خروجه ودخوله. ${act} مستخدم فعّال${AU.org.users_limit ? ' من ' + AU.org.users_limit + ' في باقتك' : ''}.</p>
     <div class="ulist">${U.list.map(u => `<button class="urow mrow" data-act="editMember" data-id="${esc(u.id)}">${avatar(u.id, u.name, ' ink')}
       <span class="mi"><b>${esc(u.name)}${u.id === U.cur ? ' <small class="you">(أنت)</small>' : ''}</b><small>${esc(CROLES[u.role] || u.role)} · ${esc(CROLE_TIP[u.role] || '')}</small>
-      ${u.role === 'guard' || AX.on && u.role !== 'manager' ? `<small>العقارات: ${esc(memScope(u))}</small>` : ''}${memGr(u) ? `<small>مُنح أيضاً: ${esc(memGr(u))}</small>` : ''}<small><bdi dir="ltr">${esc(showPhone(u.phone))}</bdi></small></span>
+      ${u.role === 'guard' || AX.on && u.role !== 'manager' ? `<small>العقارات: ${esc(memScope(u))}</small>` : ''}${memGr(u) ? `<small>مُنح أيضاً: ${esc(memGr(u))}</small>` : ''}${AX.on && memOps(u) ? `<small>${esc(memOps(u))}</small>` : ''}<small><bdi dir="ltr">${esc(showPhone(u.phone))}</bdi></small></span>
       <span class="ms">${closeOf(u.id) ? st('vac', 'يطلب إغلاق حسابه') : ''}${u.active ? st('ok', 'فعّال') : st('late', 'موقوف')}</span></button>`).join('')}</div></section>`;
 }
 const memberProps = () => L('props').filter(p => isUuid(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
@@ -2380,12 +2446,38 @@ const memGr = u => u.role === 'manager' || u.role === 'maint' ? '' : Object.keys
 const scopeFields = () => [
   ...(AX.on ? [{ k: 'scope', label: 'العقارات التي يراها ويعمل عليها', type: 'select', opts: [{ v: 'all', t: 'كل العقارات، وما يُضاف لاحقاً' }, { v: 'some', t: 'عقارات محددة' }], blank: '- اختر -', full: 1 }] : []),
   { k: 'propIds', label: AX.on ? 'العقارات المحددة' : 'العقارات المخصصة (للحارس والمندوب)', type: 'checks', all: 1, opts: memberProps().map(p => ({ v: p.id, t: p.name })), full: 1 },
-  ...(AX.on ? [{ k: 'gr', label: 'يُمنح أيضاً (بدونهما يرى آخر 4 أرقام من الهوية، ولا يفتح ملفات العقود والهويات والمستندات الموقّعة)', type: 'checks', opts: Object.entries(GRANTS).map(([v, t]) => ({ v, t })), full: 1 }] : [])];
+  ...(AX.on ? [{ k: 'gr', label: 'يُمنح أيضاً (بدونهما يرى آخر 4 أرقام من الهوية، ولا يفتح ملفات العقود والهويات والمستندات الموقّعة)', type: 'checks', opts: Object.entries(GRANTS).map(([v, t]) => ({ v, t })), full: 1 }, { k: 'ops', label: 'ما يُسمح له به', type: 'ops', full: 1 }] : [])];
+// 0.65.0: جدول الصلاحيات في نافذة المستخدم. يبدأ بأصل الدور، وتُحفظ الفروق عنه وحدها
+const OPS_S = [['props', 'العقارات والوحدات'], ['people', 'المستأجرون والعقود'], ['txns', 'السندات'], ['maint', 'الصيانة'], ['docs', 'المستندات'], ['settings', 'الإعدادات']];
+const OPS_O = [['view', 'عرض'], ['create', 'إضافة'], ['edit', 'تعديل'], ['void', 'إلغاء'], ['export', 'تصدير']];
+const opsDiff = (r, ops) => OPK.filter(k => opRule(r, k) && (opRule(r, k) === 'on') !== (opRule(r, k) === 'on' ? (ops || {})[k] !== false : (ops || {})[k] === true));
+const opName = k => { const [a, b] = k.split('.'); return a === 'settings' ? 'الإعدادات' : OPS_O.find(x => x[0] === b)[1] + ' ' + OPS_S.find(x => x[0] === a)[1]; };
+const memOps = u => { if (u.role === 'manager') return ''; const d = opsDiff(u.role, (u.perms || {}).ops), f = w => d.filter(k => opRule(u.role, k) === w).map(opName).join('، '), a = f('off'), b = f('on'); return [a && 'مسموح له أيضاً: ' + a, b && 'ممنوع عنه: ' + b].filter(Boolean).join(' · '); };
+function opsTable(role, ops) {
+  const rows = OPS_S.filter(([s]) => OPS_O.some(([o]) => opRule(role, s + '.' + o)));
+  const cell = (s, o) => { const k = s + '.' + o, x = opRule(role, k);
+    if (!x) return `<td>${o === 'view' && s !== 'settings' ? '<b class="op-f" title="ثابت لهذا الدور">✓</b>' : '<span class="op-n">-</span>'}</td>`;
+    const on = x === 'on' ? (ops || {})[k] !== false : (ops || {})[k] === true; return `<td><label title="${esc(opName(k))}"><input type="checkbox" name="ops" value="${k}" data-d="${x === 'on' ? 1 : 0}" aria-label="${esc(opName(k))}"${on ? ' checked' : ''}></label></td>`; };
+  const tip = 'العلامة ✓ عرض ثابت للدور. «إلغاء» تشمل الأرشفة. السند بعد يوم تسجيله، والخصم على العقد، والمستخدمون، ونقل إدارة العقار: للمدير وحده دائماً. «الإعدادات» هي اسم الشركة والشعار والطباعة وبنود العقد. منع «التصدير» يوقف Excel والملفات المضغوطة والنسخة الاحتياطية، ولا يمنع نسخ ما يظهر على الشاشة.';
+  return `<div class="opt"><table><thead><tr><th>القسم <span class="itip" role="button" tabindex="0" data-tip="${esc(tip)}" aria-label="شرح">ⓘ</span></th>${OPS_O.map(o => `<th>${o[1]}</th>`).join('')}</tr></thead><tbody>${rows.map(([s, t]) => `<tr><th>${t}</th>${OPS_O.map(([o]) => cell(s, o)).join('')}</tr>`).join('')}</tbody></table></div>
+    <div class="op-b"><b class="op-c"></b><button type="button" class="btn alt" data-opsreset="1">رجوع لأصل الدور</button></div>`;
+}
+function opsMark(w) {
+  const all = [...w.querySelectorAll('input[name=ops]')]; let n = 0;
+  // من لا يرى القسم لا يعمل فيه
+  all.forEach(i => { const s = i.value.split('.')[0], v = all.find(x => x.value === s + '.view'); i.disabled = !!v && v !== i && !v.checked; const df = i.checked !== (i.dataset.d === '1'); i.closest('td').classList.toggle('op-df', df); if (df) n++; });
+  w.querySelector('.op-c').textContent = n ? 'مختلف عن أصل الدور: ' + n : 'كما هو أصل الدور'; w.querySelector('[data-opsreset]').hidden = !n;
+}
+const opsVals = v => { const w = $('#frm').querySelector('.opx'); return w ? Object.fromEntries([...w.querySelectorAll('input[name=ops]')].map(i => [i.value, i.checked])) : {}; };
+$('#frm').addEventListener('click', e => { const b = e.target.closest('[data-opsreset]'); if (!b) return; const w = b.closest('.opx'); w.querySelectorAll('input[name=ops]').forEach(i => i.checked = i.dataset.d === '1'); opsMark(w); });
 // الخانات تتبع الدور: المدير يرى كل شيء، والحارس عقارات محددة دائماً، والصيانة لا تُمنح
+let scopeU0 = {};
 function scopeLive(frm) {
   if (!AX.on) return; const role = frm.querySelector('[name=role]').value, sc = frm.querySelector('[name=scope]').value;
   const show = (k, on) => { const i = frm.querySelector(`[name="${k}"]`), b = i && (i.closest('.f-full') || i.closest('.field') || i.closest('label')); if (b) b.hidden = !on; };
   show('scope', role !== 'manager' && role !== 'guard'); show('propIds', role === 'guard' || role !== 'manager' && sc === 'some'); show('gr', role !== 'manager' && role !== 'maint');
+  const w = frm.querySelector('.opx'); if (!w) return; w.closest('.f-full,.field').hidden = role === 'manager'; if (role === 'manager') { w.innerHTML = ''; w.dataset.r = role; return; }
+  if (w.dataset.r !== role) { w.innerHTML = opsTable(role, role === scopeU0.role ? scopeU0.ops : null); w.dataset.r = role; } opsMark(w);
 }
 function scopeErr(v) {
   if (v.role === 'guard' && !v.propIds.length) return 'اختر عقاراً واحداً على الأقل للحارس أو المندوب';
@@ -2393,8 +2485,9 @@ function scopeErr(v) {
   return !v.scope ? 'اختر «العقارات التي يراها»: كل العقارات أو عقارات محددة' : v.scope === 'some' && !v.propIds.length ? 'اختر عقاراً واحداً على الأقل، أو «كل العقارات»' : '';
 }
 const scopeVals = v => { const all = AX.on ? v.role === 'manager' || v.role !== 'guard' && v.scope === 'all' : v.role !== 'guard';
-  return { all, props: all ? [] : v.propIds, perms: Object.fromEntries((v.gr || []).map(k => [k, true])) }; };
+  return { all, props: all ? [] : v.propIds, perms: { ...Object.fromEntries((v.gr || []).map(k => [k, true])), ops: opsVals() } }; };
 function addMember() {
+  scopeU0 = {};
   openForm({ title: 'مستخدم جديد', values: { role: 'accountant', propIds: [], gr: [] }, saveText: 'إضافة', live: scopeLive, fields: [
     { k: 'name', label: 'الاسم', req: 1 }, { k: 'phone', label: 'رقم الجوال', type: 'tel', req: 1 },
     { k: 'role', label: 'الدور', type: 'select', opts: roleOpts(), req: 1, full: 1 },
@@ -2417,7 +2510,7 @@ async function memberFn(fn, args) {
   if (error) throw new Error(/[\u0600-\u06FF]/.test(error.message || '') ? error.message : 'تعذّر الحفظ، تحقق من الإنترنت ثم حاول');
 }
 function editMember(id) {
-  const o = U.list.find(x => x.id === id); if (!o) return; const self = id === U.cur;
+  const o = U.list.find(x => x.id === id); if (!o) return; const self = id === U.cur; scopeU0 = { role: o.role, ops: (o.perms || {}).ops };
   openForm({ title: 'المستخدم: ' + o.name, values: { role: o.role, propIds: o.propIds, scope: o.all ? 'all' : 'some', gr: Object.keys(GRANTS).filter(k => (o.perms || {})[k] === true), active: o.active ? '1' : '0', phone: o.phone ? '+' + o.phone : '' }, live: scopeLive, fields: [
     ...(self || !SEC.phone ? [] : [{ k: 'phone', label: 'رقم الجوال (اسم الدخول)', type: 'tel', req: 1 }]),
     { k: 'role', label: 'الدور', type: 'select', opts: roleOpts(), req: 1, full: 1 },
@@ -2604,6 +2697,7 @@ function verBadge() {
   return db + verHtml();
 }
 function renderBars() {
+  opCss();
   const u = me(), navKey = view === 'prop' ? 'home' : view === 'add' || view === 'setup' ? 'settings' : view === 'tenant' ? 'tenants' : view === 'doc' ? 'docs' : view;
   document.body.classList.toggle('r-guard', !!u && (isGuard() || isMaint()));
   document.body.classList.toggle('r-sa', !!u && isSA());
@@ -2834,7 +2928,7 @@ function qcReceipt(x) {
   <div class="rmodes no-print">
     <section class="card pad"><h2>إيصال النظام</h2><p class="mute">يُطبع أو يُرسل للمستأجر واتساب.</p><div class="acts"><button type="button" class="btn" data-act="qcPrint" data-id="${esc(x.id)}">طباعة الإيصال</button><button type="button" class="btn alt" data-act="doc" data-id="t-${esc(x.id)}">النسخة الموقّعة</button>${x.lift || (S.leases[x.leaseId] || {}).adj ? `<button type="button" class="btn alt" data-act="rcptDet" data-id="${esc(x.id)}">${x.nodet ? 'إظهار التفصيل' : 'إخفاء التفصيل'}</button>` : ''}<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${WA_ICON}إرسال واتساب</a></div>
     ${t?.phone ? '' : '<p class="mute" style="margin:6px 0 0">لا يوجد هاتف للمستأجر، سيطلب منك واتساب اختيار جهة الاتصال.</p>'}${x.printed ? `<p style="margin:6px 0 0">${st('ok', 'طُبع إيصال النظام')}</p>` : ''}</section>
-    <section class="card pad"><h2>إيصال يدوي</h2><p class="mute">صوّر الإيصال المكتوب باليد بكاميرا الجوال، واكتب رقمه.</p>
+    <section class="card pad"${can('txns.edit') ? '' : ' hidden'}><h2>إيصال يدوي</h2><p class="mute">صوّر الإيصال المكتوب باليد بكاميرا الجوال، واكتب رقمه.</p>
     <div class="qc-part"><input id="rcptManNo" type="text" inputmode="numeric" placeholder="رقم الإيصال اليدوي" value="${esc(x.manualNo || '')}" aria-label="رقم الإيصال اليدوي"><label class="btn" for="rcptPhoto">${x.photo || x.photoPath ? 'تغيير الصورة' : 'تصوير الإيصال'}</label><input id="rcptPhoto" type="file" accept="image/*" capture="environment" hidden data-id="${esc(x.id)}"></div>
     ${x.photoPath || safeImg(x.photo) ? `<div class="rphoto"><img ${x.photoPath ? `data-spath="${esc(x.photoPath)}"` : `src="${esc(x.photo)}"`} alt="صورة الإيصال اليدوي">${st('ok', 'حُفظت صورة الإيصال' + (x.manualNo ? ' رقم ' + x.manualNo : ''))}</div>` : ''}</section>
   </div>
@@ -3006,12 +3100,12 @@ async function peDocPrint(id, target) {
   const doc = peDoc(id); if (!doc || peBusy) return;
   peBusy = true; try { Object.assign(doc, await peUserSign(id)); } finally { peBusy = false; }
   pePrint(doc, { target, loc: docLoc(id), onPrint: () => {
-    const x = S.txns[id.slice(2)]; if (id.startsWith('t-') && x && (!x.printed || !x.for) && !voucherOld(x)) { S.txns[x.id] = { ...x, printed: x.printed || stamp(), for: voucherFor(x), ...(!x.for && voucherTax(x) ? { vat: voucherTax(x) } : {}) }; persist(); }
-    if (canDocEdit() && !SY.ro) docPrinted(id);
+    const x = S.txns[id.slice(2)]; if (id.startsWith('t-') && x && (!x.printed || !x.for) && !voucherOld(x) && can('txns.edit') && !SY.ro) { S.txns[x.id] = { ...x, printed: x.printed || stamp(), for: voucherFor(x), ...(!x.for && voucherTax(x) ? { vat: voucherTax(x) } : {}) }; persist(); }
+    if (canDocRec(id)) docPrinted(id);
   } });
 }
 // عدة مستندات في طباعة واحدة، كل مستند يبدأ بصفحة جديدة وله رقمه وكوده
-function peDocsPrint(ids) { const docs = ids.map(peDoc).filter(Boolean); if (docs.length) pePrint(docs[0], { docs, onPrint: () => { if (canDocEdit() && !SY.ro) docPrinted(...ids); } }); }
+function peDocsPrint(ids) { const docs = ids.map(peDoc).filter(Boolean); if (docs.length) pePrint(docs[0], { docs, onPrint: () => { const a = ids.filter(canDocRec); if (a.length) docPrinted(...a); } }); }
 // زر الطباعة العام: المستند أو الكشف المعروض، وإلا الصفحة نفسها كما هي
 function printPage() {
   const id = curDocId(); if (id) return peDocPrint(id);
@@ -3239,7 +3333,7 @@ async function officePut(patch) {
   if (!CLOUD) { localStorage.setItem(OFK(), JSON.stringify({ ...(office() || {}), ...patch })); return; }
   const org = AU.org, set = async (fn, args, col, v) => {
     const { error } = await SB.rpc(fn, { p_org: org.id, ...args });
-    if (error) throw new Error(/function|schema|column/.test(error.message) ? 'القاعدة تحتاج تحديثاً' : /not allowed/.test(error.message) ? 'الحفظ لمدير المنشأة فقط' : error.message);
+    if (error) throw new Error(/function|schema|column/.test(error.message) ? 'القاعدة تحتاج تحديثاً' : /not allowed/.test(error.message) ? 'الحفظ للمدير أو من منحه «الإعدادات»' : error.message);
     org[col] = v; const x = AU.orgs.find(o => o.id === org.id); if (x) x[col] = v;
   };
   if ('pr' in patch) await set('set_org_print', { p_cfg: patch.pr }, 'print_cfg', patch.pr);
@@ -3434,7 +3528,7 @@ function enhanceTables(root) {
         const up = () => { rz.removeEventListener('pointermove', mv); rz.removeEventListener('pointerup', up); cp.w[heads[k]] = th.offsetWidth; colSave(ck, cp); };
         rz.addEventListener('pointermove', mv); rz.addEventListener('pointerup', up); }); });
     colApply();
-    bar.querySelector('.tt-x').addEventListener('click', () => tblExport(box, heads, rows));
+    if (xlsSec() && !isSA() && !can(xlsSec() + '.export')) bar.querySelector('.tt-x').remove(); else bar.querySelector('.tt-x').addEventListener('click', () => tblExport(box, heads, rows));
     bar.querySelector('.tt-p').addEventListener('click', () => tblPrint(box, heads, rows));
     apply();
   });
@@ -3451,7 +3545,7 @@ function loadXlsx() {
   return new Promise((ok, ko) => { const sc = document.createElement('script'); sc.src = 'assets/vendor/xlsx-style.js?v=1.2.0'; sc.onload = () => ok(window.XLSX); sc.onerror = ko; document.head.appendChild(sc); });
 }
 async function tblExport(box, heads, rows) {
-  const d = tblData(box, heads, rows);
+  const d = tblData(box, heads, rows), sec = xlsSec(); if (!await exportOk(sec ? [sec] : [], d.title)) return;
   let X; try { X = await loadXlsx(); } catch (e) { toast('تعذر تحميل أداة Excel، تحقق من الاتصال'); return; }
   const org = orgName(), aoa = [[d.title], [org + ' · ' + dmy(today())], [], d.H, ...d.B.map(r => r.map(v => { const n = sortVal(v); return n !== null && /^-?[\d,]+(\.\d+)?$/.test(v) && (/[.,]/.test(v) || v.length <= 6) ? n : v; })), ...d.F];
   const ws = X.utils.aoa_to_sheet(aoa);
@@ -4599,13 +4693,13 @@ function vSettings() {
   const ps = L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   // الإعدادات بتبويبات في الشريط الداكن (كصفحة العقار)، وزر كل قسم في الشريط السفلي
   // ثلاث مجموعات في الشريط الداكن وأقسام المفتوحة في صف تحته (0.38.0). «عامة» تصلح لأي نظام وتُضبط مرة في البداية
-  const own = isOwner(), usr = own && !AU.sup;
+  const own = isOwner(), usr = own && !AU.sup, cfg = can('settings.edit'), arc = can(UV) || can('people.void'), bak = opAct('export') || canRest();
   const G = [
-    ['props', 'العقارات', [['props', 'العقارات'], ...(own ? [['clauses', 'العقد والتوقيع'], ['arch', 'المؤرشفات']] : [])]],
+    ['props', 'العقارات', [['props', 'العقارات'], ...(cfg ? [['clauses', 'العقد والتوقيع']] : []), ...(arc ? [['arch', 'المؤرشفات']] : [])]],
     ...(usr ? [['users', 'المستخدمون والدعم', [['users', 'المستخدمون'], ...(CLOUD && AU.org ? [['support', 'إذن الدعم الفني']] : []), ['about', 'عن الموقع']]]] : []),
-    ['gen', 'عامة', [...(own ? [['office', 'الشركة والشعار'], ['loc', 'الدولة والعملة والضريبة'], ['print', 'الطباعة'], ['letters', 'حروف الأرقام']] : []), ['backup', 'النسخ الاحتياطي'], ...(own && CLOUD && AU.org ? [['issues', 'سجل المخالفات']] : []), ...(usr ? [] : [['about', 'عن الموقع']])]]
+    ['gen', 'عامة', [...(cfg ? [['office', 'الشركة والشعار'], ['loc', 'الدولة والعملة والضريبة'], ['print', 'الطباعة'], ['letters', 'حروف الأرقام']] : []), ...(bak ? [['backup', 'النسخ الاحتياطي']] : []), ...(own && CLOUD && AU.org ? [['issues', 'سجل المخالفات']] : []), ...(usr ? [] : [['about', 'عن الموقع']])]]
   ];
-  const T = G.flatMap(g => g[2]), hasG = own;  // غير المدير يرى ثلاثة أقسام فقط، فتبقى في صف واحد
+  const T = G.flatMap(g => g[2]), hasG = own || cfg;  // من لا يضبط الإعدادات يرى أقساماً قليلة، فتبقى في صف واحد
   if (!T.some(t => t[0] === sTab)) sTab = T[0][0];
   const cg = G.find(g => g[2].some(t => t[0] === sTab)); sLast[cg[0]] = sTab;
   const tb = (on, id, t) => `<button role="tab" aria-selected="${on}" class="${on ? 'on' : ''}" data-act="stab" data-id="${id}">${t}</button>`;
@@ -4617,10 +4711,11 @@ function vSettings() {
   <section class="card pad"><div class="bar"><h2 style="margin:0">العقارات</h2><a class="btn gold" href="#add">+ إضافة عقار</a></div>
     ${ps.length ? `<div class="slist">${ps.map(p => `<div class="lrow"><a href="#p-${esc(p.id)}"><b>${esc(p.name)}</b> <span>· ${esc(ptype(p).t)} · ${propUnits(p.id).filter(indep).length} وحدة</span></a><button class="btn sm alt" data-act="editProp" data-id="${esc(p.id)}">بيانات العقار</button></div>`).join('')}</div>` : '<p style="margin:8px 0 0">لا توجد عقارات بعد.</p>'}
     ${mvProps().length ? `<h3 class="fsep">عقارات منقولة إلى إدارة أخرى</h3><div class="slist">${mvProps().map(p => `<div class="lrow"><a href="#p-${esc(p.id)}"><b>${esc(p.name)}</b> <span>· إلى ${esc(p.moved.to)} · ${esc(dmy(p.moved.date))}</span></a>${st('ink', 'منقول')}</div>`).join('')}</div>` : ''}
-    ${isOwner() ? `<h3 class="fsep">ملفات Excel</h3><div class="xl-acts foot-acts">
+    ${isOwner() || opAct('expProps') ? `<h3 class="fsep">ملفات Excel</h3><div class="xl-acts foot-acts">${isOwner() ? `
       <div><button class="btn alt" data-act="impTpl">تنزيل نموذج الاستيراد</button><small>ملف Excel فارغ بأوراق العقارات والوحدات والمستأجرين والعقود، وفيه التعليمات.</small></div>
       <div><label class="btn alt" style="cursor:pointer" title="اختر ملف Excel المعبأ، ثم راجع كل صف قبل الحفظ">استيراد من Excel<input type="file" class="impPick" accept=".xlsx" hidden></label><small>نزّل النموذج واقرأ ورقة «تعليمات» فيه، وعبّئ أوراقه الثلاث (العقارات، الوحدات، المستأجرون والعقود)، ثم اختره هنا. تظهر مراجعة لكل صف قبل الحفظ، ولا يُحفظ شيء قبل التأكيد.</small></div>
-      <div><button class="btn alt" data-act="expProps">تصدير العقارات Excel</button><small>كل عقاراتك ووحداتها والعقود السارية، بنفس شكل النموذج.</small></div>${CLOUD ? `
+` : ''}
+      <div><button class="btn alt" data-act="expProps">تصدير العقارات Excel</button><small>كل عقاراتك ووحداتها والعقود السارية، بنفس شكل النموذج.</small></div>${CLOUD && isOwner() ? `
       <div><button class="btn alt" data-act="xfGet">استلام عقار برمز</button><small>عقار سلّمته لك إدارة أخرى على هذا النظام: اكتب رمزها، وراجع الملخص، ثم اقبل أو ارفض.</small></div>` : ''}</div>` : ''}</section>
 `),
     office: () => officeSection(),
@@ -4640,7 +4735,7 @@ function vSettings() {
     <p style="margin:0 0 10px;font-weight:700">العقارات ${counts[0]} · الوحدات ${counts[1]} · المستأجرون ${counts[2]} · العقود ${counts[3]} · الحركات ${counts[4]}</p>
     <div class="xl-acts foot-acts">
       <div><button class="btn" data-act="export">حفظ نسخة احتياطية</button><small>ينزّل ملفاً فيه كل بياناتك (العقارات والوحدات والمستأجرين والعقود والحركات والصيانة). احفظه في مكان آمن.</small></div>
-      <div><label class="btn alt" style="cursor:pointer" title="أو اسحب الملف وأفلته هنا">استرجاع نسخة احتياطية<input type="file" id="importFile" accept="application/json" hidden></label><small class="dz-h">أو اسحب الملف وأفلته هنا</small><small>يضيف من الملف ما ليس عندك فقط، ولا يغيّر الموجود.</small></div>
+      ${canRest() ? `<div><label class="btn alt" style="cursor:pointer" title="أو اسحب الملف وأفلته هنا">استرجاع نسخة احتياطية<input type="file" id="importFile" accept="application/json" hidden></label><small class="dz-h">أو اسحب الملف وأفلته هنا</small><small>يضيف من الملف ما ليس عندك فقط، ولا يغيّر الموجود.</small></div>` : ''}
       ${isOwner() && demoOk() && !hasDemo() ? '<div><button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button><small>للتجربة فقط: مثال لكل نوع عقار (9 عقارات، وعاشر سُلّم لإدارة أخرى) بوحداتها ومستأجرين وعقود وحركات وهمية، كلها معلَّمة كتجريبية فتُحذف وحدها لاحقاً.</small></div>' : ''}
       ${isOwner() && hasDemo() ? '<div><button class="btn del" data-act="purgeDemo">حذف البيانات التجريبية</button><small>يحذف البيانات التجريبية وحدها، وما سُجل عليها من عقود وسندات وصيانة. بياناتك الحقيقية تبقى كما هي.</small></div>' : ''}
       </div></section>
@@ -4746,12 +4841,13 @@ async function impBook(rows, title) {
 function impTemplate() { const I = IMPS(); impBook({ ex: 1, props: [I[0].ex, I[0].ex2], units: [I[1].ex], leases: [I[2].ex] }, 'نموذج استيراد العقارات'); }
 const flCode = f => { const s = String(f ?? ''); return /^\d+$/.test(s) ? s : (FLNAME[s] || (s === 'الأرضي' ? 'أرضي' : s)); };
 // pid: ملف عقار واحد للجهة المستلمة (0.16.0): عقوده يوم التسليم، والحساب يبدأ منه، ومعه الرصيد المنقول ومكان التأمين
-function exportProps(pid) {
+async function exportProps(pid) {
   const hp = pid && S.props[pid], hm = hp && hp.moved, D = hm ? mvData(hp, hm.date) : null; if (pid && !hm) return;
   const ps = hp ? [hp] : L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   const mgCells = l => { if (!D) return [dmy(l.mgFrom), l.prevDue || '', l.prevPaid || '', num(l.deposit) > 0 ? DEPAT[depAt(l)] : '']; const r = D.leases.find(x => x.l === l);
     return [l.start < hm.date ? dmy(hm.date) : '', r.bal > EPS && hm.arr === 'new' ? r.bal : '', r.bal < -EPS ? num(-r.bal) : '', num(l.deposit) > 0 ? DEPAT[depAt(l) === 'us' ? (hm.dep === 'new' ? 'us' : 'prev') : depAt(l)] : '']; };
   if (!ps.length) { toast('لا توجد عقارات للتصدير'); return; }
+  if (!await exportOk(['props', 'people'], 'العقارات')) return;
   // المجمع: عدد العمارات وتسميتها للعلم فقط، والعمارات تُقرأ عند الرفع من عمود «العمارة» في الوحدات
   const props = ps.map(p => [p.name, ptype(p).t, p.gov || '', p.area || '', p.block || '', p.street || '', p.avenue || '', p.plot || '', p.paci || '', isCmp(p) ? p.blds.length : '', isCmp(p) ? (p.blds.every(b => /^\d+$/.test(b.name)) ? 'أرقام 1 2 3' : 'حروف A B C') : '', '', '', '', '']);
   const units = [], leases = [];
@@ -5167,7 +5263,9 @@ const PDF_MAX = 5 * 1024 * 1024;
 const DF0 = () => ({ type: '', prop: '', unit: '', tenant: '', period: '', from: '', to: '', where: '', exp: '', q: '' });
 let dF = '', dFl = DF0(), dOpen = false, alOpen = false, dTab = 'list', dqT = 0, tnTab = 'card', tnTabId = '', udTab = 'info', udUnit = '';
 const isMgr = () => isOwner();
-const canDocEdit = () => !!me() && me().role !== 'viewer';
+const canDocEdit = () => !!me() && (isGuard() ? canAny('txns.create', 'txns.edit') : canAny('docs.create', 'docs.edit'));
+// مستند العقد أو السند لا سجل له قبل أول حركة، فأول حركة إنشاء وما بعدها تعديل
+const canDocRec = id => !SY.ro && (isGuard() ? canDocEdit() : can(S.docs[id] ? 'docs.edit' : 'docs.create'));
 const DID = /^([lt])-(.+?)(?:-v(\d+))?$/;
 const dCode = id => 'VRF-' + hsh('vrf:' + id).replace(/:.*$/, '').toUpperCase().slice(0, 6);
 // الأساس المحسوب لمستند عقد أو سند لا سجل له بعد
@@ -5210,8 +5308,8 @@ function allDocs() {
 const DOPEN = ['receipt', 'voucher', 'license', 'insurance', 'mcontract', 'municipal'];
 const canFile = (d, x) => !CLOUD || !SY.on || isMgr() || !!AU.sup || !!x.legacy || !!x.data || (!d.signed && x.by && x.by === (me() || {}).name)
   || ((d.type !== 'id' || AX.ids) && (AX.docs || !d.signed && (DOPEN.includes(d.type) || d.type === 'other' && (d.created || {}).byId === (AU.user || {}).id)));
-const canDocOn = d => canDocEdit() && !(isGuard() && !(d.src === 't' && (me().propIds || []).includes(d.propId))) && !(isMaint() && (d.src === 'l' || d.type === 'contract'));
-const docVisible = list => (isMgr() ? list : list.filter(d => !d.hidden)).filter(d => !(isMaint() && (d.src === 'l' || d.type === 'contract')) && !(isGuard() && !(me().propIds || []).includes(d.propId)));
+const canDocOn = d => canDocRec(d.id) && !(isGuard() && !(d.src === 't' && (me().propIds || []).includes(d.propId))) && !(isMaint() && (d.src === 'l' || d.type === 'contract'));
+const docVisible = list => (can(DV_) ? list : list.filter(d => !d.hidden)).filter(d => !(isMaint() && (d.src === 'l' || d.type === 'contract')) && !(isGuard() && !(me().propIds || []).includes(d.propId)));
 // آخر نسخة من أي مستند، وآخر نسخة من مستند العقد
 const lastDoc = id => { let n = 0; while (S.docs[id] && S.docs[id].next && n++ < 50) id = S.docs[id].next; return id; };
 function leaseDocId(lid) { let id = 'l-' + lid, n = 0; while (S.docs[id] && S.docs[id].next && n++ < 50) id = S.docs[id].next; return id; }
@@ -5337,7 +5435,7 @@ function docThumbs() {
 /* ---- القوائم والتبويبات ---- */
 const docParty = d => d.src === 't' && d.type === 'voucher' ? (d.payee || '-') : ten(d.tenantId)?.name || d.payee || '';
 const docWhere = d => d.unitId && unit(d.unitId) ? unitLabel(unit(d.unitId)) : (prop(d.propId)?.name || '');
-const DFILT = () => [['pf', 'المطبوع والمرفوع'], ['all', 'الكل'], ['on', 'النشط'], ['wait', 'بانتظار التوقيع'], ...(isMgr() ? [['off', 'المؤرشف والملغي']] : [])];
+const DFILT = () => [['pf', 'المطبوع والمرفوع'], ['all', 'الكل'], ['on', 'النشط'], ['wait', 'بانتظار التوقيع'], ...(can(DV_) ? [['off', 'المؤرشف والملغي']] : [])];
 // العرض الافتراضي: صفحة «المستندات» على المطبوع والمرفوع، وتبويبات المستأجر والعقار والوحدة على النشط
 const dfKey = () => dF || (view === 'docs' ? 'pf' : 'on');
 const dfCount = () => Object.entries(dFl).filter(([k, v]) => v && k !== 'from' && k !== 'to').length;
@@ -5578,6 +5676,7 @@ function zipBlob(list) {
   return new Blob([...parts, ...dir, ...rec(0x06054b50, [[2, 0], [2, 0], [2, list.length], [2, list.length], [4, size], [4, off], [2, 0]])], { type: 'application/zip' });
 }
 async function docZip({ tenantId, propId }) {
+  if (!await exportOk(['docs'], 'مرفقات مضغوطة')) return;
   const docs = docVisible(allDocs()).filter(d => tenantId ? d.tenantId === tenantId : d.propId === propId), out = [], seen = {}; let miss = 0, lock = 0;
   const clean = x => String(x || '').replace(/[\\/:*?"<>|]+/g, ' ').trim();
   toast('جارٍ تجهيز الملف…', 'info');
@@ -5611,15 +5710,16 @@ async function photoMigrate() {
 }
 
 /* ---- صفحة المستندات وصفحة المستند ---- */
+const ARCH_S = { props: 'props', units: 'props', tenants: 'people' };
 const ARCH_C = { props: 'عقار', units: 'وحدة', tenants: 'مستأجر' };
 function archSection() {
-  const ls = Object.keys(ARCH_C).flatMap(c => Object.values(S[c]).filter(o => o.void).map(o => ({ c, o })))
+  const ls = Object.keys(ARCH_C).filter(c => can(ARCH_S[c] + '.void')).flatMap(c => Object.values(S[c]).filter(o => o.void).map(o => ({ c, o })))
     // وحدات العقار المؤرشف تُسترجع معه فلا تُعرض وحدها
     .filter(x => !(x.c === 'units' && (S.props[x.o.propId] || {}).void)).sort((a, b) => String(b.o.void.at).localeCompare(String(a.o.void.at)));
   return `<section class="card pad"><div class="bar"><h2>المؤرشفات</h2></div><p class="mute">لا يُحذف شيء نهائياً. ما أُرشف يختفي من القوائم ويُسترجع من هنا.</p>${ls.length ? tableBox(['النوع', 'الاسم', 'السبب', 'بواسطة', 'الوقت', ''], ls.slice(0, 300).map(({ c, o }) => `<tr><td>${ARCH_C[c]}</td><td><b>${esc(c === 'units' ? unitLabel(o) : o.name)}</b></td><td>${esc(o.void.reason)}</td><td>${esc(o.void.by)}</td><td class="n">${esc(whenTxt(o.void.at))}</td><td><button type="button" class="btn sm alt" data-act="unarch" data-c="${c}" data-id="${esc(o.id)}">استرجاع</button></td></tr>`).join(''), null, 'arch') : '<p>لا توجد سجلات مؤرشفة.</p>'}</section>`;
 }
 function unarchive(c, id) {
-  const o = S[c] && S[c][id]; if (!o || !o.void || !isMgr()) return;
+  const o = S[c] && S[c][id]; if (!o || !o.void || !can(ARCH_S[c] + '.void')) return;
   if (c === 'units' && L('units').some(u => u.propId === o.propId && (u.bld || '') === (o.bld || '') && String(u.no) === String(o.no))) { toast('لا يمكن الاسترجاع: توجد وحدة نشطة بالرقم نفسه', 'err'); return; }
   const at = o.void.at, { void: _v, ...rest } = o;
   if (c === 'props') Object.values(S.units).filter(u => u.propId === id && u.void && u.void.at === at).forEach(u => { const { void: _x, ...r } = u; S.units[u.id] = r; });
@@ -5639,7 +5739,7 @@ function vDocs() {
 let docSel = '';
 function vDoc() {
   const d = docGet(docSel);
-  if (!d || (d.hidden && !isMgr())) return emptyBox('المستند غير متاح.', '<a class="btn" href="#docs">المستندات</a>');
+  if (!d || (d.hidden && !can(DV_))) return emptyBox('المستند غير متاح.', '<a class="btn" href="#docs">المستندات</a>');
   const f = factH, edit = canDocEdit(), live = d.status !== 'cancelled' && d.status !== 'superseded', lockedF = !!d.signed;
   const link = id => { const x = docGet(id); return x ? `<a href="#d-${esc(id)}">${esc(x.title + ' ' + (x.no || ''))}</a>` : ''; };
   const facts = f('الحالة', docSt(d)) + f('الرقم', '<bdi>' + esc(d.no || '') + '</bdi>') + f('كود التحقق', '<bdi dir="ltr">' + esc(d.code) + '</bdi>') + f('التاريخ', esc(dmy(d.date) + hjS(d.date)))
@@ -5668,12 +5768,12 @@ function vDoc() {
     edit && live ? `<button type="button" class="btn alt" data-act="docCust" data-id="${esc(d.id)}">مكان الأصل</button>` : '',
     edit && live && !d.src && !lockedF ? `<button type="button" class="btn alt" data-act="docData" data-id="${esc(d.id)}">تعديل البيانات</button>` : '',
     edit && live && d.src && !d.signed ? `<button type="button" class="btn alt" data-act="docData" data-id="${esc(d.id)}">تاريخ الانتهاء</button>` : '',
-    edit && isMgr() && live && d.signed ? `<button type="button" class="btn alt" data-act="docReplace" data-id="${esc(d.id)}">استبدال النسخة الموقّعة</button>` : '',
-    edit && isMgr() && live && d.signed && d.type === 'contract' ? `<button type="button" class="btn alt" data-act="docVer" data-id="${esc(d.id)}">نسخة محدّثة</button>` : '',
+    can(DV_) && live && d.signed ? `<button type="button" class="btn alt" data-act="docReplace" data-id="${esc(d.id)}">استبدال النسخة الموقّعة</button>` : '',
+    can(DV_) && live && d.signed && d.type === 'contract' ? `<button type="button" class="btn alt" data-act="docVer" data-id="${esc(d.id)}">نسخة محدّثة</button>` : '',
     edit && isMgr() && live && d.signed ? `<button type="button" class="btn alt" data-act="docAdd" data-id="${esc(d.id)}">ملحق</button>` : '',
-    edit && isMgr() && !d.arch && d.status !== 'cancelled' ? `<button type="button" class="btn alt" data-act="docArch" data-id="${esc(d.id)}">أرشفة</button>` : '',
-    edit && isMgr() && d.arch ? `<button type="button" class="btn alt" data-act="docUnarch" data-id="${esc(d.id)}">استرجاع من الأرشيف</button>` : '',
-    edit && isMgr() && live && !d.src ? `<button type="button" class="btn no" data-act="docVoid" data-id="${esc(d.id)}">إلغاء المستند</button>` : ''].join('');
+    can(DV_) && !d.arch && d.status !== 'cancelled' ? `<button type="button" class="btn alt" data-act="docArch" data-id="${esc(d.id)}">أرشفة</button>` : '',
+    can(DV_) && d.arch ? `<button type="button" class="btn alt" data-act="docUnarch" data-id="${esc(d.id)}">استرجاع من الأرشيف</button>` : '',
+    can(DV_) && live && !d.src ? `<button type="button" class="btn no" data-act="docVoid" data-id="${esc(d.id)}">إلغاء المستند</button>` : ''].join('');
   return `<div class="bar"><div><h1>${withNo(d.title, d.no) === d.title + ' ' + (d.no || '') ? esc(d.title) + ' <bdi>' + esc(d.no || '') + '</bdi>' : esc(withNo(d.title, d.no))}</h1><span class="mute">${esc([docParty(d), docWhere(d)].filter(Boolean).join(' · '))}</span></div><div class="acts">${acts}</div></div>
   <div class="doc-g">
     ${money ? `<section class="card pad"><h2>${tx.kind === 'in' ? 'سند القبض' : 'سند الصرف'}</h2><dl class="facts" style="margin:0">${money}</dl></section>` : ''}
@@ -5726,7 +5826,7 @@ function docSign(id) {
 }
 const leaseSnap = d => ({ no: d.o.no || '', date: d.date, tenantId: d.tenantId, unitId: d.unitId, propId: d.propId, loc: docLoc(d.id) || LOC });
 function docVersion(id) {
-  const d = docGet(id); if (!d || !d.signed || d.src !== 'l' || !isMgr()) return;
+  const d = docGet(id); if (!d || !d.signed || d.src !== 'l' || !opAct('docVer')) return;
   const nid = 'l-' + d.ref + '-v' + (d.ver + 1);
   confirmOp({ op: 'edit', title: 'نسخة محدّثة من العقد', rows: [['العقد', d.no], ['ما يحدث', 'تُصبح هذه النسخة «مستبدَلة» وتبقى محفوظة، وتُفتح نسخة جديدة تُعدَّل وتُطبع وتُوقَّع']], okText: 'إنشاء النسخة',
     onOk: () => { const snap = S.docs[id].snap || leaseSnap(d), s = stamp();
@@ -5736,7 +5836,7 @@ function docVersion(id) {
 }
 // استبدال النسخة الموقّعة (المالك والمدير، بسبب): لا تُمس القديمة، بل تصير «مستبدَلة» وتُرفع البديلة على نسخة جديدة
 function docReplace(id) {
-  const d = docGet(id); if (!d || !d.signed || d.next || !isMgr()) return;
+  const d = docGet(id); if (!d || !d.signed || d.next || !opAct('docReplace')) return;
   openForm({ title: 'استبدال النسخة الموقّعة ' + (d.no || ''), saveText: 'متابعة', fields: [{ k: 'reason', label: 'سبب الاستبدال', type: 'textarea', req: 1 }],
     onSave: v => {
       if (!v.reason) return 'اكتب السبب';
@@ -5759,7 +5859,7 @@ function docAddendum(id) {
     } });
 }
 function docReason(id, kind) {
-  const d = docGet(id); if (!d || !isMgr()) return; const cancel = kind === 'void';
+  const d = docGet(id); if (!d || !can(DV_)) return; const cancel = kind === 'void';
   openForm({ title: (cancel ? 'إلغاء ' : 'أرشفة ') + withNo(d.title, d.no), saveText: cancel ? 'تأكيد الإلغاء' : 'تأكيد الأرشفة', fields: [{ k: 'reason', label: cancel ? 'سبب الإلغاء' : 'سبب الأرشفة', type: 'textarea', req: 1 }],
     onSave: v => { if (!v.reason) return 'اكتب السبب'; const s = stamp(); docEdit(id, { [cancel ? 'void' : 'arch']: { reason: v.reason, by: s.by, at: s.at } }, cancel ? 'إلغاء' : 'أرشفة', v.reason); toast(cancel ? 'أُلغي المستند ولم يُحذف' : 'أُرشف المستند'); } });
 }
@@ -5809,6 +5909,9 @@ function route() {
   else { view = VIEWS[h] && !['prop', 'login', 'admin', 'clients', 'tenant', 'doc'].includes(h) ? h : 'home'; propSel = null; }
   // أول دخول للمدير: شاشة الإعداد مرة واحدة، والكتابة على رابطها لغير المدير تفتح الرئيسية
   if (view === 'home' && suDue()) { SU = { ...SU, s: 1, name: null, auto: peOrg() }; view = 'setup'; history.replaceState(null, '', '#setup'); }
+  if (!opNav(view) && !(view === 'collect' && qc.rcpt) || (view === 'add' && !canAddProp())) { view = 'home'; history.replaceState(null, '', '#home'); }
+  if (view === 'doc' && !opNav('docs')) { view = 'home'; history.replaceState(null, '', '#home'); }
+  if (view === 'prop' && !opNav(pTab)) pTab = 'floors';
   if (view === 'setup' && !suCan()) { view = 'home'; history.replaceState(null, '', '#home'); }
   closeDrawer(); render(); scrollTo(0, 0); pgAnim();
 }
@@ -5956,12 +6059,14 @@ document.addEventListener('click', e => {
     xfCopy: () => { const c = xfCode(((XF[id] || {}).d || {}).code), done = () => toast('نُسخ الرمز: ' + c); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(c).then(done, () => toast('تعذّر النسخ. الرمز: ' + c, 'info')); else toast('الرمز: ' + c, 'info'); },
     print: () => printPage(), seed: () => seed(), export: () => exportData(),
   };
+  if (!opAct(a.dataset.act) || (a.dataset.act === 'go' && !opNav(id))) { toast(OPDENY, 'info'); return; }
   if (mvLocked(a.dataset.act, id)) return;
   if (A[a.dataset.act]) A[a.dataset.act]();
 });
 
 /* ---------- النسخ الاحتياطي ---------- */
-function exportData() {
+async function exportData() {
+  if (!await exportOk(['props', 'people', 'txns', 'maint', 'docs'], 'نسخة احتياطية')) return;
   dlJson({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), org: (CLOUD && AU.org && AU.org.id) || '', data: S }, 'نسخة-احتياطية-' + today() + '.json');
 }
 // D7: الاسترجاع يضيف الناقص فقط ولا يكتب فوق سجل موجود (قد يكون أحدث)، ويرفض ملف منشأة أخرى

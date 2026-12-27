@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.64.0 · **Last updated:** 2026-12-27
+> **Covers version:** 0.65.0 · **Last updated:** 2026-12-27
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -48,6 +48,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 - Permissions are enforced in the database, not only in the screens.
 - User management (0.63.0): adding, changing a role, suspending and removing all go through one server path that checks and logs; the browser cannot write to the memberships table. The last manager cannot be removed or demoted.
 - Staff scope (0.64.0): all properties or selected ones, enforced by the server on every read and save. Full ID numbers live in a protected table; staff other than managers see the last 4 digits and cannot open contract, ID or signed-document files unless the manager grants it.
+- Permission table (0.65.0): per staff member, view, add, edit, cancel and export for each section, plus settings. It starts from the role's defaults, the manager can change it, the server checks it on every request, changes apply at once and are logged. A manager's own permissions cannot be reduced.
 - A tenant role is planned but not built.
 
 ## 3. Screens
