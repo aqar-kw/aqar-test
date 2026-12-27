@@ -16,6 +16,7 @@ insert into public.properties(id,org_id,name) values ('10000000-0000-0000-0000-0
 insert into public.txns(org_id,no,kind,amount,date,prop_id) values (:'org1','ق-1','in',100,current_date,'10000000-0000-0000-0000-000000000001'),(:'org1','ق-2','in',200,current_date,'10000000-0000-0000-0000-000000000002'),(:'org1','ص-1','out',50,current_date,'10000000-0000-0000-0000-000000000001');
 reset role; -- منذ 042 لا يُكتب في الجدول مباشرة بدور المستخدم
 insert into public.memberships(org_id,user_id,role,prop_ids) values (:'org1','00000000-0000-0000-0000-00000000000c','guard','{10000000-0000-0000-0000-000000000001}'),(:'org1','00000000-0000-0000-0000-00000000000e','viewer','{}');
+update public.memberships set all_props = role <> 'guard'; -- منذ 043 النطاق صريح
 set role authenticated;
 -- B ينشئ منشأة 2
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000b',false);

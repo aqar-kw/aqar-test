@@ -7,6 +7,7 @@ insert into public.profiles(id, full_name, phone, is_super_admin) select ('a0000
 insert into public.organizations(id, name) values ('b0000000-0000-4000-8000-000000000001', 'م1'), ('b0000000-0000-4000-8000-000000000002', 'م2');
 insert into public.memberships(org_id, user_id, role) values ('b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000001', 'manager'), ('b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002', 'accountant'),
   ('b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000003', 'guard'), ('b0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000004', 'manager'), ('b0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000002', 'manager');
+update public.memberships set all_props = role <> 'guard'; -- منذ 043 النطاق صريح
 insert into public.records(org_id, col, id, data) values ('b0000000-0000-4000-8000-000000000001', 'props', 'p1', '{"name":"ع"}');
 -- جلسات: للمدير 11 و12 و13، وللحارس 31، وللمحاسب 21
 insert into auth.sessions(id, user_id, created_at, user_agent) select ('c0000000-0000-4000-8000-0000000000' || n)::uuid, ('a0000000-0000-4000-8000-00000000000' || left(n, 1))::uuid, now(), 'Deno' from unnest(array['11','12','13','21','31']) n;

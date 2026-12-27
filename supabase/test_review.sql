@@ -9,6 +9,7 @@ insert into public.profiles(id,is_super_admin) values (:'S',true) on conflict (i
 select set_config('request.jwt.claim.sub', :'A', false);
 select public.create_org('اختبار 018','office') as org \gset
 insert into public.memberships(org_id,user_id,role) values (:'org', :'M', 'maint');
+update public.memberships set all_props = role <> 'guard'; -- منذ 043 النطاق صريح
 set role authenticated;
 insert into public.records(org_id,col,id,prop_id,data) values
  (:'org','props','p1','p1','{"id":"p1"}'),(:'org','units','u1','p1','{"id":"u1","propId":"p1"}'),
@@ -17,8 +18,9 @@ insert into public.records(org_id,col,id,prop_id,data) values
  (:'org','txns','in1','p1','{"id":"in1","kind":"in","cat":"إيجار","leaseId":"l1","no":"ق 1/2026","propId":"p1"}'),
  (:'org','txns','out1','p1','{"id":"out1","kind":"out","cat":"رواتب","no":"ص 1/2026","propId":"p1"}'),
  (:'org','docs','d1','p1','{"id":"d1","propId":"p1"}');
+insert into public.records(org_id,col,id,prop_id,data) values (:'org','maint','m0','p1','{"id":"m0","propId":"p1","unitId":"u1","status":"new"}'); -- منذ 043 الهاتف للوحدة التي عليها طلب مفتوح فقط
 select set_config('request.jwt.claim.sub', :'M', false);
-\echo === S5 maint sees only props, units (2 rows)
+\echo === S5 maint sees only props, units, maint (3 rows)
 select col, id from public.records where org_id=:'org' order by 1,2;
 \echo === S5 contacts: u1 سالم 50000000
 select * from public.maint_contacts(:'org');
@@ -34,7 +36,7 @@ insert into public.records(org_id,col,id,prop_id,data) values (:'org','txns','x2
 update public.records set data = data || '{"amount":99}' where org_id=:'org' and id='mv1';
 insert into public.records(org_id,col,id,prop_id,data) values (:'org','docs','x3','p1','{"id":"x3"}');
 insert into public.records(org_id,col,id,prop_id,data) values (:'org','leases','x4','p1','{"id":"x4","unitId":"u1"}');
-\echo === S5 manager still sees all (9) and contacts is refused for manager
+\echo === S5 manager still sees all (10) and contacts is refused for manager
 select set_config('request.jwt.claim.sub', :'A', false);
 select count(*) from public.records where org_id=:'org';
 select * from public.maint_contacts(:'org');
@@ -60,6 +62,7 @@ reset role;
 \echo === S6 third user refused
 insert into auth.users(id,email) values ('00000000-0000-0000-0000-0000000018c1','c18@x');
 insert into public.memberships(org_id,user_id,role) values (:'org','00000000-0000-0000-0000-0000000018c1','viewer');
+update public.memberships set all_props = role <> 'guard'; -- منذ 043 النطاق صريح
 \echo === S9 service_role cannot delete an organization (permission denied)
 set role service_role;
 delete from public.organizations where id=:'org';

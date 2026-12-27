@@ -9,6 +9,7 @@ update private.rec_modes set mode = 'log' where true; -- بيانات هذا ا�
 insert into auth.users(id,email) values (:A,'a@x'),(:M,'m@x'),(:G,'g@x'),(:B,'b@x');
 select set_config('request.jwt.claim.sub',:A,false); select public.create_org('أ','office') as o \gset
 insert into public.memberships(org_id,user_id,role,prop_ids) values (:'o',:M,'accountant','{}'),(:'o',:G,'guard','{}');
+update public.memberships set all_props = role <> 'guard'; -- منذ 043 النطاق صريح
 insert into public.account_private(user_id,signature) values (:A,'SIG-A'),(:M,'SIG-M') on conflict (user_id) do update set signature=excluded.signature;
 set role authenticated;
 select set_config('request.jwt.claim.sub',:M,false);

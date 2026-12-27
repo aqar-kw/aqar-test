@@ -4,7 +4,7 @@
 //   status        هل جُهّز النظام (يوجد صاحب نظام)؟ للزائر هذا فقط. ولمن دخل حسابه: قواعد الخمول وكلمة السر، واسم وضع الأمان للمدير وصاحب النظام فقط
 //   bootstrap     أول حساب في النظام فقط: يصبح صاحب النظام (بلا منشأة)
 //   create_client صاحب النظام يفتح حساب عميل (منشأة + مديرها) بمدة تجربة يختارها (الافتراضي 3 أشهر)
-//   add_member    مدير المنشأة يضيف موظفاً بدوره وعقاراته. العضوية نفسها تكتبها دالة القاعدة member_add (ملف 042) بفحوصها.
+//   add_member    مدير المنشأة يضيف موظفاً بدوره وعقاراته. العضوية نفسها تكتبها دالة القاعدة member_add (ملفا 042 و043) بفحوصها.
 //                 وتعديل الدور والإيقاف والإزالة لا تمر من هنا: يستدعي المتصفح member_update وmember_remove في القاعدة
 //   set_password  مدير المنشأة يغيّر كلمة سر موظف لا ينتمي لمنشأة أخرى
 //   change_password المستخدم يغيّر كلمة سره، ويتحقق الخادم من الحالية
@@ -344,6 +344,9 @@ Deno.serve(async (req) => {
       const role = String(b.role || ''); if (!ROLES.includes(role)) return fail('اختر الدور');
       const prop_ids = Array.isArray(b.prop_ids) ? b.prop_ids.map(String).filter((x: string) => /^[0-9a-f-]{36}$/i.test(x)) : [];
       if (role === 'guard' && !prop_ids.length) return fail('اختر عقاراً واحداً على الأقل للحارس أو المندوب');
+      // النطاق وما مُنح (ملف 043). نسخة التطبيق السابقة لا ترسل all: كل العقارات لغير الحارس كما كان
+      const p_all = typeof b.all === 'boolean' ? b.all : role !== 'guard' && !prop_ids.length;
+      const p_perms = b.perms && typeof b.perms === 'object' && !Array.isArray(b.perms) ? b.perms : {};
       if (org.users_limit) {
         const { count } = await admin.from('memberships').select('id', { count: 'exact', head: true }).eq('org_id', org_id).eq('active', true).neq('role', 'tenant');
         if ((count ?? 0) >= org.users_limit) return fail('وصلت حد المستخدمين في باقتك (' + org.users_limit + ')');
@@ -352,7 +355,7 @@ Deno.serve(async (req) => {
       if (sp?.is_super_admin) return fail('هذا جوال صاحب النظام، ولا يُضاف لمنشأة');
       const u = await ensureUser(phone, b.password, name);
       // الفحوص والتسجيل في سجل العمليات داخل القاعدة، باسم من أضاف
-      const { error } = await admin.rpc('member_add', { p_by: caller.id, p_org: org_id, p_user: u.id, p_role: role, p_props: prop_ids });
+      const { error } = await admin.rpc('member_add', { p_by: caller.id, p_org: org_id, p_user: u.id, p_role: role, p_props: prop_ids, p_all, p_perms });
       if (error) {
         // حساب أُنشئ في هذا الطلب ولم يُضف إلى المنشأة لا يبقى معلّقاً
         if (u.created) await admin.auth.admin.deleteUser(u.id);
