@@ -9,6 +9,7 @@ select public.create_org('مكتب المخطط','office') as org \gset
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000039b1',false);
 select public.create_org('مكتب آخر','office') as org2 \gset
 insert into public.memberships(org_id,user_id,role,prop_ids) values (:'org','00000000-0000-0000-0000-0000000039c1','accountant','{}');
+update public.memberships set all_props = role <> 'guard'; -- منذ 043 النطاق صريح
 create temp table want(t text, ok boolean);
 grant all on want to authenticated;
 set role authenticated;

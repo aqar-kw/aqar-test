@@ -8,6 +8,7 @@ insert into public.profiles(id, full_name, is_super_admin) select ('a0000000-000
 insert into public.organizations(id, name) values ('b0000000-0000-4000-8000-000000000001', 'م1'), ('b0000000-0000-4000-8000-000000000002', 'م2');
 insert into public.memberships(org_id, user_id, role) values ('b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000001', 'manager'), ('b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002', 'accountant'),
   ('b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000003', 'guard'), ('b0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000004', 'manager');
+update public.memberships set all_props = role <> 'guard'; -- منذ 043 النطاق صريح
 create temp table t_out(name text, ok boolean); grant all on t_out to authenticated;
 create function pg_temp.denied(q text) returns boolean language plpgsql as $$ begin execute q; return false; exception when others then return true; end $$;
 create function pg_temp.be(i int) returns void language sql as $$ select set_config('request.jwt.claim.sub', 'a0000000-0000-4000-8000-00000000000' || i, true), set_config('request.jwt.claims', json_build_object('sub', 'a0000000-0000-4000-8000-00000000000' || i, 'role', 'authenticated')::text, true) $$;

@@ -21,6 +21,7 @@ insert into public.records(org_id,col,id,prop_id,data) values
  (:'org','props',:'P1',:'P1',jsonb_build_object('id',:'P1','name','عقار 1','ptype','inv')),
  (:'other','props',:'P2',:'P2',jsonb_build_object('id',:'P2','name','عقار غيرنا','ptype','inv'));
 insert into public.memberships(org_id,user_id,role) values (:'org',:'B','accountant'),(:'org',:'C','viewer'),(:'org',:'D','maint');
+update public.memberships set all_props = role <> 'guard'; -- منذ 043 النطاق صريح
 
 create temp table want(n serial, t text, ok boolean, got text);
 grant all on want to authenticated, service_role; grant all on sequence want_n_seq to authenticated, service_role;
@@ -34,7 +35,7 @@ create function pg_temp.upd(o text, u text, r text, a boolean, p text default '{
   select format('select public.member_update(%L,%L,%L,%L,%L)', o, u, r, a, p) $$;
 create function pg_temp.del(o text, u text) returns text language sql as $$ select format('select public.member_remove(%L,%L)', o, u) $$;
 create function pg_temp.adm(by_ text, o text, u text, r text, p text default '{}') returns text language sql as $$
-  select format('select public.member_add(%L,%L,%L,%L,%L)', by_, o, u, r, p) $$;
+  select format('select public.member_add(%L,%L,%L,%L,%L,%L)', by_, o, u, r, p, p = '{}' and r <> 'guard') $$;
 create function pg_temp.is(p_t text, p_ok boolean) returns void language sql as $$ insert into want(t, ok) values (p_t, p_ok) $$;
 
 \echo === الكتابة المباشرة في الجدول مرفوضة حتى من المدير
@@ -44,7 +45,7 @@ select pg_temp.try('مدير يوقف مباشرة', format('update public.membe
 select pg_temp.try('مدير يضيف مباشرة', format('insert into public.memberships(org_id,user_id,role) values (%L,%L,''viewer'')', :'org', :'N'), '42501');
 select pg_temp.try('مدير يحذف مباشرة', format('delete from public.memberships where org_id = %L and user_id = %L', :'org', :'B'), '42501');
 select pg_temp.try('الإضافة لا تُستدعى من المتصفح', pg_temp.adm(:'A', :'org', :'N', 'viewer'), '42501');
-select pg_temp.try('ولا القلب المشترك', format('select private.member_apply(''update'',%L,%L,''manager'',true,''{}'')', :'org', :'B'), '42501');
+select pg_temp.try('ولا القلب المشترك', format('select private.member_apply(''update'',%L,%L,''manager'',true,''{}'',null,null)', :'org', :'B'), '42501');
 select pg_temp.is('المدير يقرأ أعضاء منشأته', count(*) = 4) from public.memberships where org_id = :'org';
 
 \echo === التعديل والإيقاف عبر المسار

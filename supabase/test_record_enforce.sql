@@ -11,6 +11,7 @@ insert into public.profiles(id, full_name, is_super_admin) values (:'M','الم�
 select set_config('request.jwt.claim.sub', :'M', false);
 select public.create_org('مكتب الفرض','office') as org \gset
 insert into public.memberships(org_id,user_id,role,prop_ids) values (:'org',:'C','accountant','{}'),(:'org',:'G','guard','{}');
+update public.memberships set all_props = role <> 'guard'; -- منذ 043 النطاق صريح
 update private.rec_modes set mode = 'log' where true;
 create temp table want(n serial, t text, ok boolean, got text);
 grant all on want to authenticated; grant all on sequence want_n_seq to authenticated;

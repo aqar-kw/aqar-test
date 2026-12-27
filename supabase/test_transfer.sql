@@ -10,6 +10,7 @@ insert into public.profiles(id,full_name) values (:'A','مدير أ'),(:'B','م�
 insert into public.organizations(name,status) values ('مكتب أ','trial') returning id as o1 \gset
 insert into public.organizations(name,status) values ('مكتب ب','trial') returning id as o2 \gset
 insert into public.memberships(org_id,user_id,role) values (:'o1',:'A','manager'),(:'o2',:'B','manager'),(:'o1',:'V','viewer'),(:'o2',:'V','accountant');
+update public.memberships set all_props = role <> 'guard'; -- منذ 043 النطاق صريح
 -- يعيد نص الخطأ، أو ok
 create function pg_temp.err(q text) returns text language plpgsql as $$ begin execute q; return 'ok'; exception when others then return sqlerrm; end $$;
 create function pg_temp.asu(u text) returns void language sql as $$ select set_config('request.jwt.claim.sub', u, false) $$;

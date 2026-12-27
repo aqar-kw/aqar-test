@@ -18,6 +18,7 @@ insert into public.records(org_id,col,id,prop_id,data) values
  (:'org1','txns','t2','p2','{"id":"t2"}'),(:'org1','tenants','n1',null,'{"id":"n1"}');
 reset role;
 insert into public.memberships(org_id,user_id,role,prop_ids) values (:'org1','00000000-0000-0000-0000-0000000000c1','guard','{}'),(:'org1','00000000-0000-0000-0000-0000000000e1','viewer','{}');
+update public.memberships set all_props = role <> 'guard'; -- منذ 043 النطاق صريح
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000b1',false);
 reset role;
@@ -66,7 +67,7 @@ select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000d1'
 select count(*) from public.records;
 \echo === (007) after revoke SA records audit of org1 (expect 0); manager A still reads it (checked below)
 select count(*) from public.audit_log where org_id=:'org1' and table_name like 'records.%';
-\echo === guard with no props: sees tenants only (expect 1)
+\echo === guard with no props: sees nothing (043: no leases, expect 0)
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000c1',false);
 select count(*) from public.records;
 reset role; update public.memberships set prop_ids='{}' where false; set role authenticated;
@@ -85,16 +86,16 @@ reset role;
 update public.memberships set prop_ids='{10000000-0000-0000-0000-000000000001}' where user_id='00000000-0000-0000-0000-0000000000c1';
 insert into public.records(org_id,col,id,prop_id,data) values
  (:'org1','txns','g0',null,'{"id":"g0","no":"ص 7/2026"}'),
- (:'org1','txns','g1','10000000-0000-0000-0000-000000000001','{"id":"g1","no":"ق 88/2026","propId":"10000000-0000-0000-0000-000000000001"}');
+ (:'org1','txns','g1','10000000-0000-0000-0000-000000000001','{"id":"g1","no":"ق 88/2026","kind":"in","propId":"10000000-0000-0000-0000-000000000001"}');
 set role authenticated;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-0000000000c1',false);
-\echo === (011) guard sees own txn g1 + tenants only (expect g1,n1)
+\echo === (011) guard sees own receipt g1 only (043, expect g1)
 select string_agg(id, ',' order by id) from public.records;
-\echo === (011) guard writes txn without prop, then spoofs prop_id (expect 2 RLS errors)
+\echo === (011) guard writes txn without prop, then spoofs prop_id (expect 2 scope errors)
 insert into public.records(org_id,col,id,data) values (:'org1','txns','x1','{}');
 insert into public.records(org_id,col,id,prop_id,data) values (:'org1','txns','x2','10000000-0000-0000-0000-000000000001','{"propId":"p2"}');
-\echo === (011) guard writes txn in own prop, and a tenant (expect INSERT 1 twice)
-insert into public.records(org_id,col,id,prop_id,data) values (:'org1','txns','x3',null,'{"propId":"10000000-0000-0000-0000-000000000001"}');
+\echo === (011) guard writes txn in own prop, and a tenant (043: expect INSERT 1, then scope error)
+insert into public.records(org_id,col,id,prop_id,data) values (:'org1','txns','x3',null,'{"kind":"in","propId":"10000000-0000-0000-0000-000000000001"}');
 insert into public.records(org_id,col,id,data) values (:'org1','tenants','x4','{}');
 \echo === (011) next numbers for guard (expect 89, 8, 1)
 select public.next_doc_no(:'org1','ق','2026'), public.next_doc_no(:'org1','ص','2026'), public.next_doc_no(:'org1','ح','2026');
