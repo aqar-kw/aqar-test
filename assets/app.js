@@ -1859,11 +1859,11 @@ const phoneField = (id, label = 'رقم الجوال') => { const cc = defCC();
   return `<label for="${id}">${label}<span class="ph-row" dir="ltr">${ccSel(`id="${id}_cc"`, cc)}<input id="${id}" type="tel" inputmode="numeric" autocomplete="username" dir="ltr" placeholder="${'X'.repeat((CCS.find(c => c[0] === cc) || CCS[0])[3])}" required></span></label>`; };
 const emailOk = e => /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i.test(String(e || '').trim());
 const realEmail = e => e && !/@phone\.aqar\.app$/i.test(e) ? e : '';
-// وضع الأمان كما يرسله الخادم
+// وضع الأمان كما يرسله الخادم بعد الدخول (0.59.1). الزائر لا يصله شيء منه، واسم الوضع للمدير وصاحب النظام فقط
 let SEC = { mode: 'dev', idle: 0, strong: false };
-const setSec = s => { if (s && s.mode) { SEC = { mode: s.mode, idle: +s.idle || 0, strong: !!s.strong, phone: !!s.phone }; try { localStorage.setItem(LS0 + '-sec', JSON.stringify(SEC)); } catch (e) {} } };
+const setSec = s => { if (s && s.idle !== undefined) { SEC = { mode: s.mode || '', idle: +s.idle || 0, strong: !!s.strong, phone: !!s.phone }; try { localStorage.setItem(LS0 + '-sec', JSON.stringify(SEC)); } catch (e) {} } };
 // 0.14.8: آخر إعدادات أمان محفوظة، حتى لا ينتظر الفتح رد خدمة الحسابات (ثانية إلى 6 ثوانٍ)
-function cachedSec() { try { const s = JSON.parse(localStorage.getItem(LS0 + '-sec') || 'null'); if (s && s.mode) { setSec(s); return true; } } catch (e) {} return false; }
+function cachedSec() { try { const s = JSON.parse(localStorage.getItem(LS0 + '-sec') || 'null'); if (s && s.idle !== undefined) { setSec(s); return true; } } catch (e) {} return false; }
 const COMMON_PW = ['12345678', '123456789', '1234567890', '87654321', '11111111', '00000000', '12341234', '11223344', 'password', 'password1', 'password123', 'qwerty123', 'qwertyuiop', 'abc12345', 'abcd1234', 'aa123456', 'a1234567', 'kuwait123', 'kuwait1234', 'q1w2e3r4', '1q2w3e4r', 'admin123', 'pass1234', 'asdf1234', 'zxcv1234'];
 function pwProblem(pw) {
   const s = String(pw || '');
@@ -1909,7 +1909,7 @@ async function doForgot() {
   const { error } = await SB.auth.resetPasswordForEmail(em);
   authBusy(false);
   if (error && /rate|seconds|many/i.test(error.message)) return authErr('طلبت رموزاً كثيرة. انتظر قليلاً ثم حاول');
-  AU.fEmail = em; AU.step = 'reset'; AU.err = ''; route();
+  AU.fEmail = em; AU.fUser = null; AU.step = 'reset'; AU.err = ''; route();
   toast('إن كان البريد مسجلاً في حساب، يصلك رمز من 6 أرقام خلال دقائق. افحص البريد المزعج أيضاً');
 }
 async function doReset() {
@@ -1919,15 +1919,20 @@ async function doReset() {
   const pp = pwProblem(p1); if (pp) { fieldErr('r_pass', pp); return authErr(pp); }
   if (p1 !== p2) { fieldErr('r_pass2', 'غير متطابقة'); return authErr('كلمتا السر غير متطابقتين'); }
   authErr(''); authBusy(true);
-  const { data, error } = await SB.auth.verifyOtp({ email: AU.fEmail, token: code, type: 'recovery' });
-  if (error || !data || !data.user) { authBusy(false); return authErr('الرمز غير صحيح أو انتهت صلاحيته'); }
+  // الرمز يُستعمل مرة واحدة، فإن رفض الخادم كلمة سر سهلة يكتب المستخدم غيرها دون رمز جديد
+  if (!AU.fUser) {
+    const { data, error } = await SB.auth.verifyOtp({ email: AU.fEmail, token: code, type: 'recovery' });
+    if (error || !data || !data.user) { authBusy(false); return authErr('الرمز غير صحيح أو انتهت صلاحيته'); }
+    AU.fUser = data.user;
+  }
   // الخادم هو من يحفظ كلمة السر (0.51.2)، والتغيير يُنهي الجلسة المؤقتة فيعيد جلسة جديدة
   let j; try { j = await acctFn('reset_password', { password: p1 }); }
-  catch (e) { authBusy(false); await SB.auth.signOut(OUT1); return authErr(e.message); }
+  catch (e) { authBusy(false); if (/^كلمة السر (تحتاج|سهلة)/.test(e.message)) { fieldErr('r_pass', e.message); return authErr(e.message); } AU.fUser = null; await SB.auth.signOut(OUT1); return authErr(e.message); }
+  const fu = AU.fUser; AU.fUser = null;
   const ns = j.session ? await SB.auth.setSession(j.session) : null;
   if (!ns || ns.error) { await SB.auth.signOut(OUT1); authBusy(false); AU.step = 'login'; route(); toast('تغيّرت كلمة السر. ادخل بها الآن', 'ok'); return; }
   saveRem(); touchAct(true); toast('تغيّرت كلمة السر ودخلت إلى حسابك');
-  try { await afterLogin(data.user); } catch (e) { authBusy(false); authErr('تعذّر تحميل حسابك، حاول مرة أخرى'); }
+  try { await afterLogin(fu); } catch (e) { authBusy(false); authErr('تعذّر تحميل حسابك، حاول مرة أخرى'); }
 }
 /* الخروج التلقائي عند الخمول (في وضع التشغيل فقط). آخر نشاط يُحفظ ليشمل كل نوافذ المتصفح */
 const ACTK = () => LS0 + '-act';
@@ -2005,7 +2010,7 @@ function vSecurity() {
   return `<h1>حسابي</h1><div class="tabs pg-tabs acc-tabs" role="tablist">${accTabs()}</div>
   <div class="bar">${CLOUD ? '<button type="button" class="btn gold" data-act="accSave" disabled>حفظ</button><button type="button" class="btn alt" data-act="accUndo" disabled>تراجع</button>' : ''}${isGuard() || isSA() || isMaint() ? '' : '<a class="btn alt" href="#settings">الإعدادات</a>'}</div><div class="acc-host" id="accHost"></div>`;
 }
-const accKey = () => [U.cur, (AU.org || {}).id || '', SEC.mode].join('|');
+const accKey = () => [U.cur, (AU.org || {}).id || '', SEC.mode, SEC.idle, SEC.strong].join('|');
 // وصول بيانات أو تغيير الثيم لا يعيد بناء الصفحة المفتوحة، حتى لا يضيع ما لم يُحفظ
 function accHold() {
   if (view !== 'security' || !me() || !ACC.h || !ACC.host.isConnected || ACC.key !== accKey()) return false;

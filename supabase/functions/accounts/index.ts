@@ -1,7 +1,7 @@
 // دالة الحسابات: إنشاء المستخدمين بالجوال وكلمة السر.
 // مفتاح الخدمة يبقى هنا على الخادم فقط ولا يصل إلى الموقع أبداً.
 // الإجراءات:
-//   status        هل جُهّز النظام (يوجد صاحب نظام)؟
+//   status        هل جُهّز النظام (يوجد صاحب نظام)؟ للزائر هذا فقط. ولمن دخل حسابه: قواعد الخمول وكلمة السر، واسم وضع الأمان للمدير وصاحب النظام فقط
 //   bootstrap     أول حساب في النظام فقط: يصبح صاحب النظام (بلا منشأة)
 //   create_client صاحب النظام يفتح حساب عميل (منشأة + مديرها) بمدة تجربة يختارها (الافتراضي 3 أشهر)
 //   add_member    مدير المنشأة يضيف موظفاً بدوره وعقاراته
@@ -107,8 +107,8 @@ Deno.serve(async (req) => {
   // المستدعي (إن وُجد) من رمز الدخول
   const tok = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
   let caller: { id: string; sa: boolean } | null = null;
-  // الدخول والحالة لا يحتاجان المستدعي، ورمزهما هو المفتاح العام
-  if (tok && b.action !== 'login' && b.action !== 'status') {
+  // الدخول لا يحتاج المستدعي. والحالة يطلبها الزائر بالمفتاح العام، فلا يُسأل عن صاحبه توفيراً للوقت
+  if (tok && b.action !== 'login' && !(b.action === 'status' && tok === Deno.env.get('SUPABASE_ANON_KEY'))) {
     const { data } = await admin.auth.getUser(tok);
     if (data?.user) {
       const { data: pr } = await admin.from('profiles').select('is_super_admin').eq('id', data.user.id).maybeSingle();
@@ -159,7 +159,15 @@ Deno.serve(async (req) => {
 
   try {
     const act = String(b.action || '');
-    if (act === 'status') { const [m, sa] = await Promise.all([modeName(), saCount()]); return json({ ready: sa > 0, mode: m, idle: MODES[m].idle, strong: MODES[m].strongPw, phone: true }); }
+    if (act === 'status') {
+      const [sa, m, ms] = await Promise.all([saCount(), caller ? modeName() : 'dev',
+        caller ? admin.from('memberships').select('role').eq('user_id', caller.id).eq('active', true) : null]);
+      const pub = { ready: sa > 0, phone: true }, roles = (ms?.data || []).map(x => x.role);
+      // من سجّل نفسه في خدمة الدخول بلا عضوية يُعامل كالزائر
+      if (!caller || !(caller.sa || roles.length)) return json(pub);
+      const rules = { ...pub, idle: MODES[m].idle, strong: MODES[m].strongPw };
+      return json(caller.sa || roles.includes('manager') ? { ...rules, mode: m } : rules);
+    }
 
     if (act === 'login') {
       const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim().slice(0, 64) || null;
