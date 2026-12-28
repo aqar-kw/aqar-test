@@ -1282,10 +1282,26 @@ function openForm({ title, fields, values = {}, still, onSave, onDelete, delChk,
   }
   // العنوان ثابت أعلى النافذة والأزرار ثابتة أسفلها وظاهرة دائماً، والخانات وحدها تتحرك بينهما. ورسالة الخطأ ثابتة فوق الأزرار (0.65.2)
   $('#frm').innerHTML = `<h3>${esc(title)}</h3><div class="f-body${wide ? ' f-grid' : ''}">${dr ? '<div class="drft f-full">استُرجع ما كتبته سابقاً ولم تحفظه. <button type="button" class="btn sm alt" data-fact="nodraft">مسح المسودة</button></div>' : ''}${CN && (CN.id === values.id || CN.open) ? cnHtml() : ''}${g.join('')}</div><div class="err f-err" id="ferr" role="alert"></div><div class="ffoot"><div class="acts">${noSave ? '' : `<button type="submit" class="btn">${esc(saveText)}</button>`}<button type="button" class="btn alt" data-fact="close">${noSave ? 'إغلاق' : 'إلغاء'}</button>${extra ? `<button type="button" class="btn alt" data-fact="extra">${esc(extra.text)}</button>` : ''}</div>${onDelete ? `<button type="button" class="btn del" data-fact="del" data-t0="${esc(deleteText)}">${esc(deleteText)}</button>` : ''}</div>`;
-  $('#dlg').classList.toggle('f-wide', wide); $('#dlg').showModal();
+  $('#dlg').classList.toggle('f-wide', wide); $('#dlg').showModal(); kbFit();
   if (live) live($('#frm'), null);
   const first = $('#frm').querySelector('input,select,textarea'); if (still) { const h = $('#frm h3'); h.tabIndex = -1; h.style.outline = 'none'; h.focus(); } else if (first) first.focus(); // still: نافذة للقراءة أولاً، فلا تغطيها لوحة المفاتيح
 }
+// لوحة مفاتيح الجوال تغطي أسفل النافذة ولا تصغّرها (0.67.1): نقيس المساحة الظاهرة فوقها ونعطي النافذة ارتفاعها، فتبقى الأزرار ظاهرة
+// وصفحات الكتابة (0.68.2): أزرارها في الشريط السفلي، فيصعد فوق اللوحة صفاً واحداً أثناء الكتابة ثم يعود
+const KBF = 'textarea, input:not([type=search]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=date]):not([type=button]):not([type=submit])';
+function kbPage() { const v = window.visualViewport, b = document.body, a = document.activeElement;
+  const h = Math.round(window.innerHeight - v.height - v.offsetTop); // ما تغطيه اللوحة من أسفل الصفحة
+  const on = !$('#dlg').open && !$('#ddlg').open && b.classList.contains('m-acts') && Math.abs(v.scale - 1) <= .01 && window.innerHeight - v.height > 150 && !!(a && a.matches(KBF) && a.closest('#main'));
+  b.classList.toggle('kb', on); if (!on) return;
+  b.style.setProperty('--kb', Math.max(0, h) + 'px');
+  const d = a.getBoundingClientRect().bottom + 8 - $('#mActs').getBoundingClientRect().top; if (d > 0) window.scrollBy(0, d); }
+function kbFit() { const v = window.visualViewport, s = document.documentElement.style; if (!v) return;
+  kbPage();
+  if (!($('#dlg').open || $('#ddlg').open) || Math.abs(v.scale - 1) > .01) { s.removeProperty('--vvh'); s.removeProperty('--vvt'); return; }
+  s.setProperty('--vvh', Math.round(v.height) + 'px'); s.setProperty('--vvt', Math.round(v.offsetTop) + 'px');
+  const a = document.activeElement; if (a && a.matches('#frm .f-body input, #frm .f-body textarea, #frm .f-body select')) a.scrollIntoView({ block: 'nearest' }); }
+if (window.visualViewport) { window.visualViewport.addEventListener('resize', kbFit); window.visualViewport.addEventListener('scroll', kbFit); $('#dlg').addEventListener('close', kbFit);
+  document.addEventListener('focusin', () => kbPage()); document.addEventListener('focusout', () => setTimeout(kbPage, 100)); }
 $('#frm').addEventListener('change', e => { if (formState && formState.live) formState.live($('#frm'), e); });
 $('#frm').addEventListener('input', e => { if (e.target.type !== 'date') return; const h = (e.target.closest('label') || $('#frm')).querySelector('[data-hj]'); if (h) h.textContent = hj(e.target.value); });
 // عنوان خانة الإيجار يتبع «نظام الدفع» في نموذج العقد
