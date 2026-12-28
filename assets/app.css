@@ -157,6 +157,7 @@ body.r-login .f-ver,body.r-login .f-acts{display:none}
 .btn.del{background:var(--card);color:var(--late);border:2px solid var(--late);box-shadow:0 1px 4px rgba(0,0,0,.08)}
 .btn.sm{height:40px;min-width:105px;padding:0 8px;font-size:var(--fs-label)}
 td .btn.sm,.lrow .btn.sm,.tt .btn.sm,.fl .btn.sm{min-width:70px;padding:0 8px}
+td .btn.sm.ic{min-width:40px;width:40px;padding:0}
 .btn:disabled{opacity:.5;cursor:default}
 /* الحالة: نقطة ملونة ثم نص عريض بنفس اللون (بدون كبسولة) */
 .st{display:inline-flex;align-items:center;gap:6px;font-weight:700;white-space:nowrap}
@@ -856,6 +857,9 @@ h1{font-size:var(--fs-h1)}h2{font-size:var(--fs-h2)}
 #toast{padding:4px 18px 4px 4px}#toast span{flex:1;overflow-wrap:anywhere}
 #toast button{flex:none;width:40px;height:40px;border:0;border-radius:6px;background:transparent;color:inherit;font-size:24px;line-height:1;cursor:pointer}#toast button:hover{background:rgba(255,255,255,.18)}
 @keyframes toastIn{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}
+/* 0.77.0: الرسالة في الطبقة العليا (popover) فتظهر فوق النوافذ. تُلغى هنا مقاسات المتصفح لها */
+#toast{right:auto;margin:0;border:0;width:auto;height:auto;overflow:visible}
+#toast .tst-act{width:auto;min-width:105px;padding:0 10px;margin-inline-start:4px;border:2px solid currentColor;font-size:var(--fs-label);font-weight:600;white-space:nowrap}
 @media (max-width:900px){#toast{left:12px;right:12px;max-width:none}}
 /* نوافذ التأكيد والنماذج: صندوق الصرف (حواف 10 وظل) */
 dialog{border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.2)}

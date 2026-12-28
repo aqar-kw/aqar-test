@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.76.0 · **Last updated:** 2026-12-28
+> **Covers version:** 0.77.0 · **Last updated:** 2026-12-28
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -145,6 +145,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 - Passwords are stored keyed by a server-only secret (`app_config.pw_key`, file 032), so guessing against the public auth endpoint fails and every login goes through the lockout. Never change or delete that key: nobody could log in without it.
 - Temporary lockout after failed logins, new-device alerts ("not me" ends that device), and a device list with sign-out of selected devices, refused by the database at once.
 - Work continues offline, and changes are sent automatically once the connection returns.
+- A success message names what was saved and appears only once it has reached the database, a confirmation window names the record before every delete or archive, and repeated presses never save twice (0.77.0).
 - Interactive first-run setup for a new client, and a short setup guide (`دليل-التشغيل.md`).
 - Downloadable and restorable backup, and demo data with an example of every property type.
 - Two display modes (classic tables, infographic cards) and 11 color themes.
