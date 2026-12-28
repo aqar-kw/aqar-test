@@ -401,6 +401,7 @@ dialog::backdrop{background:rgba(15,23,32,.5)}
 @media (max-width:700px){.rmodes{grid-template-columns:minmax(0,1fr)}}
 tr.voided td{color:var(--muted);text-decoration:line-through}
 tr.voided td .st{text-decoration:none}
+tr.voided td.vr{text-decoration:none;color:inherit}
 
 /* ===== الكشوف والطباعة: خلفية بيضاء دائماً ===== */
 .stmt{background:#fff;color:#2C2B27;border:1px solid #E3E0D6;border-radius:10px;padding:20px;--line:#E3E0D6;--paper2:#FAF9F6;--muted:#1B2733;--text:#1B2733;--ink-text:#1B2733;--card:#fff}

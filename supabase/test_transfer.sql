@@ -36,7 +36,9 @@ insert into public.records(org_id,col,id,data) values
    -- ملفات ملوثة (0.62.0): صفحة داخل السجل، وصورة SVG في المخزن، ومسار بلا ملف
    jsonb_build_object('id','f4','name','x.html','type','text/html','data','data:text/html;base64,PHNjcmlwdD4='),jsonb_build_object('id','f5','type','image/png','path',:'o1'||'/p1/l-l1/f5.png'),jsonb_build_object('id','f6','path',:'o1'||'/p1/l-l1/none.pdf')))),
  (:'o2','tenants','k1','{"id":"k1","name":"مسجل عند ب","civil":"٢٨٠٠٠٠٠٠٠٠٠١"}'),
- (:'o2','leases','kb','{"id":"kb","no":"ح 8/2026","unitId":"zz","start":"2026-01-01","end":"2026-01-02"}');
+ (:'o2','leases','kb','{"id":"kb","no":"ح 8/2026","unitId":"zz","start":"2026-01-01","end":"2026-01-02","bk":{"per":"d"}}'),
+ -- 046: رقم مستعمل عند المستلمة
+ (:'o2','leases','kc','{"id":"kc","no":"ع 2/2026","unitId":"zy","start":"2026-01-01","end":"2026-01-02"}');
 insert into storage.objects(bucket_id,name,metadata) values ('docs',:'o1'||'/p1/l-l1/f1.pdf','{"mimetype":"application/pdf"}'),('docs',:'o1'||'/p1/l-l1/f3.pdf','{"mimetype":"application/pdf"}'),('docs',:'o1'||'/p1/other.pdf','{"mimetype":"application/pdf"}'),
  ('docs',:'o1'||'/p1/l-l1/f5.png','{"mimetype":"image/svg+xml"}');
 select (now() + interval '1 second')::text as seen \gset
@@ -95,8 +97,11 @@ select count(*) = 3 from public.records where org_id=:'o2' and col='leases' and 
 select data->'adj' = '[{"id":"a1","sign":-1,"a":10,"desc":"خصم","from":"2026-01-01"}]'::jsonb from public.records where org_id=:'o2' and col='leases' and prop_id=:'np' and data->>'rent'='200' and data ? 'depAt';
 select data->>'tenantId'='k1' and data->>'mgFrom'='2026-12-01' and data->>'prevDue'='25.000' and not data ? 'depAt' and jsonb_array_length(data->'extras')=1 from public.records where org_id=:'o2' and data->>'no'='ع 1/2026';
 select (data->'tax' = '{"r":5,"from":"2027-01-01"}') and (select count(*) = 1 from public.records where org_id=:'o2' and data ? 'tax') from public.records where org_id=:'o2' and data->>'no'='ع 1/2026';
-select data->>'prevPaid'='200.000' and data->>'depAt'='owner' from public.records where org_id=:'o2' and data->>'no'='ع 2/2026';
-select data->>'no'='ح 9/2026' and not data ? 'mgFrom' and data->'bk'->>'inT'='16:00' from public.records where org_id=:'o2' and data ? 'bk';
+-- 046: العقد المنقول برقم مستعمل عند المستلمة يأخذ التالي ويبقى رقم الورق مرجعاً، وعقدها لا يتغير، والرقم غير المستعمل يبقى
+select data->>'prevPaid'='200.000' and data->>'depAt'='owner' and data->>'no' ~ '^ع [0-9]+/[0-9]{4}$' and data->>'no' <> 'ع 2/2026' from public.records where org_id=:'o2' and data->>'oldNo'='ع 2/2026';
+select data->>'no'='ع 2/2026' and not data ? 'oldNo' from public.records where org_id=:'o2' and id='kc';
+select count(*) = 1 from public.records where org_id=:'o2' and data ? 'oldNo';
+select data->>'no'='ح 9/2026' and not data ? 'mgFrom' and data->'bk'->>'inT'='16:00' from public.records where org_id=:'o2' and data ? 'bk' and id<>'kb';
 select count(*) = 2 from public.records where org_id=:'o2' and col='tenants';
 select count(*) = 1 from public.records where org_id=:'o2' and col='maint';
 select count(*) = 0 from public.records where org_id=:'o2' and col='txns';

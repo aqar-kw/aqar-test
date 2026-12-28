@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.65.2 · **Last updated:** 2026-12-28
+> **Covers version:** 0.66.0 · **Last updated:** 2026-12-28
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -115,7 +115,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 - Receipts can be printed or sent by WhatsApp, and handwritten receipts can be photographed.
 - Statements show the balance in figures and in words.
 - Review report: counts and lists contracts and payment vouchers that are past their signing deadline, by property.
-- The same payment cannot be recorded twice from two devices, and voucher numbers cannot repeat.
+- The same payment cannot be recorded twice from two devices, and voucher and lease numbers cannot repeat: the database issues them at save time, and a voided number is never reused (0.66.0).
 
 ### Maintenance
 
@@ -224,7 +224,7 @@ Every suggestion should respect these rules:
 ## 8. Known limitations
 
 - If two devices edit the same lease or maintenance request at the same moment, only the last edit is kept.
-- A lease number can repeat across two devices, because it is sometimes typed by hand.
+- A number taken while offline is provisional and may change once the connection returns (0.66.0).
 - File storage is private and accepts only images, PDF and fonts (5 MB), trusting the type declared at upload. The actual content is checked by the app on upload, display and transfer. There is no virus scanning.
 - Device notifications (web push, 0.51.0) cover late rent, ending leases and new maintenance requests, plus failed-login alerts for the platform owner (0.53.0, file 033: every attempt, on lockout, daily summary or off), as one notification per number with a running attempt count (0.57.2, file 037). They need database file 031 and the `push` function, and the daily one was confirmed on an Android phone. iPhone is not yet tested.
 - Printing has been tested on Chrome only, not yet on Safari or a physical thermal printer.
