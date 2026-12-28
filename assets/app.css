@@ -740,6 +740,10 @@ th{position:relative}
 @media (max-width:700px){
   .kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
   .kpis>.kpi:first-child,.kpis>.kpi:last-child:nth-child(even){grid-column:1/-1}
+  /* الرئيسية (0.66.1): الإجمالي والتحصيل جنب بعض في الصف الأول، والنزاع إن وُجد بعرض الصف الأخير */
+  .kpis.home-k.home-k>.kpi{grid-column:auto}
+  .kpis.home-k>.kpi:first-child{order:-2}.kpis.home-k>.kpi:last-child{order:-1}
+  .kpis.home-k.home-k>.kpi:nth-child(6):nth-last-child(2){grid-column:1/-1}
   .kpi{padding:10px 12px}
   .kpi b{font-size:var(--fs-display)}
   .pbody{flex-wrap:nowrap;gap:14px;padding:14px}

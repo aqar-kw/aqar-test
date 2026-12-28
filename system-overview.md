@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.66.0 · **Last updated:** 2026-12-28
+> **Covers version:** 0.66.1 · **Last updated:** 2026-12-28
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -56,7 +56,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 | Screen | Contents |
 | --- | --- |
 | **Login** | Mobile number or email with a password; password recovery by emailed code |
-| **Home** | Key figures, a card per property, late tenants, leases ending soon, latest transactions |
+| **Home** | Key figures (three rows on mobile), a card per property, late tenants, leases ending soon, latest transactions |
 | **Property** | Tabs: floors and units, leases, maintenance, accounts, property details. Chalets also get a booking calendar |
 | **Unit window** | Tenant, lease, arrears and details, with buttons that depend on the unit's status |
 | **Tenants and tenant page** | Details, leases and payments, with every action in one place |
