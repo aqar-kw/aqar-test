@@ -1427,3 +1427,5 @@ small.hj{font-size:var(--fs-hint);font-weight:600;color:inherit;margin-inline-st
 .f-part{color:var(--vac);line-height:1.6}
 .f-part>i{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-inline-end:6px}
 #frm>.f-body.f-grid:has(.f-part){align-items:start}
+/* مراجعة الاستيراد (0.71.1): القيمة القديمة بالأحمر والجديدة بالأخضر */
+.imp-v{color:var(--c);font-weight:700;unicode-bidi:isolate}

@@ -5568,8 +5568,9 @@ function tenIdx(list) {
   const add = t => ks(t).forEach(k => M.has(k) ? M.get(k).push(t) : M.set(k, [t])); list.forEach(add);
   return { add, find: (t, min) => AM.find('tenants', [...new Set(ks(t).flatMap(k => M.get(k) || []))], t, min) };
 }
-// خانة تغيّرت: يُكتب الفرق بلفظ «من … إلى …»
-const impDf = (l, a, b) => l + ': ' + (a === '' || a == null ? 'كان فارغاً ويصير ' + b : 'من ' + a + ' إلى ' + b);
+// خانة تغيّرت: يُكتب الفرق بلفظ «من … إلى …». القيمة القديمة والجديدة بين علامتين خفيتين تلوّنهما impNote (أحمر وأخضر)
+const impDf = (l, a, b) => l + ': ' + (a === '' || a == null ? 'كان فارغاً ويصير ' : 'من \uE000' + a + '\uE002 إلى ') + '\uE001' + b + '\uE002';
+const impNote = t => esc(t).replace(/\uE000/g, '<b class="c-late imp-v">').replace(/\uE001/g, '<b class="c-ok imp-v">').replace(/\uE002/g, '</b>');
 function impCheck(raw, dec = {}) {
   const sysP = {}; Object.entries(dec).forEach(([n, d]) => { const p = d.act === 'upd' && S.props[d.id]; if (p && !p.void && !isMv(p.id)) sysP[n] = p; });
   const gone = n => (dec[n] || {}).act === 'upd' && !sysP[n], finN = n => (dec[n] || {}).name || n;
@@ -5853,7 +5854,7 @@ function vImp() {
   const sec = (k, title, heads) => { const rs = IMP[k]; if (!rs.length) return '';
     const e = rs.filter(x => x.errs.length).length;
     return `<section class="card pad imp-sec"><h2>${title} <small>${rs.length} صف${e ? ' · ' + st('late', e + ' فيها خطأ') : ''}</small></h2>
-    ${tableBox(['الصف', 'الحالة', ...heads, 'الملاحظة'], rs.map(x => `<tr class="${x.errs.length ? 'r-err' : x.warns.length && !x.act ? 'r-warn' : ''}"><td class="n">${x.row}</td><td>${x.errs.length ? st('late', 'خطأ') : x.act ? st(...{ upd: ['info', 'تحديث'], same: ['ink', 'بلا تغيير'], skip: ['vac', 'لن يُضاف'] }[x.act]) : x.warns.length ? st('vac', 'تنبيه') : st('ok', 'سليم')}</td>${x.cells.map(c => `<td class="nw">${esc(c)}</td>`).join('')}<td class="imp-note">${esc((x.errs.length ? x.errs : x.warns).join('، ') || '-')}</td></tr>`).join(''), '', 'imp-' + k)}</section>`; };
+    ${tableBox(['الصف', 'الحالة', ...heads, 'الملاحظة'], rs.map(x => `<tr class="${x.errs.length ? 'r-err' : x.warns.length && !x.act ? 'r-warn' : ''}"><td class="n">${x.row}</td><td>${x.errs.length ? st('late', 'خطأ') : x.act ? st(...{ upd: ['info', 'تحديث'], same: ['ink', 'بلا تغيير'], skip: ['vac', 'لن يُضاف'] }[x.act]) : x.warns.length ? st('vac', 'تنبيه') : st('ok', 'سليم')}</td>${x.cells.map(c => `<td class="nw">${esc(c)}</td>`).join('')}<td class="imp-note">${impNote((x.errs.length ? x.errs : x.warns).join('، ') || '-')}</td></tr>`).join(''), '', 'imp-' + k)}</section>`; };
   const n = k => IMP[k].filter(x => x.data && !x.act).length, all = ['props', 'units', 'leases'].flatMap(k => IMP[k]), nU = all.filter(x => x.act === 'upd' && x.data).length, hasU = all.some(x => x.act), none = !all.some(x => x.data), KP = [[hasU ? 'عقار جديد' : 'عقار', n('props')], [hasU ? 'وحدة جديدة' : 'وحدة', n('units')], [hasU ? 'عقد جديد' : 'عقد', n('leases')], ...(hasU ? [['تحديث', nU]] : []), ['صف فيه خطأ', IMP.err]];
   return `<div class="bar"><h1>مراجعة الاستيراد</h1><div class="mute">${esc(IMP.file)}</div></div>
   <section class="card pad imp-sum"><div class="imp-k${hasU ? ' k5' : ''}">${KP.map(([t, v], i) => `<div class="${i === KP.length - 1 && v ? 'c-late' : ''}"><b>${v}</b><span>${t}</span></div>`).join('')}</div>
