@@ -866,8 +866,8 @@ function openForm({ title, fields, values = {}, onSave, onDelete, saveText = 'ح
     if (f.full || f.type === 'textarea' || f.type === 'sep') g.push(field(f, values[f.k]));
     else { const nx = fields[i + 1]; if (nx && !nx.full && nx.type !== 'textarea' && nx.type !== 'sep') { g.push(`<div class="two">${field(f, values[f.k])}${field(nx, values[nx.k])}</div>`); i++; } else g.push(field(f, values[f.k])); }
   }
-  // العنوان ثابت أعلى النافذة والأزرار ثابتة أسفلها وظاهرة دائماً، والخانات وحدها تتحرك بينهما
-  $('#frm').innerHTML = `<h3>${esc(title)}</h3><div class="f-body${wide ? ' f-grid' : ''}">${dr ? '<div class="drft f-full">استُرجع ما كتبته سابقاً ولم تحفظه. <button type="button" class="btn sm alt" data-fact="nodraft">مسح المسودة</button></div>' : ''}${g.join('')}<div class="err f-full" id="ferr"></div></div><div class="ffoot"><div class="acts">${noSave ? '' : `<button type="submit" class="btn">${esc(saveText)}</button>`}<button type="button" class="btn alt" data-fact="close">${noSave ? 'إغلاق' : 'إلغاء'}</button>${extra ? `<button type="button" class="btn alt" data-fact="extra">${esc(extra.text)}</button>` : ''}</div>${onDelete ? `<button type="button" class="btn del" data-fact="del" data-t0="${esc(deleteText)}">${esc(deleteText)}</button>` : ''}</div>`;
+  // العنوان ثابت أعلى النافذة والأزرار ثابتة أسفلها وظاهرة دائماً، والخانات وحدها تتحرك بينهما. ورسالة الخطأ ثابتة فوق الأزرار (0.65.2)
+  $('#frm').innerHTML = `<h3>${esc(title)}</h3><div class="f-body${wide ? ' f-grid' : ''}">${dr ? '<div class="drft f-full">استُرجع ما كتبته سابقاً ولم تحفظه. <button type="button" class="btn sm alt" data-fact="nodraft">مسح المسودة</button></div>' : ''}${g.join('')}</div><div class="err f-err" id="ferr" role="alert"></div><div class="ffoot"><div class="acts">${noSave ? '' : `<button type="submit" class="btn">${esc(saveText)}</button>`}<button type="button" class="btn alt" data-fact="close">${noSave ? 'إغلاق' : 'إلغاء'}</button>${extra ? `<button type="button" class="btn alt" data-fact="extra">${esc(extra.text)}</button>` : ''}</div>${onDelete ? `<button type="button" class="btn del" data-fact="del" data-t0="${esc(deleteText)}">${esc(deleteText)}</button>` : ''}</div>`;
   $('#dlg').classList.toggle('f-wide', wide); $('#dlg').showModal();
   if (live) live($('#frm'), null);
   const first = $('#frm').querySelector('input,select,textarea'); if (first) first.focus();
@@ -889,18 +889,21 @@ const perLive = (frm, e) => { if (perSwitch(frm, e)) return;
   if (tx && !tx.dataset.own && !frm.querySelector('[name=taxFrom]') && e && e.target.name === 'unitId') tx.value = String(isComU(unit(e.target.value)) ? taxCfg().r : 0);
   const s = frm.querySelector('[name=per]'), r = frm.querySelector('[name=rent]'), lb = r && r.closest('label'); if (!s || !lb || !PER[s.value]) return;
   let n = lb.firstChild; if (n && n.nodeType === 1) n = n.firstChild; if (n && n.nodeType === 3) n.textContent = PER[s.value || 'm'].l + ' (' + CUR + ') *'; };
+// رسالة خطأ داخل صفحة: تُكتب ثم تُجلب إلى وسط الشاشة، فتُرى دون نزول (0.65.2)
+function pgErr(id, t) { const e = $('#' + id); if (!e) return; e.textContent = t; if (t) e.scrollIntoView({ block: 'center' }); }
 // خطأ الحقل كنظام الصرف: إطار أحمر ورسالة تحت الحقل نفسه، ويزول عند الكتابة فيه
 function fieldErr(k, msg) { $('#frm').querySelectorAll('.f-bad').forEach(x => x.classList.remove('f-bad')); $('#frm').querySelectorAll('.f-msg').forEach(x => x.remove());
   const i = $('#frm').querySelector(`[name="${k}"]`); if (!i) return; const lb = i.closest('label') || i.parentElement; lb.classList.add('f-bad'); lb.insertAdjacentHTML('beforeend', `<small class="f-msg">${esc(msg)}</small>`); i.focus(); }
 const rowsVal = (fd, f) => { const cs = f.cols.map(c => fd.getAll(f.k + '__' + c.k)); return (cs[0] || []).map((_, i) => Object.fromEntries(f.cols.map((c, j) => [c.k, ['select', 'text', 'date', 'hidden'].includes(c.type) ? String(cs[j][i]).trim() : (String(cs[j][i]).trim() === '' ? '' : c.dec ? mny(cs[j][i]) : num(cs[j][i]))]))); };
+['input', 'change'].forEach(t => $('#frm').addEventListener(t, () => { const x = $('#ferr'); if (x && x.textContent) x.textContent = ''; }));
 $('#frm').addEventListener('input', e => { const lb = e.target.closest('.f-bad'); if (lb) { lb.classList.remove('f-bad'); const m = lb.querySelector('.f-msg'); if (m) m.remove(); } });
 $('#frm').addEventListener('submit', e => {
-  e.preventDefault(); if (!formState) return;
+  e.preventDefault(); if (!formState) return; $('#ferr').textContent = '';
   const fd = new FormData($('#frm')), v = {};
   for (const f of formState.fields) { if (f.type === 'sep') continue; if (f.type === 'checks' || f.type === 'ops') { v[f.k] = fd.getAll(f.k).map(String); continue; } if (f.type === 'rows') { v[f.k] = rowsVal(fd, f); continue; } let x = (fd.get(f.k) ?? '').toString().trim(); if (f.type === 'number') x = x === '' ? '' : isMoney(f) ? mny(x) : num(x);
     if (f.type === 'tel' && x !== '') { const cc = String(fd.get(f.k + '__cc') || orgCC()), ph = parsePhone(cc, x); if (!ph) { fieldErr(f.k, 'الرقم ' + ccLen(cc) + ' بعد المفتاح'); $('#ferr').textContent = 'رقم «' + f.label + '» غير صحيح: ' + ccLen(cc) + ' بعد مفتاح الدولة'; return; } x = telStore(ph); try { localStorage.setItem(LS0 + '-cc', ph.cc); } catch (e) {} }
     v[f.k] = x; if (f.req && (x === '' || x === null)) { fieldErr(f.k, 'هذا الحقل مطلوب'); $('#ferr').textContent = 'أكمل الحقل: ' + f.label; return; } }
-  const msg = formState.onSave(v); if (msg === 'wait') return; if (typeof msg === 'string') { $('#ferr').textContent = msg; $('#ferr').scrollIntoView({ block: 'nearest' }); return; }
+  const msg = formState.onSave(v); if (msg === 'wait') return; if (typeof msg === 'string') { $('#ferr').textContent = msg; return; }
   if (formState && formState.draft) try { localStorage.removeItem(DRK(formState.draft)); } catch (x) {}
   $('#dlg').close(); formState = null;
 });
@@ -2536,7 +2539,7 @@ function editMember(id) {
     onDelete: () => {
       formWait(true); $('#ferr').textContent = '';
       memberFn('member_remove', { p_user: id }).then(async () => { closeForm(); await loadMembers(); render(); toast('أُزيل المستخدم من المنشأة'); })
-        .catch(e => { formWait(false); $('#ferr').textContent = e.message; $('#ferr').scrollIntoView({ block: 'nearest' }); });
+        .catch(e => { formWait(false); $('#ferr').textContent = e.message; });
       return 'wait';
     } });
 }
@@ -2795,11 +2798,11 @@ function vCollect() {
 }
 function qcPay(kind, ck) {
   const l = S.leases[qc.sel]; if (!l) return; ck = ck || txCk('in', l.id);
-  const d = qcDue(l); if (isBk(l) && kind === 'full' && !(d.total > EPS)) { const e = $('#qcErr'); if (e) e.textContent = 'الحجز مدفوع بالكامل'; return; }
+  const d = qcDue(l); if (isBk(l) && kind === 'full' && !(d.total > EPS)) { return pgErr('qcErr', 'الحجز مدفوع بالكامل'); }
   const lf = qc.lift ? liftTarget(l) : null;
   let amt = kind === 'full' ? qcFull(l, d, lf) : mny(String(($('#qcAmt') || {}).value || '').replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/[^\d.]/g, ''));
-  if (!(amt > 0)) { const e = $('#qcErr'); if (e) e.textContent = 'اكتب مبلغاً أكبر من صفر'; return; }
-  if (lMoved(l) && amt > d.total + EPS) { const e = $('#qcErr'); if (e) e.textContent = 'العقار منقول، فيُحصَّل المتأخر السابق فقط: ' + kdc(d.total); return; }
+  if (!(amt > 0)) { return pgErr('qcErr', 'اكتب مبلغاً أكبر من صفر'); }
+  if (lMoved(l) && amt > d.total + EPS) { return pgErr('qcErr', 'العقار منقول، فيُحصَّل المتأخر السابق فقط: ' + kdc(d.total)); }
   const u = unit(l.unitId), t = ten(l.tenantId), r = { id: uid(), kind: 'in', cat: isBk(l) ? (l.start > today() ? 'عربون حجز' : 'باقي الحجز') : 'إيجار', amount: amt, date: today(), method: qc.method, unitId: l.unitId, propId: u?.propId || '', leaseId: l.id, tenantId: l.tenantId, ck, ...(lf ? { lift: { ...lf, to: qc.lift } } : {}) };
   confirmOp({ op: 'in', title: isBk(l) ? 'تحصيل ' + r.cat : 'تحصيل إيجار', amount: amt, rows: [['المستأجر', t?.name], ['العقار / الوحدة', unitLabel(u)], ['طريقة الدفع', qc.method], ['التاريخ', r.date], ...(lf ? [['رفع الخصم', kdc(lf.a) + (qc.lift === 'office' ? ' إكرامية للمكتب' : ' لصاحب العقار')]] : []), ['المتبقي بعد الدفع', num(d.total + (lf && (lf.due <= today()) ? lf.a : 0) - amt) > EPS ? kdc(num(d.total + (lf && lf.due <= today() ? lf.a : 0) - amt)) : 'لا يوجد']], okText: 'تأكيد القبض',
     onOk: () => { Object.assign(r, stamp()); r.no = nextNo('in'); qc.rcpt = r.id; qc.fresh = true; qc.sel = ''; save('txns', r); syKick(10); toast(withNo('تم التحصيل، السند', r.no)); scrollTo(0, 0); } });
@@ -3362,7 +3365,7 @@ const suMark = (s, done) => ({ ...(suState() || {}), s, v: 2, ...(done ? { done:
 function suOpen() { const x = suState(); SU = { ...SU, s: x && !x.done && x.s ? Math.min(x.v ? 4 : 2, x.s) : 1, name: null }; LCD = null; go('setup'); }
 function suGo(n) { SU.s = n; render(); scrollTo(0, 0); }
 async function suNext() {
-  if (SU.busy) return; const err = t => { const e = $('#suErr'); if (e) e.textContent = t; }, patch = {}; let pr = null;
+  if (SU.busy) return; const err = t => pgErr('suErr', t), patch = {}; let pr = null;
   if (SU.s === 1) { const v = (($('#suName') || {}).value || '').trim(); if (!v) { err('اكتب اسم الشركة'); $('#suName').focus(); return; } if (v !== orgName()) { const p = namePatch(v); Object.assign(patch, p); pr = p.pr; } }
   if (SU.s === 2) return saveLoc(() => { if (view === 'setup') suGo(3); }, { setup: suMark(3) });
   if (SU.s === 4) { SU.busy = true; const ok = await saveLetters(); SU.busy = false; if (!ok || view !== 'setup') return; }
@@ -3902,7 +3905,7 @@ Object.defineProperty(addS, 'mezzN', { get: () => addS.mezz.length, enumerable: 
 Object.defineProperty(addS, 'baseN', { get: () => addS.basements.length, enumerable: false });
 Object.defineProperty(addS, 'bldN', { get: () => addS.blds.length, enumerable: false });
 function createProp() {
-  const err = m => { $('#addErr').textContent = m; };
+  const err = m => pgErr('addErr', m);
   if (!addS.name.trim()) return err('اكتب اسم العقار');
   if (addS.ptype === 'chalet' ? addS.per < 1 : addS.floors > 0 && addS.per < 1) return err(addS.ptype === 'chalet' ? 'اكتب عدد الشاليهات' : 'اكتب عدد الوحدات في كل دور');
   if (addS.types.some(t => !t.type)) return err('اختر نوع كل وحدة في الدور المتكرر');
