@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.66.1 · **Last updated:** 2026-12-28
+> **Covers version:** 0.67.0 · **Last updated:** 2026-12-28
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -116,6 +116,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 - Statements show the balance in figures and in words.
 - Review report: counts and lists contracts and payment vouchers that are past their signing deadline, by property.
 - The same payment cannot be recorded twice from two devices, and voucher and lease numbers cannot repeat: the database issues them at save time, and a voided number is never reused (0.66.0).
+- If a colleague saved a record after you opened it, your save is refused instead of overwriting theirs: you see who changed it and when, then load the latest version or discard your edit (0.67.0).
 
 ### Maintenance
 
@@ -223,7 +224,7 @@ Every suggestion should respect these rules:
 
 ## 8. Known limitations
 
-- If two devices edit the same lease or maintenance request at the same moment, only the last edit is kept.
+- Documents are not covered by concurrent-edit protection (0.67.0). Conflicting edits are never merged automatically, even on different fields; the second user re-enters the change on the latest version.
 - A number taken while offline is provisional and may change once the connection returns (0.66.0).
 - File storage is private and accepts only images, PDF and fonts (5 MB), trusting the type declared at upload. The actual content is checked by the app on upload, display and transfer. There is no virus scanning.
 - Device notifications (web push, 0.51.0) cover late rent, ending leases and new maintenance requests, plus failed-login alerts for the platform owner (0.53.0, file 033: every attempt, on lockout, daily summary or off), as one notification per number with a running attempt count (0.57.2, file 037). They need database file 031 and the `push` function, and the daily one was confirmed on an Android phone. iPhone is not yet tested.
@@ -250,7 +251,7 @@ Attach this file or paste its text, then copy the question you need.
 
 1. What are the biggest technical risks in this design as customers and data grow, and what is the smallest change that addresses each?
 2. Is storing records as JSON in one table suitable for the planned reports? What is the alternative, and how would we move to it safely?
-3. How should we handle two devices editing the same record without slowing down offline work?
+3. Is it worth merging two edits to different fields of one record automatically, and what are the risks?
 4. How can the large front-end file be split in stages without stopping development?
 5. Which automated tests would you write first, and in what order?
 

@@ -58,6 +58,16 @@ update public.txns set void_reason='خطأ', void_at=now(), void_by=auth.uid() w
 delete from public.txns where no='ق-2';
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000d',false);
 select (select count(*) from public.properties where org_id=:'org1') org1_props,(select count(*) from public.properties where org_id=:'org2') org2_props;
+\echo === 047: كتابتان متزامنتان على السجل نفسه: الأولى تُقبل، والثانية على الإصدار القديم (expect INSERT 0 1 ثم KT409)، ويبقى تعديل الأولى (expect الأول | 2)
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000a',false);
+insert into public.records(org_id,col,id,data,base_rev,wid) values (:'org1','tenants','cc1','{"id":"cc1","name":"مستأجر"}',0,'a0');
+insert into public.records(org_id,col,id,data,base_rev,wid) values (:'org1','tenants','cc1','{"id":"cc1","name":"الأول"}',1,'a1') on conflict (org_id,col,id) do update set data = excluded.data, base_rev = excluded.base_rev, wid = excluded.wid;
+insert into public.records(org_id,col,id,data,base_rev,wid) values (:'org1','tenants','cc1','{"id":"cc1","name":"الثاني"}',1,'a2') on conflict (org_id,col,id) do update set data = excluded.data, base_rev = excluded.base_rev, wid = excluded.wid;
+select data->>'name' as name, rev from public.records where org_id = :'org1' and id = 'cc1';
+\echo === ومنشأة أخرى لا تعدّله ولا تعرف من عدّله (expect error ثم {})
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-00000000000b',false);
+insert into public.records(org_id,col,id,data,base_rev,wid) values (:'org1','tenants','cc1','{"id":"cc1","name":"اختراق"}',2,'b1') on conflict (org_id,col,id) do update set data = excluded.data, base_rev = excluded.base_rev, wid = excluded.wid;
+select public.rec_conflict_info(:'org1','tenants','{cc1}')->'rows' as rows;
 \echo === readonly org: A insert fails
 reset role;
 update public.organizations set status='readonly' where id=:'org1';

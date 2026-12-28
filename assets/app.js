@@ -251,10 +251,43 @@ function cancelRec(col, id, title, after) {
 /* المزامنة مع القاعدة: بيانات المنشأة في جدول records (منشأة + نوع السجل + رقمه + بياناته كما هي)، ونسخة منها في
  * هذا الجهاز للعرض الفوري وللعمل عند انقطاع الإنترنت. كل حفظ يقارن البيانات ببصمة آخر نسخة مؤكدة من القاعدة
  * (SY.snap) ويرسل الفرق وحده، فلا تحتاج أي شاشة تعديلاً: كل ما يمر عبر persist() يصل للقاعدة تلقائياً. */
-const SY0 = () => ({ on: false, org: '', snap: null, busy: false, ro: false, sup: false, at: 0, t: 0, rt: 0, rn: 0, pt: 0, netMsg: false, nofit: false, dirty: false, wg: 0, pulling: false, again: false, hw: '', full: 0, miss: 0 });
+const SY0 = () => ({ on: false, org: '', snap: null, busy: false, ro: false, sup: false, at: 0, t: 0, rt: 0, rn: 0, pt: 0, netMsg: false, nofit: false, dirty: false, wg: 0, pulling: false, again: false, hw: '', full: 0, miss: 0, rv: {}, own: {}, sent: {} });
 let SY = SY0();
-const SNK = () => LS + '-snap', SMK = () => LS + '-meta', PREK = () => LS + '-pre';
+const SNK = () => LS + '-snap', SMK = () => LS + '-meta', PREK = () => LS + '-pre', RVK = () => LS + '-rev', CFK = () => LS + '-conf';
 const hsh = str => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); } h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); return (h2 >>> 0).toString(36) + (h1 >>> 0).toString(36) + ':' + str.length; };
+/* حماية التعديل المتزامن (0.67.0، ملف القاعدة 047): كل سجل يحمل الإصدار الذي أُخذ منه تحت مفتاح مخفي BS = { c, id, rev, d }.
+ * d السجل كما كان في القاعدة. النسخ بـ {...o} ينقل المفتاح إلى السجل المعدَّل، فكل نموذج يرسل إصدار اللحظة التي فُتح فيها دون أن
+ * تعرف الشاشة شيئاً عنه. لا يدخل في JSON، فلا يصل إلى القاعدة ولا يغيّر البصمة. */
+const BS = Symbol('base'), isDoc = c => c === 'docs';
+const bsOf = (c, id, o) => { const b = o && o[BS]; return b && b.c === c && b.id === id ? b : null; };
+// سجل وصل من القاعدة بإصداره
+function srvPut(c, id, d, rev) { S[c][id] = d; SY.snap[c][id] = hsh(JSON.stringify(d)); bsMark(c, id, d, rev); }
+function bsMark(c, id, d, rev) { const b = { c, id, rev: rev || 1, d }; d[BS] = b; (SY.rv[c] = SY.rv[c] || {})[id] = b; }
+const srvDel = (c, id) => { delete S[c][id]; delete SY.snap[c][id]; if (SY.rv[c]) delete SY.rv[c][id]; delete SY.own[c + '|' + id]; delete SY.sent[c + '|' + id]; };
+// الإصدار الذي عُدّل عليه السجل: 0 لسجل جديد، و-1 لتعديل محفوظ من إصدار أقدم للتطبيق لا يُعرف أصله.
+// SY.own ما كتبه هذا الجهاز نفسه على التوالي: تعديلان متتابعان من الشاشة نفسها ليسا تعارضاً
+function bsRev(o) {
+  const b = bsOf(o.c, o.id, o.d) || (SY.rv[o.c] || {})[o.id], w = SY.own[o.c + '|' + o.id], r = b ? b.rev : o.id in SY.snap[o.c] ? -1 : 0;
+  return w && r >= w.from && r < w.to ? w.to : r;
+}
+// قُبل الحفظ: السجل صار بالإصدار التالي، ومعه ما عُدّل عليه أثناء الإرسال
+function bsDone(o) {
+  const k = o.c + '|' + o.id, r = o.br, w = SY.own[k], cur = S[o.c][o.id], same = cur && bsRev({ c: o.c, id: o.id, d: cur }) === r, b = { c: o.c, id: o.id, rev: r + 1, d: o.d };
+  if (w && w.to === r) w.to = r + 1; else SY.own[k] = { from: r, to: r + 1 };
+  o.d[BS] = b; if (same) cur[BS] = b; (SY.rv[o.c] = SY.rv[o.c] || {})[o.id] = b; delete SY.sent[k];
+  if (CN && CN.c === o.c && CN.id === o.id) cnDrop();
+}
+// الإصدارات في نسخة الجهاز: ما زاد على 1 فقط، ومع كل تعديل لم يُرسل أصله كاملاً للمقارنة
+function rvSave(P) {
+  const r = {}, p = {};
+  COLS.forEach(c => { const src = (P || S)[c]; for (const id in src) { const b = bsOf(c, id, src[id]); if (!b) continue; if (b.d !== src[id]) p[c + '|' + id] = { rev: b.rev, d: b.d }; else if (b.rev !== 1) (r[c] = r[c] || {})[id] = b.rev; } });
+  localStorage.setItem(RVK(), JSON.stringify({ r, p, s: SY.sent }));
+}
+function rvLoad() {
+  let v = null; try { v = JSON.parse(localStorage.getItem(RVK()) || 'null'); } catch (e) {} if (!v) return;
+  SY.sent = v.s || {};
+  COLS.forEach(c => { for (const id in S[c]) { const o = S[c][id], p = v.p[c + '|' + id]; if (p) o[BS] = { c, id, rev: p.rev, d: p.d }; else if (SY.snap[c][id]) bsMark(c, id, o, (v.r[c] || {})[id]); } });
+}
 // عقار السجل: يحصر الحارس في عقاراته المخصصة على مستوى القاعدة
 const recProp = (c, o) => c === 'props' ? o.id : c === 'tenants' ? null : (o.propId || (o.unitId && S.units[o.unitId] ? S.units[o.unitId].propId : null) || null);
 // 0.61.0: خانات الأرقام تُحفظ أرقاماً: الفارغ لا يُكتب، والرقم المكتوب نصاً يصير رقماً. تمر على ما تغيّر وحده، فلا يُعدَّل سجل قديم من نفسه
@@ -279,12 +312,12 @@ function locKeep(retry) {
   if (!SY.nofit || retry) try {
     localStorage.setItem(LS, JSON.stringify(S)); localStorage.setItem(SNK(), JSON.stringify(SY.snap));
     if (SY.hw) localStorage.setItem(SMK(), JSON.stringify({ hw: SY.hw, full: SY.full, v: CFG.version, ax: AX.sig })); else localStorage.removeItem(SMK());
-    SY.nofit = false; return;
+    rvSave(); SY.nofit = false; return;
   } catch (e) {}
   const pend = syDiff().filter(o => !o.del), P = {}; COLS.forEach(c => P[c] = {}); pend.forEach(o => P[o.c][o.id] = o.d);
   try {
-    [LS, SNK(), SMK()].forEach(k => localStorage.removeItem(k));
-    localStorage.setItem(SNK(), '{}'); localStorage.setItem(LS, JSON.stringify(P));
+    [LS, SNK(), SMK(), RVK()].forEach(k => localStorage.removeItem(k));
+    localStorage.setItem(SNK(), '{}'); localStorage.setItem(LS, JSON.stringify(P)); rvSave(P);
     if (!SY.nofit) toast('مساحة المتصفح ممتلئة: بياناتك محفوظة في القاعدة، لكن لا تبقى نسخة كاملة منها على هذا الجهاز عند انقطاع الإنترنت', 'info');
   } catch (e) { if (pend.length) toast('تعذّر الحفظ على هذا الجهاز: لا تغلق الصفحة حتى يصل التعديل إلى القاعدة', 'err'); }
   SY.nofit = true;
@@ -293,38 +326,55 @@ function locKeep(retry) {
 const syPerm = e => /^(22|23|42501|P0001)/.test(String((e && e.code) || ''));
 function syKick(ms) { clearTimeout(SY.t); SY.t = setTimeout(syFlush, ms || 350); }
 const formOpen = () => view === 'setup' || !!formState || !!($('#drawer') && !$('#drawer').hidden) || !!($('#dlg') && $('#dlg').open);
+let CF = [], CN = null; // تعارضات تنتظر اختيار المستخدم، وما كتبه يبقى ظاهراً للمقارنة
 async function syFlush() {
   if (!SY.on || SY.busy) return;
   const ops = syDiff(); if (!ops.length) return true;
   if (SY.ro) { toast(SY.sup ? 'إذن الدعم «اطلاع فقط»: لا يُحفظ أي تعديل' : SY.exp ? 'انتهت التجربة ومهلتها: الحساب للاطلاع فقط. تواصل مع الدعم للتفعيل' : 'صلاحيتك «مشاهد»: لا يُحفظ أي تعديل', 'err'); await syPull(true).catch(() => {}); return false; }
-  SY.busy = true; SY.wg++; const org = SY.org; let ok = false, dup = [], renum = [], rej = [], later = [], last = false, nums = [], swaps = [];
-  const row = o => ({ org_id: org, col: o.c, id: o.id, prop_id: recProp(o.c, o.d), data: o.d.noTmp ? noSend(o.d) : o.d });
+  SY.busy = true; SY.wg++; const org = SY.org; let ok = false, dup = [], renum = [], rej = [], later = [], last = false, nums = [], swaps = [], conf = [], held = [];
+  // تعديل محفوظ من إصدار أقدم للتطبيق: تُعرف نسخته من القاعدة أولاً
+  if (!SY.at && ops.some(o => !o.del && !isDoc(o.c) && bsRev(o) < 0)) { SY.busy = false; syPull(false).catch(() => { clearTimeout(SY.rt); SY.rt = setTimeout(syFlush, 15000); }); return false; }
+  const row = o => ({ org_id: org, col: o.c, id: o.id, prop_id: recProp(o.c, o.d), data: o.d.noTmp ? noSend(o.d) : o.d, base_rev: o.br, wid: o.h });
   const noSend = ({ noTmp, ...d }) => ({ ...d, no: String(d.no).replace(/ \d+\/(\d{4})$/, ' ?/$1') });
   // كتابة الدفعة. السجل الذي ينتظر رقمه يأخذه من رد الخادم
   const put = async part => {
+    part.forEach(o => { o.br = bsRev(o); const k = o.c + '|' + o.id; SY.sent[k] = [...(SY.sent[k] || []).filter(x => x !== o.h).slice(-4), o.h]; });
     const au = part.some(o => o.d.noTmp), q = SB.from('records').upsert(part.map(row), { onConflict: 'org_id,col,id' });
     const { data, error } = await (au ? q.select('col,id,no:data->>no') : q);
-    if (SY.org === org && !error) { part.forEach(o => { if (o.d.noTmp) { const x = (data || []).find(y => y.col === o.c && y.id === o.id); if (x && x.no) { syNum(o, x.no, ops); nums.push(o); } } SY.snap[o.c][o.id] = o.h; }); locKeep(); }
+    if (SY.org === org && !error) { part.forEach(o => { if (o.d.noTmp) { const x = (data || []).find(y => y.col === o.c && y.id === o.id); if (x && x.no) { syNum(o, x.no, ops); nums.push(o); } } SY.snap[o.c][o.id] = o.h; bsDone(o); }); locKeep(); }
     return error;
   };
   // الرقم التلقائي سبقه رقم مكتوب في اللحظة نفسها: يُطلب غيره. ورقم العقد المكتوب المستعمل: يُحفظ العقد برقم تلقائي (والقائم يبقى برقمه) فلا يضيع ما كُتب
   const noDup = (o, e, k) => { if (e.code !== '23505' || k >= 5 || !/records_doc_no|رقم العقد «/.test(e.message || '')) return false; if (o.d.noTmp) return true; if (o.c !== 'leases' || o.d.bk) return false;
     swaps.push({ o, old: o.d.no, up: o.id in SY.snap.leases }); o.d = { ...o.d, no: leaseNo(), noTmp: 1 }; S.leases[o.id] = o.d; return true; };
+  // 0.67.0: رفضت القاعدة لأن السجل تغيّر بعد فتحه (KT409). إن كان التغيير حفظاً من هذا الجهاز ضاع رده يُعاد الإرسال فوقه، وإلا فهو تعارض
+  const mine = (o, x) => { const k = o.c + '|' + o.id; if (!x || !x.me || !x.wid || !(SY.sent[k] || []).includes(x.wid) || o.br !== x.rev - 1) return false; SY.own[k] = { from: o.br, to: x.rev }; return true; };
+  const clash = (o, e) => { let x = {}; try { x = JSON.parse(e.details || '{}'); } catch (z) {} if (!mine(o, x)) { conf.push(o); return false; } return true; };
+  const isConf = o => conf.includes(o) || held.includes(o);
   // إرسال دفعة. إن رفضت القاعدة سجلاً فيها تُقسم حتى يُعرف المرفوض وحده، ويُحفظ الباقي. يعيد false إن تغيّرت المنشأة أثناءه
   const send = async part => {
-    if (!part.length) return true;
+    part = part.filter(o => !isConf(o)); if (!part.length) return true;
     if (rej.length >= 30) { part.forEach(o => rej.push({ ...o, e: rej[0].e })); return true; }
-    let error; for (let k = 0; ; k++) { error = await put(part); if (SY.org !== org) return false; if (!error) return true; if (part.length > 1 || !noDup(part[0], error, k)) break; }
-    if (!syPerm(error)) throw error;
+    let error; for (let k = 0; ; k++) { error = await put(part); if (SY.org !== org) return false; if (!error) return true; if (part.length > 1) break; if (error.code === 'KT409') { if (k < 5 && clash(part[0], error)) continue; if (!conf.includes(part[0])) conf.push(part[0]); hold(); return true; } if (!noDup(part[0], error, k)) break; }
+    if (error.code !== 'KT409' && !syPerm(error)) throw error;
     if (part.length === 1) { if (error.code === '23503' && !last) later.push(part[0]); else rej.push({ ...part[0], e: error }); return true; }
     const m = part.length >> 1; return await send(part.slice(0, m)) && await send(part.slice(m));
   };
-  const sendAll = async a => { for (let i = 0; i < a.length; i += 150) if (!await send(a.slice(i, i + 150))) return false; return true; };
+  const sendAll = async a => { for (let i = 0; i < a.length; i += 150) if (!await send(a.slice(i, i + 150).filter(o => !isConf(o)))) return false; return true; };
+  // عملية واحدة قد تعدّل أكثر من سجل (إلغاء حجز وسند رد، توزيع فاتورة على عقود). إن تعارض أحدها لا يُحفظ الباقي وحده
+  let ties = null; const hold = () => { if (!ties) return; for (let n = -1; n !== held.length;) { n = held.length; ops.forEach(o => { if (!o.del && !isConf(o) && SY.snap[o.c][o.id] !== o.h && [...conf, ...held].some(x => ties(x, o))) held.push(o); }); } };
   // العقد الجديد المرفوض لا تُرسل سنداته الجديدة، حتى لا يبقى سند بلا عقد
-  const orphan = o => o.c === 'txns' && !(o.id in SY.snap.txns) && o.d && rej.some(x => x.c === 'leases' && x.id === o.d.leaseId && !(x.id in SY.snap.leases));
+  const orphan = o => !isConf(o) && o.c === 'txns' && !(o.id in SY.snap.txns) && o.d && rej.some(x => x.c === 'leases' && x.id === o.d.leaseId && !(x.id in SY.snap.leases));
   const dropOrphans = a => a.filter(o => { if (!orphan(o)) return true; if (!rej.some(x => x.c === 'txns' && x.id === o.id)) rej.push({ ...o, e: null }); return false; });
   try {
     let ups = ops.filter(o => !o.del); const dels = ops.filter(o => o.del);
+    // والتعارض في عملية من عدة سجلات يُعرف قبل إرسال أي منها
+    const lead = ups.filter(o => !isDoc(o.c) && bsRev(o) > 0); ties = lead.length ? tiesOf(ups) : null;
+    if (ties) { const chk = lead.filter(o => ups.some(x => x !== o && ties(o, x)));
+      for (const c of COLS) { const g = chk.filter(o => o.c === c); for (let i = 0; i < g.length; i += 150) { const part = g.slice(i, i + 150);
+        const { data, error } = await SB.from('records').select('id,rev,wid,updated_by').eq('org_id', org).eq('col', c).in('id', part.map(o => o.id)); if (error) throw error; if (SY.org !== org) return false;
+        part.forEach(o => { const r = (data || []).find(x => x.id === o.id); o.br = bsRev(o); if (r && r.rev !== o.br && !(r.rev === o.br + 1 && r.wid === o.h) && !mine(o, { rev: r.rev, wid: r.wid, me: r.updated_by === U.cur })) conf.push(o); }); } }
+      hold(); }
     // 0.13.11: السند الجديد ذو المفتاح ck يُرسل وحده أولاً، فإن رفضته القاعدة (سُجّل السند نفسه من جهاز آخر) لا يُفسد بقية الحفظ.
     // 0.13.12: وكذلك السند والحجز الجديدان برقم تلقائي (ق/ص/ح رقم/سنة): القاعدة تمنع تكرار الرقم (records_doc_no)،
     // فإن سبق جهاز آخر إلى الرقم يأخذ السجل الرقم التالي ويُعاد إرساله، ويُبلَّغ المستخدم بالرقم الجديد.
@@ -341,10 +391,12 @@ async function syFlush() {
     if (!await sendAll(first)) return false;
     ups = ups.filter(o => !first.includes(o));
     for (const o of solo) for (let k = 0; ; k++) {
+      if (isConf(o)) break;
       if (orphan(o)) { rej.push({ ...o, e: null }); break; }
       const error = await put([o]);
       if (SY.org !== org) return false;
       if (!error) break;
+      if (error.code === 'KT409') { if (k < 5 && clash(o, error)) continue; if (!conf.includes(o)) conf.push(o); hold(); break; }
       if (noDup(o, error, k)) continue;
       if (error.code === '23503') { later.push(o); break; }
       if (error.code !== '23505') { if (!syPerm(error)) throw error; rej.push({ ...o, e: error }); break; }
@@ -352,20 +404,21 @@ async function syFlush() {
       dup.push(o); break;
     }
     if (dup.length) ups = await syDropDup(org, dup, ups);
-    ups = dropOrphans(ups.filter(o => !(solo.includes(o) && (SY.snap[o.c][o.id] === o.h || later.includes(o) || rej.some(x => x.c === o.c && x.id === o.id)))));
+    ups = dropOrphans(ups.filter(o => !(solo.includes(o) && (SY.snap[o.c][o.id] === o.h || isConf(o) || later.includes(o) || rej.some(x => x.c === o.c && x.id === o.id)))));
     // 0.61.0: القاعدة لا تقبل مستنداً «موقّعاً» من أول حفظ، فيُرسل أولاً بلا اعتماد ثم يُعتمد
-    const nd = ups.filter(o => o.c === 'docs' && !(o.id in SY.snap.docs)), two = o => o.d.signed && !(o.d.demo && !(o.d.created || {}).byId);
+    const nd = ups.filter(o => !isConf(o) && o.c === 'docs' && !(o.id in SY.snap.docs)), two = o => o.d.signed && !(o.d.demo && !(o.d.created || {}).byId);
     if (nd.some(two) && !await sendAll(nd.map(o => { if (!two(o)) return o; const { signed, snap, ...d } = o.d; return { ...o, d, h: '' }; }))) return false;
-    if (!await sendAll(ups.filter(o => SY.snap[o.c][o.id] !== o.h && ![...later, ...rej].some(x => x.c === o.c && x.id === o.id)))) return false;
+    if (!await sendAll(ups.filter(o => !isConf(o) && SY.snap[o.c][o.id] !== o.h && ![...later, ...rej].some(x => x.c === o.c && x.id === o.id)))) return false;
     // ما رُفض لأن سجلاً يرتبط به لم يصل بعد (رمز 23503) يُعاد مرة واحدة بعد وصول الباقي
-    if (later.length) { last = true; const ls = later.map(o => o.h ? o : ops.find(x => x.c === o.c && x.id === o.id) || o); if (!await sendAll(dropOrphans(ls))) return false; }
+    if (later.length) { last = true; const ls = later.filter(o => !isConf(o)).map(o => o.h ? o : ops.find(x => x.c === o.c && x.id === o.id) || o); if (!await sendAll(dropOrphans(ls))) return false; }
+    if (conf.length && !await syConf(org, conf, held)) return false;
     if (rej.length && !await syReject(org, rej)) return false;
     for (const c of COLS) { const ids = dels.filter(o => o.c === c).map(o => o.id);
       for (let i = 0; i < ids.length; i += 150) { const part = ids.slice(i, i + 150);
         const { data, error } = await SB.from('records').delete().eq('org_id', org).eq('col', c).in('id', part).select('id');
         if (error) throw error; if (SY.org !== org) return false;
         // الحذف المرفوض لا يعطي خطأ بل لا يحذف شيئاً، فيُعد صفاً صفاً
-        const got = new Set((data || []).map(r => r.id)); part.forEach(id => { if (got.has(id)) delete SY.snap[c][id]; }); locKeep();
+        const got = new Set((data || []).map(r => r.id)); part.forEach(id => { if (got.has(id)) srvDel(c, id); }); locKeep();
         if (got.size < part.length) { const e = new Error('perm'); e.code = '42501'; throw e; } } }
     ok = true; SY.netMsg = false; SY.rn = 0; if (!DB_OK) { DB_OK = true; if (me()) renderBars(); }
   } catch (e) {
@@ -377,8 +430,9 @@ async function syFlush() {
       // مهلة الإعادة تتضاعف حتى دقيقتين وتختلف بين جهاز وآخر، حتى لا ترجع كل الأجهزة معاً على خادم مزدحم فلا يتعافى
       SY.rn = Math.min((SY.rn || 0) + 1, 4); clearTimeout(SY.rt); SY.rt = setTimeout(syFlush, Math.min(15000 * 2 ** (SY.rn - 1), 120000) * (.8 + Math.random() * .4));
       if (rej.length) await syReject(org, rej).catch(() => {});
+      locKeep(); // بصمة ما أُرسل (SY.sent) تبقى بعد إغلاق الصفحة: إن كان الحفظ وصل وضاع رده لا يُعدّ تعارضاً
     }
-    else { toast(e.code === '42501' ? 'لم يُحفظ التعديل: ليست لديك صلاحية له، أو الحساب في وضع القراءة فقط. أُعيدت البيانات كما في القاعدة' : 'تعذّر الحفظ في قاعدة البيانات، أُعيدت البيانات كما في القاعدة', 'err'); SY.busy = false; await syPull(true).catch(() => {}); return false; }
+    else { toast(e.code === '42501' ? 'لم يُحفظ التعديل: ليست لديك صلاحية له، أو الحساب في وضع القراءة فقط. أُعيدت البيانات كما في القاعدة' : 'تعذّر الحفظ في قاعدة البيانات، أُعيدت البيانات كما في القاعدة', 'err'); SY.busy = false; await syPull(true).catch(() => {}); cfShow(); return false; }
   } finally { SY.busy = false; }
   // لا يُعلَن إلا رقم العقد، والسند يظهر رقمه في صفحته. والرقم المؤقت الذي طُبع أو عُرض دون اتصال يُعلَن إن تغيّر
   if (nums.length || swaps.length) { C = null; locKeep(); const ls = nums.filter(o => o.c === 'leases' && !swaps.some(x => x.o === o)), ch = nums.filter(o => o.off && o.off !== o.d.no);
@@ -390,10 +444,11 @@ async function syFlush() {
     if (!dup.length) toast('سبقك جهاز آخر إلى رقم السند، فصار الرقم ' + nn.join('، ') + '. الأرقام لا تتكرر', 'info'); if (!formOpen()) render(); }
   if (ok && isMaint() && ops.some(o => o.c === 'maint')) loadContacts();
   if (rej.length) axCheck(true);
+  if (conf.length) { if (!formOpen()) render(); else SY.dirty = true; cfShow(); }
   if (rej.length && ok) setTimeout(() => syPull(false, true).catch(() => {}), 50);
   if (dup.length) { toast(dup.length > 1 ? 'لم تُسجَّل ' + dup.length + ' سندات: سُجّلت نفسها من جهاز آخر قبل قليل. حُدّثت الشاشة' : 'لم يُسجَّل السند ' + (dup[0].d.no || '') + ': هذه الدفعة سُجّلت من جهاز آخر قبل قليل، فلم يُنشأ سند ثانٍ. حُدّثت الشاشة', 'err'); await syPull(false, true).catch(() => {}); if (!formOpen()) render(); }
   else if (ok && syDiff().length) syKick();
-  return ok && !rej.length;
+  return ok && !rej.length && !conf.length;
 }
 // أرقام المستندات التلقائية التي تمنع القاعدة تكرارها: السندات ق/ص والحجوزات ح (رقم/سنة). أرقام العقود ع تُكتب يدوياً أحياناً فلا تشملها
 // الرقم التالي لسجل سبقه جهاز آخر إلى رقمه، ويُصحَّح بيان سندات الحجز الذي يذكر رقمه القديم
@@ -427,24 +482,105 @@ const COL1 = { props: 'العقار', units: 'الوحدة', tenants: 'المس�
 async function syReject(org, rej) {
   for (const c of COLS) { const ids = rej.filter(o => o.c === c).map(o => o.id);
     for (let i = 0; i < ids.length; i += 150) { const part = ids.slice(i, i + 150);
-      const { data, error } = await SB.from('records').select('id,data').eq('org_id', org).eq('col', c).in('id', part);
+      const { data, error } = await SB.from('records').select('id,data,rev').eq('org_id', org).eq('col', c).in('id', part);
       if (error) throw error; if (c === 'tenants') await civFill(org, data || []); if (SY.org !== org) return false;
-      const got = {}; (data || []).forEach(r => got[r.id] = r.data);
-      part.forEach(id => { if (got[id]) { S[c][id] = got[id]; SY.snap[c][id] = hsh(JSON.stringify(got[id])); } else { delete S[c][id]; delete SY.snap[c][id]; if (qc.rcpt === id) { qc.rcpt = ''; qc.fresh = false; } } }); } }
+      const got = {}; (data || []).forEach(r => got[r.id] = r);
+      part.forEach(id => { if (got[id]) srvPut(c, id, got[id].data, got[id].rev); else { srvDel(c, id); if (qc.rcpt === id) { qc.rcpt = ''; qc.fresh = false; } } }); } }
   C = null; rej.forEach(o => { if (o.c === 'leases' && o.d && o.d.from && !S.leases[o.id]) swBack(o.d.from, o.id); }); locKeep();
   const o = rej.find(x => x.e) || rej[0], e = o.e || {}, nm = (COL1[o.c] + ' ' + ((o.d && ((!o.d.noTmp && o.d.no) || o.d.name || o.d.title)) || '')).trim(), more = rej.length > 1 ? ' (ومعه ' + (rej.length - 1) + ' سجل مرتبط أو مرفوض)' : '';
   toast('لم يُحفظ ' + nm + more + ': ' + (/[\u0600-\u06FF]/.test(e.message || '') ? e.message : e.code === '23P01' ? 'الوحدة عليها عقد أو حجز آخر في هذه المدة سُجّل من جهاز آخر' : /receipt/.test(e.message || '') ? 'السند بعد يوم تسجيله لا يعدّله أو يلغيه إلا المدير' : e.code === '42501' ? 'ليست لديك صلاحية له، أو الحساب في وضع القراءة فقط' : 'رفضته قاعدة البيانات'), 'err');
   if (!formOpen()) render(); else SY.dirty = true;
   return true;
 }
+/* تعارض التعديل (0.67.0): السجل تغيّر في القاعدة بعد أن فُتح هنا. ترجع أحدث نسخة، وما كتبه المستخدم يُحفظ في CF حتى يختار، ولو أُغلقت الصفحة */
+const cfCanon = v => Array.isArray(v) ? v.map(cfCanon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().filter(k => !cfNil(v[k])).map(k => [k, cfCanon(v[k])])) : typeof v === 'number' ? String(v) : v;
+const cfNil = v => v == null || v === '' || v === false || (typeof v === 'object' && !Object.keys(v).length);
+const cfSame = (a, b) => cfNil(a) ? cfNil(b) : !cfNil(b) && JSON.stringify(cfCanon(a)) === JSON.stringify(cfCanon(b));
+const CF_SKIP = ['id', 'created', 'noTmp', 'by', 'byId', 'at', 'ck', 'demo'], CF_AUTO = ['printed', 'for', 'vat', 'photo', 'photoPath'];
+const cfKeys = e => [...new Set([...Object.keys(e.mine), ...Object.keys(e.srv || {}), ...Object.keys(e.base || {})])].filter(k => !CF_SKIP.includes(k));
+// ما غيّره المستخدم: مقابل النسخة التي فتحها، أو مقابل الحالية إن لم تُعرف
+const cfMine = e => cfKeys(e).filter(k => !cfSame(e.mine[k], (e.base || e.srv || {})[k]) && !cfSame(e.mine[k], (e.srv || {})[k]));
+const cfName = (c, d) => { const w = { leases: () => [d.noTmp ? '' : d.no, (S.tenants[d.tenantId] || {}).name], units: () => [d.no, (S.props[d.propId] || {}).name], maint: () => [d.no, d.title], txns: () => [d.noTmp ? '' : d.no] }[c]; return (w ? w() : [d.name || d.title || d.no]).filter(Boolean).join(' · '); };
+// سجلات العملية الواحدة: يجمعها معرّف جديد أو وقت تسجيل جديد لم يكن في أي منها، وملحق العقد الموقّع مع عقده
+function tiesOf(ups) {
+  if (ups.length < 2 || ups.length > 200) return null;
+  const re = /"([0-9a-f]{8}-[0-9a-f-]{27}|\d{4}-\d\d-\d\dT[\d:.]+Z)"/g, all = d => new Set([...JSON.stringify(d || {}).matchAll(re)].map(m => m[1])), tk = new Map();
+  ups.forEach(o => { const b = bsOf(o.c, o.id, o.d), old = all(b && b.d), t = all(o.d); if (!(o.id in SY.snap[o.c])) t.add(o.id); tk.set(o, [...t].filter(x => !old.has(x) && x !== U.cur && !COLS.some(c => x in SY.snap[c]))); });
+  const add = (a, b) => a.c === 'leases' && b.c === 'docs' && b.d.type === 'addendum' && b.d.ref === a.id && !(b.id in SY.snap.docs);
+  return (a, b) => add(a, b) || add(b, a) || (tk.get(a) || []).some(x => (tk.get(b) || []).includes(x));
+}
+async function syConf(org, conf, held) {
+  const out = [], srv = {}, all = [...conf, ...held];
+  for (const c of COLS) { const ids = all.filter(o => o.c === c).map(o => o.id);
+    for (let i = 0; i < ids.length; i += 150) { const part = ids.slice(i, i + 150), ask = conf.some(o => o.c === c && part.includes(o.id));
+      const [a, b] = await Promise.all([SB.from('records').select('id,data,rev').eq('org_id', org).eq('col', c).in('id', part), ask ? SB.rpc('rec_conflict_info', { p_org: org, p_col: c, p_ids: part }) : { data: null }]);
+      if (a.error) throw a.error; if (c === 'tenants') await civFill(org, a.data || []); if (SY.org !== org) return false;
+      const inf = b.data || {}; (a.data || []).forEach(r => srv[c + '|' + r.id] = { ...r, ...((inf.rows || {})[r.id] || {}), ti: inf.titles || {} }); if (ask) srv[c] = inf.titles || {}; } }
+  const lab = o => (COL1[o.c] + ' ' + cfName(o.c, o.d)).trim(), also = held.slice(0, 6).map(lab), more = held.length - also.length; if (more > 0) also.push('و' + more + ' غيرها');
+  conf.forEach(o => { const r = srv[o.c + '|' + o.id], b = bsOf(o.c, o.id, o.d), { noTmp, ...m } = o.d;
+    const e = { c: o.c, id: o.id, by: r ? r.by || '' : '', me: r ? !!r.me : false, at: r ? r.at || '' : '', gone: !r, base: b && b.d ? { ...b.d } : null, mine: m, srv: r ? r.data : null, ti: srv[o.c] || {}, also };
+    // لا يُسأل المستخدم حين لا يختلف ما كتبه عن الموجود، أو كان التعديل من النظام نفسه (تسجيل الطباعة)
+    if (!e.gone && !held.length) { const k = cfMine(e); if (!k.length || k.every(x => CF_AUTO.includes(x))) return; }
+    out.push(e); });
+  all.forEach(o => { const r = srv[o.c + '|' + o.id]; if (r) srvPut(o.c, o.id, r.data, r.rev); else { srvDel(o.c, o.id); if (qc.rcpt === o.id) { qc.rcpt = ''; qc.fresh = false; } } });
+  CF = [...CF.filter(x => !out.some(y => y.c === x.c && y.id === x.id)), ...out]; C = null; locKeep(); cfSave();
+  return true;
+}
+function cfSave() { try { if (CF.length) localStorage.setItem(CFK(), JSON.stringify(CF)); else localStorage.removeItem(CFK()); } catch (e) {} }
+// قيمة الخانة كما يفهمها المستخدم
+function cfVal(e, k, v, path = k) {
+  if (cfNil(v)) return 'فارغ'; const t = e.ti || {};
+  if (Array.isArray(v)) return v.map(x => x && typeof x === 'object' ? [x.name || x.desc || x.loc || x.stage || '', x.amount ?? x.a ?? x.n ?? '', x.date || x.from ? dmy(x.date || x.from) : '', x.void ? 'ملغي' : ''].filter(y => y !== '').join(' ') : String(x)).join('، ') || v.length + ' سطر';
+  if (typeof v === 'object') { if (k === 'void') return (v.arch ? 'مؤرشف' : 'ملغي') + (v.reason && v.reason !== 'أرشفة' ? ': ' + v.reason : '');
+    return Object.keys(v).filter(x => !['by', 'byId', 'at', 'id', 'log', 'ref', 'sw'].includes(x) && !cfNil(v[x])).map(x => { const w = t[path + '.' + x]; return (w ? w + ': ' : '') + cfVal(e, x, v[x], path + '.' + x); }).join('، ') || 'مسجّل'; }
+  if (v === true || (v === 1 && !/^(rent|cost|amount|deposit|n|floor)$/.test(k))) return 'نعم'; const s = String(v);
+  const ref = { propId: x => (S.props[x] || {}).name, unitId: x => S.units[x] && unitLabel(S.units[x]), parentId: x => S.units[x] && unitLabel(S.units[x]), link: x => S.units[x] && unitLabel(S.units[x]), tenantId: x => (S.tenants[x] || {}).name, leaseId: x => (S.leases[x] || {}).no, txnId: x => (S.txns[x] || {}).no,
+    bld: x => (((S.props[(e.mine || {}).propId] || {}).blds || []).find(b => b.id === x) || {}).name, per: x => (PER[x] || SHORT[x] && { t: x === 'd' ? 'يومي' : 'أسبوعي' } || {}).t, ptype: x => (PTYPES[x] || {}).t, status: x => (MST[x] || [])[1] }[k]; if (ref) return ref(s) || 'سجل آخر';
+  const en = { in: 'قبض', out: 'صرف', owner: 'المالك', tenant: 'المستأجر', office: 'المكتب', prev: 'الإدارة السابقة', assigned: 'مخصص', rent: 'للإيجار', equal: 'بالتساوي', pct: 'بالنسب' }; if (en[s] && k !== 'name') return en[s];
+  if (/^\d{4}-\d\d-\d\dT/.test(s)) return dtTxt(s); if (/^\d{4}-\d\d-\d\d$/.test(s)) return dmy(s);
+  return typeof v === 'number' && /^(rent|pwd|pwe|pwk|deposit|prevDue|prevPaid|cost|amount)$/.test(k) ? kdc(v) : s;
+}
+// قائمة فيها أسطر لها معرّف (مستحقات، خصم): يُعرض ما اختلف منها فقط
+function cfCell(e, k, v) { const b = (e.base || {})[k]; if (Array.isArray(v) && Array.isArray(b) && b.length && v.some(x => x && x.id)) { const n = v.filter(x => !b.some(y => y.id === x.id && cfSame(x, y))); return n.length ? 'أُضيف أو عُدّل: ' + cfVal(e, k, n) : v.length + ' سطر بلا تغيير'; } return cfVal(e, k, v); }
+const cfRows = e => { const mk = cfMine(e), sk = e.srv && e.base ? cfKeys(e).filter(k => !cfSame(e.srv[k], e.base[k])) : [];
+  // ما يضيفه النموذج من قيم أصلية عند أول حفظ لا يُعرض للمقارنة
+  return cfKeys(e).filter(k => mk.includes(k) || sk.includes(k) && !(cfNil(e.base[k]) && ['costs', 'bkc', 'cat', 'num', 'sharedParking'].includes(k))).sort((a, b) => mk.includes(b) - mk.includes(a)).map(k => ({ t: (e.ti || {})[k] || (k === 'void' ? 'الأرشفة أو الإلغاء' : 'خانة أخرى'), k, m: mk.includes(k), s: sk.includes(k), cur: e.srv ? cfCell(e, k, e.srv[k]) : '-', me: cfCell(e, k, e.mine[k]) })); };
+const cfWho = e => e.me ? 'حسابك من جهاز أو صفحة أخرى' : e.by || 'موظف آخر';
+function cfShow() {
+  if (!CF.length || !SY.on || !me() || view === 'login' || formState || $('#xdlg').open || $('#cdlg').open || $('#dlg').open) return;
+  const e = CF[0], nm = COL1[e.c], rows = cfRows(e), v = !e.gone && e.srv.void && !(e.base && e.base.void);
+  $('#toast').style.display = 'none';
+  $('#xbox').innerHTML = `<div class="cf-h c-vac"><b>${e.gone ? 'لم يعد السجل موجوداً' : v ? 'أُلغي السجل أو أُرشف قبل أن تحفظ' : 'سبقك تعديل آخر على ' + nm}${CF.length > 1 ? ' (1 من ' + CF.length + ')' : ''}</b><span>لم يُحفظ تعديلك حتى لا يُمسح ${e.gone ? 'شيء' : 'التعديل الآخر'}.</span></div>
+  <div class="xb"><dl class="cf-rows"><div><dt>السجل</dt><dd>${esc((nm + ' ' + cfName(e.c, e.srv || e.mine)).trim())}</dd></div>${e.gone ? '' : `<div><dt>آخر تعديل من</dt><dd>${esc(cfWho(e))}</dd></div><div><dt>الوقت</dt><dd>${esc(dtTxt(e.at))}</dd></div>`}${e.also.length ? `<div><dt>لم يُحفظ معه</dt><dd>${esc(e.also.join('، '))}</dd></div>` : ''}</dl>
+  ${rows.length ? `<table class="xt"><thead><tr><th>الخانة</th><th>النسخة الحالية</th><th>ما كتبته أنت</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.t)}</td><td class="${r.s ? 'x-s' : ''}">${esc(r.cur)}</td><td class="${r.m ? 'x-m' : ''}">${r.m ? esc(r.me) : 'لم تغيّره'}</td></tr>`).join('')}</tbody></table>` : ''}</div>
+  <div class="cf-acts">${e.gone ? '' : '<button type="button" class="btn" data-xact="load">تحميل أحدث نسخة</button>'}<button type="button" class="btn alt" data-xact="drop">${e.gone ? 'إغلاق' : 'إلغاء تعديلي'}</button></div>`;
+  $('#xdlg').showModal(); const b = $('#xbox [data-xact]'); if (b) b.focus();
+}
+$('#xdlg').addEventListener('cancel', e => e.preventDefault()); // لا تُغلق إلا باختيار
+$('#xdlg').addEventListener('click', ev => { const a = ev.target.closest('[data-xact]'); if (!a) return; const e = CF.shift(); cfSave(); $('#xdlg').close(); if (!e) return;
+  if (a.dataset.xact === 'load') cfOpen(e); else { toast('أُلغي تعديلك، والسجل على أحدث نسخة', 'info'); SY.dirty = false; render(); setTimeout(cfShow, 400); } });
+// أحدث نسخة مفتوحة للتعديل، وفوقها ما كتبه المستخدم. وما لا نموذج له (مستحق، إخلاء، إلغاء) تُفتح بطاقة سجله
+const CF_VIEW = ['void', 'extras', 'adj', 'evicted', 'moved', 'movedLog', 'got', 'split', 'unsplit', 'retired', 'dispute', 'disputes', 'util', 'blds', 'sharedParking', 'num', 'charge', 'printed', 'nodet', 'lift', 'photo', 'photoPath', 'photoAt'];
+function cfOpen(e) {
+  const o = S[e.c][e.id]; if (!o) { render(); return; } closeDrawer(); SY.dirty = false;
+  CN = { c: e.c, id: e.id, nm: (COL1[e.c] + ' ' + cfName(e.c, o)).trim(), rows: cfRows(e).filter(r => r.m), also: e.also };
+  const form = !o.void && !cfMine(e).some(k => CF_VIEW.includes(k)) && !(e.c === 'leases' && (e.mine.bk || {}).cancel), show = { props: () => go('p-' + e.id), units: () => { render(); unitDrawer(e.id); }, tenants: () => go('t-' + e.id), txns: () => { render(); showReceipt(e.id); }, maint: () => render(), leases: () => { render(); if (isBk(o)) bookingDrawer(e.id); else unitDrawer(o.unitId); } }[e.c];
+  if (form) { render(); CN.open = 1; ({ props: editProp, units: editUnit, tenants: editTenant, leases: editLease, txns: txnInfo, maint: editMaint })[e.c](e.id); CN.open = 0; }
+  if (!formState) { show(); CN.at = 1; setTimeout(cnPut, 60); setTimeout(cnPut, 500); }
+}
+const cnHtml = () => `<div class="cn-box f-full" role="note"><b>ما كتبته ولم يُحفظ${CN.also.length ? '، ومعه: ' + esc(CN.also.join('، ')) : ''}</b>${CN.rows.map(r => `<span>${esc(r.t)}: <b>${esc(r.me)}</b> <i>(الآن: ${esc(r.cur)})</i></span>`).join('')}<button type="button" class="btn alt sm" data-act="cnHide" data-fact="cnhide">إخفاء</button></div>`;
+// في غير النماذج: أعلى البطاقة المفتوحة أو الصفحة، حتى يُخفى أو يُحفظ السجل
+function cnPut() { document.querySelectorAll('#main>.cn-box,#drawer>.cn-box').forEach(x => x.remove()); if (!CN || !CN.at || formState) return; if (CN.hash == null) setTimeout(() => { if (CN) CN.hash = location.hash; }, 400); else if (CN.hash !== location.hash) return;
+  const d = $('#drawer'), t = d && !d.hidden ? d : $('#main'), h = t === d && d.querySelector('.dh'); if (h) h.insertAdjacentHTML('afterend', cnHtml()); else t.insertAdjacentHTML('afterbegin', cnHtml()); }
+const cnDrop = () => { CN = null; document.querySelectorAll('.cn-box').forEach(x => x.remove()); };
 // السند المرفوض لتكراره: يُحذف من هذا الجهاز، وما عُدّل معه ويشير إليه (مثل طلب الصيانة) يرجع كما في القاعدة
 async function syDropDup(org, dup, ups) {
   const ids = dup.map(o => o.id), rel = ups.filter(o => !ids.includes(o.id) && ids.some(i => JSON.stringify(o.d).includes(i)));
-  dup.forEach(o => { delete S.txns[o.id]; delete SY.snap.txns[o.id]; if (qc.rcpt === o.id) { qc.rcpt = ''; qc.fresh = false; if (o.d.leaseId && S.leases[o.d.leaseId] && !o.d.ck.startsWith('out:')) qc.sel = o.d.leaseId; } });
+  dup.forEach(o => { srvDel('txns', o.id); if (qc.rcpt === o.id) { qc.rcpt = ''; qc.fresh = false; if (o.d.leaseId && S.leases[o.d.leaseId] && !o.d.ck.startsWith('out:')) qc.sel = o.d.leaseId; } });
   for (const c of COLS) { const ri = rel.filter(o => o.c === c).map(o => o.id); if (!ri.length) continue;
-    const { data, error } = await SB.from('records').select('id,data').eq('org_id', org).eq('col', c).in('id', ri); if (error) throw error; if (c === 'tenants') await civFill(org, data || []);
-    const got = {}; (data || []).forEach(r => got[r.id] = r.data);
-    ri.forEach(id => { if (got[id]) { S[c][id] = got[id]; SY.snap[c][id] = hsh(JSON.stringify(got[id])); } else { delete S[c][id]; delete SY.snap[c][id]; } }); }
+    const { data, error } = await SB.from('records').select('id,data,rev').eq('org_id', org).eq('col', c).in('id', ri); if (error) throw error; if (c === 'tenants') await civFill(org, data || []);
+    const got = {}; (data || []).forEach(r => got[r.id] = r);
+    ri.forEach(id => { if (got[id]) srvPut(c, id, got[id].data, got[id].rev); else srvDel(c, id); }); }
   C = null; locKeep();
   return ups.filter(o => !ids.includes(o.id) && !rel.includes(o));
 }
@@ -475,7 +611,7 @@ async function syPull(discard, inc, tries = 0) {
   if (SY.fail) { SY.fail = false; syShow(); }
   try {
     const since = inc ? new Date(tms(SY.hw) - SY_LAG).toISOString() : '';
-    const make = () => { const q = SB.from('records').select('col,id,data,updated_at').eq('org_id', org); return inc ? q.gte('updated_at', since).order('updated_at').order('col').order('id') : q.order('col').order('id'); };
+    const make = () => { const q = SB.from('records').select('col,id,data,rev,updated_at').eq('org_id', org); return inc ? q.gte('updated_at', since).order('updated_at').order('col').order('id') : q.order('col').order('id'); };
     const page = from => syPage(make, from).then(d => { if (SY.org === org) { SY.got += d.length; const e = $('#syProg'); if (e) e.textContent = syProgTxt(); } return d; });
     const first = await page(0); rows.push(...first);
     if (first.length === PG) for (let from = PG; ; from += PG * PG_PAR) {
@@ -497,14 +633,16 @@ async function syPull(discard, inc, tries = 0) {
   const pend = discard ? [] : syDiff(), pk = new Set(pend.map(o => o.c + '|' + o.id));
   let hw = SY.hw || '';
   rows.forEach(r => { if (r.updated_at && (!hw || tms(r.updated_at) > tms(hw))) hw = r.updated_at; });
+  // تعديل محفوظ من إصدار أقدم للتطبيق: إن بقي السجل في القاعدة كما كان حين عُدّل فأصله هو الحالي، وإلا يُعرض تعارضاً
+  if (pend.length) { const rm = new Map(rows.map(r => [r.col + '|' + r.id, r])); pend.forEach(o => { if (o.del || isDoc(o.c) || bsOf(o.c, o.id, o.d) || (SY.rv[o.c] || {})[o.id] || !(o.id in SY.snap[o.c])) return; const r = rm.get(o.c + '|' + o.id), same = r && SY.snap[o.c][o.id] === hsh(JSON.stringify(r.data)); o.d[BS] = { c: o.c, id: o.id, rev: same ? r.rev : -1, d: same ? r.data : null }; }); }
   const before = SY.at ? JSON.stringify(S) : '';
   if (inc) {
     // ما تغيّر فقط: يُدمج فوق البيانات الحالية، والسجل المعدَّل هنا ولم يُرسل بعد يبقى كما هو
-    rows.forEach(r => { if (!S[r.col] || pk.has(r.col + '|' + r.id)) return; S[r.col][r.id] = r.data; SY.snap[r.col][r.id] = hsh(JSON.stringify(r.data)); });
+    rows.forEach(r => { if (!S[r.col] || pk.has(r.col + '|' + r.id)) return; srvPut(r.col, r.id, r.data, r.rev); });
   } else {
-    const N = {}, sn = {};
+    const N = {}, sn = {}; SY.rv = {};
     COLS.forEach(c => { N[c] = {}; sn[c] = {}; });
-    rows.forEach(r => { if (N[r.col]) { N[r.col][r.id] = r.data; sn[r.col][r.id] = hsh(JSON.stringify(r.data)); } });
+    rows.forEach(r => { if (N[r.col]) { N[r.col][r.id] = r.data; sn[r.col][r.id] = hsh(JSON.stringify(r.data)); bsMark(r.col, r.id, r.data, r.rev); } });
     pend.forEach(o => { if (o.del) delete N[o.c][o.id]; else N[o.c][o.id] = o.d; });
     COLS.forEach(c => S[c] = N[c]); SY.snap = sn; SY.full = Date.now();
   }
@@ -536,10 +674,11 @@ async function syStart(o, opt = {}) {
     COLS.forEach(c => S[c] = {}); SY.snap = {}; C = null;
   }
   COLS.forEach(c => SY.snap[c] = SY.snap[c] || {});
-  SY.on = true;
+  SY.on = true; rvLoad(); CF = []; CN = null; try { CF = JSON.parse(localStorage.getItem(CFK()) || '[]') || []; } catch (e) {}
+  if (CF.length) setTimeout(cfShow, 1500);
   let m = null; try { m = JSON.parse(localStorage.getItem(SMK()) || 'null'); } catch (e) {}
   // 0.64.0: تغيّر الدور أو النطاق أو ما مُنح منذ آخر فتح: لا يبقى على الجهاز إلا ما لم يُرسل، ثم يُنزَّل ما يحق له الآن
-  if (m && (m.ax || '') !== AX.sig) { const p = syDiff().filter(o => !o.del); COLS.forEach(c => { S[c] = {}; SY.snap[c] = {}; }); p.forEach(o => { S[o.c][o.id] = o.d; }); C = null; m = null; }
+  if (m && (m.ax || '') !== AX.sig) { const p = syDiff().filter(o => !o.del); COLS.forEach(c => { S[c] = {}; SY.snap[c] = {}; }); p.forEach(o => { S[o.c][o.id] = o.d; }); SY.rv = {}; C = null; m = null; }
   const inc = !!(m && m.v === CFG.version && m.hw && Object.keys(S.props).length) && opt.role !== 'maint';
   if (inc) { SY.hw = m.hw; SY.full = m.full || 0; }
   try { await syPull(false, inc); return true; } catch (e) { if (DB_OK) { DB_OK = false; if (me()) renderBars(); } toast(COLS.some(c => Object.keys(S[c]).length) ? 'تعذّر تحميل البيانات من القاعدة، تُعرض آخر نسخة على هذا الجهاز' : 'تعذّر تحميل البيانات من القاعدة', 'info'); return false; }
@@ -547,7 +686,7 @@ async function syStart(o, opt = {}) {
 // 0.14.5: نسخة الجهاز لكل مستخدم وحده (المنشأة + المستخدم)، وتُحذف عند الخروج. لا يبقى منها إلا ما فيه تعديل لم يُرسل، ويُرسل عند دخول صاحبه
 const UUIDS = '[0-9a-f]{8}-[0-9a-f-]{27}', locKeys = pre => Object.keys(localStorage).filter(k => k === pre || k.startsWith(pre + '-'));
 function locPend(pre) {
-  try { const d = JSON.parse(localStorage.getItem(pre) || 'null'), sn = JSON.parse(localStorage.getItem(pre + '-snap') || 'null'); if (!d) return false; if (!sn) return COLS.some(c => Object.keys(d[c] || {}).length);
+  try { if (localStorage.getItem(pre + '-conf')) return true; const d = JSON.parse(localStorage.getItem(pre) || 'null'), sn = JSON.parse(localStorage.getItem(pre + '-snap') || 'null'); if (!d) return false; if (!sn) return COLS.some(c => Object.keys(d[c] || {}).length);
     return COLS.some(c => Object.entries(d[c] || {}).some(([id, o]) => (sn[c] || {})[id] !== hsh(JSON.stringify(o)))); } catch (e) { return false; }
 }
 function locWipe(uid) {
@@ -569,7 +708,7 @@ async function syDrain() {
     await new Promise(r => setTimeout(r, 100));
   }
 }
-function syStop() { clearTimeout(SY.t); clearTimeout(SY.rt); clearTimeout(SY.pt); SY = SY0(); }
+function syStop() { clearTimeout(SY.t); clearTimeout(SY.rt); clearTimeout(SY.pt); SY = SY0(); CF = []; cnDrop(); if ($('#xdlg').open) $('#xdlg').close(); }
 // تحديث تلقائي عند الرجوع للصفحة وكل دقيقة: يرى كل جهاز ما سجله الآخرون
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && SY.on && !SY.busy && Date.now() - SY.at > 20000) syPull(false, true).catch(() => {}); });
 setInterval(() => { if (SY.on && !SY.busy && document.visibilityState === 'visible' && !formOpen() && Date.now() - SY.at > 60000) { netSilent = true; syPull(false, true).catch(() => {}).finally(() => { netSilent = false; }); } if (SY.dirty && !formOpen()) { SY.dirty = false; render(); } }, 15000);
@@ -910,7 +1049,7 @@ function openForm({ title, fields, values = {}, onSave, onDelete, saveText = 'ح
     else { const nx = fields[i + 1]; if (nx && !nx.full && nx.type !== 'textarea' && nx.type !== 'sep') { g.push(`<div class="two">${field(f, values[f.k])}${field(nx, values[nx.k])}</div>`); i++; } else g.push(field(f, values[f.k])); }
   }
   // العنوان ثابت أعلى النافذة والأزرار ثابتة أسفلها وظاهرة دائماً، والخانات وحدها تتحرك بينهما. ورسالة الخطأ ثابتة فوق الأزرار (0.65.2)
-  $('#frm').innerHTML = `<h3>${esc(title)}</h3><div class="f-body${wide ? ' f-grid' : ''}">${dr ? '<div class="drft f-full">استُرجع ما كتبته سابقاً ولم تحفظه. <button type="button" class="btn sm alt" data-fact="nodraft">مسح المسودة</button></div>' : ''}${g.join('')}</div><div class="err f-err" id="ferr" role="alert"></div><div class="ffoot"><div class="acts">${noSave ? '' : `<button type="submit" class="btn">${esc(saveText)}</button>`}<button type="button" class="btn alt" data-fact="close">${noSave ? 'إغلاق' : 'إلغاء'}</button>${extra ? `<button type="button" class="btn alt" data-fact="extra">${esc(extra.text)}</button>` : ''}</div>${onDelete ? `<button type="button" class="btn del" data-fact="del" data-t0="${esc(deleteText)}">${esc(deleteText)}</button>` : ''}</div>`;
+  $('#frm').innerHTML = `<h3>${esc(title)}</h3><div class="f-body${wide ? ' f-grid' : ''}">${dr ? '<div class="drft f-full">استُرجع ما كتبته سابقاً ولم تحفظه. <button type="button" class="btn sm alt" data-fact="nodraft">مسح المسودة</button></div>' : ''}${CN && (CN.id === values.id || CN.open) ? cnHtml() : ''}${g.join('')}</div><div class="err f-err" id="ferr" role="alert"></div><div class="ffoot"><div class="acts">${noSave ? '' : `<button type="submit" class="btn">${esc(saveText)}</button>`}<button type="button" class="btn alt" data-fact="close">${noSave ? 'إغلاق' : 'إلغاء'}</button>${extra ? `<button type="button" class="btn alt" data-fact="extra">${esc(extra.text)}</button>` : ''}</div>${onDelete ? `<button type="button" class="btn del" data-fact="del" data-t0="${esc(deleteText)}">${esc(deleteText)}</button>` : ''}</div>`;
   $('#dlg').classList.toggle('f-wide', wide); $('#dlg').showModal();
   if (live) live($('#frm'), null);
   const first = $('#frm').querySelector('input,select,textarea'); if (first) first.focus();
@@ -955,6 +1094,7 @@ $('#frm').addEventListener('input', () => { if (!formState || !formState.draft) 
   try { localStorage.setItem(DRK(formState.draft), JSON.stringify(v)); } catch (x) {} });
 $('#frm').addEventListener('click', e => {
   const a = e.target.closest('[data-fact]'); if (!a) return;
+  if (a.dataset.fact === 'cnhide') { cnDrop(); return; }
   if (a.dataset.fact === 'close') { $('#dlg').close(); formState = null; }
   if (a.dataset.fact === 'extra' && formState && formState.extra) { const fn = formState.extra.fn; $('#dlg').close(); formState = null; fn(); }
   if (a.dataset.fact === 'addrow') { const w = a.closest('.f-rows'), n = w.querySelector('template').content.cloneNode(true); w.querySelector('.rws').appendChild(n); const r = w.querySelector('.rws').lastElementChild; r.querySelector('input:not([type=hidden]),select')?.focus(); $('#frm').dispatchEvent(new Event('input')); }
@@ -977,6 +1117,7 @@ function confirmOp({ op, title, rows, amount, amountLabel, okText, onOk }) {
 }
 $('#cdlg').addEventListener('click', e => { const a = e.target.closest('[data-cact]'); if (!a) return; $('#cdlg').close(); const f = cOk; cOk = null; if (a.dataset.cact === 'ok' && f) f(); });
 $('#cdlg').addEventListener('close', () => { cOk = null; });
+['dlg', 'cdlg'].forEach(k => $('#' + k).addEventListener('close', () => { if (CF.length) setTimeout(cfShow, 500); }));
 const stamp = () => ({ by: me()?.name || '', byId: U.cur || '', at: new Date().toISOString() });
 // 0.13.11 منع السند المكرر من جهازين: كل سند مرتبط بعقد (أو بطلب صيانة) يحمل مفتاحاً ck من حالة الشاشة التي رآها المستخدم:
 // النوع + العقد + آخر سند من النوع نفسه عليه. والقاعدة تمنع سندين بنفس المفتاح (فهرس فريد records_txn_ck)،
@@ -4335,7 +4476,7 @@ function tabInfo(p) {
 
 /* ---------- لوحة تفاصيل الوحدة ---------- */
 let dRe = null; // 0.17.4: بطاقة مفتوحة تتحدث مع كل رسم للصفحة
-function openDrawer(html, re) { dRe = re || null; const was = !$('#drawer').hidden; $('#drawer').classList.remove('wide'); $('#drawer').innerHTML = html; $('#drawer').hidden = false; $('#drawerBg').hidden = false; if (!was) zmIn($('#drawer')); enhanceTables($('#drawer')); }
+function openDrawer(html, re) { dRe = re || null; const was = !$('#drawer').hidden; $('#drawer').classList.remove('wide'); $('#drawer').innerHTML = html; $('#drawer').hidden = false; $('#drawerBg').hidden = false; if (!was) zmIn($('#drawer')); enhanceTables($('#drawer')); cnPut(); }
 // حركة النوافذ (0.10.7، اقتراح المستخدم): النافذة تكبر من الزر الذي فُتحت منه، وتصغر راجعة إليه عند الإغلاق
 const ZM = { el: null, r: null };
 const zmRect = () => { const e = ZM.el; if (e && e.isConnected && e.offsetParent) { const r = e.getBoundingClientRect(); if (r.width) return r; } return ZM.r; };
@@ -4362,7 +4503,7 @@ function zmOut(box) { if (zmOff() || !box.animate || box.hidden) return; const v
   const w = document.createElement('div'); w.className = 'zm-ghost'; w.style.cssText = `position:fixed;top:${r.top}px;left:${r.left}px;width:${r.width}px;height:${r.height}px;z-index:2000;pointer-events:none;border-radius:10px;background:var(--card);border:2px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.2)`;
   document.body.appendChild(w);
   const a = w.animate(zmKFOut(m, v), { duration: ZD.close, easing: 'cubic-bezier(.65,0,.35,1)' }); a.onfinish = a.oncancel = () => w.remove(); }
-['dlg', 'cdlg'].forEach(id => { const d = document.getElementById(id); if (!d) return; const so = d.showModal.bind(d), co = d.close.bind(d);
+['dlg', 'cdlg', 'xdlg'].forEach(id => { const d = document.getElementById(id); if (!d) return; const so = d.showModal.bind(d), co = d.close.bind(d);
   d.showModal = () => { so(); zmIn(d); };
   d.close = v => { if (d.open) zmOut(d); co(v); }; });
 function closeDrawer() { if (!$('#drawer').hidden) zmOut($('#drawer')); $('#drawer').hidden = true; $('#drawerBg').hidden = true; dRe = null; }
@@ -5232,8 +5373,13 @@ function issuesSection() {
 /* فرض المخطط نوعاً بنوع (040): لكل نوع سجل مفتاح «تسجيل فقط» أو «رفض»، يبدّله صاحب النظام وحده ويسري فوراً بلا إصدار جديد */
 let RM = { l: null, miss: false };
 async function rmLoad() {
-  const { data, error } = await SB.rpc('rec_modes');
-  RM = { l: error ? [] : data || [], miss: !!error && /PGRST202|42883|rec_modes/.test((error.code || '') + ' ' + (error.message || '')), err: !!error };
+  const [{ data, error }, g] = await Promise.all([SB.rpc('rec_modes'), SB.rpc('edit_guard')]);
+  RM = { l: error ? [] : data || [], miss: !!error && /PGRST202|42883|rec_modes/.test((error.code || '') + ' ' + (error.message || '')), err: !!error, g: g.error ? null : g.data };
+}
+function egSet() {
+  if (!isSA()) return; const on = !RM.g;
+  confirmOp({ op: 'sec', title: (on ? 'تفعيل' : 'إيقاف') + ' حماية التعديل المتزامن', rows: [['ما يحدث', on ? 'يُرفض حفظ من عدّل على نسخة قديمة، ويرى من عدّل ومتى، في كل المنشآت فوراً' : 'يعود الحفظ الأخير ليغلب، وقد يُمسح تعديل موظف آخر دون تنبيه'], ['السجلات الموجودة', 'لا تتغير']], okText: on ? 'تفعيل' : 'إيقاف',
+    onOk: async () => { const { error } = await SB.rpc('set_edit_guard', { p_on: on }); if (error) { toast('تعذّر التبديل', 'err'); return; } toast(on ? 'تعمل حماية التعديل المتزامن' : 'توقفت حماية التعديل المتزامن'); await rmLoad(); render(); } });
 }
 const rmTxt = () => { const on = (RM.l || []).filter(x => x.mode === 'reject'); return !on.length ? 'كل سجل يخالف مخطط نوعه يُكتب هنا، والحفظ يتم ولا يُرفض.' : on.length === RM.l.length ? 'كل حفظ يخالف المخطط يُرفض برسالة توضح السبب، وما هنا مخالفات قديمة.' : 'يُرفض الحفظ المخالف في: ' + on.map(x => x.title).join('، ') + '. وباقي الأنواع يُكتب هنا ولا يُرفض.'; };
 function rmSection() {
@@ -5241,7 +5387,7 @@ function rmSection() {
   if (RM.err) return `<section class="card pad"><h2>فرض مخطط السجلات</h2><p>${RM.miss ? st('info', 'لم يُفعَّل بعد') + ' ملف القاعدة 040 لم يُطبَّق.' : st('late', 'تعذّر التحميل') + ' افتح التبويب مرة أخرى.'}</p></section>`;
   const nx = RM.l.find(x => x.mode !== 'reject');
   return `<section class="card pad"><h2>فرض مخطط السجلات</h2><p class="mute">فعّل نوعاً واحداً ثم جرّب العمل عليه قبل التالي. المخالفات القديمة لا توقف تعديل سجلاتها، والإيقاف يرجع النوع إلى التسجيل فقط فوراً.</p>
-    ${tableBox(['الترتيب', 'النوع', 'الوضع', 'مخالفات قائمة', 'آخر تبديل', ''], RM.l.map(x => `<tr><td class="n">${x.ord}</td><td><b>${esc(x.title)}</b></td><td>${x.mode === 'reject' ? st('ok', 'يرفض المخالف') : st('vac', 'تسجيل فقط')}</td><td class="n">${x.open ?? '-'}</td><td class="n">${esc(dtTxt(x.at))}</td><td><button type="button" class="btn sm${x.mode === 'reject' ? ' del' : x === nx ? '' : ' alt'}" data-act="rmSet" data-id="${esc(x.col)}">${x.mode === 'reject' ? 'إيقاف' : 'تفعيل'}</button></td></tr>`).join(''), '', 'recmodes')}</section>`;
+    ${tableBox(['الترتيب', 'النوع', 'الوضع', 'مخالفات قائمة', 'آخر تبديل', ''], RM.l.map(x => `<tr><td class="n">${x.ord}</td><td><b>${esc(x.title)}</b></td><td>${x.mode === 'reject' ? st('ok', 'يرفض المخالف') : st('vac', 'تسجيل فقط')}</td><td class="n">${x.open ?? '-'}</td><td class="n">${esc(dtTxt(x.at))}</td><td><button type="button" class="btn sm${x.mode === 'reject' ? ' del' : x === nx ? '' : ' alt'}" data-act="rmSet" data-id="${esc(x.col)}">${x.mode === 'reject' ? 'إيقاف' : 'تفعيل'}</button></td></tr>`).join(''), '', 'recmodes')}</section>${RM.g == null ? '' : `<section class="card pad"><div class="lrow"><span><b>حماية التعديل المتزامن</b> ${RM.g ? st('ok', 'تعمل') : st('late', 'موقوفة')}<span class="itip" role="button" tabindex="0" aria-label="شرح" data-tip="إن عدّل موظفان السجل نفسه معاً يُرفض حفظ الثاني ويرى من عدّل ومتى. عند الإيقاف يغلب الأخير كما كان قبل 0.67.0.">ⓘ</span></span><button type="button" class="btn sm${RM.g ? ' del' : ''}" data-act="egSet">${RM.g ? 'إيقاف' : 'تفعيل'}</button></div></section>`}`;
 }
 function rmSet(col) {
   const x = (RM.l || []).find(r => r.col === col); if (!x || !isSA()) return; const on = x.mode !== 'reject';
@@ -5941,6 +6087,7 @@ function render() {
   if (peHold() || accHold()) return;
   renderBars();
   const y = scrollY; mainLoc = ''; $('#main').innerHTML = (VIEWS[view] || vHome)(); $('#main').dataset.loc = mainLoc; enhanceTables($('#main')); setPageTitle(); fitCards(); tipify($('#main')); docThumbs(); peMount(); accMount(); scrollTo(0, y);
+  cnPut();
   if (dRe && !$('#drawer').hidden) { const d = $('#drawer'), top = d.scrollTop, more = !!d.querySelector('.dacts.open'); dRe(); d.scrollTop = top; if (more) d.querySelector('.dacts')?.classList.add('open'); }
   if (!$('#tbPanel').hidden && panelK) $('#tbPanel').innerHTML = panelHtml(panelK);
   if (bellAsk && me()) setTimeout(bellOpen, 0);
@@ -6058,7 +6205,7 @@ document.addEventListener('click', e => {
     forgotPw: () => { if (!CLOUD) { toast('اطلب من مالك النظام تغيير كلمة السر'); return; } AU.fEmail = AU.lt === 'email' && $('#a_email') ? $('#a_email').value.trim() : AU.fEmail || ''; AU.step = 'forgot'; AU.err = ''; route(); },
     lgBack: () => { AU.step = 'login'; AU.err = ''; route(); }, lgTab: () => { AU.lt = id; AU.err = ''; route(); const f = $(id === 'email' ? '#a_email' : '#a_phone'); if (f) f.focus(); },
     googleLogin: () => googleLogin(),
-    admTab: () => { aTb = id; if (id === 'rec') RM = { l: null }; render(); }, rmSet: () => rmSet(id), clKpi: () => { clF = id; location.hash = 'clients'; }, saGo: () => { aTb = id; closePanels(); if (view === 'admin') render(); else location.hash = 'admin'; },
+    admTab: () => { aTb = id; if (id === 'rec') RM = { l: null }; render(); }, rmSet: () => rmSet(id), egSet: () => egSet(), cnHide: () => cnDrop(), clKpi: () => { clF = id; location.hash = 'clients'; }, saGo: () => { aTb = id; closePanels(); if (view === 'admin') render(); else location.hash = 'admin'; },
     laPush: () => laPush(id === 'on', a), laTest: () => laTest(a), laHow: () => { aTab = 'alerts'; location.hash = '#security'; },
     secMode: () => { const m = id === 'prod' ? 'prod' : 'dev'; confirmOp({ op: 'sec', title: m === 'prod' ? 'تفعيل وضع التشغيل الفعلي' : 'رجوع لوضع التجربة', rows: [['ما يحدث', m === 'prod' ? 'يطبق على كل المستخدمين فوراً: قفل أسرع، وخروج تلقائي بعد 30 دقيقة بلا نشاط، وكلمة سر قوية لكل كلمة سر جديدة.' : 'يخفف القفل ويلغي الخروج عند الخمول وشروط قوة كلمة السر لكل المستخدمين.']], okText: 'تأكيد', onOk: () => acctFn('set_mode', { mode: m }).then(() => acctFn('status')).then(x => { setSec(x); render(); toast(m === 'prod' ? 'فُعّل وضع التشغيل الفعلي' : 'رجع النظام لوضع التجربة'); }).catch(e => toast(e.message)) }); },
     pwEye: () => { const i = document.getElementById(id); if (!i) return; const sh = i.type === 'password'; i.type = sh ? 'text' : 'password'; a.innerHTML = sh ? PW_EYE_OFF : PW_EYE; a.title = sh ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'; a.setAttribute('aria-label', a.title); }, loginAs: () => loginAs(id), addUser: () => editUser(), editUser: () => editUser(id),

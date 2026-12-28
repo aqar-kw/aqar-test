@@ -1353,3 +1353,20 @@ small.hj{font-size:var(--fs-hint);font-weight:600;color:inherit;margin-inline-st
 .op-b{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;min-height:40px}
 .op-c{font-size:var(--fs-hint)}
 @media (max-width:700px){.opt th,.opt td{padding:0 3px}.opt td{padding:0}.opt tr>th:first-child{width:32%}}
+
+/* تعارض التعديل (0.67.0): نافذة من عدّل ومتى، وصندوق ما كتبه المستخدم للمقارنة */
+.xdlg{width:min(560px,96vw);max-height:92vh;overflow:hidden}
+.xdlg[open]{display:flex;flex-direction:column}
+#xbox{display:flex;flex-direction:column;min-height:0}
+.xdlg .xb{overflow:auto;min-height:0;padding-bottom:4px}
+.xdlg .cf-rows dd{text-align:left}
+.xt{width:calc(100% - 24px);margin:4px 12px;border-collapse:collapse;table-layout:fixed;font-size:14px}
+.xt th,.xt td{border:1px solid var(--line);padding:6px 8px;text-align:right;vertical-align:top;overflow-wrap:anywhere}
+.xt th:first-child{width:28%}
+.xt td:first-child{font-weight:700}
+.xt .x-s{color:var(--late);font-weight:700}
+.xt .x-m{color:var(--info);font-weight:700}
+.xdlg .cf-acts{grid-template-columns:1fr 1fr}
+.xdlg .cf-acts .btn:only-child{grid-column:1/-1}
+.cn-box{display:flex;flex-direction:column;align-items:flex-start;gap:4px;border:2px solid var(--vac);border-radius:8px;padding:8px 10px;margin:0 0 8px;font-size:14px;overflow-wrap:anywhere}
+.cn-box i{font-style:normal;color:var(--late);font-weight:700}
