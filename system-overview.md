@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.78.1 · **Last updated:** 2026-12-28
+> **Covers version:** 0.78.2 · **Last updated:** 2026-12-29
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -147,6 +147,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 - Work continues offline, and changes are sent automatically once the connection returns.
 - A success message names what was saved and appears only once it has reached the database, a confirmation window names the record before every delete or archive, and repeated presses never save twice (0.77.0).
 - Every date shows as day-month-year, long tenant lists are searchable, list options never repeat, the unit list follows the chosen property, page motion is 150 ms and off when the device asks for reduced motion, and nothing sits under the chat button on phones (0.78.0).
+- Search in every list is a single icon that opens a floating field and keeps showing the active term; on phones the property picker is one dropdown (0.78.2).
 - Interactive first-run setup for a new client, and a short setup guide (`دليل-التشغيل.md`).
 - Downloadable and restorable backup, and demo data with an example of every property type.
 - Two display modes (classic tables, infographic cards) and 11 color themes.

@@ -1478,7 +1478,8 @@ const canVoid = x => isOwner() || can('txns.void') && String(x.at || x.date).sli
 // لا خيارين بنص واحد (0.78.0): سجلان مختلفان بالاسم نفسه يُضاف إلى كلٍّ منهما ما يميّزه (الهاتف، المنطقة). لا يُدمجان
 const optUniq = (list, more) => { const n = {}; list.forEach(o => n[o.t] = (n[o.t] || 0) + 1); return list.map(o => { const x = n[o.t] > 1 && more(o.v); return x ? { ...o, t: o.t + ' · ' + x } : o; }); };
 const tenMark = id => { const t = ten(id) || {}, l = tenantLeases(id).find(x => leaseOn(x)) || tenantLeases(id)[0]; return t.phone || (l ? unitLabel(unit(l.unitId)) : '') || idT(t.civil); };
-const propOpts = () => optUniq(L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(p => ({ v: p.id, t: p.name })), id => { const p = prop(id); return [p.area, p.block && 'ق ' + p.block, p.plot].filter(Boolean).join(' '); });
+const propMark = id => { const p = prop(id); return [p.area, p.block && 'ق ' + p.block, p.plot].filter(Boolean).join(' '); };
+const propOpts = () => optUniq(L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar')).map(p => ({ v: p.id, t: p.name })), propMark);
 const unitOpts = pid => L('units').filter(u => (!pid || u.propId === pid) && rentable(u)).sort((a, b) => unitLabel(a).localeCompare(unitLabel(b), 'ar', { numeric: true })).map(u => ({ v: u.id, t: unitLabel(u) + (u.split ? ' (مقسمة: كاملة)' : '') }));
 // للكشوف والتصفية وسندات الصرف: مع العقارات المنقولة
 const mvProps = () => Object.values(S.props).filter(p => !p.void && p.moved && isMv(p.id)).sort((a, b) => String(b.moved.date).localeCompare(String(a.moved.date)));
@@ -3393,19 +3394,20 @@ function propPicker(unitName, countFn, lead = '') {
   if (ps.length < 2) return lead && `<div class="ppick no-print">${lead}</div>`;
   if (pSel && (!S.props[pSel] || S.props[pSel].void)) pSel = '';
   const chip = (id, name, color) => { const n = countFn(id), t = `${name}: ${n} ${unitName}`; return `<button type="button" class="ppk${pSel === id ? ' on' : ''}" aria-pressed="${pSel === id}" data-act="pSel" data-id="${esc(id)}" title="${esc(t)}" aria-label="${esc(t)}"${color ? ` style="--hc:${color}"` : ''}><b>${esc(name)}</b><span>${n}</span></button>`; };
-  return `<div class="ppick no-print" role="group" aria-label="اختر العقار">${lead}${chip('', 'كل العقارات')}${ps.map(p => chip(p.id, p.name, ptype(p).color)).join('')}<button type="button" class="ppk ppk-m" data-act="pMore" aria-expanded="${pMore}" hidden></button></div>`;
+  const one = `<select id="pSelM" class="ppk-l" aria-label="العقار" title="اختر العقار">${opts(optUniq([{ v: '', t: 'كل العقارات · ' + countFn('') }, ...ps.map(p => ({ v: p.id, t: p.name + ' · ' + countFn(p.id) }))], propMark), pSel)}</select>`;   // الجوال: قائمة واحدة بدل البطاقات و«المزيد» (0.78.2)
+  return `<div class="ppick no-print" role="group" aria-label="اختر العقار">${lead}${one}${chip('', 'كل العقارات')}${ps.map(p => chip(p.id, p.name, ptype(p).color)).join('')}<button type="button" class="ppk ppk-m" data-act="pMore" aria-expanded="${pMore}" hidden></button></div>`;
 }
-// صفان على الأكثر، وصف واحد على الجوال إن لم تكن معها قائمة. البطاقة المختارة تبقى ظاهرة دائماً
+// صفان على الأكثر على الكمبيوتر. البطاقة المختارة تبقى ظاهرة دائماً
 function fitPick() {
   document.querySelectorAll('.ppick').forEach(g => {
-    const m = g.querySelector('.ppk-m'); if (!m || !g.offsetParent) return;
-    const cs = [...g.querySelectorAll('.ppk:not(.ppk-m)')]; let max = matchMedia('(max-width:700px)').matches && !g.querySelector('select') ? 1 : 2;
-    const top = g.firstElementChild.offsetTop, fits = e => Math.round((e.offsetTop - top) / (e.offsetHeight + 6)) < max;
+    const m = g.querySelector('.ppk-m'); if (!m || !g.offsetParent || matchMedia('(max-width:700px)').matches) return;   // الجوال قائمة واحدة
+    const cs = [...g.querySelectorAll('.ppk:not(.ppk-m)')]; const max = 2;
+    const top = g.querySelector('select:not(.ppk-l),.ppk').offsetTop, fits = e => Math.round((e.offsetTop - top) / (e.offsetHeight + 6)) < max;
     const show = () => cs.forEach(c => { c.hidden = false; });
     show(); m.hidden = true; if (fits(cs[cs.length - 1])) return;
     m.hidden = false; if (pMore) { m.textContent = 'أقل'; m.title = 'إخفاء بقية العقارات'; return; }
     const cut = () => { let n = 0; for (let i = cs.length - 1; i > 0 && (!n || !fits(m)); i--) { if (cs[i].classList.contains('on')) continue; cs[i].hidden = true; n++; m.textContent = `المزيد (${n})`; m.title = `عرض بقية العقارات (${n})`; } };
-    cut(); if (max === 1 && !fits(m)) { max = 2; show(); cut(); }   // اسم مختار طويل: صف ثانٍ كامل بدل زر وحده
+    cut();
   });
 }
 const inProp = (l, pid) => !pid || unit(l.unitId)?.propId === pid;
@@ -4178,14 +4180,14 @@ function enhanceTables(root) {
     // فلتر عمود لم يعد في القائمة (بعد تغيير التبويب مثلاً) لا يبقى يخفي الصفوف بلا أن يظهر
     if (pg) Object.keys(stt.f).forEach(k => { const f = filt.find(x => x.k === +k); if (!f || !f.vs.includes(stt.f[k])) delete stt.f[k]; });
     const bar = document.createElement('div'); bar.className = 'tt no-print';
-    bar.innerHTML = `<input type="search" class="tt-q" placeholder="بحث في الجدول" value="${esc(stt.q)}" aria-label="بحث في الجدول">`
+    bar.innerHTML = qFloat(`<input type="search" class="tt-q" placeholder="بحث في الجدول" value="${esc(stt.q)}" aria-label="بحث في الجدول">`, stt.q)
       + filt.map(f => `<select class="tt-f" data-k="${f.k}" aria-label="${esc(f.h)}"><option value="">${esc(f.h)}: الكل</option>${f.vs.map(v => `<option${stt.f[f.k] === v ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`).join('')
       + `<span class="tt-n"></span><button type="button" class="btn sm alt tt-c" title="إظهار أو إخفاء أعمدة الجدول">${svg(TI.cols || TI.print, 16)}الأعمدة</button><button type="button" class="btn sm alt tt-x" title="تصدير Excel">${svg(TI.xls || TI.print, 16)}Excel</button><button type="button" class="btn sm alt tt-p" title="طباعة الجدول">${svg(TI.print, 16)}طباعة</button>`;
     // عنوان الجدول (h2/h3 قبله مباشرة) ينتقل إلى سطر البحث نفسه في أقصى اليمين، ويبقى الأصلي للطباعة فقط
     let hd = box.previousElementSibling;
     // قوائم الفلترة فوق الجدول (.fsel بقوائم فقط) تنتقل إلى سطر البحث نفسه باسمها داخل القائمة، ويُحذف فلتر العمود المكرر لها
     if (hd && hd.matches('.fsel') && [...hd.children].every(l => l.matches('label') && l.querySelector('select') && !l.querySelector('input'))) {
-      const q = bar.querySelector('.tt-q'); let at = q;
+      let at = bar.querySelector('.qf');
       [...hd.children].forEach(l => { const sel = l.querySelector('select'), name = [...l.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
         [...sel.options].forEach(o => o.textContent = name + ': ' + o.textContent); sel.classList.add('tt-f', 'tt-own'); sel.setAttribute('aria-label', name);
         bar.querySelectorAll('select.tt-f:not(.tt-own)').forEach(x => { if (x.getAttribute('aria-label') === name) { x.remove(); } });
@@ -4215,7 +4217,7 @@ function enhanceTables(root) {
       tb.innerHTML = cur.map(k => pg.row(pg.items[k])).join('');
       rows = [...tb.rows]; lab(); colApply(); pgFoot(cur, pages > 1); if (ledger) totName(n < total || pages > 1); setNone(!n); filsify(box);
       const cnt = (n ? `عرض ${from + 1}–${from + cur.length} من ${n}` : 'لا نتائج') + (n < total ? ` (الكل ${total})` : ''); bar.querySelector('.tt-n').textContent = cnt;
-      pgb.hidden = !n; pgb.querySelector('.pg-n').textContent = cnt;
+      pgb.hidden = !n; pgb.querySelector('.pg-n').innerHTML = n ? `<span>عرض ${from + 1}–${from + cur.length}</span> <span>من ${n}</span>${n < total ? ` <span class="pg-all">(الكل ${total})</span>` : ''}` : cnt; pgb.querySelector('.pg-n').title = cnt;
       const pp = pgb.querySelector('.pg-p'); if (pp.options.length !== pages) pp.innerHTML = Array.from({ length: pages }, (x, k) => `<option value="${k}">${k + 1}${pgDef() === 10 ? '/' : ' من '}${pages}</option>`).join(''); pp.value = stt.p;
       pgb.querySelector('[data-pg-go="-1"]').disabled = !stt.p; pgb.querySelector('[data-pg-go="1"]').disabled = stt.p >= pages - 1;
     };
@@ -4337,6 +4339,17 @@ function filsify(root) {
         w.appendChild(document.createTextNode((neg && v ? '(' : neg ? '-' : '') + a.slice(0, d))); const sm = document.createElement('small'); sm.className = 'fils'; sm.textContent = a.slice(d) + (neg && v ? ')' : ''); if (sm.textContent) w.appendChild(sm); fr.appendChild(w); } else if (t) fr.appendChild(document.createTextNode(t)); });
     n.parentNode.replaceChild(fr, n); });
 }
+// البحث رمز يفتح خانة عائمة (0.78.2): تظهر ما دام المؤشر فيها، وكلمة البحث تبقى على الرمز حتى يُعرف أن القائمة مصفّاة
+const qFloat = (inp, v) => `<span class="qf${v ? ' has' : ''}"><button type="button" class="btn sm alt qf-b" title="بحث" aria-label="بحث">${svg(TI.search, 18)}<b>${esc(v || '')}</b></button><span class="qf-p">${inp}<button type="button" class="btn sm alt qf-x" title="مسح البحث وإغلاقه" aria-label="مسح البحث وإغلاقه">×</button></span></span>`;
+document.addEventListener('click', e => {
+  const b = e.target.closest('.qf-b,.qf-x'); if (!b) return; const q = b.closest('.qf'), i = q.querySelector('input');
+  if (b.matches('.qf-b')) { i.focus(); i.select(); return; }
+  if (i.value) { i.value = ''; i.dispatchEvent(new Event('input', { bubbles: true })); } i.blur(); b.blur();
+});
+// عرض الخانة 420 على الأكثر، ولا تخرج عن صفها من أي جهة
+document.addEventListener('focusin', e => { const p = e.target.closest('.qf-p'); if (!p) return; const q = p.parentNode, c = (q.closest('.df-top') || q.parentNode).getBoundingClientRect(), x = q.getBoundingClientRect().right, w = Math.min(420, c.width); p.style.width = w + 'px'; p.style.insetInlineStart = -Math.max(0, c.left - (x - w)) + 'px'; });
+document.addEventListener('input', e => { const q = e.target.closest('.qf'); if (q) { q.classList.toggle('has', !!e.target.value); q.querySelector('.qf-b b').textContent = e.target.value; } });
+document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === 'Escape') && e.target.closest('.qf-p') && e.target.matches('input')) e.target.blur(); });
 // التواريخ والهواتف داخل النص العربي (0.78.0): كل تاريخ يُغلَّف بعنصر اتجاه صريح، فلا ينقلب ولا ينكسر على سطرين. وما بقي سنة-شهر-يوم يُقلب إلى يوم-شهر-سنة
 const DT_RX = /((?<![\w./-])\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?(?![\w./-])|(?<![\d-])\d{2}-\d{2}-\d{4}(?: \d{2}:\d{2})?(?![\d-])|\+\d[\d ]{6,}\d)/;
 function bdiDates(root) {
@@ -6511,7 +6524,7 @@ function docsPanel(list, preset, compact, al) {
     const tens = [...new Set(base.filter(d => !dFl.prop || d.propId === dFl.prop).map(d => d.tenantId).filter(id => id && ten(id)))].map(id => [id, ten(id).name]).sort(byName), tenL = optUniq(tens.map(([v, t]) => ({ v, t })), tenMark).map(o => [o.v, o.t]);
     const date = (k, name) => `<label>${name}<input type="date" data-df="${k}" value="${esc(dFl[k])}"></label>`;
     const n = dfCount();
-    more = `<div class="dfbar"><button type="button" class="btn sm alt df-tog" data-act="docFTog" aria-expanded="${dOpen}">فلترة${n ? ' (' + n + ')' : ''}</button>${al && al.n ? `<button type="button" class="btn sm alt df-al${alOpen ? ' on' : ''}" data-act="docAlTog" aria-expanded="${alOpen}">التنبيهات (${al.n})</button>` : ''}<input type="search" data-df="q" value="${esc(dFl.q)}" placeholder="بحث بالرقم أو الاسم" aria-label="بحث بالرقم أو الاسم"><b class="df-n">${ls.length} نتيجة</b>${n || dF ? '<button type="button" class="btn sm alt" data-act="docFClr">مسح الفلاتر</button>' : ''}</div>
+    more = `<div class="dfbar"><button type="button" class="btn sm alt df-tog" data-act="docFTog" aria-expanded="${dOpen}">فلترة${n ? ' (' + n + ')' : ''}</button>${al && al.n ? `<button type="button" class="btn sm alt df-al${alOpen ? ' on' : ''}" data-act="docAlTog" aria-expanded="${alOpen}">التنبيهات (${al.n})</button>` : ''}${qFloat(`<input type="search" data-df="q" value="${esc(dFl.q)}" placeholder="بحث بالرقم أو الاسم" aria-label="بحث بالرقم أو الاسم">`, dFl.q)}<b class="df-n">${ls.length} نتيجة</b>${n || dF ? '<button type="button" class="btn sm alt" data-act="docFClr">مسح الفلاتر</button>' : ''}</div>
     <div class="dfbar dfx${dOpen ? ' open' : ''}">${typeSel}${fx.propId ? '' : sel('prop', 'العقار', props)}${fx.unitId ? '' : sel('unit', 'الوحدة', units)}${fx.tenantId || !tens.length ? '' : sel('tenant', 'المستأجر', tenL)}${sel('period', 'الفترة', [['month', 'هذا الشهر'], ['q3', 'آخر 3 أشهر'], ['year', 'هذه السنة'], ['range', 'من تاريخ إلى تاريخ']])}${dFl.period === 'range' ? date('from', 'من') + date('to', 'إلى') : ''}${sel('where', 'مكان الأصل', [...Object.entries(WHERE), ['none', 'غير محدد']])}${sel('exp', 'الصلاحية', [['late', 'منتهي'], ['soon', 'ينتهي خلال 30 يوماً']])}</div>${al && al.n && alOpen ? `<div class="al-mob">${al.html}</div>` : ''}`;
   }
   const add = canDocEdit() ? `<button type="button" class="btn gold" data-act="docNew" data-preset="${esc(JSON.stringify(preset || {}))}">+ مستند</button>`
@@ -7016,6 +7029,7 @@ document.addEventListener('change', e => {
   if (e.target.dataset.df && e.target.dataset.df !== 'q') { const k = e.target.dataset.df; dFl[k] = v; if (k === 'prop') { dFl.unit = ''; dFl.tenant = ''; } if (k === 'period' && v !== 'range') { dFl.from = ''; dFl.to = ''; } docRefresh(k); return; }
   if (id === 'qcProp') { qc.prop = v; $('#qcRes').innerHTML = qcResults(); return; }
   if (id === 'calU') { calU = v; render(); return; }
+  if (id === 'pSelM') { pSel = v; render(); return; }
   if (id === 'tKind') { tKind = v; render(); return; }
   const map = { fmProp: () => fmProp = v, fmMonth: () => fmMonth = v, fmVoid: () => fmVoid = v, fMs: () => fMs = v, stId: () => stId = v, stFrom: () => stFrom = v, stTo: () => stTo = v, rvProp: () => rvProp = v, txProp: () => txProp = v, txBy: () => txBy = v, txPer: () => { txPer = v; if (v) txSpan(v); }, txFrom: () => { txFrom = v; txPer = ''; }, txTo: () => { txTo = v; txPer = ''; } };
   if (map[id]) { map[id](); render(); const el = document.getElementById(id); if (el) el.focus(); }
