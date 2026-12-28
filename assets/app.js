@@ -4035,7 +4035,7 @@ const TBS = {};
 /* ترقيم الصفحات (0.72.0): للعرض فقط، والبيانات كلها على الجهاز. البحث والفلتر والترتيب والتصدير والطباعة تقرأ نص كل الصفوف
    من قالب الصف نفسه، ولا يُرسم في الصفحة إلا المعروض. sig = فلاتر الشاشة، وتغيّرها يرجع إلى الصفحة الأولى */
 const PGS = {}, PG_N = [5, 10, 20, 50, 100], PGK = () => LS0 + '-pgn';
-const pgDef = () => matchMedia('(max-width:600px)').matches ? 20 : 50;
+const pgDef = () => matchMedia('(max-width:600px)').matches ? 10 : 20;
 const pgSize = () => { let n = 0; try { n = +localStorage.getItem(PGK()); } catch (e) {} return PG_N.includes(n) ? n : pgDef(); };
 function pagedBox(head, items, row, sig) { const id = 'g' + Object.keys(PGS).length; PGS[id] = { items, row, sig: String(sig) }; return tableBox(head, '').replace('<div class="tbl"', `<div class="tbl" data-pg="${id}"`); }
 const UNESC = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
@@ -4105,18 +4105,19 @@ function enhanceTables(root) {
       const cnt = (n ? `عرض ${from + 1}–${from + cur.length} من ${n}` : 'لا نتائج') + (n < total ? ` (الكل ${total})` : ''); bar.querySelector('.tt-n').textContent = cnt;
       pgb.hidden = n <= Math.min(sz, pgDef()); pgb.querySelector('.pg-n').textContent = cnt;
       const pp = pgb.querySelector('.pg-p'); if (pp.options.length !== pages) pp.innerHTML = Array.from({ length: pages }, (x, k) => `<option value="${k}">${k + 1} من ${pages}</option>`).join(''); pp.value = stt.p;
-      pgb.querySelector('.pg-s').value = sz; pgb.querySelector('[data-pg-go="-1"]').disabled = !stt.p; pgb.querySelector('[data-pg-go="1"]').disabled = stt.p >= pages - 1;
+      pgb.querySelector('[data-pg-go="-1"]').disabled = !stt.p; pgb.querySelector('[data-pg-go="1"]').disabled = stt.p >= pages - 1;
     };
     // الانتقال لا يحرّك الصفحة إلى أعلى: شريط الصفحات يبقى مكانه على الشاشة
     const pgGo = p => { const y = pgb.getBoundingClientRect().top; stt.p = p; pgDraw(); if (!pgb.hidden) scrollBy(0, pgb.getBoundingClientRect().top - y); };
     if (pg) {
       pgb = document.createElement('div'); pgb.className = 'pgb no-print';
-      pgb.innerHTML = `<button type="button" class="btn sm alt" data-pg-go="-1" title="الصفحة السابقة">السابق</button><select class="tt-f pg-p" aria-label="رقم الصفحة" title="رقم الصفحة"></select><button type="button" class="btn sm alt" data-pg-go="1" title="الصفحة التالية">التالي</button><span class="pg-n"></span><select class="tt-f pg-s" aria-label="عدد الصفوف في الصفحة" title="عدد الصفوف في الصفحة">${PG_N.map(n => `<option value="${n}">${n} ${n > 99 ? 'صف' : n > 10 ? 'صفاً' : 'صفوف'}</option>`).join('')}</select>`;
-      box.after(pgb);
+      pgb.innerHTML = `<button type="button" class="btn sm alt" data-pg-go="-1" title="الصفحة السابقة">السابق</button><select class="tt-f pg-p" aria-label="رقم الصفحة" title="رقم الصفحة"></select><button type="button" class="btn sm alt" data-pg-go="1" title="الصفحة التالية">التالي</button><span class="pg-n"></span>`;
+      box.after(pgb); bar.classList.add('tt-pgd'); bar.querySelector('.tt-n').insertAdjacentHTML('beforebegin', `<select class="tt-f pg-s" aria-label="عدد الصفوف في الصفحة" title="عدد الصفوف في الصفحة">${PG_N.map(n => `<option value="${n}">${n}${pgDef() === 10 ? '' : n > 99 ? ' صف' : n > 10 ? ' صفاً' : ' صفوف'}</option>`).join('')}</select>`);
+      const ps = bar.querySelector('.pg-s'); ps.hidden = total <= PG_N[0]; ps.value = pgSize();
       pgb.addEventListener('click', e => { const b = e.target.closest('[data-pg-go]'); if (b) pgGo(stt.p + +b.dataset.pgGo); });
       pgb.querySelector('.pg-p').addEventListener('change', e => pgGo(+e.target.value));
       // تغيير العدد يبقي أول صف معروض ظاهراً
-      pgb.querySelector('.pg-s').addEventListener('change', e => { const at = stt.p * pgSize(), n = +e.target.value; try { localStorage.setItem(PGK(), n); } catch (x) {} pgGo(Math.floor(at / n)); });
+      ps.addEventListener('change', e => { const at = stt.p * pgSize(), n = +e.target.value; try { localStorage.setItem(PGK(), n); } catch (x) {} stt.p = Math.floor(at / n); pgDraw(); });
     }
     const apply = keep => {
       if (pg) {
@@ -4135,7 +4136,7 @@ function enhanceTables(root) {
       sortMark();
     };
     bar.querySelector('.tt-q').addEventListener('input', e => { stt.q = e.target.value; apply(); });
-    bar.querySelectorAll('.tt-f:not(.tt-own)').forEach(sel => sel.addEventListener('change', () => { stt.f[sel.dataset.k] = sel.value; apply(); }));
+    bar.querySelectorAll('.tt-f[data-k]').forEach(sel => sel.addEventListener('change', () => { stt.f[sel.dataset.k] = sel.value; apply(); }));
     if (!ledger) ths.forEach((th, k) => { if (!heads[k]) return; th.classList.add('sortable'); th.title = 'ترتيب'; th.addEventListener('click', () => { if (stt.sort === k) stt.dir = -stt.dir; else { stt.sort = k; stt.dir = 1; } apply(); }); });
     // الأعمدة: المخفية بالاسم، والعرض بالبكسل
     const ck = colKey(box, heads), cp = colPrefs()[ck] || { h: [], w: {} }; box.dataset.ck = ck;

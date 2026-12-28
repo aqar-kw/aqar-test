@@ -496,13 +496,14 @@ h1.pg-h{display:none}
 .tt-f{padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--text);font:inherit;max-width:180px}
 .tt-n{font-size:var(--fs-label);font-weight:700;color:var(--text);margin-inline-start:auto}
 .tt .btn{display:inline-flex;align-items:center;gap:4px}
-/* شريط الصفحات: أقصى يساره يبقى فارغاً لفقاعة المساعد. وعلى الجوال صفان */
-.pgb{display:flex;gap:6px;align-items:center;margin:0;padding-inline-end:64px}
+/* شريط الصفحات ثابت فوق الشريط السفلي أثناء التمرير، وأقصى يساره فارغ لفقاعة المساعد */
+.pgb{position:sticky;bottom:var(--foot-h);z-index:5;display:flex;gap:6px;align-items:center;margin:0;padding:6px 0;padding-inline-end:64px;background:var(--paper);border-top:1px solid var(--line);box-shadow:0 8px 0 var(--paper)}
 .pgb[hidden]{display:none}
 .pgb .btn{height:40px;min-width:70px;padding:0 8px}
-.pgb .tt-f{height:40px;flex:0 0 auto;max-width:none;padding:0 8px}
-.pg-n{font-size:var(--fs-label);font-weight:700;color:var(--text);margin-inline-start:auto;white-space:nowrap}
-@media (max-width:600px){.pgb{flex-wrap:wrap;padding:0}.pgb .btn,.pgb .pg-p{flex:1 1 30%;min-width:70px}.pgb .pg-s{flex:0 0 105px}.pg-n{order:2;margin:0}}
+.pgb .pg-p{height:40px;flex:0 0 auto;min-width:105px;max-width:none;padding:0 8px}
+.pg-n{font-size:var(--fs-label);font-weight:700;color:var(--text);white-space:nowrap}
+@media (max-width:600px){.pg-n{display:none}.pgb{padding-inline-end:56px}.pgb .pg-p{flex:1 1 0}.tt-pgd .tt-f[data-k]{flex:1 1 105px;min-width:0}.tt-pgd .pg-s{flex:0 0 62px;padding:8px 6px}.tt-pgd .btn{flex:1 1 100px}}
+body.kb .pgb{position:static}
 th.sortable{cursor:pointer;user-select:none}
 th.sortable:after{content:' ⇅';font-size:var(--fs-xs)}
 th.s-up:after{content:' ▲';opacity:1}
