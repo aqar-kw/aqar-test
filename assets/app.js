@@ -536,7 +536,15 @@ const hsh = str => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < s
 const BS = Symbol('base'), isDoc = c => c === 'docs';
 const bsOf = (c, id, o) => { const b = o && o[BS]; return b && b.c === c && b.id === id ? b : null; };
 // سجل وصل من القاعدة بإصداره
-function srvPut(c, id, d, rev) { S[c][id] = d; SY.snap[c][id] = hsh(JSON.stringify(d)); bsMark(c, id, d, rev); }
+// سجل كُتب من خارج الشاشات بلا خانات اختيارية (طلب صيانة بلا تاريخ، مستند بلا مرفقات) يقبله الخادم، وكان يوقف فتح الصفحة كلها.
+// تُكمَّل الخانة فارغة قبل حساب البصمة، فلا يُحسب ذلك تعديلاً ولا يُرسل
+function recFix(c, d) {
+  if (!d) return d;
+  if (c === 'maint' && !d.date) d.date = '';
+  if (c === 'docs') { ['files', 'log'].forEach(k => { if (!Array.isArray(d[k])) d[k] = []; }); if (!d.created) d.created = ''; }
+  return d;
+}
+function srvPut(c, id, d, rev) { recFix(c, d); S[c][id] = d; SY.snap[c][id] = hsh(JSON.stringify(d)); bsMark(c, id, d, rev); }
 function bsMark(c, id, d, rev) { const b = { c, id, rev: rev || 1, d }; d[BS] = b; (SY.rv[c] = SY.rv[c] || {})[id] = b; }
 const srvDel = (c, id) => { delete S[c][id]; delete SY.snap[c][id]; if (SY.rv[c]) delete SY.rv[c][id]; delete SY.own[c + '|' + id]; delete SY.sent[c + '|' + id]; };
 // الإصدار الذي عُدّل عليه السجل: 0 لسجل جديد، و-1 لتعديل محفوظ من إصدار أقدم للتطبيق لا يُعرف أصله.
@@ -907,6 +915,7 @@ async function syPull(discard, inc, tries = 0) {
       if (parts.some(d => d.length < PG)) break;
     }
     await civFill(org, rows.filter(r => r.col === 'tenants'));
+    rows.forEach(r => recFix(r.col, r.data));
   } catch (e) {
     if (SY.org === org && !SY.at) { SY.fail = true; syShow(); }
     throw e;
