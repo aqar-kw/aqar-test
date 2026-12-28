@@ -129,6 +129,17 @@ select pg_temp.try('أرشفة مستند', pg_temp.pt(:'org','docs','lic','{"ar
 select pg_temp.try('واسترجاعه', pg_temp.pt(:'org','docs','lic','{"arch":null}'), null);
 select pg_temp.try('إلغاء عقد', pg_temp.pt(:'org','leases','l2',:'V'), null);
 select pg_temp.try('الخصم يبقى للمدير', pg_temp.pt(:'org','leases','l1','{"adj":[{"id":"x"}]}'), 'للمدير فقط');
+-- 045: والعقد الجديد كذلك
+select pg_temp.try('عقد جديد بخصم', pg_temp.up(:'org','leases','d1',null,'{"unitId":"u3","tenantId":"n1","start":"2026-02-01","end":"2026-03-01","rent":100,"adj":[{"id":"a1","sign":-1,"a":10,"desc":"x","from":"2026-01-01"}]}'), 'الخصم والمبلغ الإضافي للمدير فقط');
+select pg_temp.try('ونسبته إلى عقد بلا هذا الخصم لا تكفي', pg_temp.up(:'org','leases','d1',null,'{"unitId":"u3","tenantId":"n1","start":"2026-02-01","end":"2026-03-01","rent":100,"from":"l1","adj":[{"id":"a1","sign":-1,"a":10,"desc":"x","from":"2026-01-01"}]}'), 'الخصم والمبلغ الإضافي للمدير فقط');
+select pg_temp.try('عقد جديد بلا خصم', pg_temp.up(:'org','leases','d2',null,'{"unitId":"u3","tenantId":"n1","start":"2026-02-01","end":"2026-03-01","rent":100,"adj":[]}'), null);
+select pg_temp.as_(:'MG');
+select pg_temp.try('المدير: عقد جديد بخصم', pg_temp.up(:'org','leases','d3',null,'{"unitId":"u3","tenantId":"n1","start":"2026-04-01","end":"2026-04-30","rent":100,"adj":[{"id":"a1","sign":-1,"a":10,"desc":"x","from":"2026-01-01"}]}'), null);
+select pg_temp.as_(:'AC');
+select pg_temp.try('إعادة حفظ عقد خصمه من المدير', pg_temp.up(:'org','leases','d3',null,'{"unitId":"u3","tenantId":"n1","start":"2026-04-01","end":"2026-04-30","rent":100,"notes":"y","adj":[{"id":"a1","sign":-1,"a":10,"desc":"x","from":"2026-01-01"}]}'), null);
+select pg_temp.try('الخصم ينتقل كما هو مع المستأجر نفسه', pg_temp.up(:'org','leases','d4',null,'{"unitId":"u3","tenantId":"n1","start":"2026-06-01","end":"2026-06-30","rent":100,"from":"d3","adj":[{"id":"a1","sign":-1,"a":10,"desc":"x","from":"2026-01-01"}]}'), null);
+select pg_temp.try('ولا يتغير مبلغه عند النقل', pg_temp.up(:'org','leases','d5',null,'{"unitId":"u3","tenantId":"n1","start":"2026-08-01","end":"2026-08-30","rent":100,"from":"d3","adj":[{"id":"a1","sign":-1,"a":20,"desc":"x","from":"2026-01-01"}]}'), 'الخصم والمبلغ الإضافي للمدير فقط');
+select pg_temp.try('ولا ينتقل إلى مستأجر آخر', pg_temp.up(:'org','leases','d5',null,'{"unitId":"u3","tenantId":"n2","start":"2026-08-01","end":"2026-08-30","rent":100,"from":"d3","adj":[{"id":"a1","sign":-1,"a":10,"desc":"x","from":"2026-01-01"}]}'), 'الخصم والمبلغ الإضافي للمدير فقط');
 select pg_temp.try('إعدادات الطباعة', format('select public.set_org_print(%L,''{}'')', :'org'), null);
 select pg_temp.try('الشعار', format('select public.set_org_logo(%L,null)', :'org'), null);
 select pg_temp.try('المستخدمون للمدير وحده', format('select public.member_update(%L,%L,''viewer'',true)', :'org', :'VW'), 'لمدير المنشأة فقط');
