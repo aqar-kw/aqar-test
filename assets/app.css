@@ -842,6 +842,8 @@ dialog::backdrop{background:rgba(20,20,20,.45)}
   body.m-acts .mtabs{height:calc(52px + var(--sab))}
   body.m-acts .mtab{font-size:0;gap:0}
   body.m-acts .mtab.main-t span.c{width:40px;height:40px;margin-top:0}
+  body.m-acts.kb .macts{bottom:var(--kb,0px);display:flex;overflow-x:auto}
+  body.m-acts.kb .macts>*{flex:1 0 auto;min-width:105px;width:auto}
   .macts .btn{height:40px;min-width:0;width:100%;padding:0 6px;font-size:var(--fs-label);border:2px solid rgba(255,255,255,.5);box-shadow:0 2px 8px rgba(0,0,0,.3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .macts .btn.alt{background:transparent;border:2px solid rgba(255,255,255,.35);color:#fff;box-shadow:none}
 }
