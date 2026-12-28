@@ -58,7 +58,9 @@ select pg_temp.yes('تعديل لا يمس المطابقة', pg_temp.up(:'org',
 select pg_temp.is('والقرار بقي بختمه ولم يتكرر', pg_temp.f(:'org','n2','{dupOk,by}') = 'المدير' and (select count(*) from public.audit_log where org_id = :'org' and action = 'dup_ok') = 1);
 select pg_temp.no('تعديل يجعله مطابقاً لغيره', pg_temp.up(:'org','tenants','n4','{"name":"سالم أحمد","phone":"99001122"}'), 'KT410');
 select pg_temp.no('اثنان في دفعة واحدة', format('insert into public.records(org_id,col,id,data,base_rev) values (%L,''tenants'',''q1'',''{"id":"q1","name":"بدر","phone":"66001122"}'',0),(%L,''tenants'',''q2'',''{"id":"q2","name":"بدر","phone":"66001122"}'',0)', :'org', :'org'), 'KT410');
-select pg_temp.yes('المستورد من Excel لا يُفحص حتى النقطة 13', pg_temp.up(:'org','tenants','i1','{"name":"منى","phone":"99001122","imported":1}'));
+select pg_temp.no('المستورد من Excel يُفحص كغيره (050)', pg_temp.up(:'org','tenants','i1','{"name":"منى","phone":"99001122","imported":1}'), 'KT410');
+select pg_temp.no('عقار مستورد مطابق بلا قرار يُرفض (050)', pg_temp.up(:'org','props','ip1','{"name":"مستورد أ","ptype":"inv","area":"حولي","imported":1}') || ';' || pg_temp.up(:'org','props','ip2','{"name":"مستورد أ","ptype":"inv","area":"حولي","imported":1}'), 'KT410');
+
 select pg_temp.yes('عقار', pg_temp.up(:'org','props',:'P1','{"name":"برج الشرق","ptype":"inv","area":"شرق","paci":"12345678"}'));
 select pg_temp.no('عقار بالاسم والمنطقة', pg_temp.up(:'org','props',:'P2','{"name":"برج  الشرق","ptype":"inv","area":"شرق"}'), 'KT410 العقار مسجَّل من قبل');
 select pg_temp.no('عقار بالرقم الآلي', pg_temp.up(:'org','props',:'P2','{"name":"عمارة","ptype":"inv","paci":"١٢٣٤٥٦٧٨"}'), 'KT410');

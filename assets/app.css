@@ -1399,3 +1399,18 @@ small.hj{font-size:var(--fs-hint);font-weight:600;color:inherit;margin-inline-st
 .f-same{display:block;font-size:14px;margin-top:2px}
 /* كتابة السبب على الجوال: النافذة أعلى الشاشة وبارتفاع ما يظهر فوق لوحة المفاتيح، فتبقى أزرارها ظاهرة */
 @media (max-width:700px){#ddlg:has(#duR){margin-top:calc(var(--vvt,0px) + 8px);max-height:calc(var(--vvh,100dvh) - 16px)}#ddlg:has(#duR) .xb{display:flex;flex-direction:column}#ddlg:has(#duR) .du-r{order:-1}#ddlg:has(#duR) .xb>*{flex:none}}
+/* رسالة «العقار موجود بالفعل» عند الاستيراد (0.70.0) */
+#ibox{display:flex;flex-direction:column;min-height:0}
+#ibox .cf-acts .btn,.iq-o .btn{white-space:nowrap}
+.iq{display:flex;flex-direction:column;gap:8px;padding:8px 18px 4px}
+.iq-o .btn{width:100%;height:40px;min-width:0}
+.iq-o small{display:block;font-size:14px;color:inherit;margin-top:3px}
+#ibox .st{white-space:normal}
+#ibox .cf-rows dt{white-space:nowrap}
+#ibox .cf-rows{padding-bottom:0}
+#ibox .du-r input{width:100%;height:40px;margin-top:4px;background:var(--card);color:inherit;border:1px solid var(--line);border-radius:6px;padding:0 10px}
+#ibox .du-r input.bad{border:2px solid var(--late)}
+#ibox .f-err{padding:4px 18px 0}
+.imp-sum .imp-k.k5{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:640px){.imp-sum .imp-k.k5{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.imp-k.k5>div{grid-column:span 2}.imp-k.k5>div:nth-child(n+4){grid-column:span 3}}
+@media (max-width:700px){#idlg:has(#iqN){margin-top:calc(var(--vvt,0px) + 8px);max-height:calc(var(--vvh,100dvh) - 16px)}#idlg:has(#iqN) .cf-rows{display:none}}

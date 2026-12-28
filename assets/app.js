@@ -391,7 +391,7 @@ function formDone() { if (formState && formState.draft) try { localStorage.remov
 /* سجل رفضه الخادم لأنه مطابق لموجود (KT410): سجّله جهاز آخر في اللحظة نفسها، أو كُتب هنا دون اتصال. يبقى على هذا الجهاز مع ما ارتبط به حتى يختار المستخدم */
 let DUQ = [], duBusy = false; const dupLater = new Set(); // ما أجّله المستخدم لا يُسأل عنه حتى حفظه التالي
 async function dupSync() {
-  if (!DUQ.length || duBusy || !SY.on || !me() || view === 'login' || formState || ['dlg', 'cdlg', 'xdlg', 'ddlg'].some(d => $('#' + d).open)) return;
+  if (!DUQ.length || duBusy || !SY.on || !me() || view === 'login' || formState || ['dlg', 'cdlg', 'xdlg', 'ddlg', 'idlg'].some(d => $('#' + d).open)) return;
   duBusy = true; const { c, id } = DUQ.shift(), o = S[c][id];
   try {
     if (!o || o.void) return; const edit = id in SY.snap[c], ms = await dupFind(c, o, id); if (!ms.some(m => m.lvl > 2)) { syKick(); return; }
@@ -776,7 +776,7 @@ const cfRows = e => { const mk = cfMine(e), sk = e.srv && e.base ? cfKeys(e).fil
   return cfKeys(e).filter(k => mk.includes(k) || sk.includes(k) && !(cfNil(e.base[k]) && ['costs', 'bkc', 'cat', 'num', 'sharedParking'].includes(k))).sort((a, b) => mk.includes(b) - mk.includes(a)).map(k => ({ t: (e.ti || {})[k] || (k === 'void' ? 'الأرشفة أو الإلغاء' : 'خانة أخرى'), k, m: mk.includes(k), s: sk.includes(k), cur: e.srv ? cfCell(e, k, e.srv[k]) : '-', me: cfCell(e, k, e.mine[k]) })); };
 const cfWho = e => e.me ? 'حسابك من جهاز أو صفحة أخرى' : e.by || 'موظف آخر';
 function cfShow() {
-  if (!CF.length || !SY.on || !me() || view === 'login' || formState || $('#xdlg').open || $('#cdlg').open || $('#ddlg').open || $('#dlg').open) return;
+  if (!CF.length || !SY.on || !me() || view === 'login' || formState || $('#xdlg').open || $('#cdlg').open || $('#ddlg').open || $('#idlg').open || $('#dlg').open) return;
   const e = CF[0], nm = COL1[e.c], rows = cfRows(e), v = !e.gone && e.srv.void && !(e.base && e.base.void);
   $('#toast').style.display = 'none';
   $('#xbox').innerHTML = `<div class="cf-h c-vac"><b>${e.gone ? 'لم يعد السجل موجوداً' : v ? 'أُلغي السجل أو أُرشف قبل أن تحفظ' : 'سبقك تعديل آخر على ' + nm}${CF.length > 1 ? ' (1 من ' + CF.length + ')' : ''}</b><span>لم يُحفظ تعديلك حتى لا يُمسح ${e.gone ? 'شيء' : 'التعديل الآخر'}.</span></div>
@@ -1297,7 +1297,7 @@ function kbPage() { const v = window.visualViewport, b = document.body, a = docu
   const d = a.getBoundingClientRect().bottom + 8 - $('#mActs').getBoundingClientRect().top; if (d > 0) window.scrollBy(0, d); }
 function kbFit() { const v = window.visualViewport, s = document.documentElement.style; if (!v) return;
   kbPage(); if (!$('#dlg').open) needShow();
-  if (!($('#dlg').open || $('#ddlg').open) || Math.abs(v.scale - 1) > .01) { s.removeProperty('--vvh'); s.removeProperty('--vvt'); return; }
+  if (!($('#dlg').open || $('#ddlg').open || $('#idlg').open) || Math.abs(v.scale - 1) > .01) { s.removeProperty('--vvh'); s.removeProperty('--vvt'); return; }
   s.setProperty('--vvh', Math.round(v.height) + 'px'); s.setProperty('--vvt', Math.round(v.offsetTop) + 'px');
   const a = document.activeElement; if (a && a.matches('#frm .f-body input, #frm .f-body textarea, #frm .f-body select')) a.scrollIntoView({ block: 'nearest' }); needShow(); }
 if (window.visualViewport) { window.visualViewport.addEventListener('resize', kbFit); window.visualViewport.addEventListener('scroll', kbFit); $('#dlg').addEventListener('close', kbFit);
@@ -2158,7 +2158,7 @@ const OPACT = { addIn: [TC], addOut: [TC], addOutProp: [TC], collect: [TC], qcPa
   addFloor: [UC], addUnit: [UC], addUnitFloor: [UC], bldAdd: [UC, UE], copyFloor: [UC, UE], splitUnit: [UC, UE], unsplitUnit: [UE, UV], mergeUnit: [UE, UV, 'maint.edit'], editProp: [UE], editUnit: [UE], editFloor: [UE], renum: [UE], bldNames: [UE], fEdit: [UE], dspEdit: [UE], dspEnd: [UE], distUtil: [UE, PE_, TC],
   addMaint: ['maint.create'], maintUnit: ['maint.create'], editMaint: ['maint.edit'],
   docNew: ['docs.create'], formNew: ['docs.create'], leaseForms: ['docs.create'], docCust: ['docs.edit'], docData: ['docs.edit'], docSign: ['docs.edit'], docArch: [DV_], docVoid: [DV_], docUnarch: [DV_], docReplace: [DV_, 'docs.create'], docVer: [DV_, 'docs.create'],
-  docZip: ['docs.export'], expProps: ['props.export', 'people.export'], mvXls: ['props.export', 'people.export'], export: ['props.export', 'people.export', 'txns.export', 'maint.export', 'docs.export'] };
+  docZip: ['docs.export'], expProps: ['props.export', 'people.export'], expProp: ['props.export', 'people.export'], mvXls: ['props.export', 'people.export'], export: ['props.export', 'people.export', 'txns.export', 'maint.export', 'docs.export'] };
 const canRest = () => canAddProp() && ['people', 'txns', 'maint', 'docs'].every(s => can(s + '.create'));
 const OPNAV = { collect: TC, maint: 'maint.view', docs: 'docs.view' };
 // الحارس مستنداته من سنداته، والصيانة لا جدول لعرض قسمها
@@ -4764,7 +4764,7 @@ function tabAcc(p) {
 }
 function tabInfo(p) {
   const rows = [['اسم العقار', p.name], ['النوع', ptype(p).t + ' (' + ptype(p).sub + ')'], ...((a, K) => [[a.gov, p.gov], [a.area, p.area], ...['block', 'street', 'avenue', 'plot'].map(k => [(a[k] || K[k])[0], p[k]])])(propCx(p).ad, CXS.KW.ad), [paciL(p, 1), p.paci], ['المالك', p.owner], ...(isCmp(p) ? [['العمارات', p.blds.map(b => bldTitle(b.name)).join('، ')]] : []), ['طريقة ترقيم الوحدات', numName(numCfg(p)) + (isCmp(p) ? '، لكل عمارة وحدها' : '')], ['على من التكاليف (الافتراضي)', COST_KEYS.map(([k, , sh]) => sh + ': ' + COST_WHO[(p.costs || {})[k] || 'incl']).join('، ')], ['المواقف المشتركة', (p.sharedParking || []).filter(x => x.n > 0).map(x => x.n + ' موقف بأسبقية الوصول في ' + floorName(x.loc) + (x.bld && isCmp(p) ? ' (' + bldTitle(p.blds.find(b => b.id === x.bld)?.name) + ')' : '')).join('، ')], ['ملاحظات', p.notes], ['سُجّل رغم التشابه', dupTxt(p)]].filter(r => r[1]);
-  return `<div class="bar"><span></span><button class="btn" data-act="editProp" data-id="${esc(p.id)}">تعديل بيانات العقار</button>${p.moved ? '' : `<button class="btn alt" data-act="mvProp" data-id="${esc(p.id)}">إنهاء إدارة العقار</button>`}${p.moved ? '' : mgBtn(p) + mergeBtn('props', p.id)}</div><dl class="facts card pad" style="margin:0">${rows.map(r => `<div><dt>${r[0]}</dt><dd>${esc(r[1])}</dd></div>`).join('')}</dl>${mgHist(p)}`;
+  return `<div class="bar"><span></span><button class="btn" data-act="editProp" data-id="${esc(p.id)}">تعديل بيانات العقار</button>${isMv(p.id) || !(isOwner() || opAct('expProp')) ? '' : `<button class="btn alt" data-act="expProp" data-id="${esc(p.id)}">تصدير هذا العقار</button>`}${p.moved ? '' : `<button class="btn alt" data-act="mvProp" data-id="${esc(p.id)}">إنهاء إدارة العقار</button>`}${p.moved ? '' : mgBtn(p) + mergeBtn('props', p.id)}</div><dl class="facts card pad" style="margin:0">${rows.map(r => `<div><dt>${r[0]}</dt><dd>${esc(r[1])}</dd></div>`).join('')}</dl>${mgHist(p)}`;
 }
 
 /* ---------- لوحة تفاصيل الوحدة ---------- */
@@ -4796,7 +4796,7 @@ function zmOut(box) { if (zmOff() || !box.animate || box.hidden) return; const v
   const w = document.createElement('div'); w.className = 'zm-ghost'; w.style.cssText = `position:fixed;top:${r.top}px;left:${r.left}px;width:${r.width}px;height:${r.height}px;z-index:2000;pointer-events:none;border-radius:10px;background:var(--card);border:2px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.2)`;
   document.body.appendChild(w);
   const a = w.animate(zmKFOut(m, v), { duration: ZD.close, easing: 'cubic-bezier(.65,0,.35,1)' }); a.onfinish = a.oncancel = () => w.remove(); }
-['dlg', 'cdlg', 'xdlg', 'ddlg'].forEach(id => { const d = document.getElementById(id); if (!d) return; const so = d.showModal.bind(d), co = d.close.bind(d);
+['dlg', 'cdlg', 'xdlg', 'ddlg', 'idlg'].forEach(id => { const d = document.getElementById(id); if (!d) return; const so = d.showModal.bind(d), co = d.close.bind(d);
   d.showModal = () => { so(); zmIn(d); };
   d.close = v => { if (d.open) zmOut(d); co(v); }; });
 function closeDrawer() { if (!$('#drawer').hidden) zmOut($('#drawer')); $('#drawer').hidden = true; $('#drawerBg').hidden = true; dRe = null; }
@@ -5267,7 +5267,7 @@ const IMP_HELP = [
   ['1. الملف فيه ثلاث أوراق: العقارات، ثم الوحدات، ثم المستأجرون والعقود. عبّئ ما عندك منها فقط، والأوراق الفارغة تُتجاهل.'],
   ['2. الأعمدة التي عليها * مطلوبة. لا تغيّر عناوين الأعمدة ولا أسماء الأوراق.'],
   ['3. الصف الذي يبدأ بكلمة «مثال:» يُتجاهل تلقائياً، ويمكنك حذفه.'],
-  ['4. اسم العقار في ورقتي الوحدات والعقود يكتب كما هو في ورقة العقارات، أو كما هو في النظام إن كان العقار موجوداً.'],
+  ['4. اسم العقار في ورقتي الوحدات والعقود يكتب كما هو في ورقة العقارات، أو كما هو في النظام إن كان العقار موجوداً. وإن كان العقار مسجَّلاً من قبل يسألك النظام: تحديث الموجود، أو عقار جديد بنفس الاسم، أو باسم جديد.'],
   ['5. نوع العقار واحد من: ' + Object.values(PTYPES).map(p => p.t).join('، ') + '.'],
   ['6. المحافظة'],
   ['7. الدور: رقم (1، 2، 3…) أو: أرضي، ميزانين 1، ميزانين 2، سرداب 1، سرداب 2، سرداب 3، السطح، مواقف خارج العقار.'],
@@ -5329,8 +5329,9 @@ async function impBook(rows, title) {
 function impTemplate() { const I = IMPS(); impBook({ ex: 1, props: [I[0].ex, I[0].ex2], units: [I[1].ex], leases: [I[2].ex] }, 'نموذج استيراد العقارات'); }
 const flCode = f => { const s = String(f ?? ''); return /^\d+$/.test(s) ? s : (FLNAME[s] || (s === 'الأرضي' ? 'أرضي' : s)); };
 // pid: ملف عقار واحد للجهة المستلمة (0.16.0): عقوده يوم التسليم، والحساب يبدأ منه، ومعه الرصيد المنقول ومكان التأمين
-async function exportProps(pid) {
-  const hp = pid && S.props[pid], hm = hp && hp.moved, D = hm ? mvData(hp, hm.date) : null; if (pid && !hm) return;
+// one: عقار واحد من صفحته بنفس شكل النموذج (0.70.0)
+async function exportProps(pid, one) {
+  const hp = pid && S.props[pid], hm = !one && hp && hp.moved, D = hm ? mvData(hp, hm.date) : null; if (pid && !(hm || one && hp)) return;
   const ps = hp ? [hp] : L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   const mgCells = l => { if (!D) return [dmy(l.mgFrom), l.prevDue || '', l.prevPaid || '', num(l.deposit) > 0 ? DEPAT[depAt(l)] : '']; const r = D.leases.find(x => x.l === l);
     return [l.start < hm.date ? dmy(hm.date) : '', r.bal > EPS && hm.arr === 'new' ? r.bal : '', r.bal < -EPS ? num(-r.bal) : '', num(l.deposit) > 0 ? DEPAT[depAt(l) === 'us' ? (hm.dep === 'new' ? 'us' : 'prev') : depAt(l)] : '']; };
@@ -5344,7 +5345,7 @@ async function exportProps(pid) {
     (D ? D.leases.map(x => x.l).filter(l => l.unitId === u.id) : L('leases').filter(l => !isBk(l) && l.unitId === u.id && (!l.end || l.end >= today()) && !l.ended)).forEach(l => { const t = ten(l.tenantId) || {};
       leases.push([p.name, bn, u.no, t.name || '', t.kind || '', t.civil || '', t.phone || '', t.nat || '', l.no || '', dmy(l.start), dmy(l.end), l.rent || '', l.deposit || '', l.purpose || '', PER[perOf(l)].t, ...mgCells(l), l.tax ? l.tax.r : '', l.tax ? dmy(l.tax.from || l.start) : '', ...[-1, 1].flatMap(n => { const ls = adjOn(l).filter(x => x.sign === n && !x.to); return [ls.length ? num(sum(ls, x => x.a)) : '', ls.map(x => x.desc).join(' + ')]; })]); });
   }); });
-  impBook({ props, units, leases }, hp ? 'تسليم ' + hp.name : 'العقارات والوحدات والعقود');
+  impBook({ props, units, leases }, hp ? (one ? '' : 'تسليم ') + hp.name : 'العقارات والوحدات والعقود');
 }
 // قراءة الملف
 let IMP = null;
@@ -5385,18 +5386,82 @@ async function impRead(file) {
   };
   const raw = { props: get(IMPS0[0]), units: get(IMPS0[1]), leases: get(IMPS0[2]) };
   if (!raw.props.length && !raw.units.length && !raw.leases.length) { toast('لم أجد بيانات في الملف. استخدم «نموذج الاستيراد» واترك أسماء الأوراق والأعمدة كما هي'); return; }
-  IMP = impCheck(raw); IMP.file = file.name; IMP.raw = raw; go('imp');
+  await impStart(raw, file.name);
 }
-function impCheck(raw) {
-  const sysP = {}; L('props').forEach(p => sysP[p.name.trim()] = p);
-  const R = { props: [], units: [], leases: [] }, newP = {}, unitKey = {};
-  const row = (k, r, cells, errs, warns, data) => R[k].push({ row: r.row, cells, errs, warns, data });
+/* ---------- استيراد عقار موجود (0.70.0، النقطة 13) ----------
+ * قبل أي مراجعة يُقارن كل عقار في الملف بالموجود بقاعدة التشابه نفسها (assets/match.js عبر dupFind). إن وُجد مشابه يُسأل المستخدم عنه وحده:
+ * dec[اسم العقار في الملف] = { act: 'upd', id } تحديث الموجود، أو { act: 'same' } جديد بنفس الاسم، أو { act: 'new', name } جديد باسم آخر، أو { act: 'skip' } استُبعد.
+ * ولا يُحفظ شيء قبل «تأكيد الاستيراد». */
+let impBusy = false;
+async function impStart(raw, file) {
+  if (impBusy) return; impBusy = true; IMP = null; if (view === 'imp') render();
+  try {
+    const gs = {}, add = (k, r) => { const n = String(r.v[0]); if (!n) return; const g = gs[n] = gs[n] || { n, row: null, units: 0, leases: 0 }; if (k === 'props') g.row = g.row || r; else g[k]++; };
+    ['props', 'units', 'leases'].forEach(k => raw[k].forEach(r => add(k, r)));
+    const G = Object.values(gs); toast('جارٍ مقارنة عقارات الملف بالموجود…', 'info');
+    for (let i = 0; i < G.length; i += 6) await Promise.all(G.slice(i, i + 6).map(async g => { const v = g.row ? g.row.v.map(String) : []; g.rec = { name: g.n, area: v[3] || '', block: v[4] || '', plot: v[7] || '', paci: v[8] || '' }; g.ms = await dupFind('props', g.rec); }));
+    $('#toast').style.display = 'none';
+    const ask = G.filter(g => g.ms.length), dec = {}, used = new Set();
+    for (let i = 0; i < ask.length; i++) { const g = ask[i], d = await impAsk(g, i, ask.length, used, G, dec) || { act: 'skip' }; dec[g.n] = { ...d, of: g.ms.map(m => m.id || '?') }; if (d.act === 'upd') used.add(d.id); }
+    const skip = Object.keys(dec).filter(n => dec[n].act === 'skip'), keep = Object.fromEntries(['props', 'units', 'leases'].map(k => [k, raw[k].filter(r => !skip.includes(String(r.v[0])))]));
+    if (!keep.props.length && !keep.units.length && !keep.leases.length) { toast('أُلغي الاستيراد، ولم يتغير شيء', 'info'); return; }
+    IMP = impCheck(keep, dec); Object.assign(IMP, { file, raw: keep, dec, skip });
+    if (view === 'imp') render(); else go('imp');
+  } finally { impBusy = false; if (view === 'imp' && !IMP) render(); }
+}
+let IQ = null;
+function impAsk(g, i, n, used, G, dec) { return new Promise(done => { IQ = { g, i, n, used, G, dec, done, sel: Math.max(0, g.ms.findIndex(m => m.id && S.props[m.id] && !used.has(m.id))), nm: null }; impDraw(); $('#idlg').showModal(); $('#ibox .btn:not([disabled])').focus(); }); }
+function impDraw(err) {
+  const { g, i, n, sel, used, nm } = IQ, m = g.ms[sel], o = m.id && S.props[m.id], sure = g.ms[0].lvl > 2, st0 = y => st(y.lvl > 2 ? 'late' : 'vac', (y.lvl > 2 ? 'تطابق مؤكد: ' : 'تشابه محتمل: ') + AM.whyT(y.why)), nmO = y => y.id && S.props[y.id] ? S.props[y.id].name : 'مسجَّل خارج نطاق عقاراتك';
+  const noU = !o ? 'العقار خارج نطاقك' : used.has(m.id) ? 'اخترته لعقار آخر في الملف' : '', noN = g.row ? '' : 'لا صف له في ورقة العقارات، فلا تُعرف بياناته';
+  const inF = [cntT(g.units, 'وحدة', 'وحدتان', 'وحدات', 'وحدة'), cntT(g.leases, 'عقد', 'عقدان', 'عقود', 'عقداً')].filter((x, k) => [g.units, g.leases][k]).join(' و') || 'بيانات العقار فقط';
+  const rows = [...(o ? [['الموجود', o.name + ' · ' + cntT(propUnits(o.id).filter(u => !u.retired).length, 'وحدة', 'وحدتان', 'وحدات', 'وحدة')], ['العنوان', addrLine(o)], [paciL(o, 1), o.paci]] : []), ['في الملف', inF]].filter(x => x[1] !== '' && x[1] != null);
+  const opt = (k, t, h, no) => `<div class="iq-o"><button type="button" class="btn${k === 'upd' ? '' : ' alt'}" data-iact="${k}"${no ? ' disabled' : ''}>${t}</button><small>${esc(no ? 'غير متاح: ' + no : h)}</small></div>`;
+  $('#ibox').innerHTML = `<div class="cf-h c-${sure ? 'late' : 'vac'}"><b>${sure ? 'العقار موجود بالفعل' : 'يوجد عقار مشابه'}</b><span>«${esc(g.n)}»${n > 1 ? ' · ' + (i + 1) + ' من ' + n : ''}</span></div>
+  <div class="xb">${g.ms.length > 1 ? `<div class="du-ls" role="radiogroup" aria-label="العقارات المشابهة">${g.ms.map((y, j) => `<label class="chk"><input type="radio" name="iq" value="${j}"${j === sel ? ' checked' : ''}><span><b>${esc(nmO(y))}</b>${st0(y)}</span></label>`).join('')}</div>` : `<p class="du-w">${st0(m)}</p>`}
+  <dl class="cf-rows">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+  ${nm === null ? `<div class="iq">${opt('upd', 'تحديث الموجود', 'ما كُتب في الملف فقط، دون العقود والمدفوعات', noU)}${opt('same', 'إضافة عقار جديد بنفس الاسم', 'نسخة ثانية بوحداتها، والأصل يبقى كما هو', noN)}${opt('new', 'إضافة عقار باسم جديد', 'تكتب الاسم الجديد، والأصل يبقى كما هو', noN)}</div>`
+    : `<label class="du-r">الاسم الجديد للعقار<input id="iqN" type="text" maxlength="120" value="${esc(nm)}"${err ? ' class="bad" aria-invalid="true"' : ''}></label><div class="err f-err" role="alert">${esc(err || '')}</div>`}</div>
+  <div class="cf-acts">${nm === null ? '<button type="button" class="btn alt" data-iact="no">إغلاق دون استيراد هذا العقار</button>' : '<button type="button" class="btn" data-iact="ok">إضافة بهذا الاسم</button><button type="button" class="btn alt" data-iact="back">رجوع</button>'}</div>`;
+  if (nm !== null) { const e = $('#iqN'); e.focus(); e.select(); }
+}
+function impEnd(r) { const d = IQ; IQ = null; if ($('#idlg').open) $('#idlg').close(); if (d) d.done(r); }
+// الاسم الجديد: لا يحمله عقار في النظام ولا عقار آخر في الملف
+async function impName() {
+  const q = IQ, v = $('#iqN').value.trim().replace(/\s+/g, ' ');
+  const say = t => { if (IQ === q) { q.nm = v; impDraw(t); } };
+  if (!AM.nameKey(v)) return say('اكتب الاسم الجديد');
+  if (q.G.some(x => (x !== q.g || AM.nameKey(v) === AM.nameKey(x.n)) && [x.n, (q.dec[x.n] || {}).name].some(y => y && AM.nameKey(y) === AM.nameKey(v)))) return say('هذا الاسم مكتوب في الملف. اكتب اسماً آخر');
+  const b = $('#ibox [data-iact=ok]'); b.disabled = true; b.textContent = 'جارٍ الفحص…';
+  const ms = await dupFind('props', { ...q.g.rec, name: v }); if (IQ !== q) return;
+  if (ms.some(m => m.why.includes('name'))) return say('يوجد عقار بهذا الاسم. اكتب اسماً آخر');
+  impEnd({ act: 'new', name: v });
+}
+$('#idlg').addEventListener('cancel', e => { e.preventDefault(); if (IQ && IQ.nm !== null) { IQ.nm = null; impDraw(); } else impEnd(null); });
+$('#idlg').addEventListener('change', e => { if (IQ && e.target.name === 'iq') { IQ.sel = +e.target.value; impDraw(); } });
+$('#idlg').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'iqN') { e.preventDefault(); impName(); } });
+$('#idlg').addEventListener('click', e => { const a = e.target.closest('[data-iact]'); if (!a || !IQ) return; const k = a.dataset.iact;
+  if (k === 'no') impEnd(null); else if (k === 'upd') impEnd({ act: 'upd', id: IQ.g.ms[IQ.sel].id }); else if (k === 'same') impEnd({ act: 'same' }); else if (k === 'ok') impName(); else { IQ.nm = k === 'new' ? IQ.g.n : null; impDraw(); } });
+// المستأجرون المشابهون من قائمة كبيرة: فهرس بالهوية والاسم وآخر الهاتف، ثم القاعدة نفسها
+function tenIdx(list) {
+  const M = new Map(), ks = t => [['i', AM.idKey(t.civil)], ['n', AM.nameKey(t.name)], ['t', AM.telKey(t.phone).slice(-7)]].filter(x => x[1]).map(x => x[0] + x[1]);
+  const add = t => ks(t).forEach(k => M.has(k) ? M.get(k).push(t) : M.set(k, [t])); list.forEach(add);
+  return { add, find: (t, min) => AM.find('tenants', [...new Set(ks(t).flatMap(k => M.get(k) || []))], t, min) };
+}
+// خانة تغيّرت: يُكتب الفرق بلفظ «من … إلى …»
+const impDf = (l, a, b) => l + ': ' + (a === '' || a == null ? 'كان فارغاً ويصير ' + b : 'من ' + a + ' إلى ' + b);
+function impCheck(raw, dec = {}) {
+  const sysP = {}; Object.entries(dec).forEach(([n, d]) => { const p = d.act === 'upd' && S.props[d.id]; if (p && !p.void && !isMv(p.id)) sysP[n] = p; });
+  const gone = n => (dec[n] || {}).act === 'upd' && !sysP[n], finN = n => (dec[n] || {}).name || n;
+  const R = { props: [], units: [], leases: [] }, newP = {}, unitKey = {}, seenP = {};
+  const row = (k, r, cells, errs, warns, data, x) => R[k].push({ row: r.row, cells, errs, warns, data, ...x });
   const posInt = v => { const x = arNum(v); return x === '' ? '' : /^\d+$/.test(x) ? +x : null; };
   raw.props.forEach(r => { const [name, ty, gov, area, block, street, avenue, plot, paci, nb0, bm0, fl0, per0, ut0, rent0] = r.v.map(String); const e = [], w = [];
     let pt = impPtype(ty);
     if (!name) e.push('اسم العقار فارغ');
     else if (newP[name]) e.push('الاسم مكرر في الملف (صف ' + newP[name].row + ')');
-    else if (sysP[name]) w.push('العقار موجود في النظام، ستُضاف وحداته إليه دون تعديل بياناته');
+    else if (gone(name)) e.push('العقار الموجود أُرشف أو نُقل بعد اختيارك. ارفع الملف من جديد');
+    if (sysP[name]) return impPropUp(name, sysP[name], r, { ty, pt, gov, area, block, street, avenue, plot, paci: arNum(paci) }, e, w, fl0, per0, seenP, row);
     if (pt === null) e.push('نوع العقار غير معروف: ' + ty); else if (!pt) { pt = 'inv'; w.push('نوع العقار فارغ، سيكون «استثماري»'); }
     const G = ctry().gov; if (gov && Object.keys(G).length && !G[gov]) e.push('«' + gov + '» ليست في قائمة ' + ctry().ad.gov);
     else if (gov && area && (G[gov] || []).length && !G[gov].includes(area)) w.push('«' + area + '» ليست في قائمة ' + gov + '، ستُحفظ كما كُتبت');
@@ -5406,58 +5471,70 @@ function impCheck(raw) {
     if (ut0 && !UTYPES.includes(ut0)) e.push('نوع الوحدة: اختر من القائمة');
     if (!cmp && (nb || bm0)) w.push('عدد العمارات وتسميتها للمجمع فقط، ستُتجاهل');
     if ((fl || per) && !(fl && per)) e.push('اكتب الأدوار المتكررة والوحدات في كل دور معاً');
-    if (sysP[name] && fl && per) w.push('العقار موجود، فلن تُدرج له وحدات تلقائياً');
-    const gen = fl && per && !sysP[name] ? { fl, per, type: ut0 || (pt ? PTYPES[pt].unit : 'شقة'), rent: grent || '' } : null;
-    const d = { name, ptype: pt, gov, area, block, street, avenue, plot, paci, row: r.row, cmp, nb: cmp ? nb || '' : '', bm, gen };
-    if (name && !newP[name] && !sysP[name] && !e.length) newP[name] = d;
+    const gen = fl && per ? { fl, per, type: ut0 || (pt ? PTYPES[pt].unit : 'شقة'), rent: grent || '' } : null;
+    const d = { name: finN(name), key: name, ptype: pt, gov, area, block, street, avenue, plot, paci, row: r.row, cmp, nb: cmp ? nb || '' : '', bm, gen };
+    const like = !e.length && Object.values(newP).find(x => AM.prop(d, x).lvl > 2); if (like) e.push('العقار نفسه في صف ' + like.row + ': ' + AM.whyT(AM.prop(d, like).why));
+    const dc = dec[name]; if (dc) { d.dupOk = { of: dc.of, reason: 'استيراد من Excel: ' + (dc.act === 'new' ? 'إضافة باسم جديد بدل «' + name + '»' : 'إضافة عقار جديد بنفس الاسم') }; w.push(dc.act === 'new' ? 'عقار جديد بدل الاسم «' + name + '»، والأصل يبقى كما هو' : 'نسخة ثانية بنفس الاسم بقرارك، والأصل يبقى كما هو'); }
+    if (name && !newP[name] && !e.length) newP[name] = d;
     const ex = [cmp ? (nb ? nb + ' عمارات' : 'العمارات من ورقة الوحدات') : '', gen ? gen.fl + ' أدوار × ' + gen.per + ' وحدات' : ''].filter(Boolean).join(' · ');
-    row('props', r, [name, pt ? PTYPES[pt].t : ty, [gov, area].filter(Boolean).join(' · '), ex], e, w, sysP[name] ? null : d); });
+    row('props', r, [d.name, pt ? PTYPES[pt].t : ty, [gov, area].filter(Boolean).join(' · '), ex], e, w, e.length ? null : d); });
   const propOk = n => newP[n] || sysP[n];
   // العمارة: في المجمع الجديد تُقرأ من الملف، وفي المجمع الموجود يجب أن تكون من عماراته
   const pCmp = P => P && (P.id ? isCmp(P) : P.cmp), sysB = (P, bl) => P && P.id && isCmp(P) ? P.blds.find(b => b.name === bl) || null : null;
+  const sysU = (P, sb, no) => { const a = propUnits(P.id).filter(u => arNum(u.no) === no && (!sb || u.bld === sb.id)); return a.find(u => !u.retired) || a[0] || null; };
   const unitsOf = {}; raw.units.forEach(r => { const n = String(r.v[0]); unitsOf[n] = (unitsOf[n] || 0) + 1; });
   raw.units.forEach(r => { const [pn, bl0, no0, fl, ty, desc, rent, ...dv] = r.v.map(String); const e = [], w = [], no = arNum(no0); let bl = arNum(bl0).replace(/^(عمارة|العمارة)\s+/, '');
     const det = {}; DETS.forEach((d, i) => { const v = (dv[i] || '').trim(); if (!v) return; if (d.opts) { if (d.opts.includes(v)) det[d.k] = v; else e.push(d.t + ': اختر من القائمة'); } else { const x = arNum(v); if (isNaN(+x) || +x < 0) e.push(d.t + ' ليس رقماً'); else det[d.k] = x; } });
     const P = propOk(pn), floor = impFloor(fl), am = impAmt(rent);
-    if (!pn) e.push('اسم العقار فارغ'); else if (!P) e.push('العقار غير موجود في الملف ولا في النظام');
+    if (!pn) e.push('اسم العقار فارغ'); else if (gone(pn)) e.push('العقار الموجود أُرشف أو نُقل'); else if (!P) e.push('العقار غير موجود في الملف ولا في النظام');
     if (P && pCmp(P)) { if (!bl) e.push('اكتب العمارة (المجمع فيه عدة عمارات)'); else if (P.id && !sysB(P, bl)) e.push('العمارة ' + bl + ' غير موجودة في المجمع، أضفها من «إضافة عمارة»'); }
     else if (bl) { w.push('العقار ليس مجمعاً، ستُتجاهل العمارة'); bl = ''; }
     if (!no) e.push('رقم الوحدة فارغ');
-    if (!floor) e.push('الدور فارغ');
     if (am === null) e.push('الإيجار ليس رقماً');
     const key = pn + '|' + bl + '|' + no, sb = sysB(P, bl);
     if (no && unitKey[key]) e.push('رقم الوحدة مكرر في ' + (bl ? 'العمارة' : 'الملف') + ' (صف ' + unitKey[key].row + ')');
-    else if (no && P && P.id && propUnits(P.id).some(u => String(u.no) === no && (!sb || u.bld === sb.id))) e.push('الوحدة موجودة في النظام');
-    const utp = ty || (P ? ptype(P).unit : ''), okD = DGRP[ucat(utp)], extra = Object.keys(det).filter(k => !okD.includes(k));
+    const U1 = no && P && P.id && !(pCmp(P) && !sb) ? sysU(P, sb, no) : null; if (!floor && !U1) e.push('الدور فارغ');
+    const utp = ty || (U1 && U1.type) || (P ? ptype(P).unit : ''), okD = DGRP[ucat(utp)], extra = Object.keys(det).filter(k => !okD.includes(k));
     if (extra.length) { w.push('تفاصيل لا تخص ' + utp + ' ستُتجاهل: ' + extra.map(k => DETS.find(x => x.k === k).t).join('، ')); extra.forEach(k => delete det[k]); }
     const par = arNum(dv[DETS.length] || ''); if (par && par === no) e.push('الوحدة الأم هي نفس الوحدة');
     ['pwd', 'pwe', 'pwk'].forEach((k, i) => { const x = impAmt(dv[DETS.length + 1 + i] || ''); if (x === null) e.push(['سعر اليوم', 'سعر نهاية الأسبوع', 'سعر الأسبوع'][i] + ' ليس رقماً'); else if (x) det[k] = x; });
+    if (U1) { if (no && !unitKey[key] && !e.length) unitKey[key] = { id: U1.id, no, row: r.row, up: 1 }; return impUnitUp(U1, r, { pn, bl, no, floor, ty, desc: desc.trim(), am, det, par }, e, w, row); }
     const d = { pn, bl, no, floor, type: utp, desc: desc.trim(), rent: am || '', det, row: r.row, par };
     if (no && !unitKey[key] && !e.length) unitKey[key] = d;
-    row('units', r, [pn + (bl ? ' / ' + bldTitle(bl) : ''), no, floor ? floorName(floor) : '', [d.type, d.desc].filter(Boolean).join(' '), am ? kdTxt(am) : ''], e, w, e.length ? null : d); });
+    row('units', r, [finN(pn) + (bl ? ' / ' + bldTitle(bl) : ''), no, floor ? floorName(floor) : '', [d.type, d.desc].filter(Boolean).join(' '), am ? kdTxt(am) : ''], e, w, e.length ? null : d); });
   // الوحدة الأم: موجودة في الملف أو في النظام، وليست هي نفسها وحدة فرعية
-  R.units.forEach(x => { const d = x.data; if (!d || !d.par) return; const P = propOk(d.pn), sb = sysB(P, d.bl), fk = unitKey[d.pn + '|' + d.bl + '|' + d.par];
-    const su = !fk && P && P.id ? propUnits(P.id).find(u => String(u.no) === d.par && (!sb || u.bld === sb.id)) : null;
+  R.units.forEach(x => { const d = x.data; if (!d || !d.par) return; if (d.upd) return; const P = propOk(d.pn), sb = sysB(P, d.bl), fk0 = unitKey[d.pn + '|' + d.bl + '|' + d.par], fk = fk0 && !fk0.up ? fk0 : null;
+    const su = !fk && P && P.id ? sysU(P, sb, d.par) : null;
     if (!fk && !su) { x.errs.push('الوحدة الأم ' + d.par + ' غير موجودة في الملف ولا في النظام'); x.data = null; return; }
     if ((fk && fk.par) || (su && su.parentId)) { x.errs.push('الوحدة الأم ' + d.par + ' هي نفسها وحدة فرعية'); x.data = null; return; }
     if (su && liveLease(su.id)) x.warns.push('الشقة الأم ' + d.par + ' مؤجرة كاملة الآن');
     x.warns.push('وحدة فرعية من الشقة ' + d.par); });
   // إدراج تلقائي: عقار جديد له أدوار ووحدات ولا صفوف له في ورقة الوحدات
   R.gen = [];
-  Object.values(newP).forEach(P => { if (!P.gen) return; if (unitsOf[P.name]) { R.props.find(x => x.data === P)?.warns.push('له صفوف في ورقة الوحدات، فلم تُدرج وحدات تلقائياً'); return; }
+  Object.values(newP).forEach(P => { if (!P.gen) return; if (unitsOf[P.key]) { R.props.find(x => x.data === P)?.warns.push('له صفوف في ورقة الوحدات، فلم تُدرج وحدات تلقائياً'); return; }
     const bs = P.cmp ? Array.from({ length: P.nb || 1 }, (_, i) => bldAuto(i, P.bm)) : [''];
     if (P.cmp && !P.nb) R.props.find(x => x.data === P)?.warns.push('عدد العمارات فارغ، ستكون عمارة واحدة');
-    bs.forEach(bl => { for (let f = 1; f <= P.gen.fl; f++) for (let j = 1; j <= P.gen.per; j++) { const no = unitNo(NUM0, f, j, (f - 1) * P.gen.per + j, P.gen.per), d = { pn: P.name, bl, no, floor: String(f), type: P.gen.type, desc: '', rent: P.gen.rent, det: {}, row: 'تلقائي', auto: 1 };
-      unitKey[P.name + '|' + bl + '|' + no] = d; R.gen.push([P.name, bl, no, String(f), P.gen.type, '', P.gen.rent, ...DETS.map(() => '')]);
+    bs.forEach(bl => { for (let f = 1; f <= P.gen.fl; f++) for (let j = 1; j <= P.gen.per; j++) { const no = unitNo(NUM0, f, j, (f - 1) * P.gen.per + j, P.gen.per), d = { pn: P.key, bl, no, floor: String(f), type: P.gen.type, desc: '', rent: P.gen.rent, det: {}, row: 'تلقائي', auto: 1 };
+      unitKey[P.key + '|' + bl + '|' + no] = d; R.gen.push([P.key, bl, no, String(f), P.gen.type, '', P.gen.rent, ...DETS.map(() => '')]);
       R.units.push({ row: 'تلقائي', cells: [P.name + (bl ? ' / ' + bldTitle(bl) : ''), no, floorName(String(f)), P.gen.type, P.gen.rent ? kdTxt(P.gen.rent) : ''], errs: [], warns: ['أُدرجت تلقائياً'], data: d }); } }); });
-  const leaseU = {}, tKey = {}, noK = {};
+  const leaseU = {}, noK = {}, tNew = tenIdx([]), tOld = tenIdx(L('tenants')), tUp = {}; let tn0 = 0;
   raw.leases.forEach(r => { const v = r.v.slice(); const bl0 = v.splice(1, 1)[0]; const [pn, no0, tn, kind, civil0, phone, nat, lno] = v.map(x => x instanceof Date ? '' : String(x)); const e = [], w = [], no = arNum(no0), civil = idFix(civil0);
     const P = propOk(pn), start = impDateOk(v[8]), end0 = v[9] === '' ? '' : impDateOk(v[9]), rent = impAmt(v[10]), dep = impAmt(v[11]);
     let U0 = null, bl = arNum(bl0).replace(/^(عمارة|العمارة)\s+/, '');
-    if (!pn) e.push('اسم العقار فارغ'); else if (!P) e.push('العقار غير موجود');
+    if (!pn) e.push('اسم العقار فارغ'); else if (gone(pn)) e.push('العقار الموجود أُرشف أو نُقل'); else if (!P) e.push('العقار غير موجود');
     if (P && pCmp(P)) { if (!bl) e.push('اكتب العمارة (المجمع فيه عدة عمارات)'); } else bl = '';
     if (!no) e.push('رقم الوحدة فارغ');
-    else if (P && (!pCmp(P) || bl)) { const sb = sysB(P, bl); U0 = unitKey[pn + '|' + bl + '|' + no] || (P.id ? propUnits(P.id).find(u => String(u.no) === no && (!pCmp(P) || (sb && u.bld === sb.id))) : null); if (!U0) e.push('الوحدة غير موجودة في ورقة الوحدات ولا في النظام'); }
+    else if (P && (!pCmp(P) || bl)) { const sb = sysB(P, bl); U0 = unitKey[pn + '|' + bl + '|' + no] || (P.id && (!pCmp(P) || sb) ? sysU(P, sb, no) : null); if (!U0) e.push('الوحدة غير موجودة في ورقة الوحدات ولا في النظام'); }
+    // الهاتف في الملف محلي بمفتاح دولة المنشأة، أو دولي يبدأ بـ +. ما لا يُقرأ يُحفظ كما كُتب
+    const ph = phone ? parsePhone(orgCC(), phone) : null, phn = ph ? telStore(ph) : arNum(phone), T0 = { name: tn, phone: phn, civil };
+    // عقد مسجَّل من قبل لا يتغير ولا يتكرر: عند التحديث لا يُمس إلا بيانات مستأجره، وعند إضافة نسخة لا يُنسخ إليها
+    const cells = [tn, finN(pn) + (bl ? ' / ' + bldTitle(bl) : '') + ' / ' + no, start ? dmy(start) : String(v[8]), end0 ? dmy(end0) : '', rent ? kdTxt(rent) : ''];
+    if (pn && P && no && U0 && !e.length) { const hit = impLease({ dc: dec[pn], P, U0, no, bl, lno, start, T0 });
+      if (hit) { if (!hit.own) return row('leases', r, cells, e, ['مسجَّل على العقار الأصل برقم ' + (hit.l.no || '-') + '، فلا يُنسخ'], null, { act: 'same' });
+        const df = [[PER[perOf(hit.l)].l || 'الإيجار', kdTxt(hit.l.rent), rent !== '' && rent !== null && num(rent) !== num(hit.l.rent) && kdTxt(rent)], ['التأمين', kdTxt(num(hit.l.deposit)), dep && num(dep) !== num(hit.l.deposit) && kdTxt(dep)], ['البداية', dmy(hit.l.start), start && start !== hit.l.start && dmy(start)], ['النهاية', dmy(hit.l.end), end0 && end0 !== hit.l.end && dmy(end0)]].filter(x => x[2]).map(x => x[0] + ' في الملف ' + x[2] + ' وفي النظام ' + x[1]);
+        w.push(hit.l.void ? 'العقد ملغي في النظام، فلن يُضاف' : df.length ? 'العقد مسجَّل ولن يتغير: ' + df.join('، ') : 'العقد مسجَّل ولن يتغير');
+        const t = !hit.l.void && ten(hit.l.tenantId), d = t && impTenUp(t, { ...T0, kind, nat, bad: phone && !ph }, w, tUp, tOld, r.row); return row('leases', r, cells, e, w, d || null, { act: d ? 'upd' : 'same' }); }
+      if (P.id && L('leases').some(l => l.unitId === U0.id && !l.ended && (!l.end || l.end >= (start || today())))) return row('leases', r, cells, e, ['للوحدة عقد ساري آخر في النظام، فلن يُضاف هذا العقد'], null, { act: 'skip' }); }
     if (!tn) e.push('اسم المستأجر فارغ');
     const ie = idErr(civil); if (ie) e.push(ie);
     if (kind && !['فرد', 'شركة'].includes(kind)) e.push('النوع فرد أو شركة');
@@ -5484,25 +5561,68 @@ function impCheck(raw) {
     [[-1, 20, 'الخصم'], [1, 22, 'المبلغ الإضافي']].forEach(([sign, i, nm]) => { const a = impAmt(v[i] ?? ''), desc = String(v[i + 1] || '').trim(); if (a === null) e.push(nm + ' ليس رقماً'); else if (a) adj.push({ id: uid(), sign, a: num(a), desc: desc || nm, from: mf || start, ...stamp() }); });
     if (adj.some(x => x.sign < 0 && x.a > num(rent))) e.push('الخصم أكبر من الإيجار');
     const uk = pn + '|' + bl + '|' + no;
-    if (U0 && leaseU[uk]) e.push('للوحدة عقد آخر في الملف (صف ' + leaseU[uk] + ')');
-    else if (U0 && U0.id && L('leases').some(l => l.unitId === U0.id && !l.ended && (!l.end || l.end >= (start || today())))) e.push('للوحدة عقد ساري في النظام');
-    if (U0 && !e.length) leaseU[uk] = r.row;
+    const lu = U0 && start && (leaseU[uk] = leaseU[uk] || []), cl = lu && lu.find(x => x.s <= end && start <= x.e);
+    if (cl) e.push('للوحدة عقد آخر في الملف في المدة نفسها (صف ' + cl.row + ')'); if (lu && !e.length) lu.push({ s: start, e: end, row: r.row });
     if (end && end < today() && !e.length) w.push('العقد منتهٍ، سيُسجل كعقد سابق');
     if (noKey(lno)) { const du = noUsed(lno, ''); if (du) e.push(du.split('. ')[0]); else if (noK[noKey(lno)]) e.push('رقم العقد مكرر في صف ' + noK[noKey(lno)]); else noK[noKey(lno)] = r.row; }
-    // المستأجر: نفس الرقم المدني أو نفس الاسم والهاتف = مستأجر واحد
-    // الهاتف في الملف محلي بمفتاح دولة المنشأة، أو دولي يبدأ بـ +. ما لا يُقرأ يُحفظ كما كُتب
-    const ph = phone ? parsePhone(orgCC(), phone) : null, phn = ph ? telStore(ph) : arNum(phone), telKey = v => { const x = telSplit(v); return v ? x.cc + x.loc : ''; };
+    // المستأجر: التطابق المؤكد في قاعدة التشابه = مستأجر واحد، والمحتمل يُسجَّل جديداً مع تنبيه
     if (phone && !ph) w.push('رقم الهاتف غير مكتمل أو ينقصه مفتاح الدولة، سيُحفظ كما كُتب');
-    const tk = civil || (tn + '|' + phn);
-    const old = L('tenants').find(t => civil && !idHid(t.civil) ? idFix(t.civil) === civil : civil ? t.civil.slice(-4) === civil.slice(-4) && t.name === tn : (t.name === tn && telKey(t.phone) === telKey(phn)));
-    if (old) w.push('المستأجر موجود في النظام، سيُربط به العقد');
-    else if (tKey[tk]) w.push('نفس المستأجر في صف ' + tKey[tk]); else tKey[tk] = r.row;
+    const fo = tOld.find(T0, 2), old = fo[0] && fo[0].lvl > 2 ? fo[0].o : null, fn = !old && tNew.find(T0, 3)[0]; let tk = '';
+    if (old) w.push('المستأجر موجود في النظام، سيُربط به العقد' + (old.name === tn ? '' : ': ' + old.name));
+    else if (fn) { tk = fn.o.id; w.push('نفس المستأجر في صف ' + fn.o.row); }
+    else { tk = 'n' + (++tn0); if (!e.length) tNew.add({ ...T0, id: tk, row: r.row }); if (fo[0]) w.push('يشبه المستأجر «' + fo[0].o.name + '» (' + AM.whyT(fo[0].why) + ')، وسيُسجَّل مستأجراً جديداً'); }
     const d = e.length ? null : { pn, bl, no, U0, tk, old: old ? old.id : '', t: { name: tn, kind: kind || (P && isCom(P) ? 'شركة' : 'فرد'), civil, phone: phn, nat }, l: { no: lno, start, end, per: per || 'm', rent, deposit: dep || 0, purpose: String(v[12] || ''), mgFrom: mf, prevDue: pd0, prevPaid: pp0, depAt: da, ...(adj.length ? { adj } : {}), ...(tr ? { tax: { r: tr, from: tf && tf > start ? tf : start } } : {}) } };
-    row('leases', r, [tn, pn + (bl ? ' / ' + bldTitle(bl) : '') + ' / ' + no, start ? dmy(start) : String(v[8]), end ? dmy(end) : '', rent ? kdTxt(rent) + (tr > 0 ? ' + ' + tr + '%' : '') : ''], e, w, d); });
+    row('leases', r, [tn, finN(pn) + (bl ? ' / ' + bldTitle(bl) : '') + ' / ' + no, start ? dmy(start) : String(v[8]), end ? dmy(end) : '', rent ? kdTxt(rent) + (tr > 0 ? ' + ' + tr + '%' : '') : ''], e, w, d); });
   R.err = ['props', 'units', 'leases'].reduce((a, k) => a + R[k].filter(x => x.errs.length).length, 0);
   return R;
 }
 const kdTxt = kd;
+/* تحديث الموجود (0.70.0): الخانة المكتوبة المختلفة وحدها تتغير، والفارغة لا تمسح شيئاً */
+const impSame = (a, b) => String(a ?? '').trim().replace(/\s+/g, ' ') === String(b ?? '').trim().replace(/\s+/g, ' ');
+function impPropUp(name, p, r, v, e, w, fl0, per0, seen, row) {
+  const ad = propCx(p).ad, K = CXS.KW.ad, set = {}, df = [], G = ctry().gov;
+  if (seen[name]) e.push('الاسم مكرر في الملف (صف ' + seen[name] + ')'); else seen[name] = r.row;
+  if (v.ty && v.pt === null) e.push('نوع العقار غير معروف: ' + v.ty);
+  if (v.gov && Object.keys(G).length && !G[v.gov] && v.gov !== p.gov) e.push('«' + v.gov + '» ليست في قائمة ' + ctry().ad.gov);
+  if (!impSame(name, p.name)) { set.name = name; df.push(impDf('الاسم', p.name, name)); }
+  if (v.pt && v.pt !== ptypeKey(p)) { if ((v.pt === 'cmp') !== isCmp(p)) w.push('نوع العقار لا يتحول بين مجمع وعقار واحد، فلن يتغير'); else { set.ptype = v.pt; set.cat = PTYPES[v.pt].t; df.push(impDf('النوع', ptype(p).t, PTYPES[v.pt].t)); } }
+  ['gov', 'area', 'block', 'street', 'avenue', 'plot', 'paci'].forEach(k => { if (!v[k] || impSame(v[k], p[k]) || (k === 'paci' && AM.idKey(v[k]) === AM.idKey(p[k]))) return; const a = ad[k] || K[k]; set[k] = v[k]; df.push(impDf(k === 'gov' || k === 'area' ? a : k === 'paci' ? a[1] : a[0], p[k], v[k])); });
+  if (fl0 || per0) w.push('العقار موجود، فلن تُدرج له وحدات تلقائياً');
+  const n = { ...p, ...set }, ch = !!df.length, ot = ch && DUP_K.props.some(k => k in set) ? AM.find('props', L('props'), n, 3).map(x => x.id).filter(x => !((p.dupOk || {}).of || []).includes(x)) : [];
+  if (ot.length) { set.dupOk = { of: [...((p.dupOk || {}).of || []), ...ot], reason: 'تحديث من ملف Excel مع بقاء عقار مشابه' }; w.push('بعد التحديث يطابق «' + S.props[ot[0]].name + '» أيضاً، ويبقى كل منهما وحده'); }
+  row('props', r, [n.name, ptype(n).t, [n.gov, n.area].filter(Boolean).join(' · '), propUnits(p.id).filter(u => !u.retired).length + ' وحدة مسجلة'], e, [...(ch ? df : ['لا فرق في بيانات العقار']), ...w], e.length || !ch ? null : { upd: p.id, set }, { act: ch ? 'upd' : 'same' });
+}
+function impUnitUp(u, r, v, e, w, row) {
+  const set = {}, df = [], put = (k, l, x, o = u[k], t = y => y) => { if (x === '' || x == null || impSame(x, o)) return; set[k] = x; df.push(impDf(l, o === '' || o == null ? '' : t(o), t(x))); };
+  if (u.retired) w.push('الوحدة ملغاة التقسيم وتبقى للكشوف فقط، فلن تتغير');
+  else {
+    const F = impFloor(flCode(u.floor)); if (v.floor && v.floor !== F) { set.floor = v.floor; df.push(impDf('الدور', floorName(u.floor), floorName(v.floor))); }
+    if (v.ty && v.ty !== u.type && (/موقف|حارس/.test(v.ty) || /موقف|حارس/.test(u.type || ''))) w.push('نوع الموقف وغرفة الحارس لا يتغير من الملف'); else put('type', 'النوع', v.ty);
+    put('desc', 'الوصف', v.desc); if (v.am && num(v.am) !== num(u.rent)) { set.rent = v.am; df.push(impDf('الإيجار المعروض', u.rent ? kdTxt(u.rent) : '', kdTxt(v.am))); }
+    Object.entries(v.det).forEach(([k, x]) => { const d = DETS.find(y => y.k === k), l = d ? d.t : { pwd: 'سعر اليوم العادي', pwe: 'سعر يوم نهاية الأسبوع', pwk: 'سعر الأسبوع' }[k]; if (d ? d.opts || +x !== +(u[k] ?? '') || (u[k] ?? '') === '' : num(x) !== num(u[k])) put(k, l, x, u[k], d ? undefined : kdTxt); });
+    if (v.par && arNum((parentOf(u) || {}).no || '') !== v.par) w.push('الوحدة الأم لا تتغير من الملف. استعمل «تقسيم الوحدة»');
+  }
+  const ch = !!df.length, n = { ...u, ...set };
+  row('units', r, [(S.props[u.propId] || {}).name + (v.bl ? ' / ' + bldTitle(v.bl) : ''), u.no, floorName(n.floor), [n.type, n.desc].filter(Boolean).join(' '), n.rent ? kdTxt(n.rent) : ''], e, [...(ch ? df : ['لا فرق']), ...w], e.length || !ch ? null : { upd: u.id, set }, { act: ch ? 'upd' : 'same' });
+}
+// العقد المكتوب في الملف مسجَّل من قبل؟ own = على العقار الذي يُحدَّث، وغيرها = على الأصل الذي تُنشأ له نسخة
+function impLease({ dc, P, U0, no, bl, lno, start, T0 }) {
+  if (!dc) return null; const own = !!P.id, ps = own ? [P.id] : dc.of, k = noKey(lno);
+  const same = (l, u) => { const n = k && noKey(l.no) === k && !l.noTmp, s0 = !!start && l.start === start, pl = own ? u.id === U0.id : arNum(u.no) === no && (bldOf(u) ? bldOf(u).name : '') === (bl || ''); return n && pl && s0 || (n || pl && s0) && AM.tenant(T0, ten(l.tenantId) || {}).lvl > 0; };
+  const ls = Object.values(S.leases).filter(l => { const u = !isBk(l) && S.units[l.unitId]; return u && ps.includes(u.propId) && same(l, u); }).sort((a, b) => !!a.void - !!b.void);
+  return ls.length ? { l: ls[0], own } : null;
+}
+// بيانات مستأجر العقد المسجَّل: التطابق المؤكد، أو الاسم نفسه على العقد نفسه. والمحتمل لا يُحدَّث
+function impTenUp(t, v, w, tUp, tOld, rw) {
+  const m = AM.tenant(v, t); if (m.lvl !== 3 && m.lvl !== 1) { w.push('المستأجر في الملف «' + v.name + '» لا يطابق «' + t.name + '» تطابقاً مؤكداً، فلن تتغير بياناته'); return null; }
+  let set = {}, df = []; const put = (k, l, x) => { if (!x || impSame(x, t[k])) return; set[k] = x; df.push(impDf(l, t[k], x)); };
+  put('name', 'اسم المستأجر', v.name); if (v.bad) w.push('رقم الهاتف غير مكتمل، فلن يتغير'); else if (!AM.sameTel(v.phone, t.phone)) put('phone', 'الهاتف', v.phone);
+  if (v.civil && !idHid(v.civil) && !t.civil) { const er = idErr(v.civil); if (er) w.push(er); else put('civil', idL(v.civil), v.civil); }
+  if (['فرد', 'شركة'].includes(v.kind)) put('kind', 'النوع', v.kind); put('nat', 'الجنسية', v.nat);
+  if (DUP_K.tenants.some(k => k in set)) { const o = tOld.find({ ...t, ...set }, 3)[0]; if (o) { w.push('التعديل يجعله مطابقاً للمستأجر «' + o.o.name + '»، فلن تتغير بياناته. راجعهما من «دمج مكرر»'); return null; } }
+  const was = tUp[t.id]; if (was && Object.keys(set).some(k => k in was.set && was.set[k] !== set[k])) { w.push('بيانات المستأجر مختلفة في صف ' + was.row + '، ويُؤخذ بها'); return null; }
+  if (!was) tUp[t.id] = { set, row: rw }; if (!df.length) return null; w.push(...df); return { updT: t.id, set };
+}
 // الملف كما رُفع مع الوحدات المُدرجة تلقائياً في ورقة الوحدات
 function impGenDl() {
   if (!IMP || !IMP.raw) return; const cv = v => v instanceof Date ? dmy(impDate(v)) : v;
@@ -5511,13 +5631,17 @@ function impGenDl() {
 }
 function impSave() {
   if (!IMP || IMP.err) return;
+  // تغيّرت البيانات (من جهاز آخر) بعد عرض المراجعة: تُعرض من جديد قبل الحفظ
+  const N = impCheck(IMP.raw, IMP.dec), vw = x => JSON.stringify(['props', 'units', 'leases'].map(k => x[k].map(y => [y.cells, y.errs, y.warns, y.act])));
+  if (vw(N) !== vw(IMP)) { IMP = Object.assign(N, { file: IMP.file, raw: IMP.raw, dec: IMP.dec, skip: IMP.skip }); render(); toast('تغيّرت البيانات بعد المراجعة. راجع الصفوف ثم أكّد', 'info'); return; }
+  const up = { p: 0, u: 0, t: new Set() }; ['props', 'units', 'leases'].forEach(k => { IMP[k] = IMP[k].filter(({ data: d }) => { if (!d || !(d.upd || d.updT)) return true; const c = k === 'leases' ? 'tenants' : k, id = d.upd || d.updT, o = S[c][id];
+    if (o) { S[c][id] = { ...o, ...d.set, ...(d.set.dupOk ? { dupOk: { ...d.set.dupOk, ...stamp() } } : {}) }; if (c === 'props') up.p++; else if (c === 'units') up.u++; else up.t.add(id); } return false; }); });
   const pid = {}, uidm = {}, tid = {}; let np = 0, nu = 0, nt = 0, nl = 0;
-  L('props').forEach(p => pid[p.name.trim()] = p.id);
-  // عمارات المجمع الجديد بترتيب ظهورها في الوحدات؛ والموجود من عماراته
-  const bmap = {}; L('props').filter(isCmp).forEach(p => p.blds.forEach(b => bmap[p.name.trim() + '|' + b.name] = b.id));
-  IMP.props.forEach(r => { const d = r.data; if (!d) return; const id = uid(); pid[d.name] = id; np++;
-    const blds = []; if (d.cmp) IMP.units.forEach(x => { const u = x.data; if (u && u.pn === d.name && u.bl && !blds.some(b => b.name === u.bl)) { const b = { id: uid(), name: u.bl }; blds.push(b); bmap[d.name + '|' + u.bl] = b.id; } });
-    S.props[id] = { id, name: d.name, ptype: d.ptype, cat: PTYPES[d.ptype].t, gov: d.gov, area: d.area, block: d.block, street: d.street, avenue: d.avenue, plot: d.plot, paci: d.paci, sharedParking: [], num: { ...NUM0 }, ...(blds.length ? { blds } : {}), created: stamp(), imported: 1 }; });
+  // مفتاح العقار اسمه في الملف. والموجود من قرار المستخدم. وعمارات المجمع الجديد بترتيب ظهورها في الوحدات؛ والموجود من عماراته
+  const bmap = {}; Object.entries(IMP.dec).forEach(([n, d]) => { const p = d.act === 'upd' && S.props[d.id]; if (!p) return; pid[n] = p.id; if (isCmp(p)) p.blds.forEach(b => bmap[n + '|' + b.name] = b.id); });
+  IMP.props.forEach(r => { const d = r.data; if (!d) return; const id = uid(); pid[d.key] = id; np++;
+    const blds = []; if (d.cmp) IMP.units.forEach(x => { const u = x.data; if (u && u.pn === d.key && u.bl && !blds.some(b => b.name === u.bl)) { const b = { id: uid(), name: u.bl }; blds.push(b); bmap[d.key + '|' + u.bl] = b.id; } });
+    S.props[id] = { id, name: d.name, ptype: d.ptype, cat: PTYPES[d.ptype].t, gov: d.gov, area: d.area, block: d.block, street: d.street, avenue: d.avenue, plot: d.plot, paci: d.paci, sharedParking: [], num: { ...NUM0 }, ...(blds.length ? { blds } : {}), ...(d.dupOk ? { dupOk: { ...d.dupOk, ...stamp() } } : {}), created: stamp(), imported: 1 }; });
   IMP.units.forEach(r => { const d = r.data; if (!d) return; const id = uid(); uidm[d.pn + '|' + d.bl + '|' + d.no] = id; nu++;
     const u = { id, propId: pid[d.pn], ...(d.bl && bmap[d.pn + '|' + d.bl] ? { bld: bmap[d.pn + '|' + d.bl] } : {}), no: d.no, floor: d.floor, type: d.type, rent: d.rent, ...(d.desc ? { desc: d.desc } : {}), ...d.det };
     if (/موقف/.test(d.type)) u.pk = 'rent'; if (/حارس/.test(d.type)) u.svc = true; S.units[id] = u; });
@@ -5531,7 +5655,8 @@ function impSave() {
     const u = d.U0.id || uidm[d.pn + '|' + d.bl + '|' + d.no]; const id = uid(); nl++;
     S.leases[id] = mgClean({ id, unitId: u, tenantId: t, ...d.l, created: stamp() }); if (!d.l.no) noAuto(S.leases[id], leaseNo()); });
   C = null; persist(); IMP = null;
-  toast('تم الاستيراد: ' + [np && np + ' عقار', nu && nu + ' وحدة', nt && nt + ' مستأجر', nl && nl + ' عقد'].filter(Boolean).join('، '));
+  const T = [[np, 'عقار'], [nu, 'وحدة'], [nt, 'مستأجر'], [nl, 'عقد']], T2 = [[up.p, 'عقار'], [up.u, 'وحدة'], [up.t.size, 'مستأجر']], tx = a => a.filter(x => x[0]).map(x => x[0] + ' ' + x[1]).join('، ');
+  toast('تم الاستيراد. ' + [tx(T) && 'أُضيف: ' + tx(T), tx(T2) && 'حُدّث: ' + tx(T2)].filter(Boolean).join('. '));
   sTab = 'props'; go('settings');
 }
 /* دليل الاستخدام (مثل نظام الصرف): أقسام قابلة للطي وأسئلة شائعة، مع بحث */
@@ -5541,6 +5666,7 @@ const GUIDE = [
     ['شاشة الإعداد الأول', 'تظهر لمدير المنشأة عند أول دخول: اكتب اسم الشركة، ارفع الشعار، واضبط حروف أرقام المستندات، وكل خطوة تُحفظ عند «التالي». «تخطي الآن» يؤجلها، وتفتحها متى شئت من «الإعدادات ← عامة ← الشركة والشعار» بزر «إعادة شاشة الإعداد»، وتجد فيها ما كتبته.'],
     ['أول خطوة', 'من «الإعدادات» أضف عقارك بزر «إضافة عقار»: اكتب الاسم والنوع والعنوان، ثم عدد الأدوار ووحدات كل دور وأنواعها وإيجارها. تُنشأ الوحدات وأرقامها تلقائياً.'],
     ['عندك بيانات كثيرة؟', 'من «الإعدادات ← العقارات» نزّل النموذج، وعبّئ العقارات والوحدات والمستأجرين والعقود، ثم ارفعه وراجع كل صف قبل الحفظ. الخانات فيها قوائم منسدلة حتى لا يُكتب نوع خطأ.'],
+    ['استيراد عقار موجود', 'إن كان في الملف عقار مسجَّل من قبل تظهر رسالة «العقار موجود بالفعل» لكل عقار وحده. «تحديث الموجود» يغيّر ما كُتب في الملف فقط، والخانة الفارغة لا تمسح شيئاً، والعقود والمدفوعات القائمة لا تتغير. «إضافة عقار جديد بنفس الاسم» أو «باسم جديد» تنشئ نسخة بوحداتها دون العقود المسجَّلة على الأصل. وإغلاق الرسالة يستبعد هذا العقار وحده. ولتعديل عقار في Excel: من صفحته ← «بيانات العقار» ← «تصدير هذا العقار»، ثم عدّل الملف وارفعه.'],
     ['شعار المكتب ورأس المطبوعات', 'من «الإعدادات ← عامة ← الشركة والشعار» ارفع الشعار. ومن «الإعدادات ← عامة ← الطباعة»: وصف المكتب ونص التذييل من «العناصر» (بيانات الشركة، ونص التذييل)، والختم والتوقيع من «كل المقاسات ← الختم». المعاينة تتغير أمامك، ثم «حفظ».'],
     ['مقاس الورق والطباعة الحرارية', 'من «الإعدادات ← عامة ← الطباعة ← كل المقاسات ← المستندات» اختر مقاس العقود والسندات والحجوزات والكشوف والجداول: A4 أو A5 بالطول أو بالعرض، أو رول حراري 80 أو 58 مم. ولكل مقاس تبويب لخطه وأبعاده.']]],
   ['العقارات والوحدات', [
@@ -5601,18 +5727,18 @@ function vGuide() {
   <p class="gd-help">لم تجد ما تبحث عنه؟ تواصل مع الدعم الفني من الأرقام أسفل الشاشة.</p>`;
 }
 function vImp() {
-  const pick = `<label class="btn" style="cursor:pointer">اختيار ملف Excel<input type="file" id="impFile" accept=".xlsx" hidden></label><small class="dz-h">أو اسحب الملف وأفلته هنا</small>`;
+  const pick = `<label class="btn" style="cursor:pointer">اختيار ملف Excel<input type="file" id="impFile" accept=".xlsx" hidden></label>`;
   // صفحة الاستيراد المنفصلة أُلغيت (0.10.2): الاستيراد من زر الإعدادات مباشرة، وهذه الصفحة للمراجعة فقط
   if (!IMP) { sTab = 'props'; view = 'settings'; history.replaceState(null, '', '#settings'); return vSettings(); }
   const sec = (k, title, heads) => { const rs = IMP[k]; if (!rs.length) return '';
     const e = rs.filter(x => x.errs.length).length;
     return `<section class="card pad imp-sec"><h2>${title} <small>${rs.length} صف${e ? ' · ' + st('late', e + ' فيها خطأ') : ''}</small></h2>
-    ${tableBox(['الصف', 'الحالة', ...heads, 'الملاحظة'], rs.map(x => `<tr class="${x.errs.length ? 'r-err' : x.warns.length ? 'r-warn' : ''}"><td class="n">${x.row}</td><td>${x.errs.length ? st('late', 'خطأ') : x.warns.length ? st('vac', 'تنبيه') : st('ok', 'سليم')}</td>${x.cells.map(c => `<td class="nw">${esc(c)}</td>`).join('')}<td class="imp-note">${esc((x.errs.length ? x.errs : x.warns).join('، ') || '-')}</td></tr>`).join(''), '', 'imp-' + k)}</section>`; };
-  const n = k => IMP[k].filter(x => x.data).length;
+    ${tableBox(['الصف', 'الحالة', ...heads, 'الملاحظة'], rs.map(x => `<tr class="${x.errs.length ? 'r-err' : x.warns.length && !x.act ? 'r-warn' : ''}"><td class="n">${x.row}</td><td>${x.errs.length ? st('late', 'خطأ') : x.act ? st(...{ upd: ['info', 'تحديث'], same: ['ink', 'بلا تغيير'], skip: ['vac', 'لن يُضاف'] }[x.act]) : x.warns.length ? st('vac', 'تنبيه') : st('ok', 'سليم')}</td>${x.cells.map(c => `<td class="nw">${esc(c)}</td>`).join('')}<td class="imp-note">${esc((x.errs.length ? x.errs : x.warns).join('، ') || '-')}</td></tr>`).join(''), '', 'imp-' + k)}</section>`; };
+  const n = k => IMP[k].filter(x => x.data && !x.act).length, all = ['props', 'units', 'leases'].flatMap(k => IMP[k]), nU = all.filter(x => x.act === 'upd' && x.data).length, hasU = all.some(x => x.act), none = !all.some(x => x.data), KP = [[hasU ? 'عقار جديد' : 'عقار', n('props')], [hasU ? 'وحدة جديدة' : 'وحدة', n('units')], [hasU ? 'عقد جديد' : 'عقد', n('leases')], ...(hasU ? [['تحديث', nU]] : []), ['صف فيه خطأ', IMP.err]];
   return `<div class="bar"><h1>مراجعة الاستيراد</h1><div class="mute">${esc(IMP.file)}</div></div>
-  <section class="card pad imp-sum"><div class="imp-k">${[['عقار', n('props')], ['وحدة', n('units')], ['عقد', n('leases')], ['صف فيه خطأ', IMP.err]].map(([t, v], i) => `<div class="${i === 3 && v ? 'c-late' : ''}"><b>${v}</b><span>${t}</span></div>`).join('')}</div>
-    <p class="${IMP.err ? 'c-late' : 'c-ok'}" style="font-weight:700;margin:10px 0">${IMP.err ? 'صحّح الصفوف الحمراء في الملف ثم ارفعه مرة أخرى. لم يُحفظ أي شيء.' : 'كل الصفوف سليمة. راجعها ثم اضغط «تأكيد الاستيراد».'}</p>
-    <div class="acts"><button class="btn" data-act="impSave"${IMP.err ? ' disabled' : ''}>تأكيد الاستيراد</button>${IMP.gen && IMP.gen.length ? '<button class="btn alt" data-act="impGenDl">تنزيل الملف بعد إدراج الوحدات</button>' : ''}${pick.replace('اختيار ملف Excel', 'رفع ملف آخر').replace('class="btn"', 'class="btn alt"')}<button class="btn alt" data-act="impCancel">إلغاء</button></div>${IMP.gen && IMP.gen.length ? `<p class="mute" style="font-size:var(--fs-hint);margin:8px 0 0">أُدرجت ${IMP.gen.length} وحدة تلقائياً من عدد الأدوار والوحدات. نزّل الملف لتكمل تفاصيلها وعقودها ثم ارفعه، أو أكّد الاستيراد مباشرة.</p>` : ''}</section>
+  <section class="card pad imp-sum"><div class="imp-k${hasU ? ' k5' : ''}">${KP.map(([t, v], i) => `<div class="${i === KP.length - 1 && v ? 'c-late' : ''}"><b>${v}</b><span>${t}</span></div>`).join('')}</div>
+    <p class="${IMP.err ? 'c-late' : 'c-ok'}" style="font-weight:700;margin:10px 0">${IMP.err ? 'صحّح الصفوف الحمراء في الملف ثم ارفعه مرة أخرى. لم يُحفظ أي شيء.' : none ? 'ما في الملف مطابق للموجود، فلا شيء يُستورد أو يتغير.' : hasU ? 'راجع ما سيُضاف وما سيتغير. لا يُحفظ شيء قبل «تأكيد الاستيراد»، والعقود والمدفوعات القائمة لا تتغير.' : 'كل الصفوف سليمة. راجعها ثم اضغط «تأكيد الاستيراد».'}</p>${IMP.skip && IMP.skip.length ? `<p style="margin:0 0 10px">استُبعد بقرارك: <b>${esc(IMP.skip.join('، '))}</b></p>` : ''}
+    <div class="acts foot-acts"><button class="btn" data-act="impSave"${IMP.err || none ? ' disabled' : ''}>تأكيد الاستيراد</button>${IMP.gen && IMP.gen.length ? '<button class="btn alt" data-act="impGenDl">تنزيل الملف بعد إدراج الوحدات</button>' : ''}${pick.replace('اختيار ملف Excel', 'رفع ملف آخر').replace('class="btn"', 'class="btn alt"')}<button class="btn alt" data-act="impCancel">إلغاء</button></div>${IMP.gen && IMP.gen.length ? `<p class="mute" style="font-size:var(--fs-hint);margin:8px 0 0">أُدرجت ${IMP.gen.length} وحدة تلقائياً من عدد الأدوار والوحدات. نزّل الملف لتكمل تفاصيلها وعقودها ثم ارفعه، أو أكّد الاستيراد مباشرة.</p>` : ''}</section>
   ${sec('props', 'العقارات', ['اسم العقار', 'النوع', 'العنوان', 'العمارات والأدوار'])}${sec('units', 'الوحدات', ['العقار', 'الوحدة', 'الدور', 'النوع', 'الإيجار'])}${sec('leases', 'المستأجرون والعقود', ['المستأجر', 'العقار / الوحدة', 'البداية', 'النهاية', 'الإيجار'])}`;
 }
 
@@ -6576,7 +6702,7 @@ document.addEventListener('click', e => {
     clDel: () => { const r = a.closest('.cl-row'); if (document.querySelectorAll('#clList .cl-row').length > 1) r.remove(); },
     letSave: () => saveLetters(), locSave: () => locSave(), ofcSave: () => { const v = (($('#ofcName') || {}).value || '').trim(); if (!v) { need('#ofcName', 'اكتب اسم الشركة'); return; } saveOffice(namePatch(v)); },
     suGo: () => suGo(+id), suNext: () => suNext(a), suSkip: () => suSkip(), suOpen: () => suOpen(), suTo: () => { const [v, t] = id.split(':'); if (t) sTab = t; go(v); }, ofcDel: () => saveOffice({ logo: '' }), peA: () => PES.h && PES.h.action(id),
-    impTpl: () => impTemplate(), impSave: () => impSave(), impCancel: () => { IMP = null; sTab = 'props'; go('settings'); }, impGenDl: () => impGenDl(), expProps: () => exportProps(),
+    impTpl: () => impTemplate(), impSave: () => impSave(), impCancel: () => { IMP = null; sTab = 'props'; go('settings'); }, impGenDl: () => impGenDl(), expProps: () => exportProps(), expProp: () => exportProps(id, 1),
     syRetry: () => { syPull().catch(() => {}); }, supGrant: () => supGrant(), supRevoke: () => supRevoke(id, a), issScan: () => { toast('جارٍ الفحص…', 'info'); loadIssues(true); }, openClient: () => openClient(id), closeClient: () => closeClient(), preUp: () => preUpload(a), preDl: () => { const d = preData(); if (d) dlJson({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), data: d }, 'نسخة-المتصفح-' + today() + '.json'); },
     purgeDemo: () => { if (!a.dataset.armed) { a.dataset.armed = '1'; a.style.width = a.offsetWidth + 'px'; a.title = a.textContent; a.textContent = 'اضغط للتأكيد'; return; } const n = purgeDemo(); toast(n ? 'حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية' : 'لا توجد بيانات تجريبية'); go('settings'); },
     mvProp: () => mvProp(id), mgNotice: () => mgNotice(id), mvUndo: () => mvUndo(id), mvXls: () => exportProps(id), xfNew: () => xfNew(id), xfGet: () => xfGet(), xfOk: () => xfAccept(a), xfNo: () => xfReject(), xfCancel: () => xfCancel(id),

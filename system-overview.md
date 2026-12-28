@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.69.1 · **Last updated:** 2026-12-28
+> **Covers version:** 0.70.0 · **Last updated:** 2026-12-28
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -90,7 +90,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 - Discounts and extra amounts on the contract rent (0.59.0): lines with a description and duration; amount due = contract − discounts + additions; the collector can keep or lift a discount; optional detail on the receipt; change log and contract addendum. Past months never change.
 - Ending management of a property and handing it to another company: a check before confirming, a printed handover statement signed by both parties and the owner, an Excel file for that property, and undo by the manager. History and vouchers stay.
 - Direct property transfer between two organizations with a single-use code: summary, then accept or reject, with leases and balances copied in one transaction.
-- Excel import of properties, tenants and leases, with errors reviewed before saving, and export in the same format.
+- Excel import of properties, tenants and leases, with errors reviewed before saving, and export in the same format (all properties or one). A property that already exists prompts a choice: update it, add a copy with the same name, or add it under a new name (0.70.0).
 
 ### Tenants and leases
 
@@ -228,7 +228,7 @@ Every suggestion should respect these rules:
 ## 8. Known limitations
 
 - Force archive and its restore need an internet connection. Records on a property handed over to another manager cannot be force-archived (0.68.0).
-- Merging and undoing a merge need an internet connection. A property handed over to another manager cannot be merged, nor can records whose merge would put two overlapping leases on one unit. Excel import does not go through the similarity check yet (0.69.0).
+- Merging and undoing a merge need an internet connection. A property handed over to another manager cannot be merged, nor can records whose merge would put two overlapping leases on one unit. Excel import never changes a registered lease (0.70.0).
 - Documents are not covered by concurrent-edit protection (0.67.0). Conflicting edits are never merged automatically, even on different fields; the second user re-enters the change on the latest version.
 - A number taken while offline is provisional and may change once the connection returns (0.66.0).
 - File storage is private and accepts only images, PDF and fonts (5 MB), trusting the type declared at upload. The actual content is checked by the app on upload, display and transfer. There is no virus scanning.
