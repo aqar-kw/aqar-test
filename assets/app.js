@@ -105,7 +105,7 @@ async function noGate(no, id, go) {
   const fs = formState, b = $('#frm [type=submit]'); if (b) b.disabled = true;
   let k = ''; try { k = await Promise.race([SB.rpc('lease_no_used', { p_org: SY.org, p_no: no, p_id: id || '' }).then(x => x.error ? '' : x.data || ''), new Promise(z => setTimeout(() => z(''), 5000))]); } catch (e) {}
   if (b) b.disabled = false; if (formState !== fs) return;
-  if (k) { $('#ferr').textContent = noMsg(no, k); return; }
+  if (k) { fieldErr('no', noMsg(no, k)); return; }
   go();
 }
 const leaseNo = (extra = 0) => docNo(letter('lease'), Object.values(S.leases).filter(l => !l.bk), extra);
@@ -245,7 +245,7 @@ function remove(col, id) { const o = S[col][id]; if (o) save(col, archived(o)); 
 function cancelRec(col, id, title, after) {
   const o = S[col][id]; if (!o) return;
   openForm({ title, saveText: 'تأكيد الإلغاء', fields: [{ k: 'reason', label: 'سبب الإلغاء', type: 'textarea', req: 1 }],
-    onSave: v => { if (!v.reason) return 'اكتب سبب الإلغاء'; const x = stamp(); save(col, { ...o, void: { reason: v.reason, by: x.by, byId: x.byId, at: x.at } }); toast('تم الإلغاء، والسجل محفوظ برقمه'); if (after) after(); } });
+    onSave: v => { if (!v.reason) return bad('reason', 'اكتب سبب الإلغاء'); const x = stamp(); save(col, { ...o, void: { reason: v.reason, by: x.by, byId: x.byId, at: x.at } }); toast('تم الإلغاء، والسجل محفوظ برقمه'); if (after) after(); } });
 }
 
 /* ---------- الأرشفة القسرية (0.68.0، ملف 048): سجل أُدخل خطأً وعليه عقود أو حركات ----------
@@ -307,7 +307,7 @@ function archDlg(c, id, p) {
     { k: '_n', type: 'info', rows: [['العقود والسندات', 'تبقى محفوظة بأرقامها ومؤرشفة معه'], ...(p.signed ? [['المستندات الموقّعة', cntT(p.signed, 'مستند واحد', 'مستندان', 'مستندات', 'مستنداً') + '، يبقى الأصل محفوظاً كما هو']] : []),
       c === 'tenants' ? ['الوحدات', 'تبقى، وتصير شاغرة'] : ['المستأجرون', 'تبقى بياناتهم في صفحة المستأجرين'], ['الاسترجاع', ARCH_AT + '، ويرجع كل شيء كما كان']] },
     { k: 'reason', label: 'سبب الأرشفة (يُحفظ باسمك ووقتك)', type: 'textarea', req: 1 }],
-    onSave: v => { if (v.reason.length < 3) return 'اكتب سبباً واضحاً للأرشفة'; archRun(c, id, v.reason); return 'wait'; } });
+    onSave: v => { if (v.reason.length < 3) return bad('reason', 'اكتب سبباً واضحاً للأرشفة'); archRun(c, id, v.reason); return 'wait'; } });
 }
 async function archRun(c, id, reason) {
   if (arBusy) return; arBusy = true;
@@ -1077,10 +1077,10 @@ const depAt = l => DEPAT[l.depAt] ? l.depAt : 'us';
 const mgFields = () => [{ k: '_mg', type: 'sep', label: 'عقد قائم قبل استلامنا الإدارة (اختياري)' }, { k: 'mgFrom', label: 'تاريخ استلام الإدارة', type: 'date' }, { k: 'prevDue', label: 'متأخرات سابقة (' + CUR + ')', type: 'number' },
   { k: 'prevPaid', label: 'مدفوع مقدماً (' + CUR + ')', type: 'number' }, { k: 'depAt', label: 'التأمين عند', type: 'select', opts: Object.entries(DEPAT).map(([v, t]) => ({ v, t })) }];
 function mgErr(v, id) {
-  if (v.mgFrom && v.mgFrom < v.start) return 'تاريخ استلام الإدارة قبل بداية العقد. اتركه فارغاً إن كان العقد من بدايته معكم';
-  if (v.mgFrom && v.end && v.mgFrom > v.end) return 'تاريخ استلام الإدارة بعد نهاية العقد';
-  if (num(v.prevDue) > 0 && num(v.prevPaid) > 0) return 'اكتب متأخرات سابقة أو مدفوعاً مقدماً، لا الاثنين';
-  if (id && v.mgFrom && L('txns').some(x => x.leaseId === id && x.kind === 'in' && PAYC.includes(x.cat) && x.date < v.mgFrom)) return 'على العقد سندات قبض قبل تاريخ استلام الإدارة. صحّح التاريخ';
+  if (v.mgFrom && v.mgFrom < v.start) return bad('mgFrom', 'تاريخ استلام الإدارة قبل بداية العقد. اتركه فارغاً إن كان العقد من بدايته معكم');
+  if (v.mgFrom && v.end && v.mgFrom > v.end) return bad('mgFrom', 'تاريخ استلام الإدارة بعد نهاية العقد');
+  if (num(v.prevDue) > 0 && num(v.prevPaid) > 0) return bad('prevPaid', 'اكتب متأخرات سابقة أو مدفوعاً مقدماً، لا الاثنين');
+  if (id && v.mgFrom && L('txns').some(x => x.leaseId === id && x.kind === 'in' && PAYC.includes(x.cat) && x.date < v.mgFrom)) return bad('mgFrom', 'على العقد سندات قبض قبل تاريخ استلام الإدارة. صحّح التاريخ');
   return ''; }
 // ما لم يُكتب من هذه الخانات لا يُحفظ في العقد
 const mgClean = l => { ['mgFrom', 'prevDue', 'prevPaid'].forEach(k => { if (!l[k]) delete l[k]; }); if (!l.depAt || l.depAt === 'us') delete l.depAt; return l; };
@@ -1296,10 +1296,10 @@ function kbPage() { const v = window.visualViewport, b = document.body, a = docu
   b.style.setProperty('--kb', Math.max(0, h) + 'px');
   const d = a.getBoundingClientRect().bottom + 8 - $('#mActs').getBoundingClientRect().top; if (d > 0) window.scrollBy(0, d); }
 function kbFit() { const v = window.visualViewport, s = document.documentElement.style; if (!v) return;
-  kbPage();
+  kbPage(); if (!$('#dlg').open) needShow();
   if (!($('#dlg').open || $('#ddlg').open) || Math.abs(v.scale - 1) > .01) { s.removeProperty('--vvh'); s.removeProperty('--vvt'); return; }
   s.setProperty('--vvh', Math.round(v.height) + 'px'); s.setProperty('--vvt', Math.round(v.offsetTop) + 'px');
-  const a = document.activeElement; if (a && a.matches('#frm .f-body input, #frm .f-body textarea, #frm .f-body select')) a.scrollIntoView({ block: 'nearest' }); }
+  const a = document.activeElement; if (a && a.matches('#frm .f-body input, #frm .f-body textarea, #frm .f-body select')) a.scrollIntoView({ block: 'nearest' }); needShow(); }
 if (window.visualViewport) { window.visualViewport.addEventListener('resize', kbFit); window.visualViewport.addEventListener('scroll', kbFit); $('#dlg').addEventListener('close', kbFit);
   document.addEventListener('focusin', () => kbPage()); document.addEventListener('focusout', () => setTimeout(kbPage, 100)); }
 $('#frm').addEventListener('change', e => { if (formState && formState.live) formState.live($('#frm'), e); });
@@ -1321,19 +1321,48 @@ const perLive = (frm, e) => { if (perSwitch(frm, e)) return;
   let n = lb.firstChild; if (n && n.nodeType === 1) n = n.firstChild; if (n && n.nodeType === 3) n.textContent = PER[s.value || 'm'].l + ' (' + CUR + ') *'; };
 // رسالة خطأ داخل صفحة: تُكتب ثم تُجلب إلى وسط الشاشة، فتُرى دون نزول (0.65.2)
 function pgErr(id, t) { const e = $('#' + id); if (!e) return; e.textContent = t; if (t) e.scrollIntoView({ block: 'center' }); }
-// خطأ الحقل كنظام الصرف: إطار أحمر ورسالة تحت الحقل نفسه، ويزول عند الكتابة فيه
-function fieldErr(k, msg) { $('#frm').querySelectorAll('.f-bad').forEach(x => x.classList.remove('f-bad')); $('#frm').querySelectorAll('.f-msg').forEach(x => x.remove());
-  const i = $('#frm').querySelector(`[name="${k}"]`); if (!i) return; const lb = i.closest('label') || i.parentElement; lb.classList.add('f-bad'); lb.insertAdjacentHTML('beforeend', `<small class="f-msg">${esc(msg)}</small>`); i.focus(); }
+// قاعدة ثابتة (0.69.1): الحقل الناقص أو الخاطئ في أي نموذج أو صفحة يُدل عليه من هنا وحده. تُجلب الشاشة إليه، والمؤشر فيه، وإطاره أحمر، ورسالته تحته، وتزول عند الكتابة فيه
+// ترجع false إن لم يكن الحقل ظاهراً، فيعرض المستدعي رسالته في مكان آخر
+function needClear() { document.querySelectorAll('.f-bad').forEach(x => { x.classList.remove('f-bad'); x.querySelectorAll('[aria-invalid]').forEach(i => { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); }); }); const m = $('#needMsg'); if (m) { m.remove(); needPad(0); } }
+const needVis = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
+function needAt(el, msg) {
+  needClear(); if (!needVis(el)) return false;
+  const rw = el.closest('.rw'), cell = el.closest('.rw-c'), pick = el.matches('[type=checkbox],[type=radio]') && el.closest('.checks'), box = rw ? cell || rw : (pick && pick.closest('.field')) || el.closest('.stepper,.qc-part,.cl-row,label,.field') || el.parentElement;
+  // الصف الأفقي لا تُحشر فيه الرسالة: تنزل تحته. وقائمة الاختيارات قد تطول، فرسالتها فوقها
+  const under = rw && !cell ? rw.parentElement : box.matches('.stepper,.qc-part,.cl-row') || box.closest('.bnames') === box.parentElement ? box : null;
+  const h = `<small class="f-msg" id="needMsg" role="alert">${esc(msg)}</small>`; if (pick) pick.insertAdjacentHTML('beforebegin', h); else if (under) under.insertAdjacentHTML('afterend', h); else box.insertAdjacentHTML('beforeend', h);
+  box.classList.add('f-bad'); el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', 'needMsg');
+  el.focus({ preventScroll: true }); (pick ? el : box).scrollIntoView({ block: 'center' }); needShow(); return true;
+}
+// لوحة المفاتيح تفتح بعد وضع المؤشر، فيُعاد إظهار الحقل ورسالته فوقها
+// صفحة قصيرة لا يكفي طولها للصعود فوق اللوحة: تُمد مؤقتاً
+const needPad = n => { $('#main').style.marginBottom = n ? Math.ceil(n) + 'px' : ''; };
+function needShow() {
+  const m = $('#needMsg'), b = $('.f-bad'), v = window.visualViewport; needPad(0); if (!m || !b || !v || !b.contains(document.activeElement)) return;
+  if (b.closest('dialog')) { m.scrollIntoView({ block: 'nearest' }); if (!b.contains(m) || !m.nextElementSibling) b.scrollIntoView({ block: 'nearest' }); return; }
+  const kb = document.body.classList.contains('kb') ? $('#mActs').getBoundingClientRect().height : 0, gap = () => m.getBoundingClientRect().bottom + 8 + kb - (v.offsetTop + v.height);
+  let d = gap(); if (d > 0) { window.scrollBy(0, d); d = gap(); if (d > 0) { needPad(d); window.scrollBy(0, d); } }
+}
+document.addEventListener('input', e => { if (e.target.closest && e.target.closest('.f-bad')) needClear(); });
+document.addEventListener('change', e => { if (e.target.closest && e.target.closest('.f-bad')) needClear(); });
+// حقل في صفحة بلا نموذج: إن لم يكن ظاهراً تظهر الرسالة وحدها
+const need = (sel, msg) => { if (!needAt($(sel), msg)) toast(msg, 'err'); };
+// حقل في نافذة الإدخال باسمه (أو أول ظاهر من عدة أسماء)، و i رقم السطر في الحقول ذات الأسطر. وما لا حقل له رسالته فوق الأزرار
+function fieldErr(k, msg, i = 0) { const el = [].concat(k).map(n => $('#frm').querySelectorAll(`[name="${n}"]`)[i]).find(needVis); $('#ferr').textContent = needAt(el, msg) ? '' : msg; }
+// رد onSave حين يخص الخطأ حقلاً: return bad('rent', 'اكتب الإيجار'). بلا رسالة يرجع فارغاً
+const bad = (k, m, i) => m ? { bad: k, m, i } : '';
+// رد الخادم على حقل بعينه يظهر عنده أيضاً
+const needTxt = f => (f.type === 'select' ? 'اختر: ' : f.type === 'date' ? 'حدّد: ' : 'اكتب: ') + String(f.label).replace(/\s*\(.*$/, '');
+const srvErr = m => fieldErr(/كلمة السر/.test(m) ? 'password' : /جوال|رقم الهاتف/.test(m) ? 'phone' : /الرمز/.test(m) ? 'code' : [], m);
 const rowsVal = (fd, f) => { const cs = f.cols.map(c => fd.getAll(f.k + '__' + c.k)); return (cs[0] || []).map((_, i) => Object.fromEntries(f.cols.map((c, j) => [c.k, ['select', 'text', 'date', 'hidden'].includes(c.type) ? String(cs[j][i]).trim() : (String(cs[j][i]).trim() === '' ? '' : c.dec ? mny(cs[j][i]) : num(cs[j][i]))]))); };
 ['input', 'change'].forEach(t => $('#frm').addEventListener(t, () => { const x = $('#ferr'); if (x && x.textContent) x.textContent = ''; }));
-$('#frm').addEventListener('input', e => { const lb = e.target.closest('.f-bad'); if (lb) { lb.classList.remove('f-bad'); const m = lb.querySelector('.f-msg'); if (m) m.remove(); } });
 $('#frm').addEventListener('submit', e => {
-  e.preventDefault(); if (!formState) return; $('#ferr').textContent = '';
+  e.preventDefault(); if (!formState) return; $('#ferr').textContent = ''; needClear();
   const fd = new FormData($('#frm')), v = {};
   for (const f of formState.fields) { if (noVal(f)) continue; if (f.type === 'checks' || f.type === 'ops') { v[f.k] = fd.getAll(f.k).map(String); continue; } if (f.type === 'rows') { v[f.k] = rowsVal(fd, f); continue; } let x = (fd.get(f.k) ?? '').toString().trim(); if (f.type === 'number') x = x === '' ? '' : isMoney(f) ? mny(x) : num(x);
-    if (f.type === 'tel' && x !== '') { const cc = String(fd.get(f.k + '__cc') || orgCC()), ph = parsePhone(cc, x); if (!ph) { fieldErr(f.k, 'الرقم ' + ccLen(cc) + ' بعد المفتاح'); $('#ferr').textContent = 'رقم «' + f.label + '» غير صحيح: ' + ccLen(cc) + ' بعد مفتاح الدولة'; return; } x = telStore(ph); try { localStorage.setItem(LS0 + '-cc', ph.cc); } catch (e) {} }
-    v[f.k] = x; if (f.req && (x === '' || x === null)) { fieldErr(f.k, 'هذا الحقل مطلوب'); $('#ferr').textContent = 'أكمل الحقل: ' + f.label; return; } }
-  const msg = formState.onSave(v); if (msg === 'wait') return; if (typeof msg === 'string') { $('#ferr').textContent = msg; return; }
+    if (f.type === 'tel' && x !== '') { const cc = String(fd.get(f.k + '__cc') || orgCC()), ph = parsePhone(cc, x); if (!ph) { fieldErr(f.k, 'الرقم غير صحيح: ' + ccLen(cc) + ' بعد مفتاح الدولة'); return; } x = telStore(ph); try { localStorage.setItem(LS0 + '-cc', ph.cc); } catch (e) {} }
+    v[f.k] = x; if (f.req && (x === '' || x === null)) { fieldErr(f.k, needTxt(f)); return; } }
+  const msg = formState.onSave(v); if (msg === 'wait') return; if (msg && msg.bad) { fieldErr(msg.bad, msg.m, msg.i); return; } if (typeof msg === 'string') { $('#ferr').textContent = msg; return; }
   if (formState && formState.draft) try { localStorage.removeItem(DRK(formState.draft)); } catch (x) {}
   $('#dlg').close(); formState = null;
 });
@@ -1391,7 +1420,7 @@ function editTenant(id) {
   openForm({ title: id ? 'تعديل مستأجر' : 'إضافة مستأجر', values: o, draft: id ? null : 'tenant', fields: [
     { k: 'name', label: 'الاسم الكامل', req: 1, full: 1 }, { k: 'civil', label: ctry().id[0] }, { k: 'phone', label: 'الهاتف', type: 'tel' },
     { k: 'nat', label: 'الجنسية' }, { k: 'kind', label: 'النوع', type: 'select', opts: ['فرد', 'شركة'] }, { k: 'work', label: 'جهة العمل' }, { k: 'email', label: 'البريد الإلكتروني', type: 'email' }, { k: 'notes', label: 'ملاحظات', type: 'textarea' }],
-    onSave: v => { v.civil = v.civil === o.civil ? v.civil : idFix(v.civil); const ie = idErr(v.civil, o.civil); if (ie) return ie;
+    onSave: v => { v.civil = v.civil === o.civil ? v.civil : idFix(v.civil); const ie = bad('civil', idErr(v.civil, o.civil)); if (ie) return ie;
       dupGate('tenants', v, id).then(r => { if (!r) return; formDone(); if (r.use) { tenantDrawer(r.use); toast(id ? 'لم يُحفظ تعديلك. هذا المستأجر الموجود' : 'لم تُنشأ نسخة ثانية. هذا المستأجر الموجود', 'info'); return; } save('tenants', { ...o, ...v, ...r, id: id || uid() }); });
       return 'wait'; },
     live: (frm, e) => nameHint(frm, e, 'name', id),
@@ -1422,15 +1451,15 @@ function newTenant(preset = {}) {
     { k: 'collect', label: 'تحصيل', type: 'select', opts: COLLECT }, { k: 'method', label: 'طريقة الدفع', type: 'select', opts: METH() }],
     live: (frm, e) => { perLive(frm, e); nameHint(frm, e, 'name'); },
     onSave: v => {
-      v.civil = idFix(v.civil); const ie = idErr(v.civil); if (ie) return ie;
-      if (v.end && v.end < v.start) return 'نهاية العقد قبل بدايته';
-      if (!(v.rent > 0)) return 'اكتب ' + PER[perOf(v)].l;
+      v.civil = idFix(v.civil); const ie = bad('civil', idErr(v.civil)); if (ie) return ie;
+      if (v.end && v.end < v.start) return bad('end', 'نهاية العقد قبل بدايته');
+      if (!(v.rent > 0)) return bad('rent', 'اكتب ' + PER[perOf(v)].l);
       const me0 = mgErr(v); if (me0) return me0;
       const costs = costPick(v), onT = costTen({ unitId: v.unitId, costs });
-      const clash = noUsed(v.no, '') || leaseClash(v.unitId, v.start, v.end); if (clash) return clash;
+      const clash = bad('no', noUsed(v.no, '')) || bad(['unitId', 'start'], leaseClash(v.unitId, v.start, v.end)); if (clash) return clash;
       const ab = adjBuild({ start: v.start, per: perOf(v), rent: v.rent }, adjRows(v)); if (ab.err) return ab.err; delete v.disc; delete v.addn; if (ab.list.length) v.adj = ab.list;
       taxPick(v); const ci = COLLECT.indexOf(v.collect), dep = (ci === 1 || ci === 3) ? num(v.deposit) : 0, first = (ci === 2 || ci === 3) ? rentG(v, v.start) : 0;
-      if ((ci === 1 || ci === 3) && !(dep > 0)) return 'اكتب مبلغ التأمين لتحصيله';
+      if ((ci === 1 || ci === 3) && !(dep > 0)) return bad('deposit', 'اكتب مبلغ التأمين لتحصيله');
       if (dep + first > 0 && !can('txns.create')) return NOTX;
       const total = dep + first;
       dupGate('tenants', v).then(r => { if (!r) return; const xt = r.use && ten(r.use);
@@ -1499,16 +1528,16 @@ function editLease(id, preset = {}) {
     { k: 'no', label: 'رقم العقد' }, { k: 'purpose', label: 'الغرض', type: 'select', opts: [...new Set([o.purpose, 'سكن عائلي', 'سكن عزاب', 'تجاري', 'مكتبي', 'تخزين'].filter(Boolean))] }, { k: 'notes', label: 'شروط خاصة (تُطبع في العقد)', type: 'textarea' }, ...(id || op !== 'lease' ? [] : adjFields()), ...costFields('c_', o.unitId ? prop(unit(o.unitId)?.propId) : null), ...(ol ? mgFields().slice(-1) : op === 'renew' ? [] : mgFields())],
     live: (frm, e) => { perLive(frm, e); nameHint(frm, e, 'newName'); },
     onSave: v => {
-      if (v.end && v.end < v.start) return 'نهاية العقد قبل بدايته';
-      if (ol) { Object.assign(v, { unitId: ol.unitId, tenantId: ol.tenantId }); if (v.taxFrom === o.start) v.taxFrom = v.start; if (v.start <= ol.start) return 'بداية العقد الجديد يجب أن تكون بعد بداية القديم (' + dmy(ol.start) + ')'; if (ol.mgFrom && v.start < ol.mgFrom) return 'بداية العقد الجديد قبل استلامكم الإدارة (' + dmy(ol.mgFrom) + ')'; }
-      if (!(v.rent > 0)) return 'اكتب ' + PER[perOf(v)].l;
-      if (id && [o.start, ...adjOn(o).map(x => x.from)].some(d => num(sum(adjOn(o).filter(x => x.sign < 0 && d >= x.from && !(x.to && d >= x.to)), x => x.a)) > num(v.rent))) return 'مجموع الخصم على العقد أكبر من هذا الإيجار. عدّل الخصم أولاً';
-      if (noKey(v.no) !== noKey(o.no)) { const du = noUsed(v.no, id); if (du) return du; }
+      if (v.end && v.end < v.start) return bad('end', 'نهاية العقد قبل بدايته');
+      if (ol) { Object.assign(v, { unitId: ol.unitId, tenantId: ol.tenantId }); if (v.taxFrom === o.start) v.taxFrom = v.start; if (v.start <= ol.start) return bad('start', 'بداية العقد الجديد يجب أن تكون بعد بداية القديم (' + dmy(ol.start) + ')'); if (ol.mgFrom && v.start < ol.mgFrom) return bad('start', 'بداية العقد الجديد قبل استلامكم الإدارة (' + dmy(ol.mgFrom) + ')'); }
+      if (!(v.rent > 0)) return bad('rent', 'اكتب ' + PER[perOf(v)].l);
+      if (id && [o.start, ...adjOn(o).map(x => x.from)].some(d => num(sum(adjOn(o).filter(x => x.sign < 0 && d >= x.from && !(x.to && d >= x.to)), x => x.a)) > num(v.rent))) return bad('rent', 'مجموع الخصم على العقد أكبر من هذا الإيجار. عدّل الخصم أولاً');
+      if (noKey(v.no) !== noKey(o.no)) { const du = bad('no', noUsed(v.no, id)); if (du) return du; }
       v.per = perOf(v); const me0 = mgErr(v, id); if (me0) return me0;
       const nid = id || uid();
-      const clash = leaseClash(v.unitId, v.start, v.end, ol ? ol.id : nid); if (clash) return clash;
+      const clash = bad(['unitId', 'start'], leaseClash(v.unitId, v.start, v.end, ol ? ol.id : nid)); if (clash) return clash;
       const { newName, newPhone, disc, addn, ...rest } = v; const ab = adjBuild({ start: rest.start, per: rest.per, rent: rest.rent }, adjRows({ disc, addn })); if (ab.err) return ab.err; if (ab.list.length) rest.adj = ab.list; taxPick(rest); rest.costs = costPick(rest); const onT = costTen(rest);
-      if (!rest.tenantId && !newName) return 'اختر المستأجر أو اكتب اسم مستأجر جديد';
+      if (!rest.tenantId && !newName) return bad(['newName', 'tenantId'], 'اختر المستأجر أو اكتب اسم مستأجر جديد');
       const { _op, _old, tax: _tx, ...base } = o;
       const oe = ol && (ol.end && ol.end < v.start ? ol.end : addD(v.start, -1)), on = ol && { ...ol, end: oe, moved: { sw: 1, to: nid, date: v.start, end: ol.end || '', ...stamp() } }, ob = ol ? swBal(on) : 0, lc = ol && charges(on, oe).pop(), pe = lc ? perEnd(ol, lc.date) : '';
       const isNew = !rest.tenantId;
@@ -1536,13 +1565,14 @@ function editLease(id, preset = {}) {
 /* ---------- أسطر الخصم والمبلغ الإضافي (0.59.0) ---------- */
 const adjCols = [{ k: 'id', type: 'hidden' }, { k: 'a', t: 'المبلغ', dec: 1 }, { k: 'desc', t: 'البيان', type: 'text' }, { k: 'from', t: 'من تاريخ', type: 'date' }, { k: 'n', t: 'عدد الدفعات (فارغ = دائماً)' }];
 const adjFields = () => !isMgr() ? [] : [{ k: 'disc', label: 'خصم من إيجار العقد (' + CUR + ')', type: 'rows', cols: adjCols, add: '+ خصم', lab: 1 }, { k: 'addn', label: 'مبلغ إضافي فوق إيجار العقد (' + CUR + ')', type: 'rows', cols: adjCols, add: '+ مبلغ إضافي', lab: 1 }];
-const adjRows = v => [...(v.disc || []).map(r => ({ ...r, sign: -1 })), ...(v.addn || []).map(r => ({ ...r, sign: 1 }))].filter(r => num(r.a) > 0 || r.desc || r.id);
+const adjRows = v => [...(v.disc || []).map((r, i) => ({ ...r, sign: -1, i })), ...(v.addn || []).map((r, i) => ({ ...r, sign: 1, i }))].filter(r => num(r.a) > 0 || r.desc || r.id);
+const adjBad = (r, c, m) => ({ err: bad((r.sign < 0 ? 'disc__' : 'addn__') + c, m, r.i) });
 // الأسطر الجديدة والمعدَّلة على العقد l. ترجع { list } أو { err }
 function adjBuild(l, rows) {
-  for (const r of rows) { if (!(num(r.a) > 0)) return { err: 'اكتب مبلغ كل سطر خصم أو إضافي، أو احذف السطر' }; if (!r.desc) return { err: 'اكتب بيان كل سطر (مثل: بدل كهرباء)' }; }
+  for (const r of rows) { if (!(num(r.a) > 0)) return adjBad(r, 'a', 'اكتب المبلغ، أو احذف السطر'); if (!r.desc) return adjBad(r, 'desc', 'اكتب البيان (مثل: بدل كهرباء)'); }
   const s = stamp(), nd = nextDue(l), t = today(), out = [];
   // الفارغ: بداية العقد للعقد الجديد، والدفعة القادمة للعقد القائم. ولا يبدأ تغيير على عقد قائم قبل الدفعة القادمة (الشهور الماضية لا تتغير)
-  for (const r of rows) { const o = (l.adj || []).find(x => x.id === r.id); r.from = r.from || o?.from || (l.id ? nd : l.start); if (l.id && r.from < nd && r.from !== o?.from) return { err: 'لا يتغير المطلوب عن شهور مضت: اختر «من تاريخ» ' + dmy(nd) + ' أو بعده' }; }
+  for (const r of rows) { const o = (l.adj || []).find(x => x.id === r.id); r.from = r.from || o?.from || (l.id ? nd : l.start); if (l.id && r.from < nd && r.from !== o?.from) return adjBad(r, 'from', 'لا يتغير المطلوب عن شهور مضت: اختر ' + dmy(nd) + ' أو بعده'); }
   const mk = (r, from, n) => ({ id: uid(), sign: r.sign, a: num(r.a), desc: r.desc, from, ...(n ? { n } : {}), ...s });
   const nOf = r => Math.max(0, Math.floor(num(r.n))) || 0;
   const same = (x, r) => num(x.a) === num(r.a) && x.desc === r.desc && x.from === r.from && (x.n || 0) === nOf(r);
@@ -1559,7 +1589,7 @@ function adjBuild(l, rows) {
   }
   rows.filter(r => !r.id || !seen.has(r.id)).forEach(r => { if (!r.id) out.push(mk(r, r.from, nOf(r))); });
   const t2 = { ...l, adj: out };
-  for (const d of new Set([l.start, nd, ...out.filter(x => !x.void).map(x => x.from)])) if (num(sum(adjOn(t2).filter(x => x.sign < 0 && d >= x.from && !(x.to && d >= x.to)), x => x.a)) > num(l.rent)) return { err: 'مجموع الخصم أكبر من إيجار العقد' };
+  for (const d of new Set([l.start, nd, ...out.filter(x => !x.void).map(x => x.from)])) if (num(sum(adjOn(t2).filter(x => x.sign < 0 && d >= x.from && !(x.to && d >= x.to)), x => x.a)) > num(l.rent)) return { err: bad('disc__a', 'مجموع الخصم أكبر من إيجار العقد') };
   return { list: out };
 }
 const adjLine = x => (x.sign < 0 ? 'خصم ' : 'إضافي ') + kdc(x.a) + ' ' + x.desc + ' · من ' + dmy(x.from) + (x.to ? ' إلى ما قبل ' + dmy(x.to) : '') + (x.n ? ' · ' + x.n + ' دفعة' : '');
@@ -1608,12 +1638,12 @@ function evictLease(id) {
   const l = S.leases[id]; if (!l) return; const u = unit(l.unitId), t = ten(l.tenantId);
   openForm({ title: 'إخلاء الوحدة ' + (u?.no || ''), values: { date: today() }, saveText: 'متابعة للتأكيد', fields: [{ k: 'date', label: 'تاريخ الإخلاء', type: 'date', req: 1 }, { k: 'note', label: 'ملاحظات (حالة الوحدة، المفاتيح، العدادات)', type: 'textarea' }],
     onSave: v => {
-      if (v.date < l.start) return 'تاريخ الإخلاء قبل بداية العقد';
+      if (v.date < l.start) return bad('date', 'تاريخ الإخلاء قبل بداية العقد');
       const after = num(sum(charges({ ...l, end: v.date }), c => c.amount) + sum(extras(l), x => x.amount) - (idx().paid[l.id] || 0));
       // D4: تاريخ بعد نهاية العقد يمدّده ويزيد المستحق، فيظهر ذلك قبل التأكيد ولا يتداخل مع عقد آخر
       let over = [];
       if (l.end && v.date > l.end) {
-        const clash = leaseClash(l.unitId, l.start, v.date, l.id); if (clash) return clash;
+        const clash = bad('date', leaseClash(l.unitId, l.start, v.date, l.id)); if (clash) return clash;
         const more = num(sum(charges({ ...l, end: v.date }, v.date), c => c.amount) - sum(charges(l, v.date), c => c.amount));
         over = [['تنبيه', 'التاريخ بعد نهاية العقد (' + dmy(l.end) + ') بـ ' + Math.round((new Date(v.date) - new Date(l.end)) / 864e5) + ' يوماً، فيمتد العقد إليه'], ['مستحقات إضافية بسبب التمديد', more > EPS ? kdc(more) : 'لا يوجد']];
       }
@@ -1656,17 +1686,17 @@ function editBooking(id, preset = {}) {
       const px = bkPrice(u, g('start'), g('out'), pr), h = $('#bkPx'); if (h) h.textContent = pxTxt(u, px, pr);
       const am = frm.querySelector('[name=amount]'); if (e && am && px.amt && frm.dataset.man !== '1') am.value = px.amt; },
     onSave: v => {
-      const u = unit(v.unitId); if (!u) return 'اختر الوحدة';
-      if (!(v.out > v.start)) return 'يوم الخروج يجب أن يكون بعد يوم الدخول';
-      if (!(v.amount > 0)) return 'اكتب مبلغ الحجز';
-      const nid = id || uid(), end = addD(v.out, -1), clash = leaseClash(v.unitId, v.start, end, nid); if (clash) return clash;
-      if (!o0 && !v.tenantId && !v.newName) return 'اختر الضيف أو اكتب اسم ضيف جديد';
-      if (!o0 && !v.tenantId && !v.newPhone) return 'اكتب هاتف الضيف';
-      v.newCivil = idFix(v.newCivil); const ie = idErr(v.newCivil); if (ie) return ie;
+      const u = unit(v.unitId); if (!u) return bad('unitId', 'اختر الوحدة');
+      if (!(v.out > v.start)) return bad('out', 'يوم الخروج يجب أن يكون بعد يوم الدخول');
+      if (!(v.amount > 0)) return bad('amount', 'اكتب مبلغ الحجز');
+      const nid = id || uid(), end = addD(v.out, -1), clash = bad('start', leaseClash(v.unitId, v.start, end, nid)); if (clash) return clash;
+      if (!o0 && !v.tenantId && !v.newName) return bad('newName', 'اختر الضيف أو اكتب اسم ضيف جديد');
+      if (!o0 && !v.tenantId && !v.newPhone) return bad('newPhone', 'اكتب هاتف الضيف');
+      v.newCivil = idFix(v.newCivil); const ie = bad('newCivil', idErr(v.newCivil)); if (ie) return ie;
       const n = nights(v.start, v.out), paid = num(v.paid), sec = v.secNow ? num(v.deposit) : 0;
-      if (v.secNow && !(sec > 0)) return 'اكتب مبلغ التأمين لتحصيله';
+      if (v.secNow && !(sec > 0)) return bad('deposit', 'اكتب مبلغ التأمين لتحصيله');
       if (paid + sec > 0 && !can('txns.create')) return NOTX;
-      if (paid > num(v.amount)) return 'المدفوع أكبر من مبلغ الحجز';
+      if (paid > num(v.amount)) return bad('paid', 'المدفوع أكبر من مبلغ الحجز');
       (o0 || v.tenantId ? Promise.resolve({}) : dupGate('tenants', { name: v.newName, phone: v.newPhone, civil: v.newCivil })).then(r => { if (!r) return; if (r.use) v = { ...v, tenantId: r.use };
       const who = v.tenantId ? ten(v.tenantId)?.name + (r.use ? ' (الموجود)' : '') : o0 ? ten(o0.tenantId)?.name : v.newName + ' (ضيف جديد)';
       confirmOp({ op: 'book', title: o0 ? 'تعديل الحجز' : 'حجز ' + (v.per === 'w' ? 'أسبوعي' : 'يومي'), amount: v.amount, amountLabel: 'مبلغ الحجز',
@@ -1706,7 +1736,7 @@ function bkSecBack(id) {
   openForm({ title: withNo('رد تأمين الحجز', (l.no || '')), values: { amount: rem, method: M1(), date: today() }, saveText: 'متابعة للتأكيد', fields: [
     { k: '_i', type: 'sep', label: 'التأمين المحصّل ' + kdc(rem) + '. إن خصمت منه لأضرار اكتب المبلغ المردود وسبب الخصم.' },
     { k: 'amount', label: 'المبلغ المردود (' + CUR + ')', type: 'number', req: 1 }, { k: 'date', label: 'التاريخ', type: 'date', req: 1 }, { k: 'method', label: 'طريقة الرد', type: 'select', opts: METH() }, { k: 'note', label: 'سبب الخصم (إن وُجد)', type: 'textarea' }],
-    onSave: v => { const a = num(v.amount); if (a > rem) return 'المردود أكبر من التأمين المحصّل'; if (a < rem && !v.note) return 'اكتب سبب الخصم من التأمين';
+    onSave: v => { const a = num(v.amount); if (a > rem) return bad('amount', 'المردود أكبر من التأمين المحصّل'); if (a < rem && !v.note) return bad('note', 'اكتب سبب الخصم من التأمين');
       confirmOp({ op: 'out', title: 'رد التأمين', amount: a, rows: [['الضيف', t?.name], ['العقار / الوحدة', unitLabel(u)], ['التأمين المحصّل', kdc(rem)], ['الخصم', a < rem ? kdc(rem - a) + ' · ' + v.note : 'لا يوجد'], ['طريقة الرد', v.method]], okText: 'تأكيد الرد',
         onOk: () => { closeForm(); if (a > 0) { const x = { id: uid(), kind: 'out', cat: 'رد تأمين', date: v.date, amount: a, method: v.method, unitId: u?.id || '', propId: u?.propId || '', leaseId: id, tenantId: l.tenantId, payee: t?.name || '', note: withNo('رد تأمين الحجز', (l.no || '')) + (a < rem ? ' بعد خصم ' + kd(rem - a) + ': ' + v.note : ''), ck, ...stamp() }; noAuto(x, nextNo('out')); S.txns[x.id] = x; }
           if (a < rem) S.leases[id] = { ...l, bk: { ...l.bk, secCut: { amount: num(rem - a), note: v.note } } };
@@ -1747,10 +1777,10 @@ function editTxn(id, preset = {}) {
     ...(kind === 'out' ? [{ k: 'propId', label: 'العقار (إن لم تحدد وحدة)', type: 'select', opts: isMv(o.propId) ? propOptsA() : propOpts(), blank: '- اختر -', full: 1 }, { k: 'payee', label: 'المستفيد' }] : []),
     { k: 'ref', label: 'رقم مرجعي / شيك' }, { k: 'bank', label: 'اسم البنك (للشيك)' }, { k: 'note', label: 'البيان', type: 'textarea' }],
     onSave: v => {
-      if (!(v.amount > 0)) return 'المبلغ يجب أن يكون أكبر من صفر';
+      if (!(v.amount > 0)) return bad('amount', 'المبلغ يجب أن يكون أكبر من صفر');
       const r = { ...o, ...v, kind, id: uid() }; delete r._copy;
       if (r.unitId) { const u = unit(r.unitId); r.propId = u?.propId || ''; const l = kind === 'in' ? unitLease(r.unitId, r.date) || L('leases').filter(x => x.unitId === r.unitId && x.start <= r.date).sort((a, b) => b.start.localeCompare(a.start))[0] : null; r.leaseId = l?.id || ''; r.tenantId = l?.tenantId || ''; }
-      else { if (kind === 'in') return 'اختر الوحدة لسند القبض'; if (!r.propId) return 'اختر الوحدة أو العقار'; r.leaseId = ''; r.tenantId = ''; }
+      else { if (kind === 'in') return bad('unitId', 'اختر الوحدة لسند القبض'); if (!r.propId) return bad(['propId', 'unitId'], 'اختر الوحدة أو العقار'); r.leaseId = ''; r.tenantId = ''; }
       if (r.leaseId) r.ck = txCk(kind, r.leaseId); else delete r.ck;
       confirmOp({ op: kind, rows: [['التصنيف', r.cat], ['العقار', prop(r.propId)?.name], ['الوحدة', r.unitId ? unit(r.unitId)?.no : 'على العقار كله'], [kind === 'in' ? 'المستأجر' : 'المستفيد', kind === 'in' ? (ten(r.tenantId)?.name || 'بلا عقد') : r.payee], ['التاريخ', r.date], ['طريقة الدفع', r.method], ['البيان', r.note]],
         amount: r.amount, okText: kind === 'in' ? 'تأكيد القبض' : 'تأكيد الصرف',
@@ -1780,7 +1810,7 @@ function voidTxn(id) {
   const linked = x.ref ? L('leases').filter(l => rawExtras(l, '9999').some(e => e.ref === x.ref)) : [];
   openForm({ title: withNo('إلغاء السند', x.no), saveText: 'متابعة للتأكيد', values: { ex: 'void' }, fields: [{ k: 'reason', label: 'سبب الإلغاء', type: 'textarea', req: 1 }, ...(linked.length ? [{ k: 'ex', label: 'ما أُضيف على المستأجرين من هذا السند (' + linked.length + ' عقد)', type: 'select', full: 1, opts: [{ v: 'void', t: 'يُلغى مع السند' }, { v: 'keep', t: 'يبقى على المستأجرين' }] }] : [])],
     onSave: v => {
-      if (!v.reason) return 'اكتب سبب الإلغاء';
+      if (!v.reason) return bad('reason', 'اكتب سبب الإلغاء');
       confirmOp({ op: 'void', title: withNo('إلغاء السند', x.no), amount: x.amount, rows: [['النوع', x.kind === 'in' ? 'قبض' : 'صرف'], ['العقار / الوحدة', x.unitId ? unitLabel(unit(x.unitId)) : prop(x.propId)?.name], ['التاريخ', x.date], ['السبب', v.reason], ...(linked.length ? [['المستحقات المرتبطة', v.ex === 'keep' ? 'تبقى' : 'تُلغى']] : []), ['ملاحظة', 'السند لا يُحذف، يبقى في السجل مشطوباً باسمك ووقت الإلغاء']], okText: 'تأكيد الإلغاء',
         onOk: () => { closeForm(); const st0 = stamp(), vd = { reason: v.reason, by: st0.by, byId: st0.byId, at: st0.at };
           if (linked.length && v.ex !== 'keep') linked.forEach(l => { S.leases[l.id] = { ...l, extras: l.extras.map(e => e.ref === x.ref && !e.void ? { ...e, void: vd } : e) }; });
@@ -1798,7 +1828,7 @@ function editProp(id) {
     { k: 'owner', label: 'المالك' }, { k: 'notes', label: 'ملاحظات', type: 'textarea' }, ...costFields('p_'),
     { k: '_bk', type: 'sep', label: 'الإيجار اليومي والأسبوعي (حجوزات قصيرة)' }, { k: 'b_we', label: 'أيام نهاية الأسبوع (سعرها سعر نهاية الأسبوع)', type: 'checks', opts: DAYN.map((d, i) => ({ v: String(i), t: d })) },
     { k: 'b_in', label: 'ساعة الدخول المعتادة', type: 'time' }, { k: 'b_out', label: 'ساعة الخروج المعتادة', type: 'time' }],
-    onSave: v => { const G = ctry().gov; if (LOC.c === 'KW' && G[v.gov] && v.area && !G[v.gov].includes(v.area) && allAreas(ctry()).includes(v.area)) return 'المنطقة لا تتبع المحافظة المختارة'; const costs = costPick(v, 'p_');
+    onSave: v => { const G = ctry().gov; if (LOC.c === 'KW' && G[v.gov] && v.area && !G[v.gov].includes(v.area) && allAreas(ctry()).includes(v.area)) return bad('area', 'المنطقة لا تتبع المحافظة المختارة'); const costs = costPick(v, 'p_');
       const bkc = { we: (v.b_we || []).map(Number), inT: v.b_in || BK0.inT, outT: v.b_out || BK0.outT }; delete v.b_we; delete v.b_in; delete v.b_out;
       const n = { ...o, ...v, costs, bkc, cat: PTYPES[v.ptype].t };
       dupGate('props', n, id).then(r => { if (!r) return; closeForm(); if (r.use) { go('p-' + r.use); toast('لم يُحفظ تعديلك. هذا العقار الموجود', 'info'); return; } save('props', { ...n, ...r }); });
@@ -1818,7 +1848,7 @@ function editUnit(id, pid, floor) {
     { k: 'pk', label: 'نوع الموقف (للمواقف فقط)', type: 'select', opts: [{ v: '', t: 'ليست موقفاً' }, { v: 'assigned', t: 'مخصص لوحدة (ضمن عقدها)' }, { v: 'rent', t: 'للإيجار منفصل' }] },
     { k: 'link', label: 'مربوط بالوحدة', type: 'select', opts: unitOpts(o.propId).filter(x => x.v !== id), blank: '- بدون ربط -' },
     { k: 'elec', label: 'رقم عداد الكهرباء' }, { k: 'notes', label: 'ملاحظات', type: 'textarea' }],
-    onSave: v => { const pv = prop(v.propId); if (!isCmp(pv)) delete v.bld; else if (!pv.blds.some(b => b.id === v.bld)) return 'اختر العمارة'; if (L('units').some(u => u.propId === v.propId && (u.bld || '') === (v.bld || '') && String(u.no) === String(v.no) && u.id !== id)) return 'رقم الوحدة مكرر في ' + (v.bld ? 'هذه العمارة' : 'هذا العقار'); if (v.pk === 'assigned' && !v.link) return 'اختر الوحدة التي يُخصص لها الموقف'; if (v.pk === 'assigned' && L('leases').some(l => l.unitId === id)) return 'على الموقف عقد منفصل، اجعله للإيجار أو احذف العقد'; if (v.pk && v.type !== 'موقف') v.type = 'موقف'; const nu = { ...o, ...v, id: id || uid() }; if (nu.type !== o.type) DETS.forEach(d => { if (!DGRP[ucat(nu.type)].includes(d.k)) delete nu[d.k]; }); save('units', nu); if (id && nu.type !== o.type && detsFor(nu.type).length) toast('تغيّر النوع: افتح «تعديل الوحدة» مرة أخرى لإضافة تفاصيل ' + nu.type); },
+    onSave: v => { const pv = prop(v.propId); if (!isCmp(pv)) delete v.bld; else if (!pv.blds.some(b => b.id === v.bld)) return bad('bld', 'اختر العمارة'); if (L('units').some(u => u.propId === v.propId && (u.bld || '') === (v.bld || '') && String(u.no) === String(v.no) && u.id !== id)) return bad('no', 'رقم الوحدة مكرر في ' + (v.bld ? 'هذه العمارة' : 'هذا العقار')); if (v.pk === 'assigned' && !v.link) return bad('link', 'اختر الوحدة التي يُخصص لها الموقف'); if (v.pk === 'assigned' && L('leases').some(l => l.unitId === id)) return bad('pk', 'على الموقف عقد منفصل، اجعله للإيجار أو احذف العقد'); if (v.pk && v.type !== 'موقف') v.type = 'موقف'; const nu = { ...o, ...v, id: id || uid() }; if (nu.type !== o.type) DETS.forEach(d => { if (!DGRP[ucat(nu.type)].includes(d.k)) delete nu[d.k]; }); save('units', nu); if (id && nu.type !== o.type && detsFor(nu.type).length) toast('تغيّر النوع: افتح «تعديل الوحدة» مرة أخرى لإضافة تفاصيل ' + nu.type); },
     delOp: UV, ...archBtn('units', id), onDelete: id && (() => { archMaint(m => m.unitId === id); remove('units', id); closeDrawer(); toast('أُرشفت الوحدة. تُسترجع من ' + ARCH_AT); }) });
 }
 function editDispute(id) {
@@ -1864,10 +1894,10 @@ function copyFloor(pid, f0) {
     { k: 'upto', label: 'وإنشاء أدوار جديدة حتى الدور رقم (اختياري)', type: 'number', full: 1 }],
     onSave: v => {
       const src = floorUnits(pid, v.src), up = v.upto === '' ? 0 : Math.floor(num(v.upto));
-      if (up && up <= mx) return 'الأدوار حتى ' + mx + ' موجودة. اكتب رقماً أكبر من ' + mx + ' أو اختر الأدوار من القائمة';
-      if (up - mx > 60) return 'الحد 60 دوراً جديداً في المرة';
+      if (up && up <= mx) return bad('upto', 'الأدوار حتى ' + mx + ' موجودة. اكتب رقماً أكبر من ' + mx + ' أو اختر الأدوار من القائمة');
+      if (up - mx > 60) return bad('upto', 'الحد 60 دوراً جديداً في المرة');
       const tgs = [...new Set([...(v.to || []), ...(up ? Array.from({ length: up - mx }, (_, k) => String(mx + 1 + k)) : [])])].filter(t => t !== String(v.src));
-      if (!tgs.length) return 'اختر دوراً واحداً على الأقل غير الدور المصدر';
+      if (!tgs.length) return bad('to', 'اختر دوراً واحداً على الأقل غير الدور المصدر');
       const out = [], ex = new Set(pu.map(u => String(u.no))); let made = 0, upd = 0;
       tgs.forEach(t => {
         const tg = floorUnits(pid, t), need = Math.max(0, src.length - tg.length), nos = need ? floorNos(pid, t, need, ex, src[0]?.type) : []; let q = 0;
@@ -1882,9 +1912,9 @@ function addFloor(pid) {
   openForm({ title: 'إضافة دور' + (bd ? ' في ' + bldTitle(S.props[pid].blds.find(b => b.id === bd).name) : ''), values: { floor: String(Math.floor(mx) + 1), count: (floorUnits(pid, String(Math.floor(mx))).length || 4), type: defUType(prop(pid)) }, saveText: 'إنشاء الوحدات', fields: [
     { k: 'floor', label: 'رقم الدور أو اسمه (مثل 5 أو الأرضي أو سرداب)', req: 1, full: 1 }, { k: 'count', label: 'عدد الوحدات', type: 'number', req: 1 }, { k: 'type', label: 'نوع الوحدات', type: 'select', opts: UTYPES }, { k: 'rent', label: 'الإيجار المعتاد (' + CUR + ')', type: 'number' }],
     onSave: v => {
-      const c = Math.floor(num(v.count)); if (c < 1 || c > 60) return 'عدد الوحدات من 1 إلى 60';
+      const c = Math.floor(num(v.count)); if (c < 1 || c > 60) return bad('count', 'عدد الوحدات من 1 إلى 60');
       const f = v.floor, n = /^\d+$/.test(f) ? +f : null, ex = new Set(pu.map(u => String(u.no))), us = []; let j = 1;
-      if (n !== null && n > 0 || isGnd(f) && numCfg(prop(pid)).gnd === 'in') { const nos = newFloorNos(pid, n || 0, c, ex); if (nos.length < c) return 'طريقة ترقيم العقار لا تكفي لهذا العدد (الحروف محدودة). غيّرها من «طريقة الترقيم»'; nos.forEach(no => us.push({ id: uid(), propId: pid, ...bx, no, type: v.type, floor: f, rent: v.rent || '' })); }
+      if (n !== null && n > 0 || isGnd(f) && numCfg(prop(pid)).gnd === 'in') { const nos = newFloorNos(pid, n || 0, c, ex); if (nos.length < c) return bad('count', 'طريقة ترقيم العقار لا تكفي لهذا العدد (الحروف محدودة). غيّرها من «طريقة الترقيم»'); nos.forEach(no => us.push({ id: uid(), propId: pid, ...bx, no, type: v.type, floor: f, rent: v.rent || '' })); }
       else while (us.length < c && j < 2000) { const no = (v.type === 'محل' ? 'م' : f.replace(/^ال/, '').slice(0, 1)) + j; if (!ex.has(no)) us.push({ id: uid(), propId: pid, ...bx, no, type: v.type, floor: f, rent: v.rent || '' }); j++; }
       saveMany('units', us); toast('تمت إضافة ' + us.length + ' وحدة');
     } });
@@ -1893,7 +1923,7 @@ function mergeUnit(id) {
   const u = unit(id); if (!u) return; const cands = floorUnits(u.propId, u.floor, u.bld || '').filter(x => x.id !== id && !unitUsed(x.id));
   if (!cands.length) { toast('لا توجد وحدة فارغة في نفس الدور يمكن دمجها'); return; }
   openForm({ title: 'دمج وحدة ' + u.no, values: { other: cands[0].id }, saveText: 'دمج', fields: [{ k: 'other', label: 'الوحدة التي تُضم إليها', type: 'select', opts: cands.map(x => ({ v: x.id, t: 'وحدة ' + x.no })), req: 1, full: 1 }, { k: 'no', label: 'رقم الوحدة بعد الدمج (فارغ = ' + u.no + ')' }],
-    onSave: v => { const o2 = unit(v.other); if (!o2 || unitUsed(o2.id)) return 'لا يمكن دمج وحدة عليها عقود أو حركات'; const no = v.no || u.no;
+    onSave: v => { const o2 = unit(v.other); if (!o2 || unitUsed(o2.id)) return bad('other', 'لا يمكن دمج وحدة عليها عقود أو حركات'); const no = v.no || u.no;
       L('maint').filter(m => m.unitId === o2.id).forEach(m => S.maint[m.id] = { ...m, unitId: u.id });
       S.units[u.id] = { ...u, no, area: (num(u.area) + num(o2.area)) || '', notes: [u.notes, 'مدموجة مع ' + o2.no].filter(Boolean).join(' - ') };
       remove('units', o2.id); closeDrawer(); toast('تم الدمج'); } });
@@ -1921,9 +1951,9 @@ function splitUnit(id) {
     onSave: v => {
       const ps = (v.parts || []).map(r => ({ type: r.type, count: Math.floor(num(r.count)) || 0, rent: r.rent })).filter(r => r.count > 0);
       const list = ps.flatMap(r => Array.from({ length: r.count }, () => r)), n = list.length;
-      if (n < 2 || n > 12) return 'مجموع الوحدات الفرعية من 2 إلى 12 (الآن ' + n + ')';
+      if (n < 2 || n > 12) return bad('parts__count', 'مجموع الوحدات الفرعية من 2 إلى 12 (الآن ' + n + ')');
       const names = splitNames(u, n, v.naming, list.map(r => r.type)), taken = new Set(L('units').filter(x => x.propId === u.propId && (x.bld || '') === (u.bld || '')).map(x => String(x.no)));
-      const dup = names.find(x => taken.has(x)); if (dup) return 'الرقم ' + dup + ' مستخدم في ' + (u.bld ? 'هذه العمارة' : 'هذا العقار') + '. اختر طريقة أسماء أخرى';
+      const dup = names.find(x => taken.has(x)); if (dup) return bad('naming', 'الرقم ' + dup + ' مستخدم في ' + (u.bld ? 'هذه العمارة' : 'هذا العقار') + '. اختر طريقة أسماء أخرى');
       confirmOp({ op: 'split', rows: [['الشقة الأم', unitLabel(u)], ...list.map((r, i) => [names[i], r.type + (r.rent ? ' · ' + kdc(r.rent) : ' · الإيجار غير محدد')]), ['بعد التقسيم', 'تُحسب ' + n + ' وحدات بدل الشقة الأم']], okText: 'تأكيد التقسيم',
         onOk: () => { closeForm(); closeDrawer(); const subs = list.map((r, i) => ({ id: uid(), propId: u.propId, ...(u.bld ? { bld: u.bld } : {}), floor: u.floor, no: names[i], type: r.type, rent: r.rent || '', parentId: u.id }));
           subs.forEach(x => S.units[x.id] = x); save('units', { ...u, split: { at: today(), by: me()?.name || '' } }); toast('قُسّمت الوحدة ' + u.no + ' إلى ' + n + ' وحدات'); unitDrawer(u.id); } });
@@ -1939,8 +1969,8 @@ function unsplitUnit(id) {
     : [{ k: '_n', type: 'sep', label: liveLease(u.id) ? 'الشقة مؤجرة كاملة، ويستمر عقدها كما هو.' : 'لا توجد وحدة فرعية مؤجرة، فتصبح الشقة كاملة شاغرة.' }];
   openForm({ title: 'إلغاء تقسيم الوحدة ' + u.no, values: ol ? { rent: u.rent || ol.rent, date: ol.start > today() ? ol.start : today() } : {}, saveText: 'متابعة للتأكيد', fields,
     onSave: v => {
-      if (ol && !(v.rent > 0)) return 'اكتب الإيجار الجديد';
-      if (ol && v.date < ol.start) return 'التاريخ قبل بداية عقد المستأجر';
+      if (ol && !(v.rent > 0)) return bad('rent', 'اكتب الإيجار الجديد');
+      if (ol && v.date < ol.start) return bad('date', 'التاريخ قبل بداية عقد المستأجر');
       const keep = subs.filter(x => unitUsed(x.id) || L('maint').some(m => m.unitId === x.id));
       confirmOp({ op: 'split', title: 'إلغاء التقسيم', rows: [['الشقة', unitLabel(u)], ['الوحدات الفرعية', subs.map(x => x.no).join('، ')], ...(ol ? [['المستأجر', t?.name], ['ينتقل من', busy[0].no + ' إلى الشقة كاملة'], ['من تاريخ', v.date], ['الإيجار الجديد', kdc(v.rent)]] : []), ['بعد الإلغاء', ol ? 'باقي الوحدات تُضم للشقة' : liveLease(u.id) ? 'يستمر عقد الشقة كاملة' : 'الشقة كاملة شاغرة'], ['ما عليه تاريخ', keep.length ? keep.map(x => x.no).join('، ') + ' تبقى في الكشوف فقط' : '']], okText: 'تأكيد الإلغاء',
         onOk: () => { closeForm(); closeDrawer();
@@ -1961,8 +1991,8 @@ function voidExtra(id) {
   const l = S.leases[id]; if (!l) return; const xs = rawExtras(l, '9999'); if (!xs.length) { toast('لا توجد مستحقات إضافية على العقد'); return; }
   openForm({ title: 'إلغاء مستحق إضافي', saveText: 'متابعة للتأكيد', fields: [{ k: 'x', label: 'المستحق', type: 'select', full: 1, opts: xs.map(x => ({ v: x.id, t: dmy(x.date) + ' · ' + x.desc + ' · ' + kdc(x.amount) })) }, { k: 'reason', label: 'سبب الإلغاء', type: 'textarea', req: 1 }],
     onSave: v => {
-      const x = xs.find(e => e.id === v.x); if (!x) return 'اختر المستحق';
-      if (!v.reason) return 'اكتب سبب الإلغاء';
+      const x = xs.find(e => e.id === v.x); if (!x) return bad('x', 'اختر المستحق');
+      if (!v.reason) return bad('reason', 'اكتب سبب الإلغاء');
       confirmOp({ op: 'void', title: 'إلغاء مستحق إضافي', amount: x.amount, rows: [['المستأجر', ten(l.tenantId)?.name], ['البيان', x.desc], ['التاريخ', x.date], ['السبب', v.reason]], okText: 'تأكيد الإلغاء',
         onOk: () => { closeForm(); const s0 = stamp(), cur = S.leases[id]; save('leases', { ...cur, extras: cur.extras.map(e => e.id === x.id ? { ...e, void: { reason: v.reason, by: s0.by, byId: s0.byId, at: s0.at } } : e) }); toast('أُلغي المستحق'); } });
       return 'wait';
@@ -1978,16 +2008,16 @@ function distUtil(id) {
     { k: 'out', label: 'تسجيل سند صرف بالمبلغ', type: 'select', opts: ['نعم', 'لا'] }, { k: 'note', label: 'البيان (اختياري)' },
     { k: '_p', type: 'sep', label: 'النسب % (تُستعمل مع «بنسبة لكل وحدة»، ومجموعها 100)' }, ...subs.map(x => ({ k: 'p_' + x.id, label: 'الوحدة ' + x.no + ' %', type: 'number' }))],
     onSave: v => {
-      const amt = num(v.amount); if (!(amt > 0)) return 'اكتب مبلغ الفاتورة';
+      const amt = num(v.amount); if (!(amt > 0)) return bad('amount', 'اكتب مبلغ الفاتورة');
       const pct = {}; subs.forEach(x => pct[x.id] = num(v['p_' + x.id]));
-      if (v.mode === 'pct' && Math.abs(sum(subs, x => pct[x.id]) - 100) > 0.05) return 'مجموع النسب ' + num(sum(subs, x => pct[x.id])) + '% ويجب أن يكون 100%';
+      if (v.mode === 'pct' && Math.abs(sum(subs, x => pct[x.id]) - 100) > 0.05) return bad('p_' + subs[0].id, 'مجموع النسب ' + num(sum(subs, x => pct[x.id])) + '% ويجب أن يكون 100%');
       const ck = v.what === 'water' ? 'water' : 'elec', wl = { elec: 'كهرباء', water: 'ماء', both: 'كهرباء وماء' }[v.what], desc = wl + ' ' + monthName(v.date.slice(0, 7)) + (v.note ? ' - ' + v.note : '');
       const whole = unitLease(u.id);
       // الشقة المؤجرة كاملة: الفاتورة كلها على عقدها إن كانت على المستأجر
       const plan = whole ? [{ x: u, share: amt, l: whole }] : lastFix(subs.map(x => ({ x, share: mny(v.mode === 'pct' ? amt * pct[x.id] / 100 : amt / subs.length), l: unitLease(x.id) })), amt);
       // D5: فاتورة الاثنين واختلف «على من»: يُطلب مبلغ الماء، ويُحمَّل المستأجر نصيبه من الخدمة التي عليه وحدها
       const differ = v.what === 'both' && plan.some(r => r.l && (costWho(r.l, 'elec') === 'tenant') !== (costWho(r.l, 'water') === 'tenant'));
-      const aw = num(v.amtW); if (differ && !(aw > 0 && aw < amt)) return 'الكهرباء والماء «على من» فيهما مختلف. اكتب في «منه الماء» مبلغ الماء من الفاتورة';
+      const aw = num(v.amtW); if (differ && !(aw > 0 && aw < amt)) return bad('amtW', 'الكهرباء والماء «على من» فيهما مختلف. اكتب في «منه الماء» مبلغ الماء من الفاتورة');
       plan.forEach(r => {
         const we = r.l ? costWho(r.l, 'elec') : '', ww = r.l ? costWho(r.l, 'water') : '';
         if (differ && r.l && (we === 'tenant') !== (ww === 'tenant')) { const part = we === 'tenant' ? amt - aw : aw; r.tenant = mny(r.share * part / amt); r.on = r.tenant > 0; r.why = (we === 'tenant' ? 'الكهرباء' : 'الماء') + ' على ' + (ten(r.l.tenantId)?.name || 'المستأجر') + ' (' + kd(r.tenant) + ')، والباقي على المالك'; return; }
@@ -2044,9 +2074,9 @@ function editMaint(id, preset = {}) {
     { k: 'vendor', label: 'المنفذ (فني أو شركة)' }, { k: 'cost', label: 'التكلفة (' + CUR + ')', type: 'number' },
     { k: 'who', label: 'على من التكلفة', type: 'select', opts: [{ v: '', t: whoAutoTxt(o) }, { v: 'owner', t: 'على المالك' }, { v: 'tenant', t: 'على المستأجر' }] }, { k: 'notes', label: 'ملاحظات', type: 'textarea' }].filter(f => !(isMaint() && f.k === 'who')),
     onSave: v => {
-      const r = { ...o, ...v, id: id || uid() }; if (!r.no) r.no = maintNo(); if (r.unitId && unit(r.unitId)?.propId !== r.propId) return 'الوحدة المختارة لا تتبع هذا العقار';
-      const sf = r.who === 'tenant' && num(r.cost) > 0 && splitFree(r.unitId); if (sf) return 'الشقة ' + sf.no + ' مقسمة ولا عقد عليها. اختر في «الوحدة» الوحدة الفرعية: ' + subUnits(sf).map(x => x.no).sort((a, b) => String(a).localeCompare(String(b), 'ar')).join('، ');
-      if (r.charge && r.charge.ok && (num(r.cost) !== num(o.cost) || r.unitId !== o.unitId)) return 'التكلفة حُمّلت على المستأجر، فلا يتغير مبلغها أو وحدتها';
+      const r = { ...o, ...v, id: id || uid() }; if (!r.no) r.no = maintNo(); if (r.unitId && unit(r.unitId)?.propId !== r.propId) return bad('unitId', 'الوحدة المختارة لا تتبع هذا العقار');
+      const sf = r.who === 'tenant' && num(r.cost) > 0 && splitFree(r.unitId); if (sf) return bad('unitId', 'الشقة ' + sf.no + ' مقسمة ولا عقد عليها. اختر في «الوحدة» الوحدة الفرعية: ' + subUnits(sf).map(x => x.no).sort((a, b) => String(a).localeCompare(String(b), 'ar')).join('، '));
+      if (r.charge && r.charge.ok && (num(r.cost) !== num(o.cost) || r.unitId !== o.unitId)) return bad('cost', 'التكلفة حُمّلت على المستأجر، فلا يتغير مبلغها أو وحدتها');
       const after = () => { if (canCharge(r)) setTimeout(() => maintCharge(r.id), 250); };
       const old = r.txnId && S.txns[r.txnId];
       if (r.status === 'done' && num(r.cost) > 0 && !(old && !old.void) && (isMaint() || can('txns.create'))) {
@@ -2054,7 +2084,7 @@ function editMaint(id, preset = {}) {
           onOk: () => { closeForm(); const tid = uid(); S.txns[tid] = { id: tid, kind: 'out', cat: 'صيانة', amount: num(r.cost), date: today(), method: 'نقداً', propId: r.propId, unitId: r.unitId || '', leaseId: '', tenantId: '', payee: r.vendor || '', note: r.title, no: '', ck: 'mt:' + r.id + ':' + (o.txnId || '0'), ...stamp() }; noAuto(S.txns[tid], nextNo('out')); r.txnId = tid; save('maint', r); toast(noW('سُجّل سند صرف', S.txns[tid])); after(); } });
         return 'wait';
       }
-      if (old && !old.void && num(old.amount) !== num(r.cost)) return withNo('سند الصرف', old.no) + ' مسجَّل بمبلغ ' + kd(old.amount) + '. لتغيير المبلغ ألغِ السند من المقبوضات والمصروفات أولاً';
+      if (old && !old.void && num(old.amount) !== num(r.cost)) return bad('cost', withNo('سند الصرف', old.no) + ' مسجَّل بمبلغ ' + kd(old.amount) + '. لتغيير المبلغ ألغِ السند من المقبوضات والمصروفات أولاً');
       // وحدة السند تتبع وحدة الطلب إن تغيرت
       if (!isMaint() && can('txns.edit') && old && !old.void && canVoid(old) && (old.unitId || '') !== (r.unitId || '')) save('txns', { ...old, unitId: r.unitId || '', propId: r.propId });
       save('maint', r); after();
@@ -2195,8 +2225,8 @@ function editUser(id) {
     { k: 'role', label: 'الدور', type: 'select', opts: Object.entries(ROLES).map(([v, t]) => ({ v, t })), req: 1, full: 1 },
     { k: 'propIds', label: 'العقارات المخصصة (للحارس والمندوب)', type: 'checks', opts: ps.map(p => ({ v: p.id, t: p.name })), full: 1 }],
     onSave: v => {
-      if (v.role !== 'owner' && o.role === 'owner' && U.list.filter(x => x.role === 'owner').length < 2) return 'يجب أن يبقى مالك واحد على الأقل';
-      if (v.role === 'guard' && !v.propIds.length) return 'اختر عقاراً واحداً على الأقل للحارس أو المندوب';
+      if (v.role !== 'owner' && o.role === 'owner' && U.list.filter(x => x.role === 'owner').length < 2) return bad('role', 'يجب أن يبقى مالك واحد على الأقل');
+      if (v.role === 'guard' && !v.propIds.length) return bad('propIds', 'اختر عقاراً واحداً على الأقل للحارس أو المندوب');
       const r = { ...o, ...v, id: id || uid() }; if (id) U.list = U.list.map(x => x.id === id ? r : x); else U.list.push(r); saveUsers(); render(); toast('تم حفظ المستخدم');
     },
     deleteText: 'إزالة الدخول',
@@ -2367,16 +2397,18 @@ async function loadMembers() {
   U = { list: rows.map(r => ({ id: r.user_id, mid: r.id, name: (pm[r.user_id] || {}).full_name || 'مستخدم', phone: (pm[r.user_id] || {}).phone || '', role: r.role, propIds: r.prop_ids || [], all: r.role !== 'guard' && r.all_props !== false, perms: r.perms || {}, active: r.active !== false })), cur: myId };
   if (o.role === 'manager') accPhotos();
 }
+// خطأ في حقل بشاشة الدخول: عند الحقل نفسه، ولا يتكرر فوق الزر
+const authNeed = (id, msg) => { authErr(''); if (!needAt($('#' + id), msg)) authErr(msg); };
 function authErr(t) { AU.err = t; const e = $('#aerr'); if (e) e.textContent = t; }
 function authBusy(b) { AU.busy = b; document.querySelectorAll('.auth button[type=submit]').forEach(x => { x.disabled = b; x.textContent = b ? 'لحظة…' : x.dataset.t; }); }
 async function doBoot() {
   if (AU.busy) return;
   const v = k => ($('#b_' + k).value || '').trim(), ph = phoneVal('b_phone');
-  if (!v('name')) return authErr('اكتب اسمك');
-  if (!ph) return authErr('اكتب رقم الجوال صحيحاً (' + ccLen($('#b_phone_cc').value) + ' بعد مفتاح الدولة)');
-  const pp = pwProblem($('#b_pass').value); if (pp) return authErr(pp);
-  if ($('#b_pass').value !== $('#b_pass2').value) return authErr('كلمتا السر غير متطابقتين');
-  if (!v('code')) return authErr('اكتب رمز التجهيز');
+  if (!v('name')) return authNeed('b_name', 'اكتب اسمك');
+  if (!ph) return authNeed('b_phone', 'اكتب رقم الجوال صحيحاً (' + ccLen($('#b_phone_cc').value) + ' بعد مفتاح الدولة)');
+  const pp = pwProblem($('#b_pass').value); if (pp) return authNeed('b_pass', pp);
+  if ($('#b_pass').value !== $('#b_pass2').value) return authNeed('b_pass2', 'كلمتا السر غير متطابقتين');
+  if (!v('code')) return authNeed('b_code', 'اكتب رمز التجهيز');
   authErr(''); authBusy(true);
   try {
     await acctFn('bootstrap', { name: v('name'), phone: ph, password: $('#b_pass').value, code: v('code') });
@@ -2475,9 +2507,9 @@ const saveRem = () => { try { localStorage.setItem(REMK(), $('#a_rem') && !$('#a
 async function doLogin() {
   if (AU.busy) return;
   const byMail = AU.lt === 'email', pw = $('#a_pass').value; let body;
-  if (byMail) { const em = ($('#a_email').value || '').trim(); if (!emailOk(em)) { fieldErr('a_email', 'اكتب البريد صحيحاً'); return authErr('اكتب البريد الإلكتروني صحيحاً'); } body = { email: em }; }
-  else { const cc = $('#a_phone_cc').value, ph = phoneVal('a_phone'); if (!ph) { fieldErr('a_phone', 'الرقم ' + ccLen(cc)); return authErr('اكتب رقم الجوال صحيحاً (' + ccLen(cc) + ' بعد مفتاح الدولة)'); } body = { phone: ph }; try { localStorage.setItem(LS0 + '-cc', cc); } catch (x) {} }
-  if (!pw) { fieldErr('a_pass', 'هذا الحقل مطلوب'); return authErr('اكتب كلمة السر'); }
+  if (byMail) { const em = ($('#a_email').value || '').trim(); if (!emailOk(em)) return authNeed('a_email', 'اكتب البريد الإلكتروني صحيحاً'); body = { email: em }; }
+  else { const cc = $('#a_phone_cc').value, ph = phoneVal('a_phone'); if (!ph) return authNeed('a_phone', 'اكتب رقم الجوال صحيحاً (' + ccLen(cc) + ' بعد مفتاح الدولة)'); body = { phone: ph }; try { localStorage.setItem(LS0 + '-cc', cc); } catch (x) {} }
+  if (!pw) return authNeed('a_pass', 'اكتب كلمة السر');
   authErr(''); authBusy(true);
   let j; try { j = await acctFn('login', { ...body, password: pw, device: devId() }); }
   catch (e) { authBusy(false); return authErr(/محاولات/.test(e.message) ? lockMsg(e.message) : e.message); }
@@ -2497,7 +2529,7 @@ async function googleLogin() {
 // استعادة كلمة السر برمز من 6 أرقام يصل على البريد المسجّل في الحساب
 async function doForgot() {
   if (AU.busy) return;
-  const em = ($('#f_email').value || '').trim(); if (!emailOk(em)) { fieldErr('f_email', 'اكتب البريد صحيحاً'); return authErr('اكتب البريد الإلكتروني صحيحاً'); }
+  const em = ($('#f_email').value || '').trim(); if (!emailOk(em)) return authNeed('f_email', 'اكتب البريد الإلكتروني صحيحاً');
   authErr(''); authBusy(true);
   const { error } = await SB.auth.resetPasswordForEmail(em);
   authBusy(false);
@@ -2508,9 +2540,9 @@ async function doForgot() {
 async function doReset() {
   if (AU.busy) return;
   const code = digitsOf($('#r_code').value), p1 = $('#r_pass').value, p2 = $('#r_pass2').value;
-  if (code.length !== 6) { fieldErr('r_code', 'الرمز 6 أرقام'); return authErr('اكتب الرمز المكون من 6 أرقام'); }
-  const pp = pwProblem(p1); if (pp) { fieldErr('r_pass', pp); return authErr(pp); }
-  if (p1 !== p2) { fieldErr('r_pass2', 'غير متطابقة'); return authErr('كلمتا السر غير متطابقتين'); }
+  if (code.length !== 6) return authNeed('r_code', 'اكتب الرمز المكون من 6 أرقام');
+  const pp = pwProblem(p1); if (pp) return authNeed('r_pass', pp);
+  if (p1 !== p2) return authNeed('r_pass2', 'كلمتا السر غير متطابقتين');
   authErr(''); authBusy(true);
   // الرمز يُستعمل مرة واحدة، فإن رفض الخادم كلمة سر سهلة يكتب المستخدم غيرها دون رمز جديد
   if (!AU.fUser) {
@@ -2520,7 +2552,7 @@ async function doReset() {
   }
   // الخادم هو من يحفظ كلمة السر (0.51.2)، والتغيير يُنهي الجلسة المؤقتة فيعيد جلسة جديدة
   let j; try { j = await acctFn('reset_password', { password: p1 }); }
-  catch (e) { authBusy(false); if (/^كلمة السر (تحتاج|سهلة)/.test(e.message)) { fieldErr('r_pass', e.message); return authErr(e.message); } AU.fUser = null; await SB.auth.signOut(OUT1); return authErr(e.message); }
+  catch (e) { authBusy(false); if (/^كلمة السر (تحتاج|سهلة)/.test(e.message)) return authNeed('r_pass', e.message); AU.fUser = null; await SB.auth.signOut(OUT1); return authErr(e.message); }
   const fu = AU.fUser; AU.fUser = null;
   const ns = j.session ? await SB.auth.setSession(j.session) : null;
   if (!ns || ns.error) { await SB.auth.signOut(OUT1); authBusy(false); AU.step = 'login'; route(); toast('تغيّرت كلمة السر. ادخل بها الآن', 'ok'); return; }
@@ -2858,7 +2890,7 @@ function editClient(id) {
     { k: 'trial', label: 'نهاية التجربة', type: 'date' }, { k: 'password', label: 'كلمة سر جديدة للمدير (اتركها فارغة إن لم تغيّرها)', type: 'text' },
     ],
     onSave: v => {
-      if (v.password && v.password.length < 8) return 'كلمة السر 8 أحرف على الأقل';
+      if (v.password && v.password.length < 8) return bad('password', 'كلمة السر 8 أحرف على الأقل');
       if (v.password && !c.mgrId) return 'لا يوجد مدير لهذا العميل';
       formWait(true);
       (async () => {
@@ -2866,7 +2898,7 @@ function editClient(id) {
         if (error) throw new Error('تعذّر الحفظ');
         if (v.password) await acctFn('set_password', { org_id: id, user_id: c.mgrId, password: v.password });
       })().then(() => { closeForm(); AU.clients = null; AU.clientsAt = 0; render(); toast(v.password ? 'تم الحفظ وتغيير كلمة سر المدير' : 'تم حفظ العميل'); })
-        .catch(e => { formWait(false); $('#ferr').textContent = e.message; });
+        .catch(e => { formWait(false); srvErr(e.message); });
       return 'wait';
     },
     // لا حذف لعميل (0.14.0): يُوقف من خانة الحالة وتبقى بياناته
@@ -2927,9 +2959,9 @@ function scopeLive(frm) {
   if (w.dataset.r !== role) { w.innerHTML = opsTable(role, role === scopeU0.role ? scopeU0.ops : null); w.dataset.r = role; } opsMark(w);
 }
 function scopeErr(v) {
-  if (v.role === 'guard' && !v.propIds.length) return 'اختر عقاراً واحداً على الأقل للحارس أو المندوب';
+  if (v.role === 'guard' && !v.propIds.length) return bad('propIds', 'اختر عقاراً واحداً على الأقل للحارس أو المندوب');
   if (!AX.on || v.role === 'manager' || v.role === 'guard') return '';
-  return !v.scope ? 'اختر «العقارات التي يراها»: كل العقارات أو عقارات محددة' : v.scope === 'some' && !v.propIds.length ? 'اختر عقاراً واحداً على الأقل، أو «كل العقارات»' : '';
+  return !v.scope ? bad('scope', 'اختر كل العقارات أو عقارات محددة') : v.scope === 'some' && !v.propIds.length ? bad('propIds', 'اختر عقاراً واحداً على الأقل، أو «كل العقارات»') : '';
 }
 const scopeVals = v => { const all = AX.on ? v.role === 'manager' || v.role !== 'guard' && v.scope === 'all' : v.role !== 'guard';
   return { all, props: all ? [] : v.propIds, perms: { ...Object.fromEntries((v.gr || []).map(k => [k, true])), ops: opsVals() } }; };
@@ -2941,13 +2973,13 @@ function addMember() {
     { k: 'password', label: 'كلمة السر المؤقتة (8 أحرف على الأقل)', type: 'text', full: 1 },
     ...scopeFields()],
     onSave: v => {
-      const ph = normPhone(v.phone); if (!ph) return 'اكتب رقم الجوال صحيحاً مع مفتاح الدولة';
+      const ph = normPhone(v.phone); if (!ph) return bad('phone', 'اكتب رقم الجوال صحيحاً مع مفتاح الدولة');
       const se = scopeErr(v), sv = scopeVals(v); if (se) return se;
-      if (U.list.some(u => u.phone === ph)) return 'هذا الجوال موجود في المنشأة';
+      if (U.list.some(u => u.phone === ph)) return bad('phone', 'هذا الجوال موجود في المنشأة');
       formWait(true);
       acctFn('add_member', { org_id: AU.org.id, name: v.name, phone: ph, role: v.role, password: v.password, prop_ids: sv.props, ...(AX.on ? { all: sv.all, perms: sv.perms } : {}) })
         .then(async r => { closeForm(); await loadMembers(); render(); toast(r.existing_user ? 'أُضيف المستخدم. له حساب سابق فيدخل بكلمة سره الحالية' : 'أُضيف المستخدم. أعطه جواله وكلمة السر المؤقتة'); })
-        .catch(e => { formWait(false); $('#ferr').textContent = e.message; });
+        .catch(e => { formWait(false); srvErr(e.message); });
       return 'wait';
     } });
 }
@@ -2968,8 +3000,8 @@ function editMember(id) {
     deleteText: 'إزالة من المنشأة',
     onSave: v => {
       const se = scopeErr(v), sv = scopeVals(v); if (se) return se;
-      if (v.password && v.password.length < 8) return 'كلمة السر 8 أحرف على الأقل';
-      const ph = 'phone' in v ? normPhone(v.phone) : ''; if (ph === null) return 'اكتب رقم الجوال صحيحاً مع مفتاح الدولة';
+      if (v.password && v.password.length < 8) return bad('password', 'كلمة السر 8 أحرف على الأقل');
+      const ph = 'phone' in v ? normPhone(v.phone) : ''; if (ph === null) return bad('phone', 'اكتب رقم الجوال صحيحاً مع مفتاح الدولة');
       formWait(true);
       (async () => {
         if (ph && ph !== o.phone) await acctFn('set_phone', { org_id: AU.org.id, user_id: id, phone: ph });
@@ -2977,13 +3009,13 @@ function editMember(id) {
         if (v.password) await acctFn('set_password', { org_id: AU.org.id, user_id: id, password: v.password });
         if ((v.out || []).length) { const x = await SB.rpc('acc_user_end', { p_user: id }); if (x.error) throw new Error('حُفظ الباقي، ولم يُخرج من أجهزته: ' + (/[\u0600-\u06FF]/.test(x.error.message || '') ? x.error.message : 'تعذّر الاتصال')); return x.data; }
       })().then(async n => { closeForm(); await loadMembers(); render(); toast(n != null ? (n ? 'أُخرج ' + o.name + ' من أجهزته' : 'لا توجد أجهزة داخلة بحساب ' + o.name) : v.password ? 'تم الحفظ وتغيير كلمة السر' : 'تم حفظ المستخدم'); })
-        .catch(e => { formWait(false); $('#ferr').textContent = e.message; });
+        .catch(e => { formWait(false); srvErr(e.message); });
       return 'wait';
     },
     onDelete: () => {
       formWait(true); $('#ferr').textContent = '';
       memberFn('member_remove', { p_user: id }).then(async () => { closeForm(); await loadMembers(); render(); toast('أُزيل المستخدم من المنشأة'); })
-        .catch(e => { formWait(false); $('#ferr').textContent = e.message; });
+        .catch(e => { formWait(false); srvErr(e.message); });
       return 'wait';
     } });
 }
@@ -2999,13 +3031,13 @@ function addClient() {
     { k: 'password', label: 'كلمة السر المؤقتة للمدير (8 أحرف على الأقل)', type: 'text', full: 1 },
     { k: 'trial', label: 'مدة التجربة', type: 'select', opts: TRIALS }, { k: 'days', label: 'عدد الأيام (عند اختيار عدد محدد)', type: 'number' }],
     onSave: v => {
-      const ph = normPhone(v.phone); if (!ph) return 'اكتب رقم الجوال صحيحاً مع مفتاح الدولة';
+      const ph = normPhone(v.phone); if (!ph) return bad('phone', 'اكتب رقم الجوال صحيحاً مع مفتاح الدولة');
       const days = v.trial === 'custom' ? Math.round(num(v.days)) : +v.trial;
-      if (!(days >= 1 && days <= 3650)) return 'اكتب عدد أيام التجربة من 1 إلى 3650';
+      if (!(days >= 1 && days <= 3650)) return bad('days', 'اكتب عدد أيام التجربة من 1 إلى 3650');
       formWait(true);
       acctFn('create_client', { org_name: v.org_name, org_kind: v.org_kind, name: v.name, phone: ph, password: v.password, trial_days: days })
         .then(r => { closeForm(); AU.clients = null; AU.clientsAt = 0; render(); toast((r.existing_user ? 'فُتح الحساب. للمدير حساب سابق فيدخل بكلمة سره الحالية' : 'فُتح حساب العميل') + ' · تجربة ' + trialTxt(days)); })
-        .catch(e => { formWait(false); $('#ferr').textContent = e.message; });
+        .catch(e => { formWait(false); srvErr(e.message); });
       return 'wait';
     } });
   const tg = () => daysTgl('#f_trial', 'custom');
@@ -3247,8 +3279,8 @@ function qcPay(kind, ck) {
   const d = qcDue(l); if (isBk(l) && kind === 'full' && !(d.total > EPS)) { return pgErr('qcErr', 'الحجز مدفوع بالكامل'); }
   const lf = qc.lift ? liftTarget(l) : null;
   let amt = kind === 'full' ? qcFull(l, d, lf) : mny(String(($('#qcAmt') || {}).value || '').replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/[^\d.]/g, ''));
-  if (!(amt > 0)) { return pgErr('qcErr', 'اكتب مبلغاً أكبر من صفر'); }
-  if (lMoved(l) && amt > d.total + EPS) { return pgErr('qcErr', 'العقار منقول، فيُحصَّل المتأخر السابق فقط: ' + kdc(d.total)); }
+  if (!(amt > 0)) return kind === 'part' ? need('#qcAmt', 'اكتب مبلغاً أكبر من صفر') : pgErr('qcErr', 'لا يوجد مبلغ للتحصيل. اكتب مبلغاً آخر');
+  if (lMoved(l) && amt > d.total + EPS) { const t = 'العقار منقول، فيُحصَّل المتأخر السابق فقط: ' + kdc(d.total); return kind === 'part' ? need('#qcAmt', t) : pgErr('qcErr', t); }
   const u = unit(l.unitId), t = ten(l.tenantId), r = { id: uid(), kind: 'in', cat: isBk(l) ? (l.start > today() ? 'عربون حجز' : 'باقي الحجز') : 'إيجار', amount: amt, date: today(), method: qc.method, unitId: l.unitId, propId: u?.propId || '', leaseId: l.id, tenantId: l.tenantId, ck, ...(lf ? { lift: { ...lf, to: qc.lift } } : {}) };
   confirmOp({ op: 'in', title: isBk(l) ? 'تحصيل ' + r.cat : 'تحصيل إيجار', amount: amt, rows: [['المستأجر', t?.name], ['العقار / الوحدة', unitLabel(u)], ['طريقة الدفع', qc.method], ['التاريخ', r.date], ...(lf ? [['رفع الخصم', kdc(lf.a) + (qc.lift === 'office' ? ' إكرامية للمكتب' : ' لصاحب العقار')]] : []), ['المتبقي بعد الدفع', num(d.total + (lf && (lf.due <= today()) ? lf.a : 0) - amt) > EPS ? kdc(num(d.total + (lf && lf.due <= today() ? lf.a : 0) - amt)) : 'لا يوجد']], okText: 'تأكيد القبض',
     onOk: () => { Object.assign(r, stamp()); noAuto(r, nextNo('in')); qc.rcpt = r.id; qc.fresh = true; qc.sel = ''; save('txns', r); syKick(10); toast(r.noTmp ? 'تم التحصيل' + (noOff() ? '، السند ' + noS(r) : '') : withNo('تم التحصيل، السند', r.no)); scrollTo(0, 0); } });
@@ -3708,17 +3740,17 @@ async function saveLetters() {
   const used = { in: allTx().filter(t => t.kind === 'in'), out: allTx().filter(t => t.kind === 'out'), lease: Object.values(S.leases).filter(l => !l.bk), book: Object.values(S.leases).filter(l => l.bk), maint: Object.values(S.maint), doc: Object.values(S.docs) };
   for (const k of Object.keys(LET_DEF)) {
     const v = (($('#let_' + k) || {}).value || '').trim().replace(/\s+/g, ' ') || LET_DEF[k];
-    if (!LET_RE.test(v)) { toast(LET_N[k] + ': حتى 10 حروف بلا رموز. المسافة للعربية فقط', 'err'); return false; }
-    if (seen[v.toLowerCase()]) { toast('«' + v + '» مكرر في ' + seen[v.toLowerCase()] + ' و' + LET_N[k], 'err'); return false; }
+    if (!LET_RE.test(v)) { need('#let_' + k, 'حتى 10 حروف بلا رموز. المسافة للعربية فقط'); return false; }
+    if (seen[v.toLowerCase()]) { need('#let_' + k, '«' + v + '» مكرر في ' + seen[v.toLowerCase()]); return false; }
     seen[v.toLowerCase()] = LET_N[k];
     const other = v !== letter(k) && Object.keys(used).find(o => o !== k && used[o].some(x => String(x.no || '').replace(/ \S+$/, '') === v));
-    if (other) { toast('«' + v + '» مستعمل في أرقام ' + LET_N[other] + '، اختر غيره', 'err'); return false; }
+    if (other) { need('#let_' + k, '«' + v + '» مستعمل في أرقام ' + LET_N[other] + '، اختر غيره'); return false; }
     no[k] = v;
   }
   no.bc = {};
   for (const k of Object.keys(BC_DEF)) {
     const el = $('#bc_' + k), v = (el ? el.value.trim() : bcLetter(k)) || BC_DEF[k];
-    if (!BC_RE.test(v)) { toast('حروف الباركود: لابد أن تكون حروفاً إنجليزية (حتى 6)', 'err'); return false; }
+    if (!BC_RE.test(v)) { need('#bc_' + k, 'حروف الباركود إنجليزية فقط (حتى 6)'); return false; }
     no.bc[k] = v;
   }
   try { await officePut({ pr: { ...peRaw(), no } }); } catch (e) { toast('تعذّر الحفظ: ' + e.message, 'err'); return false; }
@@ -3815,7 +3847,7 @@ function suOpen() { const x = suState(); SU = { ...SU, s: x && !x.done && x.s ? 
 function suGo(n) { SU.s = n; render(); scrollTo(0, 0); }
 async function suNext() {
   if (SU.busy) return; const err = t => pgErr('suErr', t), patch = {}; let pr = null;
-  if (SU.s === 1) { const v = (($('#suName') || {}).value || '').trim(); if (!v) { err('اكتب اسم الشركة'); $('#suName').focus(); return; } if (v !== orgName()) { const p = namePatch(v); Object.assign(patch, p); pr = p.pr; } }
+  if (SU.s === 1) { const v = (($('#suName') || {}).value || '').trim(); if (!v) { need('#suName', 'اكتب اسم الشركة'); return; } if (v !== orgName()) { const p = namePatch(v); Object.assign(patch, p); pr = p.pr; } }
   if (SU.s === 2) return saveLoc(() => { if (view === 'setup') suGo(3); }, { setup: suMark(3) });
   if (SU.s === 4) { SU.busy = true; const ok = await saveLetters(); SU.busy = false; if (!ok || view !== 'setup') return; }
   patch.pr = { ...(pr || peRaw()), setup: suMark(SU.s + 1, SU.s === 4) };
@@ -4169,7 +4201,7 @@ function renumberProp(pid) {
     { k: '_n', type: 'sep', label: 'الميزانين والسراديب والسطح والمواقف تبقى بأرقامها. الوحدات الفرعية تتبع رقم وحدتها الأم.' }],
     onSave: v => { const nc = { s: v.s, abc: v.abc || 'ar', start: Math.max(0, Math.floor(+v.start || 1)), pre: (v.pre || '').trim().slice(0, 6), gnd: v.gnd || 'own' };
       // المجمع: كل عمارة تُرقَّم وحدها بنفس الطريقة (101 في A و101 في B)
-      let r; if (isCmp(p)) { const map = new Map(); for (const b of p.blds) { const rb = renumPlan(pid, nc, propUnits(pid).filter(u => u.bld === b.id)); if (rb.err) return bldTitle(b.name) + ': ' + rb.err; rb.map.forEach((v2, k2) => map.set(k2, v2)); } r = { map, err: '' }; } else r = renumPlan(pid, nc); if (r.err) return r.err;
+      let r; if (isCmp(p)) { const map = new Map(); for (const b of p.blds) { const rb = renumPlan(pid, nc, propUnits(pid).filter(u => u.bld === b.id)); if (rb.err) return bad(['abc', 's'], bldTitle(b.name) + ': ' + rb.err); rb.map.forEach((v2, k2) => map.set(k2, v2)); } r = { map, err: '' }; } else r = renumPlan(pid, nc); if (r.err) return bad(['abc', 's'], r.err);
       const pu = propUnits(pid), b0 = isCmp(p) ? p.blds[0].id : '', fl = [...new Set(pu.filter(u => r.map.has(u.id) && !u.parentId && (!b0 || u.bld === b0)).map(u => String(u.floor)))].sort((a, b) => floorRank(a) - floorRank(b));
       const ch = pu.filter(u => r.map.get(u.id) != null && r.map.get(u.id) !== String(u.no));
       const rows = fl.slice(0, 6).map(f => { const us = floorUnits(pid, f, b0).filter(u => r.map.has(u.id) && !u.parentId); return [floorName(f), us.slice(0, 6).map(u => r.map.get(u.id)).join('، ') + (us.length > 6 ? ' …' : '')]; });
@@ -4356,14 +4388,14 @@ Object.defineProperty(addS, 'bldN', { get: () => addS.blds.length, enumerable: f
 let dupWait = false;
 function createProp(dup) {
   const err = m => pgErr('addErr', m);
-  if (!addS.name.trim()) return err('اكتب اسم العقار');
-  if (addS.ptype === 'chalet' ? addS.per < 1 : addS.floors > 0 && addS.per < 1) return err(addS.ptype === 'chalet' ? 'اكتب عدد الشاليهات' : 'اكتب عدد الوحدات في كل دور');
-  if (addS.types.some(t => !t.type)) return err('اختر نوع كل وحدة في الدور المتكرر');
+  if (!addS.name.trim()) return need('#add_name', 'اكتب اسم العقار');
+  if (addS.ptype === 'chalet' ? addS.per < 1 : addS.floors > 0 && addS.per < 1) return need('[data-bind="types.0.n"]', addS.ptype === 'chalet' ? 'اكتب عدد الشاليهات' : 'اكتب عدد الوحدات في كل دور');
+  { const ti = addS.types.findIndex(t => !t.type); if (ti >= 0) return need('[data-bind="types.' + ti + '.type"]', 'اختر نوع الوحدة'); }
   { const ne = addNumErr(); if (ne) return err(ne); }
   const pt = PTYPES[addS.ptype], pid = uid(), cmp = !!pt.blds;
-  if (cmp) { const nm = addS.blds.map(b => String(b.name || '').trim()); if (nm.some(x => !x)) return err('اكتب اسم كل عمارة'); const d = nm.find((x, i) => nm.indexOf(x) !== i); if (d) return err('اسم العمارة ' + d + ' مكرر'); }
+  if (cmp) { const nm = addS.blds.map(b => String(b.name || '').trim()); const e0 = nm.findIndex(x => !x), d = nm.findIndex((x, i) => nm.indexOf(x) !== i); if (e0 >= 0) return need('[data-bind="blds.' + e0 + '.name"]', 'اكتب اسم العمارة'); if (d >= 0) return need('[data-bind="blds.' + d + '.name"]', 'اسم العمارة ' + nm[d] + ' مكرر'); }
   const plans = planAll(); { const be = plans.find(b => b.err); if (be) return err(bldTitle(be.name) + ': ' + be.err); }
-  if (plans.some(b => !b.F.some(r => r[1].length))) return err(cmp ? 'اكتب عدد الأدوار والوحدات لكل عمارة' : 'اكتب عدد الأدوار والوحدات');
+  if (plans.some(b => !b.F.some(r => r[1].length))) return need('#add_floors', cmp ? 'اكتب عدد الأدوار والوحدات لكل عمارة' : 'اكتب عدد الأدوار والوحدات');
   if (plans.reduce((a, b) => a + b.F.reduce((x, r) => x + r[1].length, 0), 0) > 3000) return err('عدد الوحدات كبير جداً');
   // المشابه يُعرض قبل الإنشاء. والاسم المطابق حرفياً لا يُنشأ به عقاران: السندات والتقارير تُقرأ بالاسم
   if (!dup) { if (dupWait) return; dupWait = true; const same = L('props').some(p => p.name === addS.name.trim());
@@ -4414,7 +4446,7 @@ function ucard(u, s) {
 function bldNames(pid) {
   const p = S.props[pid]; if (!isCmp(p)) return; const v0 = {}; p.blds.forEach((b, i) => v0['b' + i] = b.name);
   openForm({ title: 'أسماء العمارات في ' + p.name, values: v0, saveText: 'حفظ', fields: [...p.blds.map((b, i) => ({ k: 'b' + i, label: 'العمارة ' + (i + 1), req: 1 })), { k: '_n', type: 'sep', label: 'تظهر «عمارة A». اكتب اسماً آخر إن أردت، مثل «برج الياسمين».' }],
-    onSave: v => { const nm = p.blds.map((b, i) => String(v['b' + i] || '').trim().slice(0, 20)); if (nm.some(x => !x)) return 'اكتب اسم كل عمارة'; const d = nm.find((x, i) => nm.indexOf(x) !== i); if (d) return 'اسم العمارة ' + d + ' مكرر';
+    onSave: v => { const nm = p.blds.map((b, i) => String(v['b' + i] || '').trim().slice(0, 20)); if (nm.some(x => !x)) return bad('b' + nm.findIndex(x => !x), 'اكتب اسم العمارة'); const d = nm.findIndex((x, i) => nm.indexOf(x) !== i); if (d >= 0) return bad('b' + d, 'اسم العمارة ' + nm[d] + ' مكرر');
       save('props', { ...p, blds: p.blds.map((b, i) => ({ ...b, name: nm[i] })) }); toast('حُفظت أسماء العمارات'); } });
 }
 // إضافة عمارة لمجمع موجود: أدوار متكررة بعدد وحدات، بطريقة ترقيم المجمع
@@ -4423,8 +4455,8 @@ function bldAdd(pid) {
   openForm({ title: 'إضافة عمارة إلى ' + p.name, values: { name: nx, floors: 4, per: 4, type: defUType(p) }, saveText: 'إنشاء العمارة', fields: [
     { k: 'name', label: 'اسم العمارة', req: 1 }, { k: 'floors', label: 'الأدوار المتكررة', type: 'number', req: 1 }, { k: 'per', label: 'الوحدات في كل دور', type: 'number', req: 1 }, { k: 'type', label: 'نوع الوحدات', type: 'select', opts: UTYPES }, { k: 'rent', label: 'الإيجار المعتاد (' + CUR + ')', type: 'number' },
     { k: '_n', type: 'sep', label: 'الأرضي والسراديب والسطح تُضاف بعدها من «إضافة دور».' }],
-    onSave: v => { const name = String(v.name || '').trim().slice(0, 20); if (p.blds.some(b => b.name === name)) return 'يوجد عمارة بنفس الاسم'; const fl = Math.floor(num(v.floors)), per = Math.floor(num(v.per));
-      if (fl < 1 || fl > 80 || per < 1 || per > 60) return 'الأدوار من 1 إلى 80، والوحدات من 1 إلى 60'; const c = numCfg(p), e = numErr(c, fl, per, fl * per); if (e) return e;
+    onSave: v => { const name = String(v.name || '').trim().slice(0, 20); if (p.blds.some(b => b.name === name)) return bad('name', 'يوجد عمارة بنفس الاسم'); const fl = Math.floor(num(v.floors)), per = Math.floor(num(v.per));
+      if (fl < 1 || fl > 80 || per < 1 || per > 60) return fl < 1 || fl > 80 ? bad('floors', 'الأدوار من 1 إلى 80') : bad('per', 'الوحدات من 1 إلى 60'); const c = numCfg(p), e = numErr(c, fl, per, fl * per); if (e) return bad('per', e);
       const b = { id: uid(), name }, us = []; for (let f = 1; f <= fl; f++) for (let j = 1; j <= per; j++) us.push({ id: uid(), propId: pid, bld: b.id, no: unitNo(c, f, j, (f - 1) * per + j, per), type: v.type, floor: String(f), rent: v.rent || '' });
       S.props[pid] = { ...p, blds: [...p.blds, b] }; bldSel[pid] = b.id; saveMany('units', us); toast('أُضيفت ' + bldTitle(name) + ' و' + us.length + ' وحدة'); } });
 }
@@ -4647,7 +4679,7 @@ function xfGet() {
   if (!isMgr()) { toast('استلام العقار يحتاج صلاحية المدير', 'info'); return; }
   if (!xfOn()) { toast('استلام العقار برمز يعمل مع قاعدة البيانات فقط', 'info'); return; }
   openForm({ title: 'استلام عقار برمز', saveText: 'عرض الملخص', fields: [{ k: 'code', label: 'رمز النقل من الجهة المسلِّمة', req: 1 }, { k: 'name', label: 'اسم العقار عندك (فارغ = كما هو)' }],
-    onSave: v => { formWait(true); xfRpc('transfer_preview', { p_code: v.code }).then(d => { closeForm(); xfIn = { code: v.code, name: v.name || d.name }; xfSum(d); }).catch(e => { formWait(false); $('#ferr').textContent = e.message; }); return 'wait'; } });
+    onSave: v => { formWait(true); xfRpc('transfer_preview', { p_code: v.code }).then(d => { closeForm(); xfIn = { code: v.code, name: v.name || d.name }; xfSum(d); }).catch(e => { formWait(false); srvErr(e.message); }); return 'wait'; } });
 }
 function xfSum(d) {
   const n = (k, t) => k ? k + ' ' + t : 'لا يوجد', m = v => num(v) > 0 ? kdc(num(v)) : 'لا يوجد';
@@ -4957,7 +4989,7 @@ function clausesSection() {
 async function saveClauses(list) {
   if (SY.ro) { toast('للمشاهدة فقط'); return; }
   const a = list || [...document.querySelectorAll('#clList .cl-t')].map(x => x.value.trim()).filter(Boolean);
-  if (!a.length) { toast('اكتب بنداً واحداً على الأقل', 'err'); return; }
+  if (!a.length) { need('#clList .cl-t', 'اكتب بنداً واحداً على الأقل'); return; }
   const pr = { ...peRaw(), clauses: a }; if (JSON.stringify(a) === JSON.stringify(CL_DEF)) delete pr.clauses;
   if (JSON.stringify(pr).length > 18000) { toast('البنود أطول من المسموح، اختصرها', 'err'); return; }
   try { await officePut({ pr }); } catch (e) { toast('تعذّر الحفظ: ' + e.message, 'err'); return; }
@@ -5441,7 +5473,7 @@ function impCheck(raw) {
     // عقد قائم قبل استلام الإدارة
     const mf = v[14] === '' || v[14] == null ? '' : impDateOk(v[14]), pd0 = impAmt(v[15] ?? ''), pp0 = impAmt(v[16] ?? ''), daT = String(v[17] || '').trim(), da = daT ? Object.keys(DEPAT).find(k => DEPAT[k] === daT) : 'us';
     if (mf === null) e.push('تاريخ استلام الإدارة غير صحيح'); if (pd0 === null) e.push('المتأخرات السابقة ليست رقماً'); if (pp0 === null) e.push('المدفوع مقدماً ليس رقماً'); if (!da) e.push('التأمين عند: لدينا أو المالك أو الإدارة السابقة');
-    if (start && !e.length) { const me0 = mgErr({ start, end, mgFrom: mf, prevDue: pd0, prevPaid: pp0 }); if (me0) e.push(me0); }
+    if (start && !e.length) { const me0 = mgErr({ start, end, mgFrom: mf, prevDue: pd0, prevPaid: pp0 }); if (me0) e.push(me0.m); }
     if (start && !mf && start < addM(today(), -1) && !(end && end < today())) w.push('العقد بدأ قبل اليوم بلا «تاريخ استلام الإدارة»، فستُحسب عليه كل دفعاته من بدايته');
     // ضريبة الإيجار: النسبة رقم أو رقم معه %، وتبدأ من بداية العقد ما لم يُكتب تاريخ بعدها
     const tr = +(arNum(v[18]).replace('٫', '.').replace(/[%٪\s]/g, '') || 0), tf = v[19] === '' || v[19] == null ? '' : impDateOk(v[19]);
@@ -5677,7 +5709,7 @@ function supGrant() {
     { k: 'dur', label: 'المدة', type: 'select', opts: SUP_DUR }, { k: 'days', label: 'عدد الأيام (عند اختيار عدد أيام محدد)', type: 'number' }],
     onSave: v => {
       let d = v.dur === 'x' ? parseInt(arNum(v.days), 10) : +v.dur;
-      if (v.dur === 'x' && !(d >= 1 && d <= 3650)) return 'اكتب عدد الأيام من 1 إلى 3650';
+      if (v.dur === 'x' && !(d >= 1 && d <= 3650)) return bad('days', 'اكتب عدد الأيام من 1 إلى 3650');
       formWait(true);
       SB.from('support_grants').insert({ org_id: AU.org.id, level: v.level, ends_at: d ? new Date(Date.now() + d * 864e5).toISOString() : null })
         .then(({ error }) => { if (error) { formWait(false); $('#ferr').textContent = 'تعذّر منح الإذن'; return; } closeForm(); toast('تم منح الإذن'); loadSupport(); });
@@ -6043,7 +6075,7 @@ function formNew(preset = {}) {
       { k: 'propId', label: 'العقار (لدفتر الوصولات والكتب)', type: 'select', opts: propOpts(), blank: '- اختر -', full: 1 }])],
     onSave: v => {
       const F = FORMS()[v.key], ref = F.lease ? preset.leaseId || v.leaseId : v.propId;
-      if (!ref) return F.lease ? 'اختر العقد' : 'اختر العقار';
+      if (!ref) return F.lease ? bad('leaseId', 'اختر العقد') : bad('propId', 'اختر العقار');
       closeForm(); if (v.key === 'mgmt') mgNotice(unit(S.leases[ref].unitId).propId, ref); else formFill(v.key, ref); return 'wait';
     } });
 }
@@ -6072,7 +6104,7 @@ function mgNotice(pid, lid) {
     ...(again.length ? { extra: { text: 'طباعة السابقة (' + again.length + ')', fn: () => peDocsPrint(again.map(d => d.id)) } } : {}),
     onSave: v => {
       if (SY.ro) return 'للمشاهدة فقط';
-      if (!v.who.length) return 'اختر مستأجراً واحداً على الأقل'; if (!v.meth.length && !v.pay) return 'اختر طريقة دفع أو اكتب بيانات الدفع';
+      if (!v.who.length) return bad('who', 'اختر مستأجراً واحداً على الأقل'); if (!v.meth.length && !v.pay) return bad('pay', 'اختر طريقة دفع أو اكتب بيانات الدفع');
       const { who, ...keep } = v; keep.out = m ? 1 : 0;
       const made = who.map(x => { const d = formDoc('mgmt', v, by[x][0].id, uid(), { mg: keep }, mgCx(p, by[x], v)); S.docs[d.id] = d; return d; });
       closeForm(); saveMany('docs', made); toast(made.length === 1 ? 'تم إنشاء الإشعار ' + made[0].no : 'تم إنشاء ' + made.length + ' إشعاراً، وهي محفوظة في «المستندات»'); peDocsPrint(made.map(d => d.id)); return 'wait';
@@ -6285,7 +6317,7 @@ function docNew(preset = {}) {
     { k: 'propId', label: 'العقار', type: 'select', opts: propOpts(), blank: '- بدون -' }, { k: 'date', label: 'تاريخ المستند', type: 'date', req: 1 },
     { k: 'exp', label: 'تاريخ انتهاء الصلاحية (اختياري)', type: 'date' }, { k: 'note', label: 'ملاحظات', type: 'textarea' }],
     onSave: v => {
-      if (!v.tenantId && !v.unitId && !v.propId) return 'اربط المستند بمستأجر أو وحدة أو عقار';
+      if (!v.tenantId && !v.unitId && !v.propId) return bad('tenantId', 'اربط المستند بمستأجر أو وحدة أو عقار');
       const id = uid(), s = stamp(), no = docNo(letter('doc'), Object.values(S.docs));
       save('docs', { id, src: '', ver: 1, ...v, propId: v.unitId ? unit(v.unitId)?.propId || v.propId : v.propId, no, code: dCode(id), files: [], created: s, log: [{ t: 'إنشاء', by: s.by, at: s.at, n: DTYPES[v.type] }] });
       toast('تم إنشاء المستند ' + no + '. ارفع ملفه'); go('d-' + id);
@@ -6303,9 +6335,9 @@ function docCust(id) {
     { k: 'file', label: 'رقم الملف' }, { k: 'drawer', label: 'الدرج' }, { k: 'shelf', label: 'الرف' },
     { k: 'to', label: 'اسم المستلم (عند التسليم)' }, { k: 'staff', label: 'الموظف المسلّم' }, { k: 'on', label: 'التاريخ', type: 'date', req: 1 }, { k: 'note', label: 'ملاحظة / بلاغ داخلي', type: 'textarea' }],
     onSave: v => {
-      if (v.where === 'tenant' && !v.to) return 'اكتب اسم المستلم';
-      if (v.where === 'tenant' && !v.staff) return 'اكتب اسم الموظف المسلّم';
-      if (v.where === 'lost' && !v.note) return 'اكتب ملاحظة عن الفقد أو التلف';
+      if (v.where === 'tenant' && !v.to) return bad('to', 'اكتب اسم المستلم');
+      if (v.where === 'tenant' && !v.staff) return bad('staff', 'اكتب اسم الموظف المسلّم');
+      if (v.where === 'lost' && !v.note) return bad('note', 'اكتب ملاحظة عن الفقد أو التلف');
       const c = { where: v.where, on: v.on, note: v.note, ...(v.where === 'office' ? { file: v.file, drawer: v.drawer, shelf: v.shelf } : v.where === 'tenant' ? { to: v.to, staff: v.staff } : {}) };
       docEdit(id, { cust: c }, v.where === 'lost' ? 'بلاغ فقد أو تلف' : 'مكان الأصل', custTxt(c) + (v.note ? ' · ' + v.note : '')); toast('تم تسجيل مكان الأصل');
     } });
@@ -6330,7 +6362,7 @@ function docReplace(id) {
   const d = docGet(id); if (!d || !d.signed || d.next || !opAct('docReplace')) return;
   openForm({ title: 'استبدال النسخة الموقّعة ' + (d.no || ''), saveText: 'متابعة', fields: [{ k: 'reason', label: 'سبب الاستبدال', type: 'textarea', req: 1 }],
     onSave: v => {
-      if (!v.reason) return 'اكتب السبب';
+      if (!v.reason) return bad('reason', 'اكتب السبب');
       const old = S.docs[id], s = stamp(), ver = (old.ver || 1) + 1, nid = d.src ? d.src + '-' + d.ref + '-v' + ver : uid();
       if (S.docs[nid]) return 'النسخة موجودة، حدّث الصفحة';
       const { signed, snap, next, files, log, tpl, cust, arch, ...keep } = old;
@@ -6352,13 +6384,13 @@ function docAddendum(id) {
 function docReason(id, kind) {
   const d = docGet(id); if (!d || !can(DV_)) return; const cancel = kind === 'void';
   openForm({ title: (cancel ? 'إلغاء ' : 'أرشفة ') + withNo(d.title, d.no), saveText: cancel ? 'تأكيد الإلغاء' : 'تأكيد الأرشفة', fields: [{ k: 'reason', label: cancel ? 'سبب الإلغاء' : 'سبب الأرشفة', type: 'textarea', req: 1 }],
-    onSave: v => { if (!v.reason) return 'اكتب السبب'; const s = stamp(); docEdit(id, { [cancel ? 'void' : 'arch']: { reason: v.reason, by: s.by, at: s.at } }, cancel ? 'إلغاء' : 'أرشفة', v.reason); toast(cancel ? 'أُلغي المستند ولم يُحذف' : 'أُرشف المستند'); } });
+    onSave: v => { if (!v.reason) return bad('reason', 'اكتب السبب'); const s = stamp(); docEdit(id, { [cancel ? 'void' : 'arch']: { reason: v.reason, by: s.by, at: s.at } }, cancel ? 'إلغاء' : 'أرشفة', v.reason); toast(cancel ? 'أُلغي المستند ولم يُحذف' : 'أُرشف المستند'); } });
 }
 function docOff(id, fid) {
   const d = S.docs[id]; if (!d || d.signed) return; const x = (d.files || []).find(f => f.id === fid); if (!x) return;
   if (!isMgr()) { toast('استبعاد الملف للمالك والمدير فقط', 'err'); return; }
   openForm({ title: 'استبعاد ' + x.name, saveText: 'استبعاد', fields: [{ k: 'reason', label: 'السبب', type: 'textarea', req: 1 }],
-    onSave: v => { if (!v.reason) return 'اكتب السبب'; docEdit(id, { files: d.files.map(f => f.id === fid ? { ...f, off: 1 } : f) }, 'استبعاد مرفق', x.name + ' · ' + v.reason); toast('استُبعد الملف وبقي محفوظاً'); } });
+    onSave: v => { if (!v.reason) return bad('reason', 'اكتب السبب'); docEdit(id, { files: d.files.map(f => f.id === fid ? { ...f, off: 1 } : f) }, 'استبعاد مرفق', x.name + ' · ' + v.reason); toast('استُبعد الملف وبقي محفوظاً'); } });
 }
 const VIEWS = { docs: vDocs, doc: () => docHtml(docSel, vDoc), tenant: vTenant, admin: vAdmin, clients: vClients, login: vLogin, collect: () => qc.rcpt && S.txns[qc.rcpt] ? docHtml('t-' + qc.rcpt, vCollect) : vCollect(), home: vHome, add: vAdd, prop: vProp, tenants: vTenants, leases: vLeases, money: vMoney, maint: vMaint, statements: vStatements, leasedoc: () => docHtml(leaseDocId(ldId), vLeaseDoc), bkdoc: () => docHtml(leaseDocId(bkdId), vBkDoc), settings: vSettings, setup: vSetup, imp: vImp, guide: vGuide, security: vSecurity };
 // بطاقات الوحدات: إن لم يتسع الدور لكل وحداته بعرض 132 بكسل للبطاقة، تُوزَّع على صفوف متساوية (8 = 4+4، 6 = 3+3)
@@ -6542,7 +6574,7 @@ document.addEventListener('click', e => {
     formNew: () => { closeDrawer(); formNew(JSON.parse(a.dataset.preset || '{}')); }, leaseForms: () => { closeDrawer(); formNew({ leaseId: id }); }, docWait: () => { docPre = id; go('docs'); }, sigSave: () => saveSig(), clSave: () => saveClauses(), clReset: () => saveClauses(CL_DEF),
     clAdd: () => { const l = $('#clList'), r = l.lastElementChild.cloneNode(true); r.querySelector('textarea').value = ''; l.append(r); r.querySelector('textarea').focus(); },
     clDel: () => { const r = a.closest('.cl-row'); if (document.querySelectorAll('#clList .cl-row').length > 1) r.remove(); },
-    letSave: () => saveLetters(), locSave: () => locSave(), ofcSave: () => { const v = (($('#ofcName') || {}).value || '').trim(); if (!v) { toast('اكتب اسم الشركة', 'err'); return; } saveOffice(namePatch(v)); },
+    letSave: () => saveLetters(), locSave: () => locSave(), ofcSave: () => { const v = (($('#ofcName') || {}).value || '').trim(); if (!v) { need('#ofcName', 'اكتب اسم الشركة'); return; } saveOffice(namePatch(v)); },
     suGo: () => suGo(+id), suNext: () => suNext(a), suSkip: () => suSkip(), suOpen: () => suOpen(), suTo: () => { const [v, t] = id.split(':'); if (t) sTab = t; go(v); }, ofcDel: () => saveOffice({ logo: '' }), peA: () => PES.h && PES.h.action(id),
     impTpl: () => impTemplate(), impSave: () => impSave(), impCancel: () => { IMP = null; sTab = 'props'; go('settings'); }, impGenDl: () => impGenDl(), expProps: () => exportProps(),
     syRetry: () => { syPull().catch(() => {}); }, supGrant: () => supGrant(), supRevoke: () => supRevoke(id, a), issScan: () => { toast('جارٍ الفحص…', 'info'); loadIssues(true); }, openClient: () => openClient(id), closeClient: () => closeClient(), preUp: () => preUpload(a), preDl: () => { const d = preData(); if (d) dlJson({ app: 'aqar', version: CFG.version, exported: new Date().toISOString(), data: d }, 'نسخة-المتصفح-' + today() + '.json'); },

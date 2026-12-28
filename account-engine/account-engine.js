@@ -1,5 +1,5 @@
 /*
- * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.7.3)
+ * account-engine.js: محرك «حسابي» المعياري (الإصدار 1.7.4)
  * صفحة حساب واحدة لأي نظام. لا يعرف قاعدة البيانات: النظام يمرر بيانات المستخدم ودوال الحفظ (adapter)،
  * والقسم الذي لا دالة له لا يظهر. لا يحتاج إلا account-engine.css بجانبه. الشرح في README.md.
  *
@@ -19,7 +19,7 @@
   W.AccountEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.7.3';
+const VERSION = '1.7.4';
 const D = W.document;
 const SELF = D && D.currentScript && D.currentScript.src || '';
 const cssUrl = SELF ? SELF.replace(/account-engine\.js/, 'account-engine.css') : 'account-engine.css';
@@ -291,8 +291,11 @@ function dialog(root, { title, body, buttons, wide, from, onOpen, sticky }) {
   const back = root.activeElement, box = ov.firstChild; root.appendChild(ov);
   if (from) { const a = from.getBoundingClientRect(), b = box.getBoundingClientRect(); box.style.transformOrigin = `${a.left + a.width / 2 - b.left}px ${a.top + a.height / 2 - b.top}px`; }
   const h = { el: ov, $: s => ov.querySelector(s), closed: false, close(v) { if (h.closed) return; h.closed = true; ov.remove(); if (back && back.isConnected) back.focus(); if (h.onClose) h.onClose(v); },
+    // الحقل الناقص أو الخاطئ: المؤشر فيه وإطاره أحمر ورسالته تحته، وتزول عند الكتابة فيه (1.7.4)
+    need(id, msg) { h.clear0(); const i = ov.querySelector('#' + id), m = D.createElement('div'); m.className = 'msg need'; m.id = 'need'; m.setAttribute('role', 'alert'); m.textContent = msg; (i.closest('.row') || i).after(m); i.classList.add('bad'); i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', 'need'); i.focus({ preventScroll: true }); i.scrollIntoView({ block: 'center' }); setTimeout(() => { if (m.isConnected) m.scrollIntoView({ block: 'nearest' }); }, 400); },
+    clear0() { const m = ov.querySelector('.need'); if (m) m.remove(); ov.querySelectorAll('.in.bad').forEach(i => { i.classList.remove('bad'); i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); }); },
     busy(on) { h.isBusy = on; ov.querySelectorAll('.df .btn').forEach(b => { b.disabled = on; }); } };
-  let typed = false; ov.addEventListener('input', () => { typed = true; });
+  let typed = false; ov.addEventListener('input', e => { typed = true; if (e.target.classList.contains('bad')) h.clear0(); });
   ov.addEventListener('click', e => {
     const b = e.target.closest('[data-b]'); if (b) { const x = buttons[+b.dataset.b]; return x.act ? x.act(h) : h.close(); }
     if (e.target === ov && !typed && !sticky && !h.isBusy) h.close();
@@ -771,7 +774,7 @@ function mount(host, o) {
   async function doSave() {
     if (saving || !dirty() || !A.save) return false;
     const bad = validate();
-    if (bad.length) { const t = tabOf(bad[0]); open(order.includes(t) ? t : tab); const f = ae.querySelector(`[data-k="${CSS.escape(bad[0])}"]`); if (f) f.focus(); toast(errs[bad[0]], true); return false; }
+    if (bad.length) { const t = tabOf(bad[0]); open(order.includes(t) ? t : tab); const f = ae.querySelector(`[data-k="${CSS.escape(bad[0])}"]`); if (f) { f.focus({ preventScroll: true }); if (f.scrollIntoView) f.scrollIntoView({ block: 'center' }); sound('err'); } else toast(errs[bad[0]], true); return false; }
     const sent = { ...draft }, ch = {};
     for (const k in sent) {
       let v = sent[k]; if (typeof v === 'string') v = v.trim();
@@ -800,8 +803,8 @@ function mount(host, o) {
     const inp = (id, t, ac) => `<div><div class="lab"><label for="${id}">${t}</label></div><div class="row"><input class="in" id="${id}" type="password" dir="ltr" autocomplete="${ac}" maxlength="72"><button type="button" class="btn alt sq" data-eye="${id}" title="إظهار أو إخفاء" aria-label="إظهار أو إخفاء">${ico('eye')}</button></div></div>`;
     dlg({ title: 'تغيير كلمة السر', from, body: `${inp('p0', 'كلمة السر الحالية', 'current-password')}${inp('p1', `الجديدة (${pwo.min || 8} خانات على الأقل${pwo.strong ? '، حروف وأرقام' : ''})`, 'new-password')}<div id="pm" hidden></div>${inp('p2', 'تأكيد الجديدة', 'new-password')}${ERR}`,
       buttons: [{ text: 'تغيير', cls: 'm', act: async h => {
-        const [a, b, c] = ['p0', 'p1', 'p2'].map(i => h.$('#' + i).value), e = !a ? 'اكتب كلمة السر الحالية' : passProblem(b, pwo) || (b !== c ? 'كلمتا السر غير متطابقتين' : a === b ? 'اختر كلمة سر مختلفة عن الحالية' : '');
-        if (e) { h.$('.err').textContent = e; return sound('err'); }
+        const [a, b, c] = ['p0', 'p1', 'p2'].map(i => h.$('#' + i).value), pp = passProblem(b, pwo), e = !a ? ['p0', 'اكتب كلمة السر الحالية'] : pp ? ['p1', pp] : b !== c ? ['p2', 'كلمتا السر غير متطابقتين'] : a === b ? ['p1', 'اختر كلمة سر مختلفة عن الحالية'] : null;
+        h.$('.err').textContent = ''; if (e) { h.need(...e); return sound('err'); }
         if (await run(h, () => A.changePassword(a, b))) { h.close(); user.pwAt = new Date().toISOString(); logs.act.rows = null; if (!dead) panel(); toast('تغيّرت كلمة السر'); await afterPass(from); }
       } }, { text: 'إلغاء', cls: 'alt' }],
       onOpen: h => {
@@ -819,8 +822,8 @@ function mount(host, o) {
       check: async c => { const n = await A.changePhone(pw, ph, c); user.phone = n || ph; }, resend: () => A.sendPhoneCode(pw, ph), done: () => { if (!dead) panel(); toast('تغيّر رقم الهاتف. ادخل به من الآن'); if (o.onPhone) o.onPhone(user.phone); } });
     dlg({ title: 'تغيير رقم الهاتف', from, body: `<div><div class="lab"><label for="ph">الرقم الجديد</label></div><input class="in" id="ph" type="tel" dir="ltr" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="${esc(o.phonePh || '')}"></div><div><div class="lab"><label for="p0">كلمة السر الحالية</label></div><input class="in" id="p0" type="password" dir="ltr" autocomplete="current-password" maxlength="72"></div>${ERR}`,
       buttons: [{ text: 'إرسال الرمز', cls: 'm', act: async h => {
-        const ph = digits(h.$('#ph').value).trim(), pw = h.$('#p0').value, e = ph.replace(/\D/g, '').length < 7 ? 'اكتب الرقم صحيحاً' : !pw ? 'اكتب كلمة السر الحالية' : '';
-        if (e) { h.$('.err').textContent = e; return sound('err'); }
+        const ph = digits(h.$('#ph').value).trim(), pw = h.$('#p0').value, e = ph.replace(/\D/g, '').length < 7 ? ['ph', 'اكتب الرقم صحيحاً'] : !pw ? ['p0', 'اكتب كلمة السر الحالية'] : null;
+        h.$('.err').textContent = ''; if (e) { h.need(...e); return sound('err'); }
         if (await run(h, () => A.sendPhoneCode(pw, ph))) { h.close(); code(pw, ph); }
       } }, { text: 'إلغاء', cls: 'alt' }] });
   }
@@ -832,7 +835,7 @@ function mount(host, o) {
     dlg({ title: user.email ? 'تغيير البريد' : 'إضافة بريد', from, body: `<div><div class="lab"><label for="em">البريد الجديد</label></div><input class="in" id="em" type="email" dir="ltr" autocomplete="email" maxlength="200" placeholder="name@example.com"></div>${ERR}`,
       buttons: [{ text: 'إرسال الرمز', cls: 'm', act: async h => {
         const em = h.$('#em').value.trim().toLowerCase(), e = !emailOk(em) ? 'اكتب البريد صحيحاً' : em === String(user.email || '').toLowerCase() ? 'هذا بريدك الحالي' : '';
-        if (e) { h.$('.err').textContent = e; return sound('err'); }
+        h.$('.err').textContent = ''; if (e) { h.need('em', e); return sound('err'); }
         if (await run(h, () => A.sendEmailCode(em))) { h.close(); codeDlg(em, from); }
       } }, { text: 'إلغاء', cls: 'alt' }] });
   }
@@ -844,7 +847,7 @@ function mount(host, o) {
     let t = null, n = 60;
     const h = dlg({ title, from, body: `${text}<input class="in" id="cd" dir="ltr" inputmode="numeric" autocomplete="one-time-code" maxlength="10" aria-label="الرمز" placeholder="000000">${ERR}`,
       buttons: [{ text: 'تأكيد', act: async x => {
-        const c = digits(x.$('#cd').value).replace(/\D/g, ''); if (c.length !== 6) { x.$('.err').textContent = 'الرمز 6 أرقام'; return sound('err'); }
+        const c = digits(x.$('#cd').value).replace(/\D/g, ''); if (c.length !== 6) { x.$('.err').textContent = ''; x.need('cd', 'الرمز 6 أرقام'); return sound('err'); }
         if (await run(x, () => check(c))) { x.close(); done(); }
       } }, { text: 'إعادة الإرسال', cls: 'alt', act: async x => { if (n > 0) { x.$('.err').textContent = `أعد الإرسال بعد ${n} ثانية`; return; } if (await run(x, resend)) { x.busy(false); n = 60; } } }, { text: 'إلغاء', cls: 'alt s' }], sticky: true });
     t = setInterval(() => { n--; }, 1000); h.onClose = () => clearInterval(t);
@@ -943,7 +946,7 @@ function mount(host, o) {
     dlg({ title: 'ختم جاهز: ' + (two ? s.stamp2Label || 'الختم الثاني' : s.stampLabel || 'الختم'), from, body: `${two ? `<select class="in" id="rw" aria-label="الكلمة">${w.map((x, i) => `<option value="${i}">${esc(x[0])}</option>`).join('')}<option value="">كلمة أخرى</option></select>` : ''}
       <input class="in" id="rt" maxlength="60" placeholder="${two ? 'اكتب الكلمة' : 'اسم الشركة أو الاسم'}" aria-label="${two ? 'كلمة الختم' : 'الاسم على الختم'}" value="${two ? '' : esc(s.stampText || '')}"><input class="in" id="r2" maxlength="40" placeholder="سطر ثانٍ (اختياري): المسمى أو المدينة" aria-label="السطر الثاني"${two ? ' hidden' : ''}>
       <div class="row"><select class="in" id="rs" aria-label="الشكل والمقاس">${sizeOpts(STAMP_SIZES, Math.max(0, i0))}</select><input type="color" class="colr" id="rc" value="${two ? '#B23A2E' : '#1B3F9C'}" aria-label="لون الختم"></div><div class="sbox rprev"><img alt="معاينة الختم"></div>${ERR}`,
-      buttons: [{ text: 'اعتماد', cls: 'm', act: h => { const r = h.get(); if (!r.t) { h.$('.err').textContent = two ? 'اكتب كلمة الختم' : 'اكتب الاسم على الختم'; return sound('err'); } h.close(); setSign(k, bake(r.c(), r.mm), r.mm, r.on ? { stamp2On: r.on } : null); } }, { text: 'إلغاء', cls: 'alt' }],
+      buttons: [{ text: 'اعتماد', cls: 'm', act: h => { const r = h.get(); if (!r.t) { h.need('rt', two ? 'اكتب كلمة الختم' : 'اكتب الاسم على الختم'); return sound('err'); } h.close(); setSign(k, bake(r.c(), r.mm), r.mm, r.on ? { stamp2On: r.on } : null); } }, { text: 'إلغاء', cls: 'alt' }],
       onOpen: h => {
         h.get = () => { const i = two ? h.$('#rw').value : '', z = STAMP_SIZES[+h.$('#rs').value], mm = z.slice(0, 2), t = i ? w[i][0] : h.$('#rt').value.trim(), sub = two ? '' : h.$('#r2').value.trim(); return { t, mm, on: i && w[i][1], c: () => wordStamp(t || '…', h.$('#rc').value, mm, z[2], sub) }; };
         const show = () => { const r = h.get(), b = h.$('.rprev'), q = Math.min(2, 75 / r.mm[0], 45 / r.mm[1]); if (two) h.$('#rt').hidden = !!h.$('#rw').value; b.style.width = r.mm[0] * q + 'mm'; b.style.aspectRatio = r.mm.join('/'); b.querySelector('img').src = r.c().toDataURL(); };

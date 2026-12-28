@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.69.0 · **Last updated:** 2026-12-28
+> **Covers version:** 0.69.1 · **Last updated:** 2026-12-28
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -119,6 +119,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 - If a colleague saved a record after you opened it, your save is refused instead of overwriting theirs: you see who changed it and when, then load the latest version or discard your edit (0.67.0).
 - A property, unit or tenant entered by mistake that already has leases or payments can be force-archived by the manager only, with a written reason. It leaves all lists and totals together with its leases and vouchers, nothing is deleted, and restoring brings everything back as it was. Every archive and restore is kept in an audit log (0.68.0, file 048).
 - Duplicate prevention: entering a tenant or property that resembles an existing one shows the existing record, to use it or to create anyway with a written reason. Only the manager can merge duplicates, after a preview: leases and vouchers move to the kept record with their numbers unchanged, the extra one is archived, and the merge can be undone (0.69.0, file 049).
+- Missing field: when a save is refused, the screen and the cursor move to that field, with a red border and a message under it, in every form.
 
 ### Maintenance
 

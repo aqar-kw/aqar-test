@@ -816,7 +816,13 @@ h1{font-size:var(--fs-h1)}h2{font-size:var(--fs-h2)}
 .form textarea{height:auto;min-height:70px}
 .form input:focus,.form select:focus,.form textarea:focus,.field input:focus,.field select:focus,.fsel select:focus,.fsel input:focus,.gd-search input:focus,.search-float input:focus,.tt input:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 28%,transparent)}
 .f-bad input,.f-bad select,.f-bad textarea{border-color:var(--late)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--late) 18%,transparent)!important}
-.f-msg{display:block;color:var(--late);font-size:var(--fs-hint);font-weight:700}
+.f-msg{display:block;scroll-margin:8px;color:var(--late);font-size:var(--fs-hint);font-weight:700}
+/* 0.69.1: الحقل الناقص. الجيران يبقون في سطرهم حين تنزل الرسالة تحت أحدهم */
+.f-bad .checks,.f-bad .opx{outline:2px solid var(--late);outline-offset:4px;border-radius:6px}
+#frm>.f-body.f-grid:has(.f-bad){align-items:start}
+.bnames>.f-msg{grid-column:1/-1}
+.f-rows.f-lab .rw:has(.f-bad)>.rw-c{align-self:start}
+.f-bad :is(input,select,textarea):focus{outline-color:var(--late)}
 .form .hint,.field .hint{font-size:var(--fs-hint);font-weight:400;color:var(--text)}
 /* الرسائل المنبثقة كالصرف: أعلى اليسار تحت الشريط العلوي، بلون حسب النوع */
 #toast{top:calc(var(--top-h) + 12px);bottom:auto;left:20px;transform:none;max-width:min(340px,calc(100vw - 40px));padding:13px 18px;border-radius:8px;font-size:var(--fs-body);box-shadow:0 4px 14px rgba(0,0,0,.18);align-items:center;gap:8px;animation:toastIn .25s ease-out;z-index:1000}
