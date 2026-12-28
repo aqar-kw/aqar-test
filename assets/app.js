@@ -5574,13 +5574,13 @@ function vSettings() {
     props: () => tf(`
   <section class="card pad"><div class="bar"><h2 style="margin:0">العقارات</h2><a class="btn gold" href="#add">+ إضافة عقار</a></div>
     ${ps.length ? `<div class="slist pr-g">${ps.map(p => `<div class="lrow"><a href="#p-${esc(p.id)}"><b>${esc(p.name)}</b> <span>· ${esc(ptype(p).t)} · ${propUnits(p.id).filter(indep).length} وحدة</span></a><button class="btn sm alt" data-act="editProp" data-id="${esc(p.id)}">بيانات العقار</button></div>`).join('')}</div>` : '<p style="margin:8px 0 0">لا توجد عقارات بعد.</p>'}
-    ${mvProps().length ? `<h3 class="fsep">عقارات منقولة إلى إدارة أخرى</h3><div class="slist pr-g">${mvProps().map(p => `<div class="lrow"><a href="#p-${esc(p.id)}"><b>${esc(p.name)}</b> <span>· إلى ${esc(p.moved.to)} · ${esc(dmy(p.moved.date))}</span></a>${st('ink', 'منقول')}</div>`).join('')}</div>` : ''}
     ${isOwner() || opAct('expProps') ? `<h3 class="fsep">ملفات Excel</h3><div class="xl-acts foot-acts">${isOwner() ? `
       <div><button class="btn alt" data-act="impTpl">تنزيل نموذج الاستيراد</button><small>ملف Excel فارغ بأوراق العقارات والوحدات والمستأجرين والعقود، وفيه التعليمات.</small></div>
       <div><label class="btn alt" style="cursor:pointer" title="اختر ملف Excel المعبأ، ثم راجع كل صف قبل الحفظ">استيراد من Excel<input type="file" class="impPick" accept=".xlsx" hidden></label><small>نزّل النموذج واقرأ ورقة «تعليمات» فيه، وعبّئ أوراقه الثلاث (العقارات، الوحدات، المستأجرون والعقود)، ثم اختره هنا. تظهر مراجعة لكل صف قبل الحفظ، ولا يُحفظ شيء قبل التأكيد.</small></div>
 ` : ''}
       <div><button class="btn alt" data-act="expProps">تصدير العقارات Excel</button><small>كل عقاراتك ووحداتها والعقود السارية، بنفس شكل النموذج.</small></div>${CLOUD && isOwner() ? `
       <div><button class="btn alt" data-act="xfGet">استلام عقار برمز</button><small>عقار سلّمته لك إدارة أخرى على هذا النظام: اكتب رمزها، وراجع الملخص، ثم اقبل أو ارفض.</small></div>` : ''}</div>` : ''}</section>
+  ${mvProps().length ? `<section class="card pad"><h2 style="margin:0">عقارات منقولة إلى إدارة أخرى</h2><div class="slist pr-g">${mvProps().map(p => `<div class="lrow"><a href="#p-${esc(p.id)}"><b>${esc(p.name)}</b> <span>· إلى ${esc(p.moved.to)} · ${esc(dmy(p.moved.date))}</span></a>${st('ink', 'منقول')}</div>`).join('')}</div></section>` : ''}
 `),
     office: () => officeSection(),
     loc: () => locSection(),
