@@ -1377,3 +1377,15 @@ small.hj{font-size:var(--fs-hint);font-weight:600;color:inherit;margin-inline-st
 #frm .f-body:has(.f-info){gap:4px}
 #frm .f-body:has(.f-info) .fsep{margin:6px 0 0;padding:0;color:var(--late)}
 #frm .f-body .f-info~.fsep{color:var(--ok)}
+/* نافذة المشابه ودمج المكرر (0.69.0) */
+#dbox{display:flex;flex-direction:column;min-height:0}
+.du-w{margin:0;padding:10px 18px 0;font-size:15px}
+.du-ls{padding:8px 18px 0;display:flex;flex-direction:column;gap:6px}
+.du-ls .chk{display:flex;align-items:flex-start;gap:8px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin:0;cursor:pointer}
+.du-ls .chk input{width:18px;height:18px!important;margin:2px 0 0;flex:0 0 18px}
+.du-ls .chk span b{display:block}
+.du-r{display:block;padding:4px 18px 0;font-size:15px;font-weight:700}
+.du-r textarea{width:100%;margin-top:4px}
+#ddlg .f-err{padding:0 18px}
+#ddlg .du-1{grid-column:1/-1}
+.f-same{display:block;font-size:14px;margin-top:2px}

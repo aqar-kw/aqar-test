@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.68.0 · **Last updated:** 2026-12-28
+> **Covers version:** 0.69.0 · **Last updated:** 2026-12-28
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -118,6 +118,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 - The same payment cannot be recorded twice from two devices, and voucher and lease numbers cannot repeat: the database issues them at save time, and a voided number is never reused (0.66.0).
 - If a colleague saved a record after you opened it, your save is refused instead of overwriting theirs: you see who changed it and when, then load the latest version or discard your edit (0.67.0).
 - A property, unit or tenant entered by mistake that already has leases or payments can be force-archived by the manager only, with a written reason. It leaves all lists and totals together with its leases and vouchers, nothing is deleted, and restoring brings everything back as it was. Every archive and restore is kept in an audit log (0.68.0, file 048).
+- Duplicate prevention: entering a tenant or property that resembles an existing one shows the existing record, to use it or to create anyway with a written reason. Only the manager can merge duplicates, after a preview: leases and vouchers move to the kept record with their numbers unchanged, the extra one is archived, and the merge can be undone (0.69.0, file 049).
 
 ### Maintenance
 
@@ -226,6 +227,7 @@ Every suggestion should respect these rules:
 ## 8. Known limitations
 
 - Force archive and its restore need an internet connection. Records on a property handed over to another manager cannot be force-archived (0.68.0).
+- Merging and undoing a merge need an internet connection. A property handed over to another manager cannot be merged, nor can records whose merge would put two overlapping leases on one unit. Excel import does not go through the similarity check yet (0.69.0).
 - Documents are not covered by concurrent-edit protection (0.67.0). Conflicting edits are never merged automatically, even on different fields; the second user re-enters the change on the latest version.
 - A number taken while offline is provisional and may change once the connection returns (0.66.0).
 - File storage is private and accepts only images, PDF and fonts (5 MB), trusting the type declared at upload. The actual content is checked by the app on upload, display and transfer. There is no virus scanning.
