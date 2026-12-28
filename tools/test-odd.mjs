@@ -1,0 +1,20 @@
+// اختبار قاعدة المبلغ الغريب: node tools/test-odd.mjs
+import '../assets/odd.js';
+const O = globalThis.AqarOdd; let n = 0, bad = 0;
+const t = (name, r, want) => { n++; const got = r ? r.d + ':' + r.src : 'ok'; if (got !== want) { bad++; console.log('✗', name, '| المتوقع', want, '| الناتج', got); } };
+const K = O.limits(1), u = (o, lim = K.rent) => O.usual({ ...o, lim }), rep = (x, k) => Array(k).fill(x);
+const own = u({ own: [650], prop: rep(300, 9) });
+t('0.002 لوحدة 650', O.rent(0.002, own), 'low:own'); t('صفر زائد', O.rent(6500, own), 'high:own'); t('صفر ناقص', O.rent(65, own), 'low:own');
+t('النصف نفسه معتاد', O.rent(325, own), 'ok'); t('تحت النصف', O.rent(324.999, own), 'low:own'); t('الضعف نفسه معتاد', O.rent(1300, own), 'ok'); t('فوق الضعف', O.rent(1300.001, own), 'high:own');
+const wrong = u({ own: [0.002], prop: rep(300, 3) });
+t('المسجل خطأ لا يُقاس عليه', O.rent(300, wrong), 'ok'); t('ولا يمر الخطأ مرة ثانية', O.rent(0.002, wrong), 'low:prop');
+t('التجديد يقبل إيجار العقد السابق', O.rent(650, u({ own: [250, 650] })), 'ok');
+t('وحدتان لا تكفيان', O.rent(900, u({ prop: [300, 300] })), 'ok'); t('3 من العقار', O.rent(900, u({ prop: rep(300, 3) })), 'high:prop');
+t('5 من المنشأة', O.rent(100, u({ prop: [300], org: rep(300, 5) })), 'low:org'); t('الحد الثابت', O.rent(19, u({})), 'low:fix'); t('الحد الثابت أعلى', O.rent(5001, u({})), 'high:fix');
+t('موقف بـ10', O.rent(10, u({}, K.small)), 'ok'); t('موقف بـ4', O.rent(4, u({}, K.small)), 'low:fix');
+t('تأمين شهر', O.deposit(650, 650), 'ok'); t('تأمين 3 أشهر', O.deposit(1950, 650), 'ok'); t('تأمين 10 أشهر', O.deposit(6500, 650), 'high:month'); t('تأمين 1', O.deposit(1, 650), 'low:month');
+t('خصم النصف', O.part(325, 650), 'ok'); t('خصم فوق النصف', O.part(326, 650), 'high:inst'); t('خصم فلس', O.part(0.001, 650), 'low:inst');
+t('المستحق كاملاً ولو صغر', O.pay(5, 5, 650), 'ok'); t('جزء صغير', O.pay(5, 650, 650), 'low:due'); t('3 دفعات مقدمة', O.pay(2600, 650, 650), 'ok'); t('أكثر', O.pay(2601, 650, 650), 'high:due'); t('الحجز لا يزيد على باقيه', O.pay(101, 100, 200, 0), 'high:due');
+t('سندات قليلة', O.hist(300, [10, 12], K.txn), 'ok'); t('فوق الثابت', O.hist(9000, [], K.txn), 'high:fix'); t('تاريخ التصنيف', O.hist(855, [15, 20, 36, 60, 85], K.txn), 'high:hist'); t('أدنى التصنيف', O.hist(1, [15, 20, 36, 60, 85], K.txn), 'low:hist'); t('ضعف الأعلى', O.hist(170, [15, 20, 36, 60, 85], K.txn), 'ok');
+t('الريال: 200 شهرياً', O.rent(200, O.usual({ lim: O.limits(12).rent })), 'low:fix'); t('الريال: 2500', O.rent(2500, O.usual({ lim: O.limits(12).rent })), 'ok');
+console.log(bad ? bad + ' فشل من ' + n : 'نجحت ' + n + ' حالة'); process.exit(bad ? 1 : 0);

@@ -1414,3 +1414,16 @@ small.hj{font-size:var(--fs-hint);font-weight:600;color:inherit;margin-inline-st
 .imp-sum .imp-k.k5{grid-template-columns:repeat(5,minmax(0,1fr))}
 @media (max-width:640px){.imp-sum .imp-k.k5{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.imp-k.k5>div{grid-column:span 2}.imp-k.k5>div:nth-child(n+4){grid-column:span 3}}
 @media (max-width:700px){#idlg:has(#iqN){margin-top:calc(var(--vvt,0px) + 8px);max-height:calc(var(--vvh,100dvh) - 16px)}#idlg:has(#iqN) .cf-rows{display:none}}
+/* المبلغ الغريب (0.71.0): سؤال تحت الحقل بلون التنبيه لا الخطأ، وزران بجانب بعضهما */
+.f-ask :is(input,select):not(.f-q){border-color:var(--line)!important;box-shadow:none!important}
+.f-ask .f-q{border-color:var(--vac)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--vac) 20%,transparent)!important}
+.f-odd{display:block;margin:6px 0;padding:10px;border:1px solid var(--vac);border-radius:8px;background:var(--vac-bg);scroll-margin:12px;text-align:start}
+.f-odd b{display:block;color:var(--vac);font-size:15px;line-height:1.6;font-weight:700}
+.f-odd-a{display:flex;gap:8px;margin-top:8px}
+.f-odd .btn{flex:1 1 0;min-width:0;max-width:220px;height:40px;padding:0 6px;white-space:nowrap}
+.frow>.f-odd{grid-column:1/-1;width:100%}
+#frm .two:has(.f-ask){align-items:start}
+.f-part{display:block;margin-top:4px;padding:6px 10px;border-radius:6px;background:var(--vac-bg);font-size:14px}
+.f-part{color:var(--vac);line-height:1.6}
+.f-part>i{display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-inline-end:6px}
+#frm>.f-body.f-grid:has(.f-part){align-items:start}
