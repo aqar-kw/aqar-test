@@ -4111,9 +4111,9 @@ function enhanceTables(root) {
     const pgGo = p => { const y = pgb.getBoundingClientRect().top; stt.p = p; pgDraw(); if (!pgb.hidden) scrollBy(0, pgb.getBoundingClientRect().top - y); };
     if (pg) {
       pgb = document.createElement('div'); pgb.className = 'pgb no-print';
-      pgb.innerHTML = `<button type="button" class="btn sm alt" data-pg-go="-1" title="الصفحة السابقة">السابق</button><select class="tt-f pg-p" aria-label="رقم الصفحة" title="رقم الصفحة"></select><button type="button" class="btn sm alt" data-pg-go="1" title="الصفحة التالية">التالي</button><span class="pg-n"></span>`;
-      box.after(pgb); bar.classList.add('tt-pgd'); bar.querySelector('.tt-n').insertAdjacentHTML('beforebegin', `<select class="tt-f pg-s" aria-label="عدد الصفوف في الصفحة" title="عدد الصفوف في الصفحة">${PG_N.map(n => `<option value="${n}">${n}${pgDef() === 10 ? '' : n > 99 ? ' صف' : n > 10 ? ' صفاً' : ' صفوف'}</option>`).join('')}</select>`);
-      const ps = bar.querySelector('.pg-s'); ps.hidden = total <= PG_N[0]; ps.value = pgSize();
+      pgb.innerHTML = `<button type="button" class="btn sm alt" data-pg-go="-1" title="الصفحة السابقة">السابق</button><select class="tt-f pg-p" aria-label="رقم الصفحة" title="رقم الصفحة"></select><button type="button" class="btn sm alt" data-pg-go="1" title="الصفحة التالية">التالي</button><select class="tt-f pg-s" aria-label="عدد الصفوف في الصفحة" title="عدد الصفوف في الصفحة">${PG_N.map(n => `<option value="${n}">${n}${pgDef() === 10 ? '' : n > 99 ? ' صف' : n > 10 ? ' صفاً' : ' صفوف'}</option>`).join('')}</select><span class="pg-n"></span>`;
+      box.after(pgb); bar.classList.add('tt-pgd');
+      const ps = pgb.querySelector('.pg-s'); ps.value = pgSize();
       pgb.addEventListener('click', e => { const b = e.target.closest('[data-pg-go]'); if (b) pgGo(stt.p + +b.dataset.pgGo); });
       pgb.querySelector('.pg-p').addEventListener('change', e => pgGo(+e.target.value));
       // تغيير العدد يبقي أول صف معروض ظاهراً
