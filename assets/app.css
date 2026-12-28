@@ -319,11 +319,16 @@ dialog::backdrop{background:rgba(15,23,32,.5)}
 
 
 /* ===== اختيار العقار أعلى المستأجرين والعقود ===== */
-.ppick{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
-.ppk{flex:0 0 auto;min-width:150px;min-height:56px;padding:8px 12px;border:1px solid var(--line);border-right:4px solid var(--hc,var(--ink-text));border-radius:6px;background:var(--card);color:var(--text);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:right}
-.ppk small{color:var(--muted);font-size:var(--fs-hint)}
+.ppick{display:flex;flex-wrap:wrap;gap:6px}
+.ppick select{flex:0 0 auto;width:200px;height:40px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);font-size:var(--fs-label);font-weight:600}
+.ppk{flex:0 0 auto;height:40px;max-width:100%;padding:0 10px;border:1px solid var(--line);border-right:4px solid var(--hc,var(--ink-text));border-radius:6px;background:var(--card);color:var(--text);display:inline-flex;align-items:center;gap:8px;font-size:var(--fs-label);white-space:nowrap}
+.ppk[hidden]{display:none}
+.ppk b{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ppk span{font-weight:700;color:var(--info)}
+.ppk-m{min-width:70px;justify-content:center;border:2px solid var(--line);font-weight:600}
 .ppk.on{background:var(--sel);border-color:var(--hc,var(--ink-text));box-shadow:inset 0 0 0 1px var(--hc,var(--ink-text))}
-[data-theme="dark"] .ppk{border-right-color:var(--text)}
+@media (max-width:700px){.ppick select{flex:1 1 150px;min-width:0;width:auto}.ppk{flex-grow:1;justify-content:center;padding:0 8px;gap:6px}.ppk-m{flex-grow:0}}
+[data-theme="dark"] .ppk:not(.ppk-m){border-right-color:var(--text)}
 .btn.gold{background:var(--accent);color:#1B2733}
 .slist{margin-top:8px}
 .slist .lrow{align-items:center;font-size:var(--fs-body)}

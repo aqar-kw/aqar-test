@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.74.0 · **Last updated:** 2026-12-28
+> **Covers version:** 0.75.0 · **Last updated:** 2026-12-28
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -129,6 +129,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 
 ### Tables and printing
 
+- Tenants and leases are filtered by property with compact one-line chips (name and count, 0.75.0): at most two rows, with a “More” button for the rest.
 - Every table has search, filter, sorting, column selection, Excel export and printing. All long lists, including documents, maintenance and statements, are shown in pages (0.72.0, 0.74.0), while search and export cover all results. Transaction totals follow the search and filters: “total of results” plus a separate “total of this page” (0.73.0), and a list with no matches shows “no results” with a “clear filters” button. On a phone, rows become cards.
 - One print engine for leases, receipts and vouchers, bookings, statements and tables, on A4, A5 and thermal paper.
 - A settings page with live preview: three panels (Elements, Page, All sizes) with portrait and landscape buttons, separate fonts per paper size, dimensions, ready presets, and settings transfer by file.

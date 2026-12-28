@@ -3307,11 +3307,27 @@ function openNav() { closePanels(); document.body.classList.add('nav-open'); $('
 function closeNav() { document.body.classList.remove('nav-open'); $('#navBg').hidden = true; }
 
 /* ---------- اختيار العقار أعلى المستأجرين والعقود ---------- */
-let pSel = '';
-function propPicker(countFn) {
-  const ps = L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar')); if (ps.length < 2) return '';
+// بطاقات مختصرة (0.75.0): الاسم والعدد في سطر واحد، ومعها قائمة الصفحة (lead) إن وُجدت. ما زاد على صفين يفتحه زر «المزيد»
+let pSel = '', pMore = false;
+function propPicker(unitName, countFn, lead = '') {
+  const ps = L('props').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  if (ps.length < 2) return lead && `<div class="ppick no-print">${lead}</div>`;
   if (pSel && (!S.props[pSel] || S.props[pSel].void)) pSel = '';
-  return `<div class="ppick" role="group" aria-label="اختر العقار"><button type="button" class="ppk${pSel ? '' : ' on'}" data-act="pSel" data-id=""><b>كل العقارات</b><small>${countFn('')}</small></button>${ps.map(p => `<button type="button" class="ppk${pSel === p.id ? ' on' : ''}" data-act="pSel" data-id="${esc(p.id)}" style="--hc:${ptype(p).color}"><b>${esc(p.name)}</b><small>${countFn(p.id)}</small></button>`).join('')}</div>`;
+  const chip = (id, name, color) => { const n = countFn(id), t = `${name}: ${n} ${unitName}`; return `<button type="button" class="ppk${pSel === id ? ' on' : ''}" aria-pressed="${pSel === id}" data-act="pSel" data-id="${esc(id)}" title="${esc(t)}" aria-label="${esc(t)}"${color ? ` style="--hc:${color}"` : ''}><b>${esc(name)}</b><span>${n}</span></button>`; };
+  return `<div class="ppick no-print" role="group" aria-label="اختر العقار">${lead}${chip('', 'كل العقارات')}${ps.map(p => chip(p.id, p.name, ptype(p).color)).join('')}<button type="button" class="ppk ppk-m" data-act="pMore" aria-expanded="${pMore}" hidden></button></div>`;
+}
+// صفان على الأكثر، وصف واحد على الجوال إن لم تكن معها قائمة. البطاقة المختارة تبقى ظاهرة دائماً
+function fitPick() {
+  document.querySelectorAll('.ppick').forEach(g => {
+    const m = g.querySelector('.ppk-m'); if (!m || !g.offsetParent) return;
+    const cs = [...g.querySelectorAll('.ppk:not(.ppk-m)')]; let max = matchMedia('(max-width:700px)').matches && !g.querySelector('select') ? 1 : 2;
+    const top = g.firstElementChild.offsetTop, fits = e => Math.round((e.offsetTop - top) / (e.offsetHeight + 6)) < max;
+    const show = () => cs.forEach(c => { c.hidden = false; });
+    show(); m.hidden = true; if (fits(cs[cs.length - 1])) return;
+    m.hidden = false; if (pMore) { m.textContent = 'أقل'; m.title = 'إخفاء بقية العقارات'; return; }
+    const cut = () => { let n = 0; for (let i = cs.length - 1; i > 0 && (!n || !fits(m)); i--) { if (cs[i].classList.contains('on')) continue; cs[i].hidden = true; n++; m.textContent = `المزيد (${n})`; m.title = `عرض بقية العقارات (${n})`; } };
+    cut(); if (max === 1 && !fits(m)) { max = 2; show(); cut(); }   // اسم مختار طويل: صف ثانٍ كامل بدل زر وحده
+  });
 }
 const inProp = (l, pid) => !pid || unit(l.unitId)?.propId === pid;
 
@@ -5111,8 +5127,7 @@ function vTenants() {
   const tIn = pid => L('tenants').filter(t => !!t.guest === g && (!pid || tenantLeases(t.id).some(l => inProp(l, pid))));
   const ts = tIn(pSel).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   return `<div class="bar"><div><h1>${g ? 'الضيوف' : 'المستأجرون'}</h1><span class="mute">${ts.length} ${nm}${pSel ? ' في ' + esc(prop(pSel)?.name) : ''}</span></div>${g ? '<button class="btn" data-act="newBk">+ حجز جديد</button>' : '<button class="btn" data-act="addTenant">+ مستأجر جديد</button>'}</div>
-  ${hasG ? `<div class="fsel"><label>القائمة<select id="tKind">${opts([{ v: 'ten', t: 'المستأجرون (عقود)' }, { v: 'guest', t: 'الضيوف (حجوزات قصيرة)' }], tKind)}</select></label></div>` : ''}
-  ${propPicker(pid => tIn(pid).length + ' ' + nm)}
+  ${propPicker(nm, pid => tIn(pid).length, hasG ? `<select id="tKind" aria-label="القائمة" title="القائمة: المستأجرون أو الضيوف">${opts([{ v: 'ten', t: 'المستأجرون (عقود)' }, { v: 'guest', t: 'الضيوف (حجوزات قصيرة)' }], tKind)}</select>` : '')}
   ${ts.length ? pagedBox(['المستأجر', ctry().id[0], 'الهاتف', 'العقار / الوحدة', 'الإيجار', 'السداد', ''], ts, t => { const ls = tenantLeases(t.id).filter(l => leaseOn(l)); return `<tr class="click" data-act="tenant" data-id="${esc(t.id)}"><td><b>${esc(t.name)}</b>${t.kind === 'شركة' ? ' <span class="mute">(شركة)</span>' : ''}</td><td class="n">${esc(idT(t.civil))}</td><td class="n"><bdi dir="ltr">${esc(t.phone)}</bdi></td><td>${ls.length ? ls.map(l => esc(unitLabel(unit(l.unitId)))).join('<br>') : '<span class="mute">' + (t.guest ? 'لا يقيم الآن' : 'بلا عقد ساري') + '</span>'}</td><td class="n">${kd(sum(ls, l => isBk(l) ? l.rent : mRent(l)))}</td><td>${arrState(tenantArrears(t.id))}</td><td><div class="acts">${ls[0] ? `<button class="btn sm" data-act="collect" data-id="${esc(ls[0].id)}">تحصيل</button>` : ''}<button class="btn sm alt" data-act="stmtTen" data-id="${esc(t.id)}">كشف</button><button class="btn sm alt" data-act="editTenant" data-id="${esc(t.id)}">تعديل</button></div></td></tr>`; }, tKind + '|' + pSel) : pSel && tIn('').length ? noRes() : emptyBox('لا يوجد مستأجرون. اضغط «مستأجر جديد» لتسجيل المستأجر وتأجيره الوحدة وتحصيل التأمين في شاشة واحدة.')}`;
 }
 let lF = 'on', flSel = '';
@@ -5217,7 +5232,7 @@ function vLeases() {
   if (lF === 'on') ls = ls.filter(l => leaseOn(l)); else if (lF === 'soon') ls = ls.filter(l => !lMoved(l) && !swNew(l) && l.end && l.end >= t && l.end <= addD(t, 60)); else if (lF === 'late') ls = ls.filter(l => arrears(l) > EPS);
   const bks = Object.values(S.leases).filter(l => isBk(l) && !inArch(l) && inProp(l, pSel)), off = Object.values(S.leases).filter(l => !isBk(l) && l.void && !inArch(l) && inProp(l, pSel)); if (lF === 'void') ls = off;
   return `<div class="bar"><div><h1>العقود</h1><span class="mute">${L('leases').filter(l => !isBk(l) && leaseOn(l) && inProp(l, pSel)).length} عقد ساري${pSel ? ' في ' + esc(prop(pSel)?.name) : ''}</span></div><button class="btn" data-act="addLease">عقد جديد</button></div>
-  ${propPicker(pid => L('leases').filter(l => !isBk(l) && leaseOn(l) && inProp(l, pid)).length + ' عقد ساري')}
+  ${propPicker('عقد ساري', pid => L('leases').filter(l => !isBk(l) && leaseOn(l) && inProp(l, pid)).length)}
   <div class="tabs pg-tabs" role="tablist">${[['on', 'السارية'], ['soon', 'تنتهي خلال 60 يوماً'], ['late', 'عليها متأخرات'], ['all', 'الكل'], ...(bks.length ? [['bk', 'الحجوزات القصيرة']] : []), ...(off.length || lF === 'void' ? [['void', 'الملغاة']] : [])].map(([k, tt]) => `<button role="tab" class="${lF === k ? 'on' : ''}" data-act="lf" data-id="${k}">${tt}</button>`).join('')}</div>${lF === 'bk' ? bkTable(bks, pSel && L('leases').some(isBk)) : leasesTable(ls, lF + '|' + pSel, L('leases').some(l => !isBk(l)))}`;
 }
 let fmKind = '', fmProp = '', fmMonth = '', fmVoid = '';
@@ -6736,6 +6751,7 @@ const VIEWS = { docs: vDocs, doc: () => docHtml(docSel, vDoc), tenant: vTenant, 
 // بطاقات الوحدات: إن لم يتسع الدور لكل وحداته بعرض 132 بكسل للبطاقة، تُوزَّع على صفوف متساوية (8 = 4+4، 6 = 3+3)
 const UC_MIN = 132, UC_GAP = 8;
 function fitCards() {
+  fitPick();
   if (matchMedia('(max-width:700px)').matches) return;
   document.querySelectorAll('.ucards').forEach(g => {
     const per = +g.style.getPropertyValue('--per') || 5, max = Math.max(1, Math.floor((g.clientWidth + UC_GAP) / (UC_MIN + UC_GAP)));
@@ -6744,6 +6760,7 @@ function fitCards() {
   });
 }
 if (window.ResizeObserver) new ResizeObserver(() => fitCards()).observe(document.getElementById('main'));
+if (document.fonts) document.fonts.ready.then(fitPick);
 function render() {
   C = null; locSync();
   if (peHold() || accHold()) return;
@@ -6873,7 +6890,7 @@ document.addEventListener('click', e => {
     laPush: () => laPush(id === 'on', a), laTest: () => laTest(a), laHow: () => { aTab = 'alerts'; location.hash = '#security'; },
     secMode: () => { const m = id === 'prod' ? 'prod' : 'dev'; confirmOp({ op: 'sec', title: m === 'prod' ? 'تفعيل وضع التشغيل الفعلي' : 'رجوع لوضع التجربة', rows: [['ما يحدث', m === 'prod' ? 'يطبق على كل المستخدمين فوراً: قفل أسرع، وخروج تلقائي بعد 30 دقيقة بلا نشاط، وكلمة سر قوية لكل كلمة سر جديدة.' : 'يخفف القفل ويلغي الخروج عند الخمول وشروط قوة كلمة السر لكل المستخدمين.']], okText: 'تأكيد', onOk: () => acctFn('set_mode', { mode: m }).then(() => acctFn('status')).then(x => { setSec(x); render(); toast(m === 'prod' ? 'فُعّل وضع التشغيل الفعلي' : 'رجع النظام لوضع التجربة'); }).catch(e => toast(e.message)) }); },
     pwEye: () => { const i = document.getElementById(id); if (!i) return; const sh = i.type === 'password'; i.type = sh ? 'text' : 'password'; a.innerHTML = sh ? PW_EYE_OFF : PW_EYE; a.title = sh ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'; a.setAttribute('aria-label', a.title); }, loginAs: () => loginAs(id), addUser: () => editUser(), editUser: () => editUser(id),
-    pSel: () => { pSel = id; render(); }, fClr: () => clearFilters(a),
+    pSel: () => { pSel = id; pMore = false; render(); }, pMore: () => { pMore = !pMore; a.setAttribute('aria-expanded', pMore); fitPick(); }, fClr: () => clearFilters(a),
     saveWork: () => { const v = Math.round(Number(String(($('#workBase') || {}).value || '0').replace(/[^\d.-]/g, '')) || 0); try { localStorage.setItem(LS + '-workbase', String(v)); } catch (x) {} toast('تم الحفظ: ≈ ' + workTotal() + ' ساعة عمل'); render(); },
     qcOpen: () => { closePanels(); qc = { ...QC0, sel: id, keep: true }; if (location.hash === '#collect') render(); else location.hash = 'collect'; },
     qcLift: () => { qc.lift = id; const v = ($('#qcAmt') || {}).value; render(); if (v && $('#qcAmt')) $('#qcAmt').value = v; },
