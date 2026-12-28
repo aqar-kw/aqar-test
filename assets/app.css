@@ -1370,3 +1370,10 @@ small.hj{font-size:var(--fs-hint);font-weight:600;color:inherit;margin-inline-st
 .xdlg .cf-acts .btn:only-child{grid-column:1/-1}
 .cn-box{display:flex;flex-direction:column;align-items:flex-start;gap:4px;border:2px solid var(--vac);border-radius:8px;padding:8px 10px;margin:0 0 8px;font-size:14px;overflow-wrap:anywhere}
 .cn-box i{font-style:normal;color:var(--late);font-weight:700}
+/* نافذة الأرشفة القسرية (0.68.0): الأسطر متقاربة حتى تظهر خانة السبب دون نزول */
+#frm .f-info{padding:0;margin:0}
+#frm .f-info div{padding:4px 0}
+#frm .f-info div:last-child{border-bottom:0}
+#frm .f-body:has(.f-info){gap:4px}
+#frm .f-body:has(.f-info) .fsep{margin:6px 0 0;padding:0;color:var(--late)}
+#frm .f-body .f-info~.fsep{color:var(--ok)}
