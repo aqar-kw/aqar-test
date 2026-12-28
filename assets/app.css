@@ -506,6 +506,13 @@ h1.pg-h{display:none}
 @media (max-width:600px){.pg-n{display:none}.pgb{padding-inline-end:0;margin-bottom:-30px}.pgb .pg-p{flex:1 1 0;min-width:0;padding:0 6px}.pgb .pg-s{flex:0 0 60px;min-width:0;padding:0 6px}.tt-pgd .tt-f[data-k]{flex:1 1 105px;min-width:0}.tt-pgd .btn{flex:1 1 100px}
 body:has(.pgb:not([hidden])) #aqarAssistant > *{bottom:calc(var(--foot-h) + 60px)!important}body:has(.pgb:not([hidden])) #aqarAssistant{--chat--window--height:calc(100dvh - var(--top-h) - var(--foot-h) - 132px)}}
 body.kb .pgb{position:static}
+/* صفا «مجموع هذه الصفحة» و«إجمالي النتائج» (0.73.0): يثبتان في عرض الشاشة عند تمرير الجدول جانبياً */
+.sum-c>div{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;position:sticky;inset-inline-start:12px;width:fit-content;max-width:100%}
+.sum-i{display:inline-flex;gap:6px;align-items:baseline;white-space:nowrap}
+.tbl tfoot .sum-p td{background:var(--card)}
+.tt-none[hidden],.tbl[hidden]{display:none}
+.tt-none .empty,.empty:has([data-act="fClr"]){padding:20px 16px}.empty:has([data-act="fClr"]) p{margin:0 0 12px;font-weight:700;color:var(--text)}
+@media (max-width:700px){#fmKpis .kpi b{font-size:19px;white-space:nowrap}#fmKpis .kpi{padding:8px 10px}.tbl tfoot td.sum-c{background:transparent}}
 th.sortable{cursor:pointer;user-select:none}
 th.sortable:after{content:' ⇅';font-size:var(--fs-xs)}
 th.s-up:after{content:' ▲';opacity:1}
