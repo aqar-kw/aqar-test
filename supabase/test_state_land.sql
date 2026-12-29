@@ -28,6 +28,9 @@ select pg_temp.yes('شاليه أملاك دولة', pg_temp.up(:'org','units','
 select pg_temp.yes('شاليه ملك خاص', pg_temp.up(:'org','units','u2',('{"no":"2","propId":"'||:'P1'||'","type":"شاليه","floor":"C","land":"ملك خاص"}')::jsonb));
 select pg_temp.yes('شاليه قديم بلا تحديد', pg_temp.up(:'org','units','u3',('{"no":"3","propId":"'||:'P1'||'","type":"شاليه","floor":"C"}')::jsonb));
 select pg_temp.no('قيمة أخرى تُرفض', pg_temp.up(:'org','units','u4',('{"no":"4","propId":"'||:'P1'||'","type":"شاليه","floor":"C","land":"غيره"}')::jsonb), '23514');
+-- 054: تاريخ انتهاء الترخيص
+select pg_temp.yes('تاريخ الترخيص يُقبل', pg_temp.up(:'org','units','u7',('{"no":"u7","propId":"'||:'P1'||'","type":"شاليه","floor":"C","land":"أملاك دولة","landTo":"2027-01-15"}')::jsonb));
+select pg_temp.no('تاريخ غير صحيح يُرفض', pg_temp.up(:'org','units','u8',('{"no":"u8","propId":"'||:'P1'||'","type":"شاليه","floor":"C","land":"أملاك دولة","landTo":"قريباً"}')::jsonb), '23514');
 select pg_temp.yes('الضيف', pg_temp.up(:'org','tenants','n1','{"name":"سالم","phone":"99001122"}'));
 select pg_temp.yes('حجز بلا قرار لا يُمنع', pg_temp.up(:'org','leases','l0','{"no":"ح 1/2026","unitId":"u1","tenantId":"n1","start":"2026-11-01","end":"2026-11-02","rent":70,"bk":{"per":"d"}}'));
 select pg_temp.is('ولا سطر له', (select count(*) from public.audit_log where org_id = :'org' and action = 'land_ok' and row_key = 'l0') = 0);
