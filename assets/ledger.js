@@ -13,8 +13,10 @@
   'use strict';
   const num = v => Math.round((+v || 0) * 1000) / 1000;
   const total = (a, k) => num(a.reduce((s, r) => s + num(r[k]), 0));
-  const PAYC = ['إيجار', 'عربون حجز', 'باقي الحجز', 'مستحقات إضافية'], DEP = { in: 'تأمين', out: 'رد تأمين' };
+  const PAYC = ['إيجار', 'عربون حجز', 'باقي الحجز', 'مستحقات إضافية'], BACK = ['رد عربون', 'رد مدفوع مقدماً'], DEP = { in: 'تأمين', out: 'رد تأمين' };
   const isDep = x => x.cat === DEP[x.kind], isPay = x => x.kind === 'in' && PAYC.includes(x.cat);
+  // ما رُدّ من المدفوع (0.87.0: ومعه ما دُفع مقدماً ورُدّ في المخالصة): سند صرف يُطرح من «المدفوع»
+  const isBack = x => x.kind === 'out' && BACK.includes(x.cat);
   // rows: [{ date, plus, minus }] ⇒ صفوف الفترة برصيد متراكم، وإجماليها
   function run(rows, from, to) {
     const rs = rows.filter(r => r.date <= to).sort((a, b) => a.date.localeCompare(b.date) || num(b.plus) - num(a.plus));
@@ -36,5 +38,5 @@
   }
   // ما قبضناه من المستأجر وليس من رصيده ولا تأميناً (رسوم خدمات، أخرى)
   const other = (txs, from, to) => run(txs.filter(x => x.kind === 'in' && !isPay(x) && !isDep(x)).map(x => ({ date: x.date, plus: x.amount, x })), from, to);
-  root.AqarLedger = { PAYC, DEP, isDep, isPay, run, deposit, flow, other };
+  root.AqarLedger = { PAYC, BACK, DEP, isDep, isPay, isBack, run, deposit, flow, other };
 })(typeof window === 'undefined' ? globalThis : window);
