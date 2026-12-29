@@ -1476,7 +1476,7 @@ function field(f, val) {
   // أسطر غير محدودة (0.10.8): كل سطر أعمدة f.cols {k,t,type,opts}، وزر «+» يضيف سطراً
   if (f.type === 'rows') { const cell = (c, r) => c.type === 'hidden' ? `<input type="hidden" name="${f.k}__${c.k}" value="${esc(r[c.k] ?? '')}">`
       : c.type === 'select' ? `<select name="${f.k}__${c.k}" aria-label="${esc(c.t)}">${opts(c.opts, r[c.k])}</select>`
-      : `<input name="${f.k}__${c.k}" ${c.type === 'text' || c.type === 'date' ? `type="${c.type}"` : `type="number" ${c.dec ? `inputmode="decimal" step="${STEP()}"` : 'inputmode="numeric" step="1"'} min="0"`}${f.lab ? '' : ` placeholder="${esc(c.t)}" aria-label="${esc(c.t)}"`} value="${esc(r[c.k] ?? '')}">`;
+      : `<input name="${f.k}__${c.k}" ${c.type === 'text' || c.type === 'date' ? `type="${c.type}"` : `type="number" ${c.dec ? `inputmode="decimal" step="${STEP()}"${bigStep(f.k + '__' + c.k)}` : 'inputmode="numeric" step="1"'} min="0"`}${f.lab ? '' : ` placeholder="${esc(c.t)}" aria-label="${esc(c.t)}"`} value="${esc(r[c.k] ?? '')}">`;
     const rw = r => `<div class="rw">${f.cols.map(c => f.lab && c.type !== 'hidden' ? `<label class="rw-c">${esc(c.t)}${cell(c, r)}</label>` : cell(c, r)).join('')}<button type="button" class="btn alt sm rw-x" data-fact="delrow" title="حذف السطر" aria-label="حذف السطر">×</button></div>`;
     const rs = Array.isArray(val) && val.length ? val : f.lab ? [] : [{}];
     return `<div class="field f-rows${f.lab ? ' f-lab' : ''}" data-rows="${f.k}"><span>${esc(f.label)}</span>${f.lab ? '' : `<div class="rw rw-h">${f.cols.map(c => `<b>${esc(c.t)}</b>`).join('')}<i></i></div>`}<div class="rws">${rs.map(rw).join('')}</div><template>${rw({})}</template><button type="button" class="btn alt rw-add" data-fact="addrow">${esc(f.add || '+ سطر آخر')}</button></div>`; }
@@ -1487,12 +1487,21 @@ function field(f, val) {
   else if (f.type === 'textarea') inp = `<textarea id="${id}" name="${f.k}" rows="2">${esc(val)}</textarea>`;
   // خانة نص لها مقترحات f.list ويُكتب فيها غيرها
   else if (f.list) inp = `<input id="${id}" name="${f.k}" list="${id}_l" autocomplete="off" value="${esc(val)}"${req}><datalist id="${id}_l">${f.list.map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>`;
-  else inp = `<input id="${id}" name="${f.k}" type="${f.type || 'text'}"${f.ph ? ` placeholder="${esc(f.ph)}"` : ''}${f.type === 'number' ? (f.dec || isMoney(f) || /م²|مساحة|مبلغ|الإيجار|التكلفة|التأمين/.test(f.label || '') ? ` inputmode="decimal" step="${isMoney(f) ? STEP() : '0.001'}" min="0"` : ' inputmode="numeric" step="1" min="0"') : ''} value="${esc(val)}"${f.ltr ? ' dir="ltr"' : ''}${req}>`;
+  else inp = `<input id="${id}" name="${f.k}" type="${f.type || 'text'}"${f.ph ? ` placeholder="${esc(f.ph)}"` : ''}${f.type === 'number' ? (f.dec || isMoney(f) || /م²|مساحة|مبلغ|الإيجار|التكلفة|التأمين/.test(f.label || '') ? ` inputmode="decimal" step="${isMoney(f) ? STEP() : '0.001'}" min="0"${isMoney(f) ? bigStep(f.k) : ''}` : ' inputmode="numeric" step="1" min="0"') : ''} value="${esc(val)}"${f.ltr ? ' dir="ltr"' : ''}${req}>`;
   return `<label for="${id}">${f.type === 'date' && HJ() ? `<span>${lab(esc(f.label), f.req ? ' *' : '')}<small class="hj" data-hj>${esc(hj(val))}</small></span>` : lab(esc(f.label), f.req ? ' *' : '')}${inp}</label>`;
 }
 // draft: مفتاح المسودة؛ ما يُكتب ولم يُحفظ يعود عند فتح النموذج نفسه (كالصرف)
 const DRK = k => LS + '-draft-' + k;
 // live(frm, e): يُستدعى مع كل تغيير في الخانات (تغيير عنوان خانة الإيجار حسب نظام الدفع، وحساب مبلغ الحجز)
+// خطوة أسهم خانة المبلغ: 5 للإيجار والتأمين وأقساطه، و1 لغيرها. خاصية step تبقى أصغر وحدة حتى تُقبل الكسور المكتوبة
+const bigStep = name => ` data-big="${/^(rent|deposit|pw[dek])$|__rent$|^depPlan__a$/.test(name) ? 5 : 1}"`;
+document.addEventListener('focusin', e => { const t = e.target; if (t.dataset && t.dataset.big) t.dataset.prev = t.value; });
+// السهم (ولوحة المفاتيح وعجلة الفأرة) يطلق input عادياً لا InputEvent، ويغيّر بمقدار step: نضع مكانه الخطوة الكبيرة
+document.addEventListener('input', e => {
+  const t = e.target; if (!t.dataset || !t.dataset.big) return;
+  if (e.isTrusted && !(e instanceof InputEvent)) { const p = +(t.dataset.prev || 0), v = +t.value, s = +t.step || 1; if (Math.abs(Math.abs(v - p) - s) < s / 2) t.value = num(Math.max(0, p + (v > p ? 1 : -1) * t.dataset.big)); }
+  t.dataset.prev = t.value;
+}, true);
 const isMoney = f => String(f.label || '').includes('(' + CUR + ')');
 // saveOp وdelOp: صلاحية الحفظ وصلاحية زر الأرشفة أو الإلغاء، ومن لا يملكها لا يرى الزر
 // delChk: مانع الأرشفة أو الإلغاء، يُفحص عند أول ضغطة قبل طلب التأكيد (0.68.0). نص = سبب المنع وبديله، و'wait' = فُتحت نافذة أخرى
