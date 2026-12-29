@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.88.0 · **Last updated:** 2026-12-29
+> **Covers version:** 0.89.0 · **Last updated:** 2026-12-29
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -116,7 +116,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 
 ### Money
 
-- Quick collection, full or partial, with a confirmation step before every operation.
+- Quick collection: pick unpaid rent months in order or enter a partial amount; a separate "other collections" list covers deposit and extra charges with their own receipts; every operation is confirmed first.
 - Receipt and payment vouchers numbered by year. A voucher is never deleted: it is voided with a written reason and stays on record.
 - Arrears and prepaid balances are calculated automatically.
 - Receipts can be printed or sent by WhatsApp, and handwritten receipts can be photographed.

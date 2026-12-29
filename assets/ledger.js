@@ -38,5 +38,16 @@
   }
   // ما قبضناه من المستأجر وليس من رصيده ولا تأميناً (رسوم خدمات، أخرى)
   const other = (txs, from, to) => run(txs.filter(x => x.kind === 'in' && !isPay(x) && !isDep(x)).map(x => ({ date: x.date, plus: x.amount, x })), from, to);
-  root.AqarLedger = { PAYC, BACK, DEP, isDep, isPay, isBack, run, deposit, flow, other };
+  /* توزيع سندات العقد على مستحقاته (0.89.0). dues مرتبة بالتاريخ [{ a, oth }]: oth مستحق إضافي (صيانة، خدمات، غرامة)، وغيره إيجار، والسالب رصيد له.
+   * السند المسجّل من since وبعده: «إيجار» يغطي الإيجار أولاً، و«مستحقات إضافية» تغطي الإضافي أولاً، والفائض ينتقل للآخر.
+   * ما قبله بالأقدم كما كان، فلا يتغير «وذلك عن» في سند قديم. المجموع والرصيد لا يتأثران */
+  const SPLIT = '2026-12-29T19:30';
+  function split(dues, pays, since = SPLIT) {
+    const rem = dues.map(d => Math.max(0, num(d.a))), all = dues.map((d, i) => i), rent = all.filter(i => !dues[i].oth), oth = all.filter(i => dues[i].oth);
+    const fill = (amt, order) => { const got = []; for (const i of order) { if (amt <= 0) break; const g = num(Math.min(rem[i], amt)); if (g <= 0) continue; rem[i] = num(rem[i] - g); amt = num(amt - g); got.push({ i, got: g }); } return { got, left: amt }; };
+    fill(num(dues.reduce((s, d) => s + Math.max(0, -d.a), 0)), all);
+    const by = pays.map(x => fill(num(x.amount), String(x.at || '') < since ? all : x.cat === 'مستحقات إضافية' ? [...oth, ...rent] : [...rent, ...oth]));
+    return { rem, by };
+  }
+  root.AqarLedger = { split, SPLIT, PAYC, BACK, DEP, isDep, isPay, isBack, run, deposit, flow, other };
 })(typeof window === 'undefined' ? globalThis : window);
