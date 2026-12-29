@@ -1375,7 +1375,7 @@ document.addEventListener('click', e => { const k = e.target.closest && e.target
 
 /* ---------- النماذج ---------- */
 let formState = null;
-function opts(list, sel, blank) { return (blank !== undefined ? `<option value="">${esc(blank)}</option>` : '') + list.map(o => { const v = typeof o === 'object' ? o.v : o, t = typeof o === 'object' ? o.t : o; return `<option value="${esc(v)}"${String(v) === String(sel ?? '') ? ' selected' : ''}>${esc(bidiD(t))}</option>`; }).join(''); }
+function opts(list, sel, blank) { return (blank !== undefined ? `<option value="">${esc(blank)}</option>` : '') + list.map(o => { const v = typeof o === 'object' ? o.v : o, t = typeof o === 'object' ? o.t : o; if (o.items) return `<optgroup label="${esc(o.t)}">${opts(o.items, sel)}</optgroup>`; return `<option value="${esc(v)}"${o.cls ? ` class="${o.cls}"` : ''}${String(v) === String(sel ?? '') ? ' selected' : ''}>${esc(bidiD(t))}</option>`; }).join(''); }
 function field(f, val) {
   const id = 'f_' + f.k, req = f.req ? ' required' : '';
   let inp;
@@ -1585,6 +1585,8 @@ const stayAsk = (o, end) => !!end && end < today() && !(o.id && (o.end === end |
 function stayLive(frm, o) { const q = frm.querySelector('[name=stayQ]'), e = frm.querySelector('[name=end]'); if (!q || !e) return; const on = stayAsk(o, e.value); q.closest('label').style.display = on ? '' : 'none'; if (!on) q.value = ''; }
 function stayPick(v, o) { const q = v.stayQ; delete v.stayQ; if (!stayAsk(o, v.end)) return ''; if (!q) { stayLive($('#frm'), o); return bad('stayQ', 'نهاية العقد مضت. حدد هل المستأجر ما زال في الوحدة'); } if (q === 'out') v.evicted = { date: v.end, note: 'خرج قبل تسجيل العقد', ...stamp() }; return ''; }
 const vacOpts = () => L('units').filter(u => rentable(u) && !leaseClash(u.id, today(), u.type === 'شاليه' ? today() : '9999')).sort((a, b) => unitLabel(a).localeCompare(unitLabel(b), 'ar', { numeric: true })).map(u => ({ v: u.id, t: unitLabel(u) + (u.split ? ' (الشقة كاملة)' : '') + (u.rent ? ' · ' + kd(u.rent) : '') }));
+// قيمة سطر «منتهٍ والمستأجر باقٍ» في قائمة وحدات العقد الجديد: ليست وحدة، بل عقد يُفتح
+const HELD_V = 'held:';
 const COLLECT = ['لا شيء الآن', 'التأمين فقط', 'أول إيجار فقط', 'التأمين وأول إيجار'];
 function newTenant(preset = {}) {
   if (!L('units').length) { toast('أضف عقاراً أولاً'); return; }
@@ -1680,16 +1682,21 @@ function editLease(id, preset = {}) {
   if (!id && o.unitId && !o.rent) o.rent = unit(o.unitId)?.rent || '';
   if (!id && !o.end) o.end = addD(addM(o.start, 12), -1);
   const op = id ? 'edit' : preset._op || 'lease', ol = preset._old ? S.leases[preset._old] : null, hl = ol && op === 'renew', olT = !!(ol && !hl && ol.tax); // hl: تجديد عقد منتهٍ والمستأجر باقٍ (0.80.0)
-  // العقد الجديد يعرض الشاغرة وحدها (0.83.1)، كشاشة «مستأجر جديد». ووحدة فُتح النموذج منها تبقى فيه. والتعديل والتجديد بكل الوحدات
-  const vo = op === 'lease' ? vacOpts() : null, uo = !vo ? unitOpts() : o.unitId && !vo.some(x => x.v === o.unitId) ? [...unitOpts().filter(x => x.v === o.unitId), ...vo] : vo;
+  // العقد الجديد (0.83.2): الشاغرة وحدها تُختار، وبعدها «منتهٍ والمستأجر باقٍ» واختيارها يفتح الوحدة بعقدها (تجديد أو إنهاء وتسليم)، والعقد الساري لا يظهر.
+  // ووحدة غير مؤجرة الآن فُتح النموذج منها تبقى فيه. والتعديل والتجديد بكل الوحدات
+  const vo = op === 'lease' ? vacOpts() : null;
+  if (vo && o.unitId && !unitLease(o.unitId) && !vo.some(x => x.v === o.unitId)) vo.unshift(...unitOpts().filter(x => x.v === o.unitId));
+  const held = vo ? L('leases').filter(l => heldOn(l) && !l.moved && !l.evicted && rentable(unit(l.unitId))).map(l => ({ v: HELD_V + l.id, t: '● ' + (ten(l.tenantId)?.name || '-') + ' · ' + unitLabel(unit(l.unitId)), cls: 'opt-held' })).sort((a, b) => a.t.localeCompare(b.t, 'ar', { numeric: true })) : [];
+  const uo = !vo ? unitOpts() : !held.length ? vo : [{ t: 'الشاغرة (' + vo.length + ')', items: vo }, { t: HELD + ' (تفتح العقد)', items: held }];
   openForm({ title: adv ? 'تعديل العقد بملحق: ' + adv.title : id ? 'تعديل عقد إيجار' : ol && !hl ? 'عقد جديد بدل العقد ' + (ol.no || '') : op === 'renew' ? 'تجديد عقد' : 'عقد إيجار جديد', values: { ...o, ...costVals(o.costs), ...taxVals(o, !!id || olT), ...payVals(o, !!id) }, saveText: 'متابعة للتأكيد', fields: [
-    ...(ol ? [{ k: '_o', type: 'sep', label: (ten(ol.tenantId)?.name || '') + ' · ' + unitLabel(unit(ol.unitId)) + (hl ? ' · انتهى في ' + dmy(ol.end) + ' والمستأجر باقٍ' : ' · القديم ينتهي قبل بداية الجديد بيوم') }] : [{ k: 'unitId', label: vo ? 'الوحدة الشاغرة' : 'الوحدة', type: 'select', opts: uo, blank: vo ? (uo.length ? '- اختر الوحدة -' : '- لا توجد وحدات شاغرة -') : undefined, req: 1, full: 1 },
+    ...(ol ? [{ k: '_o', type: 'sep', label: (ten(ol.tenantId)?.name || '') + ' · ' + unitLabel(unit(ol.unitId)) + (hl ? ' · انتهى في ' + dmy(ol.end) + ' والمستأجر باقٍ' : ' · القديم ينتهي قبل بداية الجديد بيوم') }] : [{ k: 'unitId', label: vo ? 'الوحدة الشاغرة' : 'الوحدة', type: 'select', opts: uo, blank: vo ? (vo.length ? '- اختر الوحدة -' : '- لا توجد وحدات شاغرة -') : undefined, req: 1, full: 1 },
     { k: 'tenantId', label: 'المستأجر', type: 'select', opts: tenOpts(), blank: '- مستأجر جديد (اكتب اسمه بالأسفل) -', full: 1 }]),
     ...(id || ol ? [] : [{ k: 'newName', label: 'اسم المستأجر الجديد' }, { k: 'newPhone', label: 'هاتفه', type: 'tel' }]),
     { k: 'start', label: 'بداية العقد', type: 'date', req: 1 }, { k: 'end', label: 'نهاية العقد', type: 'date' }, stayFld,
     { k: 'per', label: 'نوع الإيجار', type: 'select', opts: ol ? PER_OPTS.filter(x => !SHORT[x.v]) : PER_OPTS }, { k: 'rent', label: PER[perOf(o)].l + ' (' + CUR + ')', type: 'number', req: 1 }, ...taxFields(o, !!id || olT), ...payFields(!!id), { k: 'deposit', label: 'مبلغ التأمين (' + CUR + ')', type: 'number' },
     { k: 'no', label: 'رقم العقد' }, { k: 'purpose', label: 'الغرض', type: 'select', opts: [...new Set([o.purpose, 'سكن عائلي', 'سكن عزاب', 'تجاري', 'مكتبي', 'تخزين'].filter(Boolean))] }, { k: 'notes', label: 'شروط خاصة (تُطبع في العقد)', type: 'textarea' }, ...(id || op !== 'lease' ? [] : adjFields()), ...costFields('c_', o.unitId ? prop(unit(o.unitId)?.propId) : null), ...(op === 'renew' ? [] : ol ? mgFields().slice(-1) : mgFields())],
-    live: (frm, e) => { perLive(frm, e); stayLive(frm, id ? o : {}); nameHint(frm, e, 'newName'); },
+    live: (frm, e) => { const pick = e && e.target && e.target.name === 'unitId' ? e.target.value : ''; if (pick.startsWith(HELD_V)) { const l = S.leases[pick.slice(HELD_V.length)]; closeForm(); unitDrawer(l.unitId); return; }
+      perLive(frm, e); stayLive(frm, id ? o : {}); nameHint(frm, e, 'newName'); },
     onSave: v => {
       if (v.end && v.end < v.start) return bad('end', 'نهاية العقد قبل بدايته');
       if (ol) { Object.assign(v, { unitId: ol.unitId, tenantId: ol.tenantId }); if (v.taxFrom === o.start) v.taxFrom = v.start; if (v.start <= ol.start) return bad('start', 'بداية العقد الجديد يجب أن تكون بعد بداية القديم (' + dmy(ol.start) + ')'); if (ol.mgFrom && v.start < ol.mgFrom) return bad('start', 'بداية العقد الجديد قبل استلامكم الإدارة (' + dmy(ol.mgFrom) + ')'); }

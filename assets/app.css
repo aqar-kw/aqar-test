@@ -750,6 +750,7 @@ th{position:relative}
 [data-theme="dark"]{--dsp:#B08EE0;--held:#F48CC8}
 .c-dsp{--c:var(--dsp)}.st.c-dsp{color:var(--dsp)}
 .dh.c-dsp{background:var(--dsp)}
+.opt-held{color:var(--held);font-weight:700}
 .c-held{--c:var(--held)}.st.c-held{color:var(--held)}.dh.c-held{background:var(--held)}
 .dsp-box{border:1px solid color-mix(in srgb,var(--dsp) 35%,var(--line));background:color-mix(in srgb,var(--dsp) 6%,var(--card));border-radius:10px;padding:10px}
 .dsp-log{margin-top:8px}.dsp-log small{color:var(--text)}
