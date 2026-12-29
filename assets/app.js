@@ -1680,8 +1680,10 @@ function editLease(id, preset = {}) {
   if (!id && o.unitId && !o.rent) o.rent = unit(o.unitId)?.rent || '';
   if (!id && !o.end) o.end = addD(addM(o.start, 12), -1);
   const op = id ? 'edit' : preset._op || 'lease', ol = preset._old ? S.leases[preset._old] : null, hl = ol && op === 'renew', olT = !!(ol && !hl && ol.tax); // hl: تجديد عقد منتهٍ والمستأجر باقٍ (0.80.0)
+  // العقد الجديد يعرض الشاغرة وحدها (0.83.1)، كشاشة «مستأجر جديد». ووحدة فُتح النموذج منها تبقى فيه. والتعديل والتجديد بكل الوحدات
+  const vo = op === 'lease' ? vacOpts() : null, uo = !vo ? unitOpts() : o.unitId && !vo.some(x => x.v === o.unitId) ? [...unitOpts().filter(x => x.v === o.unitId), ...vo] : vo;
   openForm({ title: adv ? 'تعديل العقد بملحق: ' + adv.title : id ? 'تعديل عقد إيجار' : ol && !hl ? 'عقد جديد بدل العقد ' + (ol.no || '') : op === 'renew' ? 'تجديد عقد' : 'عقد إيجار جديد', values: { ...o, ...costVals(o.costs), ...taxVals(o, !!id || olT), ...payVals(o, !!id) }, saveText: 'متابعة للتأكيد', fields: [
-    ...(ol ? [{ k: '_o', type: 'sep', label: (ten(ol.tenantId)?.name || '') + ' · ' + unitLabel(unit(ol.unitId)) + (hl ? ' · انتهى في ' + dmy(ol.end) + ' والمستأجر باقٍ' : ' · القديم ينتهي قبل بداية الجديد بيوم') }] : [{ k: 'unitId', label: 'الوحدة', type: 'select', opts: unitOpts(), req: 1, full: 1 },
+    ...(ol ? [{ k: '_o', type: 'sep', label: (ten(ol.tenantId)?.name || '') + ' · ' + unitLabel(unit(ol.unitId)) + (hl ? ' · انتهى في ' + dmy(ol.end) + ' والمستأجر باقٍ' : ' · القديم ينتهي قبل بداية الجديد بيوم') }] : [{ k: 'unitId', label: vo ? 'الوحدة الشاغرة' : 'الوحدة', type: 'select', opts: uo, blank: vo ? (uo.length ? '- اختر الوحدة -' : '- لا توجد وحدات شاغرة -') : undefined, req: 1, full: 1 },
     { k: 'tenantId', label: 'المستأجر', type: 'select', opts: tenOpts(), blank: '- مستأجر جديد (اكتب اسمه بالأسفل) -', full: 1 }]),
     ...(id || ol ? [] : [{ k: 'newName', label: 'اسم المستأجر الجديد' }, { k: 'newPhone', label: 'هاتفه', type: 'tel' }]),
     { k: 'start', label: 'بداية العقد', type: 'date', req: 1 }, { k: 'end', label: 'نهاية العقد', type: 'date' }, stayFld,
