@@ -8,6 +8,9 @@
  * صافي الفترة = الوارد − المنصرف، وكلاهما بلا تأمين
  * النقد الفعلي = صافي الفترة + المحصّل من التأمين بسند − المردود بسند. المستلم مع العقد والمخصوم ليسا حركة نقد في الفترة
  *
+ * المتأخر وأعماره (0.91.0): من توزيع السندات نفسه (split)، لا من صافي الرصيد. البند المتبقي متأخر إذا مضى آخر موعد له، وعمره من آخر موعد (والإضافي من تاريخه).
+ *   الشيك المؤجل لا يُعد مدفوعاً ولا متأخراً حتى تمضي مهلة السماح بعد تاريخه، ثم يعود متأخراً حتى يُحصَّل أو يُعلَّم مرتجعاً
+ *
  * كل دالة: ما قبل from رصيد أول المدة، وما بعد to لا يُحسب، وكل إجمالي مجموع الصفوف نفسها */
 (function (root) {
   'use strict';
@@ -49,5 +52,33 @@
     const by = pays.map(x => fill(num(x.amount), String(x.at || '') < since ? all : x.cat === 'مستحقات إضافية' ? [...oth, ...rent] : [...rent, ...oth]));
     return { rem, by };
   }
-  root.AqarLedger = { split, SPLIT, PAYC, BACK, DEP, isDep, isPay, isBack, run, deposit, flow, other };
+  const utc = s => { const [y, m, d] = String(s).split('-').map(Number); return Date.UTC(y, m - 1, d); };
+  const days = (a, b) => Math.round((utc(b) - utc(a)) / 864e5);
+  const BK = [30, 60, 90], bucket = age => { const i = BK.findIndex(x => age <= x); return (i < 0 ? BK.length : i) + 1; };
+  /* dues مرتبة بالتاريخ [{ date, a, oth }] وفيها القادمة، وpays سندات القبض بترتيبها، وback المردود من المدفوع.
+   * cheques: الشيكات التي لم تُحصَّل ولم تُرتجع ولم تُستبدل [{ due, amount }]. last(date): آخر موعد لدفعة إيجار. upto: ما بعده لم يحل
+   * كل شيك لم تمضِ مهلته يغطي من الإيجار أحدث ما استحق حتى تاريخه ثم الأقدم منه، فشيك الشهر القادم لا يغطي شيكاً سبقه وارتجع
+   * تُرجع items (ما حلّ ولم يُسدَّد): { date, rem, chq, open, last, age, b }، وb: 0 في المهلة، 1..4 شرائح الأعمار */
+  function aging({ dues, pays, back = 0, cheques = [], last, today, upto = today }) {
+    const rem = split(dues, pays).rem;
+    // ما دُفع زيادة على كل المستحقات يُردّ منه أولاً، فلا يصير رد المدفوع مقدماً متأخراً
+    const over = num(pays.reduce((s, x) => s + num(x.amount), 0) + dues.reduce((s, d) => s + Math.max(0, -d.a) - Math.max(0, d.a), 0) + rem.reduce((s, v) => s + v, 0));
+    back = num(Math.max(0, back - Math.max(0, over)));
+    for (let i = dues.length - 1; i >= 0 && back > 0; i--) { const g = num(Math.min(back, Math.max(0, dues[i].a) - rem[i])); if (g > 0) { rem[i] = num(rem[i] + g); back = num(back - g); } }
+    const cov = dues.map(() => 0), idx = dues.map((d, i) => i).reverse();
+    for (const c of [...cheques].filter(c => last(c.due) >= today).sort((a, b) => a.due.localeCompare(b.due))) {
+      let amt = num(c.amount);
+      for (const i of [...idx.filter(i => !dues[i].oth), ...idx.filter(i => dues[i].oth)]) { if (amt <= 0) break; if (dues[i].date > c.due) continue; const g = num(Math.min(rem[i] - cov[i], amt)); if (g > 0) { cov[i] = num(cov[i] + g); amt = num(amt - g); } }
+    }
+    const items = [];
+    dues.forEach((d, i) => {
+      if (d.date > upto || rem[i] <= 0) return;
+      // now: ما ليس دفعة إيجار (إضافي ومتأخرات منقولة) لا مهلة له
+      const now = d.oth || d.now, lim = now ? d.date : last(d.date), open = num(rem[i] - cov[i]), over = now ? d.date <= today : lim < today, age = over ? Math.max(1, days(lim, today)) : 0;
+      items.push({ date: d.date, oth: d.oth ? 1 : 0, rem: rem[i], chq: cov[i], open, last: lim, age, b: over ? bucket(age) : 0 });
+    });
+    const sum = f => num(items.reduce((s, x) => s + f(x), 0)), by = [0, 1, 2, 3, 4].map(b => sum(x => x.b === b ? x.open : 0));
+    return { items, by, late: num(by[1] + by[2] + by[3] + by[4]), wait: by[0], chq: sum(x => x.chq), rem: sum(x => x.rem), age: items.reduce((m, x) => x.open > 0 && x.age > m ? x.age : m, 0) };
+  }
+  root.AqarLedger = { aging, bucket, split, SPLIT, PAYC, BACK, DEP, isDep, isPay, isBack, run, deposit, flow, other };
 })(typeof window === 'undefined' ? globalThis : window);
