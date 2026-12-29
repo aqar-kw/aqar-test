@@ -1,0 +1,36 @@
+// اختبار حالات الإيجار الخاصة: node tools/test-rent.mjs
+import '../assets/rent.js';
+const R = globalThis.AqarRent; let n = 0, bad = 0;
+const t = (name, got, want) => { n++; if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log('✗', name, '| المتوقع', want, '| الناتج', got); } };
+const round = x => Math.round(x * 1000 + 1e-6) / 1000;
+// مبالغ الدفعات حتى upto، كما تجمعها charges في app.js (بلا خصم ولا ضريبة)
+const run = (l, upto) => { const out = []; for (let k = 0; k < 600; k++) { const d = R.start(l, k); if (d > upto || (l.end && d > l.end)) break; const q = R.part(l, k, l.pro ? l.end : ''); out.push(R.share(R.rentOn(l, d), q.rf, round)); } return out; };
+const sum = a => round(a.reduce((x, y) => x + y, 0));
+const base = { start: '2027-01-01', end: '2027-12-31', per: 'm', rent: 300 };
+t('عقد بلا خانات: كما كان', run(base, base.end), Array(12).fill(300));
+const free = { ...base, free: [{ from: '2027-01-01', n: 1 }, { from: '2027-07-10', n: 1 }] };
+t('مجاني: يناير ويوليو صفر', run(free, base.end).map((v, i) => v ? '' : i).filter(x => x !== ''), [0, 6]);
+t('مجاني: الإجمالي', sum(run(free, base.end)), 3000);
+t('ربعي بشهر مجاني: يُطرح ثلث الدفعة', run({ ...base, per: 'q', rent: 900, free: [{ from: '2027-02-01', n: 1 }] }, base.end), [600, 900, 900, 900]);
+const step = { ...base, end: '2028-12-31', steps: [{ from: '2028-01-01', rent: 330 }] };
+t('متدرج: الإجمالي', sum(run(step, step.end)), 7560);
+t('متدرج: منتصف فترة يسري من التالية', run({ ...base, steps: [{ from: '2027-02-15', rent: 330 }] }, '2027-04-01'), [300, 300, 330, 330]);
+t('متدرج: سطر ملغى لا يُحسب', sum(run({ ...step, steps: [{ from: '2028-01-01', rent: 330, void: {} }] }, step.end)), 7200);
+const stub = { ...base, start: '2027-01-15', cal: 1 };
+t('كسر البداية 17 من 31', run(stub, '2027-02-01'), [164.516, 300]);
+t('فبراير 14 من 28', run({ ...stub, start: '2027-02-15' }, '2027-02-15'), [150]);
+t('بداية أول الشهر: لا جزء', run({ ...base, cal: 1 }, '2027-02-01'), [300, 300]);
+t('ربعي من أول الشهر', run({ ...stub, per: 'q', rent: 900 }, '2027-05-01'), [164.516, 900, 900]);
+t('كسر النهاية 10 من 31', run({ ...base, end: '2027-03-10', pro: 1 }, '2027-03-10'), [300, 300, 96.774]);
+t('بلا كسر: الشهر كامل كما كان', sum(run({ ...base, end: '2027-03-10' }, '2027-03-10')), 900);
+t('نهاية عقد يبدأ 15', sum(run({ start: '2027-01-15', end: '2027-03-31', per: 'm', rent: 300, pro: 1 }, '2027-03-31')), 764.516);
+t('بداية ونهاية في جزء واحد', run({ ...stub, end: '2027-01-20', pro: 1 }, '2027-01-20'), [58.065]);
+t('نهاية ربعي داخل ثاني شهر', run({ ...base, per: 'q', rent: 900, end: '2027-02-14', pro: 1 }, '2027-02-14'), [450]);
+t('يوم 31: الفترات من البداية نفسها', [R.start({ ...base, start: '2027-01-31' }, 1), R.start({ ...base, start: '2027-01-31' }, 2)], ['2027-02-28', '2027-03-31']);
+t('المدة للإضافي في الشهر المجاني كاملة', R.part(free, 0, '').tf, [1, 1]);
+const last = d => d, D = (got, today, ended) => R.deposit([{ d: '2027-02-01', a: 150 }, { d: '2027-01-01', a: 150 }], got, today, last, ended).map(x => [x.k, x.rem]);
+t('تأمين: دفع 200', D(200, '2027-01-01'), [['paid', 0], ['part', 100]]);
+t('تأمين: الثاني متأخر', D(200, '2027-02-02'), [['paid', 0], ['late', 100]]);
+t('تأمين: لا شيء بعد', D(0, '2027-01-01'), [['due', 150], ['next', 150]]);
+t('تأمين: بعد الإخلاء لا يُطالب', D(150, '2027-03-01', true), [['paid', 0], ['off', 150]]);
+console.log(bad ? bad + ' فشل من ' + n : 'نجحت ' + n + ' حالة'); process.exit(bad ? 1 : 0);
