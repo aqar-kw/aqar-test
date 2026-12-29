@@ -169,6 +169,7 @@ td .btn.sm.ic{min-width:40px;width:40px;padding:0}
 
 /* ===== المؤشرات ===== */
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px}
+@media (min-width:1100px){.kpis.home-k:has(>.kpi:nth-child(7):last-child){grid-template-columns:repeat(7,minmax(0,1fr));gap:8px}.kpis.home-k:has(>.kpi:nth-child(7):last-child)>.kpi{padding-inline:9px}}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
 .kpi .st{font-size:var(--fs-label)}
 .kpi b{display:block;font-size:var(--fs-display);font-weight:700;color:var(--ink-text);line-height:1.3}
@@ -741,10 +742,11 @@ th{position:relative}
   .tb-more-p .tb-print{display:flex!important}
 }
 /* 0.7.13 حالة النزاع */
-:root{--dsp:#6B3FA0}
-[data-theme="dark"]{--dsp:#B08EE0}
+:root{--dsp:#6B3FA0;--held:#A3186B}
+[data-theme="dark"]{--dsp:#B08EE0;--held:#F48CC8}
 .c-dsp{--c:var(--dsp)}.st.c-dsp{color:var(--dsp)}
 .dh.c-dsp{background:var(--dsp)}
+.c-held{--c:var(--held)}.st.c-held{color:var(--held)}.dh.c-held{background:var(--held)}
 .dsp-box{border:1px solid color-mix(in srgb,var(--dsp) 35%,var(--line));background:color-mix(in srgb,var(--dsp) 6%,var(--card));border-radius:10px;padding:10px}
 .dsp-log{margin-top:8px}.dsp-log small{color:var(--text)}
 .dsp-acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
@@ -1165,6 +1167,7 @@ body.pe-on .main{padding:0;gap:0;max-width:none}
   .fbar .filters .fbtn{flex-direction:column;gap:1px;height:50px;padding:2px 3px;min-width:0;line-height:1.15}
   .fbar .filters .fbtn .st{font-size:var(--fs-hint);white-space:nowrap}
   .fbar .filters .fbtn .fn{font-size:16px;font-weight:800}
+  .fbar .filters:has(>.fbtn:nth-child(6)){grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}.fbar .filters:has(>.fbtn:nth-child(6))>.fbtn{flex-direction:row;height:40px;gap:4px}
 }
 
 /* ---------- الحجوزات القصيرة والتقويم (0.13.0) ---------- */

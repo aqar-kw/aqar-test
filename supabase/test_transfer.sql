@@ -26,7 +26,7 @@ insert into public.records(org_id,col,id,data) values
  (:'o1','tenants','t3','{"id":"t3","name":"قديم"}'),
  (:'o1','leases','l1','{"id":"l1","no":"ع 1/2026","unitId":"u1a","tenantId":"t1","start":"2026-01-01","end":"2027-01-01","rent":100,"deposit":100,"tax":{"r":5,"from":"2027-01-01","x":"سر"},"extras":[{"id":"x","date":"2026-11-01","amount":5},{"id":"y","date":"2026-12-20","amount":7}]}'),
  (:'o1','leases','l2','{"id":"l2","no":"ع 2/2026","unitId":"u2","tenantId":"t2","start":"2026-01-01","rent":200,"deposit":50,"depAt":"owner","adj":[{"id":"a1","sign":-1,"a":10,"desc":"خصم","from":"2026-01-01","by":"موظف أ"},{"id":"a2","sign":1,"a":5,"desc":"محذوف","from":"2026-01-01","void":{"by":"x"}}]}'),
- (:'o1','leases','l3','{"id":"l3","no":"ع 3/2026","unitId":"u3","tenantId":"t3","start":"2025-01-01","end":"2026-06-01","rent":200}'),
+ (:'o1','leases','l3','{"id":"l3","no":"ع 3/2026","unitId":"u3","tenantId":"t3","start":"2025-01-01","end":"2026-06-01","rent":200,"evicted":{"date":"2026-06-01"}}'),
  (:'o1','leases','l4','{"id":"l4","no":"ح 5/2026","unitId":"u3","tenantId":"t1","start":"2026-12-24","end":"2026-12-25","rent":60,"bk":{"per":"d","inT":"16:00"}}'),
  (:'o1','txns','x1','{"id":"x1","kind":"in","leaseId":"l1","propId":"p1","amount":100,"date":"2026-11-01"}'),
  (:'o1','maint','m1','{"id":"m1","propId":"p1","unitId":"u2","title":"تصليح","status":"new","cost":"9","note":"سر"}'),
