@@ -1055,15 +1055,15 @@ function stay(l) {
     const cut = d => { if (!to || d < to) to = d; };
     if (l.moved) cut(addD(l.moved.date, -1));
     if (!l.evicted) for (const id of [u.id, u.parentId, ...(u.split ? subUnits(u).map(x => x.id) : [])]) for (const x of c.by[id] || []) if (x.id !== l.id && x.start > l.end) cut(addD(x.start, -1));
-    return to && to <= l.end ? null : { to };
+    return to && to <= l.end ? null : { to, last: l.evicted && to === l.evicted.date ? addD(to, -1) : to };
   };
   const v = calc(); c.st.set(l, v); return v;
 }
-// آخر يوم فعلي للعقد: نهايته، أو يوم التسليم، أو فارغ لمن ما زال في الوحدة
-const lEnd = l => { const s = stay(l); return s ? s.to : l.end || ''; };
+// آخر يوم الوحدة فيه مشغولة: نهاية العقد، أو اليوم السابق للتسليم (يوم التسليم نفسه شاغرة، 0.80.1)، أو فارغ لمن ما زال في الوحدة
+const lEnd = l => { const s = stay(l); return s ? s.last : l.end || ''; };
 const lLive = (l, d = today()) => { const e = lEnd(l); return !e || e >= d; };
 const HELD = 'منتهٍ والمستأجر باقٍ', HELD_S = 'منتهٍ وباقٍ';
-const heldOn = (l, d = today()) => { if (!l || !l.end || d <= l.end) return false; const s = stay(l), m = s && mvDate(l); return !!s && (!s.to || d <= s.to) && !(m && d >= m); };
+const heldOn = (l, d = today()) => { if (!l || !l.end || d <= l.end) return false; const s = stay(l), m = s && mvDate(l); return !!s && (!s.last || d <= s.last) && !(m && d >= m); };
 const heldDays = l => Math.round((pd(today()) - pd(l.end)) / 864e5);
 const heldTxt = l => (n => 'باقٍ منذ ' + (n === 1 ? 'يوم' : n === 2 ? 'يومين' : n < 11 ? n + ' أيام' : n + ' يوماً'))(heldDays(l));
 const leaseOn = (l, d = today()) => { if (!(l.start <= d && (!l.end || l.end >= d || heldOn(l, d)) && !bkOff(l))) return false; const m = mvDate(l); return !m || d < m; };
