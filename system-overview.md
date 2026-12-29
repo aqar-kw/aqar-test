@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.80.0 · **Last updated:** 2026-12-29
+> **Covers version:** 0.81.0 · **Last updated:** 2026-12-29
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -105,6 +105,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 
 - Monthly calendar, with weekday, weekend and weekly prices.
 - Booking deposit and security deposit, security refund, and cancellation with a partial refund.
+- State-owned chalets (0.81.0, Kuwait): each chalet records whether it is private or state-owned. Booking or leasing a state-owned one shows a warning that does not block, and the decision to continue is stored with name and time.
 - Double booking of a night is blocked. A booking confirmation can be printed or sent by WhatsApp.
 
 ### Money
