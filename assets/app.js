@@ -857,7 +857,7 @@ $('#xdlg').addEventListener('cancel', e => e.preventDefault()); // لا تُغل
 $('#xdlg').addEventListener('click', ev => { const a = ev.target.closest('[data-xact]'); if (!a) return; const e = CF.shift(); cfSave(); $('#xdlg').close(); if (!e) return;
   if (a.dataset.xact === 'load') cfOpen(e); else { toast('أُلغي تعديلك، والسجل على أحدث نسخة', 'info'); SY.dirty = false; render(); setTimeout(cfShow, 400); } });
 // أحدث نسخة مفتوحة للتعديل، وفوقها ما كتبه المستخدم. وما لا نموذج له (مستحق، إخلاء، إلغاء) تُفتح بطاقة سجله
-const CF_VIEW = ['void', 'extras', 'adj', 'evicted', 'moved', 'movedLog', 'got', 'split', 'unsplit', 'retired', 'dispute', 'disputes', 'util', 'blds', 'sharedParking', 'num', 'charge', 'printed', 'nodet', 'lift', 'photo', 'photoPath', 'photoAt'];
+const CF_VIEW = ['void', 'extras', 'ho', 'adj', 'evicted', 'moved', 'movedLog', 'got', 'split', 'unsplit', 'retired', 'dispute', 'disputes', 'util', 'blds', 'sharedParking', 'num', 'charge', 'printed', 'nodet', 'lift', 'photo', 'photoPath', 'photoAt'];
 function cfOpen(e) {
   const o = S[e.c][e.id]; if (!o) { render(); return; } closeDrawer(); SY.dirty = false;
   CN = { c: e.c, id: e.id, nm: (COL1[e.c] + ' ' + cfName(e.c, o)).trim(), rows: cfRows(e).filter(r => r.m), also: e.also };
@@ -1116,7 +1116,7 @@ function idx() {
   const t = today(), lu = {}, paid = {}, arr = {}, lifts = {}, by = {};
   for (const l of L('leases')) if (!bkOff(l)) (by[l.unitId] = by[l.unitId] || []).push(l);
   // تُنشأ قبل الحساب لأن stay() تقرأ منها عقود الوحدة
-  C = { t, lu, paid, arr, lifts, by, st: new Map() };
+  C = { t, lu, paid, arr, lifts, by, st: new Map(), lt: new Map() };
   for (const l of L('leases')) if (leaseOn(l, t)) lu[l.unitId] = l;
   // ردّ العربون (سند صرف مربوط بالحجز) يُطرح مما دفعه الضيف
   for (const x of L('txns')) if (x.leaseId && (x.kind === 'in' ? PAYC.includes(x.cat) : x.cat === 'رد عربون')) paid[x.leaseId] = (paid[x.leaseId] || 0) + (x.kind === 'in' ? 1 : -1) * num(x.amount);
@@ -1150,8 +1150,33 @@ function bkState(l) { const t = today(), r = bkRem(l);
   if (l.end < t) return ['late', 'متأخر'];
   if (l.start <= t) return ['vac', 'مقيم الآن · عليه باقٍ'];
   return ['info', (idx().paid[l.id] || 0) > 0 ? 'مؤكد بعربون' : 'مؤكد بلا عربون']; }
-// المتأخر الفعلي: الحجز لا يُعد متأخراً حتى يخرج الضيف
-const lateA = l => isBk(l) && !bkOff(l) && l.end >= today() ? 0 : arrears(l);
+/* ---------- يوم الاستحقاق ومهلة السماح (0.83.0) ----------
+ * القاعدة في due.js. l.pay = { d, g } على العقد، وما لم يُكتب يتبع إعداد المكتب print_cfg.due. تاريخ الدفعة ومبلغها والرصيد لا تتغير بها.
+ * كل «متأخر» في النظام من lateA، وكل «مستحق» لم يمضِ آخر موعد له من dueA. لا تُقرأ arrears وحدها للحكم بالتأخير */
+const DUE = window.AqarDue, dueCfg = () => DUE.pay(peRaw().due), payOf = l => DUE.pay(l.pay, peRaw().due), lastDay = (l, d) => DUE.last(d, payOf(l));
+// المتأخر الفعلي: ما مضى آخر موعد له. والحجز لا يُعد متأخراً حتى يخرج الضيف
+function lateA(l) {
+  if (isBk(l)) return !bkOff(l) && l.end >= today() ? 0 : arrears(l);
+  const a = arrears(l); if (!(a > EPS)) return a;
+  const m = idx().lt; let v = m.get(l); if (v === undefined) m.set(l, v = num(DUE.late(a, charges(l), payOf(l), today()))); return v;
+}
+// المستحق الذي لم يمضِ آخر موعد له
+const dueA = l => { const a = arrears(l); return a > EPS ? num(a - lateA(l)) : 0; };
+// الدفعة التي ينتظرها المستأجر: المستحقة في مهلتها إن كان عليه منها شيء، وإلا القادمة
+const dueNext = l => (dueA(l) > EPS && charges(l).find(c => lastDay(l, c.date) >= today()) || {}).date || nextDue(l);
+const gTxt = g => g ? 'ومهلة ' + (g === 1 ? 'يوم واحد' : g === 2 ? 'يومين' : g < 11 ? g + ' أيام' : g + ' يوماً') : 'بلا مهلة';
+const payTxt = (p, start) => (p.d ? 'يوم ' + p.d : 'يوم بداية العقد' + (start ? ' (' + +start.slice(8) + ')' : '')) + '، ' + gTxt(p.g);
+// للبطاقات ونوافذ التأكيد. nl: عقد لم يُحفظ بعد، فيُعرض موعد أول دفعة
+const payInfo = (l, nl) => isBk(l) ? [] : [['يوم الاستحقاق', payTxt(payOf(l), l.start)], ...(d => d ? [[nl ? 'آخر موعد لأول دفعة' : 'آخر موعد للدفعة', dmy(lastDay(l, d))]] : [])(nl ? l.start : l.end && !heldOn(l) && !(dueA(l) > EPS) && nextDue(l) > l.end ? '' : dueNext(l))];
+// خانتا الموعد في نموذج العقد. cur: عقد مسجل قد لا يحمل موعداً، فيبقى تابعاً لإعداد المكتب ما لم يُغيَّر
+const DAY_OPTS = [{ v: '0', t: 'يوم بداية العقد' }, ...Array.from({ length: 31 }, (_, i) => ({ v: String(i + 1), t: 'يوم ' + (i + 1) }))];
+const payFields = cur => [{ k: 'payD', label: 'يوم الاستحقاق', type: 'select', opts: [...(cur ? [{ v: '', t: 'حسب إعداد المكتب' }] : []), ...DAY_OPTS] }, { k: 'payG', label: 'مهلة السماح بالأيام', type: 'number', ...(cur ? { ph: 'حسب إعداد المكتب' } : {}) }];
+const payVals = (l, cur) => { const p = cur ? l.pay || {} : payOf(l); return { payD: p.d == null ? '' : String(p.d), payG: p.g ?? '' }; };
+// ينقل الخانتين إلى v.pay. الفارغة لا تُحفظ
+function payPick(v) {
+  const d = v.payD, g = v.payG; delete v.payD; delete v.payG; if (g !== '' && g != null && DUE.int(g, DUE.MAXG) == null) return bad('payG', 'المهلة رقم صحيح من 0 إلى ' + DUE.MAXG + ' يوماً');
+  const p = { ...(d !== '' && d != null ? { d: +d } : {}), ...(g !== '' && g != null ? { g: +g } : {}) }; if (Object.keys(p).length) v.pay = p; else delete v.pay; return '';
+}
 // المستحقات الإضافية على العقد (0.9.0): l.extras = [{ id, date, amount, desc, src: util|maint|common, ref }]
 const rawExtras = (l, upto) => (l.extras || []).filter(x => !x.void && x.date <= upto);
 const liftRows = (l, upto) => (idx().lifts[l.id] || []).filter(r => r.date <= upto);
@@ -1194,6 +1219,7 @@ const leaseDue = l => charges(l).reduce((a, c) => a + c.amount, 0) + sum(extras(
 const arrears = l => { const a = idx().arr[l.id]; return a === undefined ? num(leaseDue(l) - (idx().paid[l.id] || 0)) : a; };
 const tenantLeases = tid => L('leases').filter(l => l.tenantId === tid);
 const tenantArrears = tid => num(tenantLeases(tid).reduce((a, l) => a + arrears(l), 0));
+const tenantLate = tid => Math.min(Math.max(0, tenantArrears(tid)), num(sum(tenantLeases(tid), l => Math.max(0, lateA(l)))));
 const propUnits = pid => Object.values(S.units).filter(u => u.propId === pid && !u.void);
 const openMaint = uId => L('maint').filter(m => m.unitId === uId && m.status !== 'done');
 const unitUsed = uId => L('leases').some(l => l.unitId === uId) || L('txns').some(t => t.unitId === uId);
@@ -1245,16 +1271,17 @@ function uStatus0(u) {
   if (u.split && !l) { const ss = subUnits(u).map(uStatus), n = ss.length, rt = ss.filter(x => x.l || x.via).length;
     return { k: ss.some(x => x.k === 'late') ? 'late' : ss.some(x => x.k === 'held') ? 'held' : n && rt === n ? 'ok' : ss.some(x => x.k === 'vac') ? 'vac' : 'mnt', t: 'مقسمة: ' + rt + ' من ' + n + ' مؤجرة', l: null, subs: n }; }
   // الوحدة الفرعية والأم مؤجرة كاملة: حالتها من عقد الأم
-  if (!l && u.parentId) { const pl = unitLease(u.parentId); if (pl) return { k: arrears(pl) > EPS ? 'late' : 'ok', t: 'ضمن عقد الأم', l: null, via: pl }; }
+  if (!l && u.parentId) { const pl = unitLease(u.parentId); if (pl) return { k: lateA(pl) > EPS ? 'late' : 'ok', t: 'ضمن عقد الأم', l: null, via: pl }; }
   if (!l) return { k: 'vac', t: u.type === 'شاليه' ? 'شاغر اليوم' : 'شاغرة', l: null };
   if (isBk(l)) return { k: 'ok', t: 'محجوز اليوم', l };
-  const a = arrears(l);
+  const a = lateA(l);
   if (heldOn(l)) return { k: 'held', t: HELD, l, ...(a > EPS ? { a } : {}) };
   if (a > EPS) return { k: 'late', t: 'متأخرة', l, a };
   return { k: 'ok', t: u.split ? 'مؤجرة كاملة' : 'مؤجرة', l };
 }
 function leaseState(l) { const t = today(); if (l.void) return st('late', vdT(l.void)); if (lMoved(l) && mvLive(l, mvDate(l))) return st('ink', 'منقول'); if (l.start > t) return st('info', 'لم يبدأ'); if (heldOn(l)) return st('held', HELD); if (l.end && l.end < t) return swNew(l) ? st('ink', 'حلّ محله عقد جديد') : st('late', 'منتهي'); if (l.end && l.end <= addD(t, 60)) return st('vac', 'ينتهي قريباً'); return st('ok', 'ساري'); }
-function arrState(v) { return v > EPS ? st('late', 'متأخر ' + kd(v)) : (v < -EPS ? st('info', 'مقدّم ' + kd(-v)) : st('ok', 'مسدد')); }
+// حالة السداد: v الرصيد، وl منه المتأخر. والباقي مستحق لم يمضِ آخر موعد له
+function arrState(v, l) { return l > EPS ? st('late', 'متأخر ' + kd(l)) + (v - l > EPS ? '<br>' + st('vac', 'مستحق ' + kd(num(v - l))) : '') : v > EPS ? st('vac', 'مستحق ' + kd(v)) : v < -EPS ? st('info', 'مقدّم ' + kd(-v)) : st('ok', 'مسدد'); }
 const MST = { open: ['late', 'جديد'], prog: ['vac', 'قيد التنفيذ'], done: ['ok', 'منجز'] };
 const mst = m => st(...(MST[m.status] || MST.open));
 function monthRange() { const mk = monthKey(today()); return { mk, ms: mk + '-01', me: mk + '-31' }; }
@@ -1307,6 +1334,8 @@ const TIPS = {
   'الرقم الآلي للعنوان (PACI)': 'رقم العنوان في الهيئة العامة للمعلومات المدنية، مكتوب على لوحة العقار وفي البطاقة المدنية.',
   'الجادة (اختياري)': 'الطريق الفرعي داخل القطعة، إن وُجد في العنوان.',
   'التأمين': 'مبلغ يدفعه المستأجر عند التعاقد ويُرد له عند الإخلاء بعد خصم ما عليه.',
+  'يوم الاستحقاق': 'اليوم الذي تستحق فيه كل دفعة. الشهر الأقصر آخر يوم فيه: يوم 31 يصبح 28 أو 29 في فبراير. واليوم المحدد هو أول يوم بهذا الرقم في بداية الفترة أو بعدها.',
+  'مهلة السماح بالأيام': 'أيام بعد الاستحقاق لا يُعد فيها المستأجر متأخراً. استحقاق يوم 5 ومهلة 5 أيام: آخر موعد يوم 10، والتأخير من يوم 11. المهلة لا تغيّر المبلغ ولا الرصيد.',
   'فاتورة الكهرباء': 'من يدفع فاتورة الكهرباء. «شامل في الإيجار» يعني أن المالك يدفعها ولا يُحمَّل المستأجر شيئاً.',
   'الصيانة العامة': 'أعطال داخل الوحدة: سباكة، كهرباء، نجارة، دهان. «على المستأجر» يجعل تكلفة طلب الصيانة مستحقة في كشفه بعد اعتمادها.',
   'المشتركات': 'المصعد وإنارة المدخل وتنظيف الأماكن المشتركة. تبقى مصروفاً على العقار، ولا تدخل كشف المستأجر إلا إن كانت عليه.',
@@ -1564,14 +1593,14 @@ function newTenant(preset = {}) {
   const o = { start: today(), kind: 'فرد', collect: COLLECT[0], method: M1(), per: 'm', ...preset };
   if (o.unitId && !o.rent) o.rent = unit(o.unitId)?.rent || '';
   if (!o.end) o.end = addD(addM(o.start, 12), -1);
-  openForm({ title: 'مستأجر جديد', values: { ...o, ...taxVals(o) }, draft: Object.keys(preset).length ? null : 'newTenant', saveText: 'متابعة للتأكيد', fields: [
+  openForm({ title: 'مستأجر جديد', values: { ...o, ...taxVals(o), ...payVals({}) }, draft: Object.keys(preset).length ? null : 'newTenant', saveText: 'متابعة للتأكيد', fields: [
     { k: '_s1', type: 'sep', label: '1. بيانات المستأجر' },
     { k: 'name', label: 'الاسم الكامل', req: 1, full: 1 }, { k: 'phone', label: 'الهاتف', type: 'tel', req: 1 }, { k: 'civil', label: ctry().id[0] },
     { k: 'kind', label: 'النوع', type: 'select', opts: ['فرد', 'شركة'] }, { k: 'nat', label: 'الجنسية' },
     { k: '_s2', type: 'sep', label: '2. الوحدة وشروط العقد' },
     { k: 'unitId', label: 'الوحدة الشاغرة', type: 'select', opts: vo, blank: vo.length ? '- اختر الوحدة -' : '- لا توجد وحدات شاغرة -', req: 1, full: 1 },
     { k: 'start', label: 'بداية العقد', type: 'date', req: 1 }, { k: 'end', label: 'نهاية العقد', type: 'date' }, stayFld,
-    { k: 'per', label: 'نوع الإيجار', type: 'select', opts: PER_OPTS }, { k: 'rent', label: PER[perOf(o)].l + ' (' + CUR + ')', type: 'number', req: 1 }, ...taxFields(o), { k: 'deposit', label: 'التأمين (' + CUR + ')', type: 'number' },
+    { k: 'per', label: 'نوع الإيجار', type: 'select', opts: PER_OPTS }, { k: 'rent', label: PER[perOf(o)].l + ' (' + CUR + ')', type: 'number', req: 1 }, ...taxFields(o), ...payFields(), { k: 'deposit', label: 'التأمين (' + CUR + ')', type: 'number' },
     { k: 'purpose', label: 'الغرض', type: 'select', opts: ['سكن عائلي', 'سكن عزاب', 'تجاري', 'مكتبي', 'تخزين'] }, { k: 'no', label: 'رقم العقد (اختياري)' },
     { k: 'notes', label: 'شروط خاصة (تُطبع في العقد)', type: 'textarea' }, ...adjFields(),
     ...costFields('c_', o.unitId ? prop(unit(o.unitId)?.propId) : null), ...mgFields(),
@@ -1583,7 +1612,7 @@ function newTenant(preset = {}) {
       if (v.end && v.end < v.start) return bad('end', 'نهاية العقد قبل بدايته');
       const sq = stayPick(v, {}); if (sq) return sq;
       if (!(v.rent > 0)) return bad('rent', 'اكتب ' + PER[perOf(v)].l);
-      const me0 = mgErr(v); if (me0) return me0;
+      const me0 = mgErr(v) || payPick(v); if (me0) return me0;
       const costs = costPick(v), onT = costTen({ unitId: v.unitId, costs });
       const clash = bad('no', noUsed(v.no, '')) || bad(['unitId', 'start'], leaseClash(v.unitId, v.start, v.end)); if (clash) return clash;
       const ab = adjBuild({ start: v.start, per: perOf(v), rent: v.rent }, adjRows(v)); if (ab.err) return ab.err; const oa = oddAdj({ rent: v.rent }, adjRows(v)); delete v.disc; delete v.addn; if (ab.list.length) v.adj = ab.list;
@@ -1595,14 +1624,14 @@ function newTenant(preset = {}) {
       const total = dep + first;
       landGate(v.unitId, v.start, v.end).then(lk => lk && dupGate('tenants', v).then(r => { if (!r) return; const xt = r.use && ten(r.use);
       confirmOp({ op: 'lease', title: xt ? 'تأجير الوحدة لمستأجر موجود' : 'تسجيل مستأجر جديد وتأجير الوحدة', amount: total || v.rent, amountLabel: total ? 'المحصَّل الآن' : PER[perOf(v)].l,
-        rows: [...(xt ? [['المستأجر', xt.name + ' (الموجود، تبقى بياناته)'], ['الهاتف', xt.phone]] : [['المستأجر', v.name + (v.kind === 'شركة' ? ' (شركة)' : '')], ['الهاتف', v.phone], [idL(v.civil), v.civil], ['سُجّل رغم التشابه', r.dupOk && r.dupOk.reason]]), ['العقار / الوحدة', unitLabel(unit(v.unitId))], lk.row, ['من', v.start + hjS(v.start)], ['إلى', v.end ? v.end + hjS(v.end) : 'مفتوح'], ['المستأجر بعد النهاية', stayRow(v)], ['نوع الإيجار', PER[perOf(v)].t + ' مقدماً'], [PER[perOf(v)].l, kdc(v.rent)], ...taxInfo(v), ...adjInfo(v), ['التأمين', v.deposit ? kdc(v.deposit) : ''], ['على المستأجر', onT.length ? onT.join('، ') : 'لا شيء (شامل في الإيجار)'],
+        rows: [...(xt ? [['المستأجر', xt.name + ' (الموجود، تبقى بياناته)'], ['الهاتف', xt.phone]] : [['المستأجر', v.name + (v.kind === 'شركة' ? ' (شركة)' : '')], ['الهاتف', v.phone], [idL(v.civil), v.civil], ['سُجّل رغم التشابه', r.dupOk && r.dupOk.reason]]), ['العقار / الوحدة', unitLabel(unit(v.unitId))], lk.row, ['من', v.start + hjS(v.start)], ['إلى', v.end ? v.end + hjS(v.end) : 'مفتوح'], ['المستأجر بعد النهاية', stayRow(v)], ['نوع الإيجار', PER[perOf(v)].t + ' مقدماً'], ...payInfo(v, 1), [PER[perOf(v)].l, kdc(v.rent)], ...taxInfo(v), ...adjInfo(v), ['التأمين', v.deposit ? kdc(v.deposit) : ''], ['على المستأجر', onT.length ? onT.join('، ') : 'لا شيء (شامل في الإيجار)'],
           ...mgInfo(v), ['تحصيل التأمين', dep ? kdc(dep) + ' · ' + v.method : ''], ['تحصيل أول إيجار', first ? kdc(first) + ' · ' + v.method : '']],
         okText: 'تأكيد',
         onOk: () => noGate(v.no, '', () => {
           formDone();
           const t = xt || { id: uid(), name: v.name, phone: v.phone, civil: v.civil, kind: v.kind, nat: v.nat, created: stamp(), ...r };
           S.tenants[t.id] = t;
-          const u = unit(v.unitId), l = mgClean({ id: uid(), unitId: v.unitId, tenantId: t.id, start: v.start, end: v.end, per: perOf(v), rent: v.rent, deposit: v.deposit, purpose: v.purpose, notes: v.notes, no: v.no, ...(Object.keys(costs).length ? { costs } : {}), ...(v.tax ? { tax: v.tax } : {}), ...(v.adj ? { adj: v.adj } : {}), ...(v.evicted ? { evicted: v.evicted } : {}), ...oq, ...lk.rec, mgFrom: v.mgFrom, prevDue: v.prevDue, prevPaid: v.prevPaid, depAt: v.depAt, created: stamp() });
+          const u = unit(v.unitId), l = mgClean({ id: uid(), unitId: v.unitId, tenantId: t.id, start: v.start, end: v.end, per: perOf(v), rent: v.rent, deposit: v.deposit, purpose: v.purpose, notes: v.notes, no: v.no, ...(Object.keys(costs).length ? { costs } : {}), ...(v.tax ? { tax: v.tax } : {}), ...(v.pay ? { pay: v.pay } : {}), ...(v.adj ? { adj: v.adj } : {}), ...(v.evicted ? { evicted: v.evicted } : {}), ...oq, ...lk.rec, mgFrom: v.mgFrom, prevDue: v.prevDue, prevPaid: v.prevPaid, depAt: v.depAt, created: stamp() });
           if (!l.no) noAuto(l, leaseNo());
           S.leases[l.id] = l;
           let lastIn = null;
@@ -1621,19 +1650,19 @@ function tenantDrawer(id) { if (!ten(id)) return; closeDrawer(); location.hash =
 function tenantHtml(id) {
   const t = ten(id); if (!t) return '';
   const ls = tenantLeases(id).sort((a, b) => b.start.localeCompare(a.start)), on = ls.filter(l => leaseOn(l) || (l.start > today() && !lMoved(l))), old = ls.filter(l => !on.includes(l));
-  const ar = tenantArrears(id), k = ar > EPS ? 'late' : on.length ? 'ok' : 'vac';
+  const ar = tenantArrears(id), lt = tenantLate(id), k = lt > EPS ? 'late' : on.length ? 'ok' : 'vac';
   const fact = factH;
   const pays = allTx().filter(x => x.tenantId === id && x.kind === 'in' && !x.void).sort((a, b) => (b.date + b.no).localeCompare(a.date + a.no)).slice(0, 5);
   const tel = String(t.phone || '').replace(/[^\d+]/g, '');
-  const html = `<div class="dh c-${k}"><div><div style="font-size:var(--fs-label)">${t.kind === 'شركة' ? 'شركة' : t.guest ? 'ضيف (حجوزات)' : 'مستأجر'}${t.nat ? ' · ' + esc(t.nat) : ''}</div><big>${esc(t.name)}</big><b>${ar > EPS ? (t.guest ? 'عليه ' : 'متأخر ') + kdc(ar) : ar < -EPS ? 'رصيد مقدّم ' + kdc(-ar) : on.length ? 'مسدد' : t.guest ? 'لا يقيم الآن' : 'بلا عقد ساري'}</b></div></div>
+  const html = `<div class="dh c-${k}"><div><div style="font-size:var(--fs-label)">${t.kind === 'شركة' ? 'شركة' : t.guest ? 'ضيف (حجوزات)' : 'مستأجر'}${t.nat ? ' · ' + esc(t.nat) : ''}</div><big>${esc(t.name)}</big><b>${t.guest && ar > EPS ? 'عليه ' + kdc(ar) : lt > EPS ? 'متأخر ' + kdc(lt) + (ar - lt > EPS ? ' · مستحق ' + kdc(num(ar - lt)) : '') : ar > EPS ? 'مستحق ' + kdc(ar) : ar < -EPS ? 'رصيد مقدّم ' + kdc(-ar) : on.length ? 'مسدد' : t.guest ? 'لا يقيم الآن' : 'بلا عقد ساري'}</b></div></div>
   <div class="db">
   <dl class="facts" style="margin:0">${fact('الهاتف', tel ? `<a class="tel" href="tel:${esc(tel)}"><bdi dir="ltr">${esc(t.phone)}</bdi></a>` : '')}${fact(idL(t.civil), esc(idT(t.civil)))}${fact('جهة العمل', esc(t.work || ''))}${fact('البريد', esc(t.email || ''))}${dupFact(t)}</dl>
-  ${on.length ? on.map(l => { if (isBk(l)) return bkBlock(l); const a = arrears(l); return `<div class="tl"><div class="tl-h"><b>${esc(unitLabel(unit(l.unitId)))}</b>${leaseState(l)}</div>
-    <dl class="facts">${fact('رقم العقد', esc(noS(l)))}${fact('نوع الإيجار', PER[perOf(l)].t)}${fact(rentLbl(l), esc(kdc(l.rent)))}${taxInfo(l).map(([k, v]) => fact(esc(k), esc(v))).join('')}${adjInfo(l).map(([k, v]) => fact(esc(k), esc(v))).join('')}${fact('المدة', esc(dmy(l.start) + ' إلى ' + (l.end ? dmy(l.end) : 'مفتوح')))}${HJ() ? fact('المدة بالهجري', esc(hj(l.start) + ' إلى ' + (l.end ? hj(l.end) : 'مفتوح'))) : ''}${fact('التأمين', l.deposit ? esc(kdc(l.deposit)) : '')}${mgInfo(l).map(([k, v]) => fact(k, esc(v))).join('')}${swOld(l) ? fact('حلّ محل العقد', esc(swOld(l).no || '-')) : ''}${swNew(l) ? fact('يحل محله', esc((swNew(l).no || '-') + ' من ' + dmy(l.moved.date))) : ''}${fact('على المستأجر', esc(costTen(l).join('، ') || 'لا شيء (شامل في الإيجار)'))}${fact('أكمل رغم تنبيه أملاك الدولة', esc(landTxt(l)))}${heldOn(l) ? fact('بعد نهاية العقد', esc(heldTxt(l)), 'held') : ''}${fact('المتأخر', a > EPS ? esc(kdc(a)) : 'لا يوجد', a > EPS ? 'late' : 'ok')}</dl>
-    <div class="dacts"><button class="btn" data-act="collect" data-id="${esc(l.id)}">تحصيل</button>${swBtns(l, 'btn alt')}<button class="btn alt" data-act="editLease" data-id="${esc(l.id)}">تعديل العقد</button><button class="btn alt" data-act="leaseDoc" data-id="${esc(l.id)}">طباعة العقد</button>${canDocEdit() ? `<button class="btn alt" data-act="leaseForms" data-id="${esc(l.id)}">نماذج الإخلاء</button>` : ''}${extraBtn(l)}${heldOn(l) && (l.moved || l.evicted) ? '' : `<button class="btn no" data-act="evict" data-id="${esc(l.id)}">${heldOn(l) ? 'إنهاء وتسليم' : 'إخلاء'}</button>`}</div></div>`; }).join('')
+  ${on.length ? on.map(l => { if (isBk(l)) return bkBlock(l); const a = lateA(l), du = dueA(l); return `<div class="tl"><div class="tl-h"><b>${esc(unitLabel(unit(l.unitId)))}</b>${leaseState(l)}</div>
+    <dl class="facts">${fact('رقم العقد', esc(noS(l)))}${fact('نوع الإيجار', PER[perOf(l)].t)}${fact(rentLbl(l), esc(kdc(l.rent)))}${taxInfo(l).map(([k, v]) => fact(esc(k), esc(v))).join('')}${adjInfo(l).map(([k, v]) => fact(esc(k), esc(v))).join('')}${fact('المدة', esc(dmy(l.start) + ' إلى ' + (l.end ? dmy(l.end) : 'مفتوح')))}${HJ() ? fact('المدة بالهجري', esc(hj(l.start) + ' إلى ' + (l.end ? hj(l.end) : 'مفتوح'))) : ''}${fact('التأمين', l.deposit ? esc(kdc(l.deposit)) : '')}${mgInfo(l).map(([k, v]) => fact(k, esc(v))).join('')}${swOld(l) ? fact('حلّ محل العقد', esc(swOld(l).no || '-')) : ''}${swNew(l) ? fact('يحل محله', esc((swNew(l).no || '-') + ' من ' + dmy(l.moved.date))) : ''}${fact('على المستأجر', esc(costTen(l).join('، ') || 'لا شيء (شامل في الإيجار)'))}${fact('أكمل رغم تنبيه أملاك الدولة', esc(landTxt(l)))}${heldOn(l) ? fact('بعد نهاية العقد', esc(heldTxt(l)), 'held') : ''}${payInfo(l).map(([k, v]) => fact(esc(k), esc(v))).join('')}${du > EPS ? fact('مستحق في مهلته', esc(kdc(du)), 'vac') : ''}${fact('المتأخر', a > EPS ? esc(kdc(a)) : 'لا يوجد', a > EPS ? 'late' : 'ok')}</dl>
+    <div class="dacts"><button class="btn" data-act="collect" data-id="${esc(l.id)}">تحصيل</button>${swBtns(l, 'btn alt')}<button class="btn alt" data-act="editLease" data-id="${esc(l.id)}">تعديل العقد</button><button class="btn alt" data-act="leaseDoc" data-id="${esc(l.id)}">طباعة العقد</button>${pkgBtn(l, 'btn alt')}${extraBtn(l)}${feeBtn(l)}${heldOn(l) && (l.moved || l.evicted) ? '' : `<button class="btn no" data-act="evict" data-id="${esc(l.id)}">${heldOn(l) ? 'إنهاء وتسليم' : 'إخلاء'}</button>`}</div></div>`; }).join('')
     : `<div class="tl"><p style="margin:0 0 8px">لا يوجد ${t.guest ? 'حجز قادم' : 'عقد ساري'} لهذا ${t.guest ? 'الضيف' : 'المستأجر'}.</p><div class="dacts"><button class="btn" data-act="${t.guest ? 'bookTen' : 'leaseTen'}" data-id="${esc(id)}">${t.guest ? 'حجز جديد له' : 'تأجير وحدة له'}</button>${t.guest ? '' : `<button class="btn alt" data-act="bookTen" data-id="${esc(id)}">حجز قصير له</button>`}</div></div>`}
   <div><b>آخر الدفعات</b>${pays.length ? pays.map(x => `<div class="lrow"><span>${esc(dmy(x.date))} · ${esc(x.no)} · ${esc(x.cat)}</span><span class="acts">${st('ok', kd(x.amount))}<button class="btn sm alt" data-act="rcpt" data-id="${esc(x.id)}">الإيصال</button></span></div>`).join('') : '<p class="mute" style="margin:4px 0">لا توجد دفعات مسجلة.</p>'}</div>
-  ${old.length ? `<div><b>${old.every(isBk) ? 'حجوزات سابقة' : 'عقود وحجوزات سابقة'}</b>${old.map(l => isBk(l) ? `<button type="button" class="lrow" data-act="bk" data-id="${esc(l.id)}"><span>${esc(unitLabel(unit(l.unitId)))} · حجز ${esc(dmy(l.start))} (${nights(l.start, addD(l.end, 1))} ليلة)</span>${st(...bkState(l))}</button>` : `<div class="lrow"><span>${esc(unitLabel(unit(l.unitId)))} · ${esc(dmy(l.start))} إلى ${esc(l.end ? dmy(l.end) : '')}</span>${lMoved(l) && mvLive(l, mvDate(l)) ? st('ink', 'منقول') : l.evicted ? st('vac', 'أُخليت') : swNew(l) ? `<span class="acts">${st('ink', 'حلّ محله ' + (swNew(l).no || 'عقد جديد'))}${arrears(l) > EPS ? st('late', 'متأخر ' + kd(arrears(l))) + `<button class="btn sm" data-act="collect" data-id="${esc(l.id)}">تحصيل</button>` : ''}</span>` : st('late', 'منتهي')}</div>`).join('')}</div>` : ''}
+  ${old.length ? `<div><b>${old.every(isBk) ? 'حجوزات سابقة' : 'عقود وحجوزات سابقة'}</b>${old.map(l => isBk(l) ? `<button type="button" class="lrow" data-act="bk" data-id="${esc(l.id)}"><span>${esc(unitLabel(unit(l.unitId)))} · حجز ${esc(dmy(l.start))} (${nights(l.start, addD(l.end, 1))} ليلة)</span>${st(...bkState(l))}</button>` : `<div class="lrow"><span>${esc(unitLabel(unit(l.unitId)))} · ${esc(dmy(l.start))} إلى ${esc(l.end ? dmy(l.end) : '')}</span>${lMoved(l) && mvLive(l, mvDate(l)) ? st('ink', 'منقول') : l.evicted ? `<span class="acts">${st('vac', 'أُخليت')}${arrears(l) > EPS ? arrState(arrears(l), lateA(l)) : ''}${pkgBtn(l, 'btn sm alt', 'الحزمة')}</span>` : swNew(l) ? `<span class="acts">${st('ink', 'حلّ محله ' + (swNew(l).no || 'عقد جديد'))}${arrears(l) > EPS ? arrState(arrears(l), lateA(l)) + `<button class="btn sm" data-act="collect" data-id="${esc(l.id)}">تحصيل</button>` : ''}</span>` : st('late', 'منتهي')}</div>`).join('')}</div>` : ''}
 </div>`;
   const acts = `<button class="btn alt" data-act="stmtTen" data-id="${esc(id)}">كشف حساب</button><button class="btn alt" data-act="editTenant" data-id="${esc(id)}">تعديل البيانات</button>${tel ? `<a class="btn alt" href="https://wa.me/${esc(tel.replace(/^\+/, '').replace(/^(\d{8})$/, '965$1'))}" target="_blank" rel="noopener">واتساب</a>` : ''}${mergeBtn('tenants', id)}`;
   if (tnTabId !== id) { tnTabId = id; tnTab = 'card'; }
@@ -1651,12 +1680,12 @@ function editLease(id, preset = {}) {
   if (!id && o.unitId && !o.rent) o.rent = unit(o.unitId)?.rent || '';
   if (!id && !o.end) o.end = addD(addM(o.start, 12), -1);
   const op = id ? 'edit' : preset._op || 'lease', ol = preset._old ? S.leases[preset._old] : null, hl = ol && op === 'renew', olT = !!(ol && !hl && ol.tax); // hl: تجديد عقد منتهٍ والمستأجر باقٍ (0.80.0)
-  openForm({ title: adv ? 'تعديل العقد بملحق: ' + adv.title : id ? 'تعديل عقد إيجار' : ol && !hl ? 'عقد جديد بدل العقد ' + (ol.no || '') : op === 'renew' ? 'تجديد عقد' : 'عقد إيجار جديد', values: { ...o, ...costVals(o.costs), ...taxVals(o, !!id || olT) }, saveText: 'متابعة للتأكيد', fields: [
+  openForm({ title: adv ? 'تعديل العقد بملحق: ' + adv.title : id ? 'تعديل عقد إيجار' : ol && !hl ? 'عقد جديد بدل العقد ' + (ol.no || '') : op === 'renew' ? 'تجديد عقد' : 'عقد إيجار جديد', values: { ...o, ...costVals(o.costs), ...taxVals(o, !!id || olT), ...payVals(o, !!id) }, saveText: 'متابعة للتأكيد', fields: [
     ...(ol ? [{ k: '_o', type: 'sep', label: (ten(ol.tenantId)?.name || '') + ' · ' + unitLabel(unit(ol.unitId)) + (hl ? ' · انتهى في ' + dmy(ol.end) + ' والمستأجر باقٍ' : ' · القديم ينتهي قبل بداية الجديد بيوم') }] : [{ k: 'unitId', label: 'الوحدة', type: 'select', opts: unitOpts(), req: 1, full: 1 },
     { k: 'tenantId', label: 'المستأجر', type: 'select', opts: tenOpts(), blank: '- مستأجر جديد (اكتب اسمه بالأسفل) -', full: 1 }]),
     ...(id || ol ? [] : [{ k: 'newName', label: 'اسم المستأجر الجديد' }, { k: 'newPhone', label: 'هاتفه', type: 'tel' }]),
     { k: 'start', label: 'بداية العقد', type: 'date', req: 1 }, { k: 'end', label: 'نهاية العقد', type: 'date' }, stayFld,
-    { k: 'per', label: 'نوع الإيجار', type: 'select', opts: ol ? PER_OPTS.filter(x => !SHORT[x.v]) : PER_OPTS }, { k: 'rent', label: PER[perOf(o)].l + ' (' + CUR + ')', type: 'number', req: 1 }, ...taxFields(o, !!id || olT), { k: 'deposit', label: 'مبلغ التأمين (' + CUR + ')', type: 'number' },
+    { k: 'per', label: 'نوع الإيجار', type: 'select', opts: ol ? PER_OPTS.filter(x => !SHORT[x.v]) : PER_OPTS }, { k: 'rent', label: PER[perOf(o)].l + ' (' + CUR + ')', type: 'number', req: 1 }, ...taxFields(o, !!id || olT), ...payFields(!!id), { k: 'deposit', label: 'مبلغ التأمين (' + CUR + ')', type: 'number' },
     { k: 'no', label: 'رقم العقد' }, { k: 'purpose', label: 'الغرض', type: 'select', opts: [...new Set([o.purpose, 'سكن عائلي', 'سكن عزاب', 'تجاري', 'مكتبي', 'تخزين'].filter(Boolean))] }, { k: 'notes', label: 'شروط خاصة (تُطبع في العقد)', type: 'textarea' }, ...(id || op !== 'lease' ? [] : adjFields()), ...costFields('c_', o.unitId ? prop(unit(o.unitId)?.propId) : null), ...(op === 'renew' ? [] : ol ? mgFields().slice(-1) : mgFields())],
     live: (frm, e) => { perLive(frm, e); stayLive(frm, id ? o : {}); nameHint(frm, e, 'newName'); },
     onSave: v => {
@@ -1666,20 +1695,20 @@ function editLease(id, preset = {}) {
       if (!(v.rent > 0)) return bad('rent', 'اكتب ' + PER[perOf(v)].l);
       if (id && [o.start, ...adjOn(o).map(x => x.from)].some(d => num(sum(adjOn(o).filter(x => x.sign < 0 && d >= x.from && !(x.to && d >= x.to)), x => x.a)) > num(v.rent))) return bad('rent', 'مجموع الخصم على العقد أكبر من هذا الإيجار. عدّل الخصم أولاً');
       if (noKey(v.no) !== noKey(o.no)) { const du = bad('no', noUsed(v.no, id)); if (du) return du; }
-      v.per = perOf(v); const me0 = mgErr(v, id); if (me0) return me0;
+      v.per = perOf(v); const me0 = mgErr(v, id) || payPick(v); if (me0) return me0;
       const nid = id || uid();
       const clash = bad(['unitId', 'start'], leaseClash(v.unitId, v.start, v.end, ol ? ol.id : nid)); if (clash) return clash;
       const { newName, newPhone, disc, addn, ...rest } = v; const ab = adjBuild({ start: rest.start, per: rest.per, rent: rest.rent }, adjRows({ disc, addn })); if (ab.err) return ab.err; if (ab.list.length) rest.adj = ab.list; taxPick(rest); rest.costs = costPick(rest); const onT = costTen(rest);
       if (!rest.tenantId && !newName) return bad(['newName', 'tenantId'], 'اختر المستأجر أو اكتب اسم مستأجر جديد');
       { const od = oddLease(rest, ol || o, !!id) || oddAdj({ rent: rest.rent }, adjRows({ disc, addn })); if (od) return od; }
       const oq = oddRec(id && o);
-      const { _op, _old, tax: _tx, ...base } = o;
+      const { _op, _old, tax: _tx, pay: _py, ...base } = o;
       const oe = ol && (ol.end && ol.end < v.start ? ol.end : addD(v.start, -1)), on = ol && { ...ol, end: oe, moved: { sw: 1, to: nid, date: v.start, end: ol.end || '', ...stamp() } }, ob = ol ? swBal(on) : 0, oc = ol ? charges(on, hl ? addD(v.start, -1) : oe) : [], lc = oc[oc.length - 1], pe = lc ? perEnd(ol, lc.date, lc.h) : '', oh = num(sum(oc.filter(c => c.h), c => c.amount));
       if (hl && v.start <= ol.end) return bad('start', 'التجديد يبدأ بعد نهاية العقد (' + dmy(ol.end) + ')');
       if (hl && pe >= v.start && v.start !== addD(ol.end, 1)) return bad('start', 'الإيجار محسوب على العقد القديم حتى ' + dmy(pe) + '. ابدأ التجديد في ' + dmy(addD(ol.end, 1)) + ' أو ' + dmy(addD(pe, 1)));
       const isNew = !rest.tenantId;
       landGate(v.unitId, v.start, v.end, id ? o : null).then(lk => lk && (isNew ? dupGate('tenants', { name: newName, phone: newPhone }) : Promise.resolve({})).then(r => { if (!r) return; if (r.use) rest.tenantId = r.use;
-      confirmOp({ op, amount: rest.rent, amountLabel: PER[rest.per].l, rows: [...(ol ? [['العقد القديم', (ol.no || '-') + (hl ? ' انتهى في ' : ' ينتهي في ') + dmy(oe)], ['شهور بعد نهايته تبقى على القديم', oh > EPS ? kdc(oh) : ''], ['متأخرات تبقى على القديم', ob > EPS ? kdc(ob) : ''], ['مقدّم ينتقل إلى الجديد', ob < -EPS ? kdc(-ob) : ''], ['تنبيه', pe && pe >= v.start ? 'الإيجار مستحق على القديم حتى ' + dmy(pe) + '، والجديد يُحسب من ' + dmy(v.start) + '. الأفضل أن يبدأ الجديد في ' + dmy(addD(pe, 1)) : '']] : []), ['العقار / الوحدة', unitLabel(unit(rest.unitId))], lk.row, ['المستأجر', rest.tenantId ? ten(rest.tenantId)?.name + (r.use ? ' (الموجود)' : '') : newName + ' (جديد)'], ['سُجّل رغم التشابه', r.dupOk && r.dupOk.reason], ['من', rest.start + hjS(rest.start)], ['إلى', rest.end ? rest.end + hjS(rest.end) : 'مفتوح'], ['المستأجر بعد النهاية', id && o.evicted ? '' : stayRow(rest)], ['نوع الإيجار', PER[rest.per].t + ' مقدماً'], ...taxInfo(rest), ...adjInfo(rest), ['التأمين', rest.deposit ? kdc(rest.deposit) : ''], ['الغرض', rest.purpose], ...mgInfo(rest), ['على المستأجر', onT.length ? onT.join('، ') : 'لا شيء (شامل في الإيجار)']],
+      confirmOp({ op, amount: rest.rent, amountLabel: PER[rest.per].l, rows: [...(ol ? [['العقد القديم', (ol.no || '-') + (hl ? ' انتهى في ' : ' ينتهي في ') + dmy(oe)], ['شهور بعد نهايته تبقى على القديم', oh > EPS ? kdc(oh) : ''], ['متأخرات تبقى على القديم', ob > EPS ? kdc(ob) : ''], ['مقدّم ينتقل إلى الجديد', ob < -EPS ? kdc(-ob) : ''], ['تنبيه', pe && pe >= v.start ? 'الإيجار مستحق على القديم حتى ' + dmy(pe) + '، والجديد يُحسب من ' + dmy(v.start) + '. الأفضل أن يبدأ الجديد في ' + dmy(addD(pe, 1)) : '']] : []), ['العقار / الوحدة', unitLabel(unit(rest.unitId))], lk.row, ['المستأجر', rest.tenantId ? ten(rest.tenantId)?.name + (r.use ? ' (الموجود)' : '') : newName + ' (جديد)'], ['سُجّل رغم التشابه', r.dupOk && r.dupOk.reason], ['من', rest.start + hjS(rest.start)], ['إلى', rest.end ? rest.end + hjS(rest.end) : 'مفتوح'], ['المستأجر بعد النهاية', id && o.evicted ? '' : stayRow(rest)], ['نوع الإيجار', PER[rest.per].t + ' مقدماً'], ...payInfo(rest, 1).slice(0, id ? 1 : 2), ...taxInfo(rest), ...adjInfo(rest), ['التأمين', rest.deposit ? kdc(rest.deposit) : ''], ['الغرض', rest.purpose], ...mgInfo(rest), ['على المستأجر', onT.length ? onT.join('، ') : 'لا شيء (شامل في الإيجار)']],
         okText: ol && !hl ? 'تأكيد العقد الجديد' : op === 'renew' ? 'تأكيد التجديد' : op === 'edit' ? 'تأكيد التعديل' : 'تأكيد التأجير',
         onOk: () => noGate(noKey(rest.no) !== noKey(o.no) ? rest.no : '', nid, () => {
           closeForm();
@@ -1838,10 +1867,10 @@ function adjNote(l) {
 }
 const ADJ_T = 'ملحق الخصم والمبالغ الإضافية';
 // ما غيّره الملحق في بنود العقد، سطراً لكل خانة
-const LS_T = { unitId: 'الوحدة', tenantId: 'المستأجر', start: 'بداية العقد', end: 'نهاية العقد', per: 'نوع الإيجار', rent: 'الإيجار', deposit: 'التأمين', no: 'رقم العقد', purpose: 'الغرض', notes: 'الشروط الخاصة', costs: 'التكاليف على من', tax: 'الضريبة', mgFrom: 'استلام الإدارة', prevDue: 'متأخرات سابقة', prevPaid: 'مدفوع مقدماً', depAt: 'مكان التأمين' };
+const LS_T = { unitId: 'الوحدة', tenantId: 'المستأجر', start: 'بداية العقد', end: 'نهاية العقد', per: 'نوع الإيجار', rent: 'الإيجار', deposit: 'التأمين', no: 'رقم العقد', purpose: 'الغرض', notes: 'الشروط الخاصة', costs: 'التكاليف على من', tax: 'الضريبة', pay: 'موعد الدفع', mgFrom: 'استلام الإدارة', prevDue: 'متأخرات سابقة', prevPaid: 'مدفوع مقدماً', depAt: 'مكان التأمين' };
 const leaseChg = (a, b, j = v => v && JSON.stringify(v) !== '{}' ? JSON.stringify(v) : '') => Object.keys(LS_T).filter(k => j(a[k]) !== j(b[k])).map(k => {
-  const f = v => !v ? 'بدون' : k === 'unitId' ? unitLabel(unit(v)) : k === 'tenantId' ? ten(v)?.name || '' : k === 'per' ? PER[v].t : /^(start|end|mgFrom)$/.test(k) ? dmy(v) : /^(rent|deposit|prevDue|prevPaid)$/.test(k) ? kdc(v) : typeof v === 'object' ? '' : String(v);
-  const x = f(a[k]), y = f(b[k]); return k === 'notes' || typeof (b[k] || a[k]) === 'object' ? LS_T[k] + ': عُدّلت كما في العقد' : LS_T[k] + ': من ' + x + ' إلى ' + y; });
+  const f = v => k === 'pay' && !v ? 'حسب إعداد المكتب' : !v ? 'بدون' : k === 'unitId' ? unitLabel(unit(v)) : k === 'tenantId' ? ten(v)?.name || '' : k === 'per' ? PER[v].t : /^(start|end|mgFrom)$/.test(k) ? dmy(v) : /^(rent|deposit|prevDue|prevPaid)$/.test(k) ? kdc(v) : k === 'pay' ? payTxt(DUE.pay(v, dueCfg())) : typeof v === 'object' ? '' : String(v);
+  const x = f(a[k]), y = f(b[k]); return k === 'notes' || (k !== 'pay' && typeof (b[k] || a[k]) === 'object') ? LS_T[k] + ': عُدّلت كما في العقد' : LS_T[k] + ': من ' + x + ' إلى ' + y; });
 function adjAddendum(id) {
   const l = S.leases[id], d = docGet(leaseDocId(id)); if (!l || !d) return;
   const a = addRec(d, { title: ADJ_T, date: today(), note: adjNote(l) });
@@ -1862,8 +1891,8 @@ function evictLease(id) {
         over = [['نهاية العقد', dmy(l.end)], ['شهور بعد نهاية العقد', hs.length ? hs.length + ' · ' + kdc(num(sum(hs, c => c.amount))) : 'لا يوجد']];
       }
       const after = num(sum(charges(nl), c => c.amount) + sum(extras(l), x => x.amount) - (idx().paid[l.id] || 0));
-      confirmOp({ op: 'evict', rows: [...over, ['العقار / الوحدة', unitLabel(u)], ['المستأجر', t?.name], [hd ? 'تاريخ التسليم' : 'تاريخ الإخلاء', dmy(v.date)], ['المتبقي على المستأجر بعد الإخلاء', after > EPS ? kdc(after) : 'لا يوجد'], ['التأمين', l.deposit ? kdc(l.deposit) : ''], ['ملاحظات', v.note]], okText: hd ? 'تأكيد التسليم' : 'تأكيد الإخلاء',
-        onOk: () => { closeForm(); closeDrawer(); save('leases', nl); toast((hd ? 'تم تسليم الوحدة ' : 'تم إخلاء الوحدة ') + (u?.no || '')); } });
+      confirmOp({ op: 'evict', rows: [...over, ['العقار / الوحدة', unitLabel(u)], ['المستأجر', t?.name], [hd ? 'تاريخ التسليم' : 'تاريخ الإخلاء', dmy(v.date)], ['المتبقي على المستأجر بعد الإخلاء', after > EPS ? kdc(after) : 'لا يوجد'], ['التأمين', l.deposit ? kdc(l.deposit) : ''], pkgRow(l), ['ملاحظات', v.note]], okText: hd ? 'تأكيد التسليم' : 'تأكيد الإخلاء',
+        onOk: () => { closeForm(); closeDrawer(); save('leases', nl); toast((hd ? 'تم تسليم الوحدة ' : 'تم إخلاء الوحدة ') + (u?.no || '')); if (pkgBtn(l, '')) pkgDrawer(id); } });
       return 'wait';
     } });
 }
@@ -2238,7 +2267,7 @@ function unsplitUnit(id) {
       const keep = subs.filter(x => unitUsed(x.id) || L('maint').some(m => m.unitId === x.id));
       (ol ? landGate(u.id, v.date, ol.end && ol.end < v.date ? addD(addM(v.date, 12), -1) : ol.end) : Promise.resolve({ rec: {}, row: ['', ''] })).then(lk => lk && confirmOp({ op: 'split', title: 'إلغاء التقسيم', rows: [['الشقة', unitLabel(u)], lk.row, ['الوحدات الفرعية', subs.map(x => x.no).join('، ')], ...(ol ? [['المستأجر', t?.name], ['ينتقل من', busy[0].no + ' إلى الشقة كاملة'], ['من تاريخ', dmy(v.date)], ['الإيجار الجديد', kdc(v.rent)]] : []), ['بعد الإلغاء', ol ? 'باقي الوحدات تُضم للشقة' : liveLease(u.id) ? 'يستمر عقد الشقة كاملة' : 'الشقة كاملة شاغرة'], ['ما عليه تاريخ', keep.length ? keep.map(x => x.no).join('، ') + ' تبقى في الكشوف فقط' : '']], okText: 'تأكيد الإلغاء',
         onOk: () => { closeForm(); closeDrawer();
-          if (ol) { const nl = { ...ol, id: uid(), unitId: u.id, start: v.date, rent: v.rent, extras: [], from: ol.id, created: stamp() }; delete nl.oddOk; delete nl.landOk; Object.assign(nl, oq, lk.rec); noAuto(nl, leaseNo()); ['evicted', 'oldNo', 'mgFrom', 'prevDue', 'prevPaid'].forEach(k => delete nl[k]);
+          if (ol) { const nl = { ...ol, id: uid(), unitId: u.id, start: v.date, rent: v.rent, extras: [], from: ol.id, created: stamp() }; delete nl.oddOk; delete nl.landOk; Object.assign(nl, oq, lk.rec); noAuto(nl, leaseNo()); ['evicted', 'oldNo', 'mgFrom', 'prevDue', 'prevPaid', 'ho'].forEach(k => delete nl[k]);
             S.leases[ol.id] = { ...ol, end: ol.end && ol.end < v.date ? ol.end : addD(v.date, -1), moved: { to: nl.id, date: v.date, ...stamp() } }; if (ol.end && ol.end < v.date) nl.end = addD(addM(v.date, 12), -1); S.leases[nl.id] = nl; }
           subs.forEach(x => { if (keep.includes(x) || (ol && x.id === busy[0].id)) S.units[x.id] = { ...x, retired: today() }; else S.units[x.id] = archived(x, 'إلغاء التقسيم'); });
           const { split, ...rest } = u; save('units', { ...rest, unsplit: today(), ...(ol ? { rent: v.rent } : {}) }); toast('أُلغي تقسيم الوحدة ' + u.no); unitDrawer(u.id); } }));
@@ -2435,7 +2464,7 @@ const OPACT = { addIn: [TC], addOut: [TC], addOutProp: [TC], collect: [TC], qcPa
   editTenant: [PE_], editLease: [PE_], evict: [PE_], editBk: [PE_], bkCancel: [PE_, TC], bkSec: [PE_, TC], mCharge: [PE_, 'maint.edit'],
   addFloor: [UC], addUnit: [UC], addUnitFloor: [UC], bldAdd: [UC, UE], copyFloor: [UC, UE], splitUnit: [UC, UE], unsplitUnit: [UE, UV], mergeUnit: [UE, UV, 'maint.edit'], editProp: [UE], editUnit: [UE], editFloor: [UE], renum: [UE], bldNames: [UE], fEdit: [UE], dspEdit: [UE], dspEnd: [UE], distUtil: [UE, PE_, TC],
   addMaint: ['maint.create'], maintUnit: ['maint.create'], editMaint: ['maint.edit'], delMaint: ['maint.void'],
-  docNew: ['docs.create'], formNew: ['docs.create'], leaseForms: ['docs.create'], docCust: ['docs.edit'], docData: ['docs.edit'], docSign: ['docs.edit'], docArch: [DV_], docVoid: [DV_], docUnarch: [DV_], docReplace: [DV_, 'docs.create'], docVer: [DV_, 'docs.create'],
+  docNew: ['docs.create'], formNew: ['docs.create'], leaseForms: ['docs.create'], pkgForm: [PE_, 'docs.create'], feeAdd: [PE_], docCust: ['docs.edit'], docData: ['docs.edit'], docSign: ['docs.edit'], docArch: [DV_], docVoid: [DV_], docUnarch: [DV_], docReplace: [DV_, 'docs.create'], docVer: [DV_, 'docs.create'],
   docZip: ['docs.export'], expProps: ['props.export', 'people.export'], expProp: ['props.export', 'people.export'], mvXls: ['props.export', 'people.export'], export: ['props.export', 'people.export', 'txns.export', 'maint.export', 'docs.export'] };
 const canRest = () => canAddProp() && ['people', 'txns', 'maint', 'docs'].every(s => can(s + '.create'));
 const OPNAV = { collect: TC, maint: 'maint.view', docs: 'docs.view' };
@@ -2731,6 +2760,8 @@ function defCC() {
 }
 // مفتاح دولة المنشأة إن اختارت دولتها، وإلا مفتاح الجهاز
 const orgCC = () => { const c = ((office() || {}).pr || {}).loc && ctry().cc; return c || defCC(); };
+// رقم بكسر: تُحوَّل الأرقام العربية والفاصلة، وتُحذف العلامات. digitsOf تحذف النقطة فلا تصلح للكسور
+const decOf = s => String(s ?? '').replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/[٫,]/g, '.').replace(/[%٪\s]/g, '');
 const digitsOf = s => String(s ?? '').replace(/[٠-٩]/g, c => String('٠١٢٣٤٥٦٧٨٩'.indexOf(c))).replace(/[۰-۹]/g, c => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(c))).replace(/\D/g, '');
 // يقرأ الرقم: المحلي يأخذ المفتاح المختار، وما يبدأ بـ + أو 00 يُؤخذ مفتاحه منه. النتيجة { cc, loc } أو null
 const CCS_BY_LEN = () => CCS.slice().sort((a, b) => b[0].length - a[0].length);
@@ -3428,7 +3459,7 @@ function searchHtml(q) {
   const row = (act, id, a, b, c = '') => `<button class="pi" data-act="${act}" data-id="${esc(id)}"><span>${a}<br><small>${b}</small></span>${c}</button>`;
   const out = (ps.length ? '<div class="pgrp">العقارات</div>' + ps.map(p => row('openProp', p.id, esc(p.name), esc(ptype(p).t + (p.area ? ' · ' + p.area : '')))).join('') : '')
     + (us.length ? '<div class="pgrp">الوحدات</div>' + us.map(u => { const s = uStatus(u); return row('unit', u.id, 'وحدة ' + esc(u.no), esc(prop(u.propId)?.name), st(s.k, s.t)); }).join('') : '')
-    + (ts.length ? '<div class="pgrp">المستأجرون</div>' + ts.map(t => row('stmtTen', t.id, esc(t.name), esc([idT(t.civil), t.phone].filter(Boolean).join(' · ')), arrState(tenantArrears(t.id)))).join('') : '')
+    + (ts.length ? '<div class="pgrp">المستأجرون</div>' + ts.map(t => row('stmtTen', t.id, esc(t.name), esc([idT(t.civil), t.phone].filter(Boolean).join(' · ')), arrState(tenantArrears(t.id), tenantLate(t.id)))).join('') : '')
     + (cs.length ? '<div class="pgrp">العقود</div>' + cs.map(l => row('doc', leaseDocId(l.id), esc(withNo(isBk(l) ? 'حجز' : 'عقد', l.no)) + (l.oldNo ? ' · السابق ' + esc(l.oldNo) : ''), esc([ten(l.tenantId)?.name, unitLabel(unit(l.unitId))].filter(Boolean).join(' · ')), l.void ? st('late', 'ملغي') : isBk(l) ? st(...bkState(l)) : leaseState(l))).join('') : '');
   return out || '<p class="mute" style="padding:8px 10px;margin:0">لا توجد نتائج.</p>';
 }
@@ -3541,16 +3572,18 @@ function qcFull(l, d, lf) {
 }
 function qcRow(l) {
   const u = unit(l.unitId), t = ten(l.tenantId), a = isBk(l) ? bkRem(l) : arrears(l);
-  return `<button type="button" class="qc-row" data-act="qcSel" data-id="${esc(l.id)}"><span class="qn">${esc(u?.no)}</span><span class="qt"><b>${esc(t?.name)}</b><small>${esc(unitLabel(u))}${lMoved(l) ? ' (منقول)' : ''}${t?.civil ? ' · ' + esc(idT(t.civil)) : ''}</small></span><span class="qa">${a > EPS ? st(lateA(l) > EPS ? 'late' : 'vac', kd(a)) : st('ok', 'مسدد')}</span></button>`;
+  return `<button type="button" class="qc-row" data-act="qcSel" data-id="${esc(l.id)}"><span class="qn">${esc(u?.no)}</span><span class="qt"><b>${esc(t?.name)}</b><small>${esc(unitLabel(u))}${lMoved(l) ? ' (منقول)' : ''}${t?.civil ? ' · ' + esc(idT(t.civil)) : ''}</small></span><span class="qa">${a > EPS ? isBk(l) ? st(lateA(l) > EPS ? 'late' : 'vac', kd(a)) : arrState(a, lateA(l)) : st('ok', 'مسدد')}</span></button>`;
 }
 function qcResults() {
   const q = nz(qc.q), ls = qcLeases();
   let xs;
-  if (!q) xs = ls.filter(l => lateA(l) > EPS).sort((a, b) => arrears(b) - arrears(a));
+  if (!q) xs = ls.filter(l => lateA(l) > EPS).sort((a, b) => lateA(b) - lateA(a));
   else xs = ls.filter(l => { const u = unit(l.unitId), t = ten(l.tenantId); return nz(u?.no).startsWith(q) || nz(t?.name).includes(q) || (t?.civil && q.length > 3 && nz(t.civil).includes(q)) || (t?.phone && q.replace(/\D/g, '').length > 3 && String(t.phone).replace(/\D/g, '').includes(q.replace(/\D/g, ''))); })
     .sort((a, b) => String(unit(a.unitId)?.no).localeCompare(String(unit(b.unitId)?.no), 'ar', { numeric: true }));
   const head = q ? `${xs.length} نتيجة` : `عليهم متأخرات (${xs.length})`;
-  return `<div class="pgrp">${head}</div>${xs.slice(0, 40).map(qcRow).join('') || `<p class="mute">${q ? 'لا توجد نتيجة. جرّب رقم الوحدة أو جزءاً من الاسم.' : 'لا توجد متأخرات. ابحث عن المستأجر لتسجيل دفعة.'}</p>`}`;
+  // من عليه دفعة لم يمضِ آخر موعد لها، مرتبين بالموعد الأقرب
+  const ds = q ? [] : ls.filter(l => !isBk(l) && dueA(l) > EPS && !(lateA(l) > EPS)).map(l => ({ l, d: lastDay(l, dueNext(l)) })).sort((a, b) => a.d.localeCompare(b.d));
+  return `<div class="pgrp">${head}</div>${xs.slice(0, 40).map(qcRow).join('') || `<p class="mute">${q ? 'لا توجد نتيجة. جرّب رقم الوحدة أو جزءاً من الاسم.' : 'لا توجد متأخرات. ابحث عن المستأجر لتسجيل دفعة.'}</p>`}${ds.length ? `<div class="pgrp">مستحق ولم يمضِ آخر موعد (${ds.length})</div>${ds.slice(0, 40).map(x => qcRow(x.l)).join('')}` : ''}`;
 }
 function vCollect() {
   const mp = myProps();
@@ -3562,8 +3595,8 @@ function vCollect() {
     const u = unit(l.unitId), t = ten(l.tenantId), d = qcDue(l), tg = liftTarget(l), lf = qc.lift ? tg : null, full = qcFull(l, d, lf), gr = isBk(l) ? num(l.rent) : rentG(l, today());
     return `<div class="qc"><div class="bar"><h1>تحصيل سريع</h1><button type="button" class="btn alt" data-act="qcBack">→ رجوع للبحث</button></div>
     <section class="card qc-sel"><div class="qc-h"><span class="qn big">${esc(u?.no)}</span><div><b>${esc(t?.name)}</b><small>${esc(unitLabel(u))} · ${esc(floorName(u?.floor))}${t?.phone ? ' · <bdi dir="ltr">' + esc(t.phone) + '</bdi>' : ''}</small></div></div>
-    <div class="qc-k"><div><span>${esc(isBk(l) ? 'مبلغ الحجز' : adjOn(l).length ? 'المطلوب للدفعة' : PER[perOf(l)].l + (gr > num(l.rent) ? ' مع الضريبة' : ''))}</span><b>${kd(gr)}</b></div>${isBk(l) ? `<div><span>المدفوع</span><b>${kd(idx().paid[l.id] || 0)}</b></div>` : `<div><span>متأخرات سابقة</span><b class="${d.prev > 0 ? 'c-late' : ''}">${kd(d.prev)}</b></div>`}<div><span>الإجمالي المستحق</span><b class="${d.total > 0 ? 'c-late' : 'c-ok'}">${kd(d.total)}</b></div></div>
-    ${isBk(l) ? `<p style="margin:0">حجز ${esc(dmy(l.start))} إلى ${esc(dmy(bkOut(l)))} · ${nights(l.start, bkOut(l))} ليلة</p>` : d.total > EPS ? '' : `<p class="mute" style="margin:0">لا يوجد مبلغ مستحق الآن. أي دفعة تُسجَّل مقدّماً للفترات القادمة.</p>`}
+    <div class="qc-k"><div><span>${esc(isBk(l) ? 'مبلغ الحجز' : adjOn(l).length ? 'المطلوب للدفعة' : PER[perOf(l)].l + (gr > num(l.rent) ? ' مع الضريبة' : ''))}</span><b>${kd(gr)}</b></div>${isBk(l) ? `<div><span>المدفوع</span><b>${kd(idx().paid[l.id] || 0)}</b></div>` : `<div><span>المتأخر</span><b class="${lateA(l) > EPS ? 'c-late' : ''}">${kd(Math.max(0, lateA(l)))}</b></div>`}<div><span>الإجمالي المستحق</span><b class="${d.total > 0 ? isBk(l) || lateA(l) > EPS ? 'c-late' : 'c-vac' : 'c-ok'}">${kd(d.total)}</b></div></div>
+    ${isBk(l) ? `<p style="margin:0">حجز ${esc(dmy(l.start))} إلى ${esc(dmy(bkOut(l)))} · ${nights(l.start, bkOut(l))} ليلة</p>` : dueA(l) > EPS ? `<p style="margin:0">${st('vac', 'مستحق ' + kd(dueA(l)) + '، آخر موعد ' + dmy(lastDay(l, dueNext(l))))}</p>` : d.total > EPS ? '' : `<p class="mute" style="margin:0">لا يوجد مبلغ مستحق الآن. أي دفعة تُسجَّل مقدّماً للفترات القادمة.</p>`}
     <div class="qc-m" role="group" aria-label="طريقة الدفع">${METH().map(m => `<button type="button" class="fbtn${qc.method === m ? ' on' : ''}" data-act="qcMethod" data-id="${esc(m)}">${esc(m)}</button>`).join('')}</div>
     ${tg ? `<div class="qc-m qc-lift" role="group" aria-label="الخصم"><b>خصم ${esc(monthName(monthKey(tg.due)))}: ${kd(tg.a)}</b>${[['', 'يبقى الخصم'], ['owner', 'يُرفع لصاحب العقار'], ['office', 'يُرفع إكرامية للمكتب']].map(([v, t]) => `<button type="button" class="fbtn${qc.lift === v ? ' on' : ''}" aria-pressed="${qc.lift === v}" data-act="qcLift" data-id="${v}">${t}</button>`).join('')}</div>` : ''}
     <button type="button" class="btn qc-full" data-act="qcPay" data-id="full" data-ck="${esc(txCk('in', l.id))}">${d.total > EPS ? 'تحصيل كامل' : lf && lf.due <= today() ? 'تحصيل فرق الخصم' : 'تحصيل إيجار ' + PER[perOf(l)].u + ' مقدّماً'}: ${kdc(full)}</button>
@@ -4081,7 +4114,7 @@ function taxBox() {
     <label class="field">النسبة %<input id="tax_r" type="text" inputmode="decimal" maxlength="6" value="${esc(t.r)}"${t.on ? '' : ' disabled'}></label></div>
     <p class="tax-n"><span id="taxNote">${esc(taxNote(c))}</span> عند التفعيل تُضاف على عقود المكاتب والمحلات والمخازن الجديدة، وتظهر في العقد والسند والكشف. العقود المسجلة لا تتغير إلا بتعديلها.</p><div class="err" id="taxErr" role="alert"></div>`;
 }
-const taxRead = () => ({ on: !!($('#tax_on') || {}).checked, r: digitsOf(($('#tax_r') || {}).value).replace(/[٫,]/g, '.').replace(/[%٪\s]/g, '') });
+const taxRead = () => ({ on: !!($('#tax_on') || {}).checked, r: decOf(($('#tax_r') || {}).value) });
 document.addEventListener('input', e => { if (e.target.id !== 'tax_on' && e.target.id !== 'tax_r') return; TXD = taxRead(); $('#tax_r').disabled = !TXD.on; $('#taxErr').textContent = ''; });
 function locSave() {
   const t = taxRead(), r = +t.r;
@@ -4990,7 +5023,7 @@ function tabCal(p) {
 }
 function leasesTable(ls, sig, some) {
   ls = ls.slice().sort((a, b) => b.start.localeCompare(a.start));
-  return ls.length ? pagedBox(['رقم العقد', 'المستأجر', 'العقار / الوحدة', 'من', 'إلى', 'الإيجار', 'الحالة', ls[0].void ? 'سبب الإلغاء' : 'السداد', ''], ls, l => `<tr class="${l.void ? 'voided' : ''}"><td><bdi>${esc(noS(l) || '-')}</bdi>${l.oldNo ? `<br><small>السابق: <bdi>${esc(l.oldNo)}</bdi></small>` : ''}<br><button type="button" class="dlink" data-act="doc" data-id="${esc(leaseDocId(l.id))}" title="مستند العقد">${docSt(docGet(leaseDocId(l.id)))}</button></td><td><b>${esc(ten(l.tenantId)?.name)}</b></td><td>${esc(unitLabel(unit(l.unitId)))}</td><td class="n">${esc(dmy(l.start))}</td><td class="n">${esc(l.end ? dmy(l.end) : 'مفتوح')}</td><td class="n">${kd(l.rent)}${perOf(l) !== 'm' ? ' <small>' + PER[perOf(l)].t + '</small>' : ''}</td><td>${leaseState(l).replace(HELD, HELD_S)}</td><td class="vr">${l.void ? esc([l.void.reason, l.void.by, dmy(String(l.void.at || '').slice(0, 10))].filter(Boolean).join(' · ')) : arrState(arrears(l))}</td><td>${l.void ? '' : `<div class="acts">${swBtns(l, 'btn sm alt')}${heldEv(l, 'btn sm alt') || `<button class="btn sm alt" data-act="editLease" data-id="${esc(l.id)}">تعديل</button>`}<button class="btn sm alt" data-act="leaseDoc" data-id="${esc(l.id)}">طباعة</button></div>`}</td></tr>`, sig) : some ? noRes() : emptyBox('لا توجد عقود.');
+  return ls.length ? pagedBox(['رقم العقد', 'المستأجر', 'العقار / الوحدة', 'من', 'إلى', 'الإيجار', 'الحالة', ls[0].void ? 'سبب الإلغاء' : 'السداد', ''], ls, l => `<tr class="${l.void ? 'voided' : ''}"><td><bdi>${esc(noS(l) || '-')}</bdi>${l.oldNo ? `<br><small>السابق: <bdi>${esc(l.oldNo)}</bdi></small>` : ''}<br><button type="button" class="dlink" data-act="doc" data-id="${esc(leaseDocId(l.id))}" title="مستند العقد">${docSt(docGet(leaseDocId(l.id)))}</button></td><td><b>${esc(ten(l.tenantId)?.name)}</b></td><td>${esc(unitLabel(unit(l.unitId)))}</td><td class="n">${esc(dmy(l.start))}</td><td class="n">${esc(l.end ? dmy(l.end) : 'مفتوح')}</td><td class="n">${kd(l.rent)}${perOf(l) !== 'm' ? ' <small>' + PER[perOf(l)].t + '</small>' : ''}</td><td>${leaseState(l).replace(HELD, HELD_S)}</td><td class="vr">${l.void ? esc([l.void.reason, l.void.by, dmy(String(l.void.at || '').slice(0, 10))].filter(Boolean).join(' · ')) : arrState(arrears(l), lateA(l))}</td><td>${l.void ? '' : `<div class="acts">${swBtns(l, 'btn sm alt')}${heldEv(l, 'btn sm alt') || `<button class="btn sm alt" data-act="editLease" data-id="${esc(l.id)}">تعديل</button>`}<button class="btn sm alt" data-act="leaseDoc" data-id="${esc(l.id)}">طباعة</button></div>`}</td></tr>`, sig) : some ? noRes() : emptyBox('لا توجد عقود.');
 }
 // جدول الحجوزات القصيرة: الضيف، الوحدة، الدخول والخروج، الليالي، المبلغ، المتبقي، الحالة
 function bkTable(ls, some) {
@@ -5188,7 +5221,7 @@ function tabHand(p) {
   ${D.live.length ? tableBox([...H, ''], rows, null, 'hand') : emptyBox('لا توجد عقود قائمة يوم التسليم.')}`;
 }
 // أزرار التعديل على عقار منقول: تُرفض برسالة واحدة. القراءة والكشوف والطباعة وتحصيل المتأخرات تبقى
-const MV_LOCK = { l: ['renew', 'renewHeld', 'newLease', 'editLease', 'evict', 'editBk', 'bkCancel'], u: ['leaseUnit', 'leaseUnitM', 'newBk', 'newTenant', 'calDay', 'maintUnit', 'editUnit', 'splitUnit', 'unsplitUnit', 'distUtil', 'dspEdit', 'dspEnd', 'mergeUnit'], p: ['addUnit', 'addFloor', 'copyFloor', 'editFloor', 'addUnitFloor', 'renum', 'bldNames', 'bldAdd', 'addMaint', 'editProp', 'addIn'], m: ['editMaint', 'mCharge', 'delMaint'] };
+const MV_LOCK = { l: ['renew', 'renewHeld', 'newLease', 'editLease', 'evict', 'pkgForm', 'feeAdd', 'editBk', 'bkCancel'], u: ['leaseUnit', 'leaseUnitM', 'newBk', 'newTenant', 'calDay', 'maintUnit', 'editUnit', 'splitUnit', 'unsplitUnit', 'distUtil', 'dspEdit', 'dspEnd', 'mergeUnit'], p: ['addUnit', 'addFloor', 'copyFloor', 'editFloor', 'addUnitFloor', 'renum', 'bldNames', 'bldAdd', 'addMaint', 'editProp', 'addIn'], m: ['editMaint', 'mCharge', 'delMaint'] };
 function mvLocked(act, id) {
   if (!id) return false; const k = Object.keys(MV_LOCK).find(x => MV_LOCK[x].includes(act)); if (!k) return false;
   const pid = k === 'p' ? id : k === 'u' ? (S.units[id] || {}).propId : k === 'm' ? (S.maint[id] || {}).propId : (S.units[(S.leases[id] || {}).unitId] || {}).propId;
@@ -5263,7 +5296,7 @@ function unitDrawer(id) {
   <div class="tabs d-tabs" role="tablist">${[['info', 'التفاصيل'], ['docs', 'المستندات (' + docVisible(unitDocs(u.id)).filter(d => !d.hidden).length + ')']].map(([k, n]) => `<button role="tab" aria-selected="${udTab === k}" class="${udTab === k ? 'on' : ''}" data-act="udTab" data-id="${k}" data-u="${esc(u.id)}">${n}</button>`).join('')}</div>
   <div class="db">${udTab === 'docs' ? docsPanel(unitDocs(u.id), { unitId: u.id }, true) : `
   <dl class="facts" style="margin:0">${pa ? fact('الشقة الأم', pa.no + (LOC.c === 'KW' ? ' (الرقم الآلي والعداد لها)' : ' (العداد لها)')) : ''}${bl ? fact('الضيف', t?.name) + fact('الهاتف', t?.phone) + fact('الحجز', (l.no || '') + ' · ' + perName(l)) + fact('الدخول', dmy(l.start) + (l.bk.inT ? ' · ' + l.bk.inT : '')) + fact('الخروج', dmy(bkOut(l)) + (l.bk.outT ? ' · ' + l.bk.outT : '')) + fact('مبلغ الحجز', kdc(l.rent)) + fact('المتبقي', bkRem(l) > EPS ? kdc(bkRem(l)) : 'لا يوجد', bkRem(l) > EPS ? 'vac' : 'ok')
-    : l ? fact('المستأجر', t?.name) + fact('الهاتف', t?.phone) + fact('نوع الإيجار', PER[perOf(l)].t) + fact(rentLbl(l), kdc(l.rent)) + [...taxInfo(l), ...adjInfo(l)].map(([k, v]) => fact(esc(k), esc(v))).join('') + fact('المتأخر', s.a ? kdc(s.a) : 'لا يوجد', s.a ? 'late' : 'ok') + fact('بداية العقد', l.start + hjS(l.start)) + fact('نهاية العقد', l.end ? l.end + hjS(l.end) : 'مفتوح') + (heldOn(l) ? fact('بعد نهاية العقد', heldTxt(l), 'held') : '') + fact('رقم العقد', noS(l)) + fact('التأمين', l.deposit ? kdc(l.deposit) : '') + mgInfo(l).map(([k, v]) => fact(k, v)).join('') + fact('على المستأجر', costTen(l).join('، ') || 'لا شيء (شامل في الإيجار)') : u.split ? fact('الحالة', s.t, s.k) + fact('توزيع الكهرباء والماء', u.util ? (u.util.mode === 'pct' ? 'بنسبة لكل وحدة' : 'بالتساوي') : 'لم يُوزَّع بعد') : s.via ? fact('المستأجر', ten(s.via.tenantId)?.name) + fact('الإيجار', 'ضمن عقد الشقة كاملة ' + (pa?.no || '')) : !indep(u) ? (u.svc ? fact('الاستخدام', u.type || 'خدمات') : fact('المستأجر', s.via ? ten(s.via.tenantId)?.name : 'الوحدة المرتبطة شاغرة', s.via ? '' : 'vac') + fact('الإيجار', 'ضمن عقد الوحدة')) : fact('الإيجار المطلوب', u.rent ? kdc(u.rent) : 'غير محدد') + fact('الحالة', chl ? 'شاغر اليوم' : 'متاحة للتأجير', 'vac')}${num(u.pwd) || num(u.pwe) || num(u.pwk) ? fact('أسعار الإيجار القصير', [num(u.pwd) && 'اليوم ' + kd(u.pwd), num(u.pwe) && 'نهاية الأسبوع ' + kd(u.pwe), num(u.pwk) && 'الأسبوع ' + kd(u.pwk)].filter(Boolean).join(' · ')) : ''}
+    : l ? fact('المستأجر', t?.name) + fact('الهاتف', t?.phone) + fact('نوع الإيجار', PER[perOf(l)].t) + fact(rentLbl(l), kdc(l.rent)) + [...taxInfo(l), ...adjInfo(l)].map(([k, v]) => fact(esc(k), esc(v))).join('') + (dueA(l) > EPS ? fact('مستحق في مهلته', kdc(dueA(l)), 'vac') : '') + fact('المتأخر', s.a ? kdc(s.a) : 'لا يوجد', s.a ? 'late' : 'ok') + payInfo(l).map(([k, v]) => fact(k, v)).join('') + fact('بداية العقد', l.start + hjS(l.start)) + fact('نهاية العقد', l.end ? l.end + hjS(l.end) : 'مفتوح') + (heldOn(l) ? fact('بعد نهاية العقد', heldTxt(l), 'held') : '') + fact('رقم العقد', noS(l)) + fact('التأمين', l.deposit ? kdc(l.deposit) : '') + mgInfo(l).map(([k, v]) => fact(k, v)).join('') + fact('على المستأجر', costTen(l).join('، ') || 'لا شيء (شامل في الإيجار)') : u.split ? fact('الحالة', s.t, s.k) + fact('توزيع الكهرباء والماء', u.util ? (u.util.mode === 'pct' ? 'بنسبة لكل وحدة' : 'بالتساوي') : 'لم يُوزَّع بعد') : s.via ? fact('المستأجر', ten(s.via.tenantId)?.name) + fact('الإيجار', 'ضمن عقد الشقة كاملة ' + (pa?.no || '')) : !indep(u) ? (u.svc ? fact('الاستخدام', u.type || 'خدمات') : fact('المستأجر', s.via ? ten(s.via.tenantId)?.name : 'الوحدة المرتبطة شاغرة', s.via ? '' : 'vac') + fact('الإيجار', 'ضمن عقد الوحدة')) : fact('الإيجار المطلوب', u.rent ? kdc(u.rent) : 'غير محدد') + fact('الحالة', chl ? 'شاغر اليوم' : 'متاحة للتأجير', 'vac')}${num(u.pwd) || num(u.pwe) || num(u.pwk) ? fact('أسعار الإيجار القصير', [num(u.pwd) && 'اليوم ' + kd(u.pwd), num(u.pwe) && 'نهاية الأسبوع ' + kd(u.pwe), num(u.pwk) && 'الأسبوع ' + kd(u.pwk)].filter(Boolean).join(' · ')) : ''}
   ${lastL && !s.via ? fact('شاغرة منذ', lastE ? lastE + (vacDays ? ' (' + vacDays + ' يوماً)' : '') : '') + fact('آخر مستأجر', ten(lastL.tenantId)?.name) : !l && indep(u) && !s.via ? fact('الحالة السابقة', 'لم تؤجَّر من قبل') : ''}${parkInfo}${fact('الوصف', u.desc)}${detsFor(u.type).map(d => fact(d.t.replace(/ م²?$/, ''), u[d.k] == null || u[d.k] === '' ? '' : u[d.k] + (d.k === 'area' ? ' م²' : d.amt ? ' م' : ''))).join('')}${(d => fact('ترخيص الشاليه', d && (d < today() ? 'انتهى ' : 'ينتهي ') + dmy(d), d && d < today() ? 'late' : licDue(d) ? 'vac' : ''))(licOf(u))}${fact('عداد الكهرباء', u.elec)}</dl>
   ${nextBk.length ? `<div><b>الحجوزات القادمة</b>${nextBk.map(x => `<button type="button" class="lrow" data-act="bk" data-id="${esc(x.id)}"><span>${esc(DAYN[pd(x.start).getDay()] + ' ' + dmy(x.start))} · ${nights(x.start, bkOut(x))} ليلة · ${esc(ten(x.tenantId)?.name || '')}</span>${st(...bkState(x))}</button>`).join('')}</div>` : ''}
   ${l ? `<div><b>آخر الدفعات</b>${pays.length ? pays.map(x => `<div class="lrow"><span>${esc(dmy(x.date))} · ${esc(x.no)}</span>${st('ok', kd(x.amount))}</div>`).join('') : '<p class="mute">لا توجد دفعات مسجلة.</p>'}</div>` : ''}
@@ -5274,7 +5307,7 @@ function unitDrawer(id) {
     canLease && !chl ? `<button class="btn" data-act="newTenant" data-id="${esc(u.id)}">${u.split ? '+ تأجير الشقة كاملة' : '+ مستأجر جديد'}</button>` : '', canLease ? `<button class="btn alt" data-act="leaseUnitM" data-id="${esc(u.id)}">${chl ? 'عقد شهري أو سنوي' : 'تأجير لمستأجر مسجّل'}</button>` : '', !chl && canBk ? `<button class="btn alt" data-act="newBk" data-id="${esc(u.id)}">حجز يومي أو أسبوعي</button>` : '',
     u.split ? `<button class="btn alt" data-act="distUtil" data-id="${esc(u.id)}">توزيع فاتورة الكهرباء والماء</button>` : '', pa ? `<button class="btn alt" data-act="unit" data-id="${esc(pa.id)}">فتح الشقة الأم ${esc(pa.no)}</button>` : '', !l && !indep(u) && linkU ? `<button class="btn" data-act="unit" data-id="${esc(linkU.id)}">فتح الوحدة ${esc(linkU.no)}</button>` : '',
     `<button class="btn alt" data-act="stmtUnit" data-id="${esc(u.id)}">${allSubs(u).length ? 'كشف مجمّع للشقة' : 'كشف حساب الوحدة'}</button>`, t ? `<button class="btn alt" data-act="tenant" data-id="${esc(t.id)}">بطاقة المستأجر</button>` : '',
-    `<button class="btn alt" data-act="maintUnit" data-id="${esc(u.id)}">طلب صيانة</button>`, l ? extraBtn(l) : '', l && canSwap(l) ? `<button class="btn alt" data-act="newLease" data-id="${esc(l.id)}">عقد جديد</button>` : '', l && !bl ? `<button class="btn alt" data-act="editLease" data-id="${esc(l.id)}">تعديل العقد</button>` : '', l ? `<button class="btn alt" data-act="${bl ? 'bkDoc' : 'leaseDoc'}" data-id="${esc(l.id)}">${bl ? 'تأكيد الحجز' : 'طباعة العقد'}</button>` : '', l && !bl && !heldOn(l) ? `<button class="btn no" data-act="evict" data-id="${esc(l.id)}">إخلاء الوحدة</button>` : '',
+    `<button class="btn alt" data-act="maintUnit" data-id="${esc(u.id)}">طلب صيانة</button>`, l ? extraBtn(l) : '', l ? feeBtn(l) : '', l ? pkgBtn(l, 'btn alt') : lastL ? pkgBtn(lastL, 'btn alt', 'حزمة إخلاء آخر مستأجر') : '', l && canSwap(l) ? `<button class="btn alt" data-act="newLease" data-id="${esc(l.id)}">عقد جديد</button>` : '', l && !bl ? `<button class="btn alt" data-act="editLease" data-id="${esc(l.id)}">تعديل العقد</button>` : '', l ? `<button class="btn alt" data-act="${bl ? 'bkDoc' : 'leaseDoc'}" data-id="${esc(l.id)}">${bl ? 'تأكيد الحجز' : 'طباعة العقد'}</button>` : '', l && !bl && !heldOn(l) ? `<button class="btn no" data-act="evict" data-id="${esc(l.id)}">إخلاء الوحدة</button>` : '',
     indep(u) && !dd ? `<button class="btn alt" data-act="dspEdit" data-id="${esc(u.id)}">تسجيل نزاع</button>` : '',
     `<button class="btn alt" data-act="editUnit" data-id="${esc(u.id)}">تعديل الوحدة</button>`, indep(u) && !u.parentId && !u.pk && u.type !== 'موقف' && !liveLease(u.id) ? `<button class="btn alt" data-act="splitUnit" data-id="${esc(u.id)}">تقسيم الوحدة</button>` : '', u.split ? `<button class="btn alt" data-act="unsplitUnit" data-id="${esc(u.id)}">إلغاء التقسيم</button>` : '',
     fEdit && !unitUsed(u.id) && !u.split && !u.parentId ? `<button class="btn alt" data-act="mergeUnit" data-id="${esc(u.id)}">دمج مع وحدة أخرى</button>` : ''].filter(Boolean);
@@ -5374,13 +5407,13 @@ function vTenants() {
   const ts = tIn(pSel).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   return `<div class="bar"><div><h1>${g ? 'الضيوف' : 'المستأجرون'}</h1><span class="mute">${ts.length} ${nm}${pSel ? ' في ' + esc(prop(pSel)?.name) : ''}</span></div>${g ? '<button class="btn" data-act="newBk">+ حجز جديد</button>' : '<button class="btn" data-act="addTenant">+ مستأجر جديد</button>'}</div>
   ${propPicker(nm, pid => tIn(pid).length, hasG ? `<select id="tKind" aria-label="القائمة" title="القائمة: المستأجرون أو الضيوف">${opts([{ v: 'ten', t: 'المستأجرون (عقود)' }, { v: 'guest', t: 'الضيوف (حجوزات قصيرة)' }], tKind)}</select>` : '')}
-  ${ts.length ? pagedBox(['المستأجر', ctry().id[0], 'الهاتف', 'العقار / الوحدة', 'الإيجار', 'السداد', ''], ts, t => { const ls = tenantLeases(t.id).filter(l => leaseOn(l)); return `<tr class="click" data-act="tenant" data-id="${esc(t.id)}"><td><b>${esc(t.name)}</b>${t.kind === 'شركة' ? ' <span class="mute">(شركة)</span>' : ''}</td><td class="n">${esc(idT(t.civil))}</td><td class="n"><bdi dir="ltr">${esc(t.phone)}</bdi></td><td>${ls.length ? ls.map(l => esc(unitLabel(unit(l.unitId)))).join('<br>') : '<span class="mute">' + (t.guest ? 'لا يقيم الآن' : 'بلا عقد ساري') + '</span>'}</td><td class="n">${kd(sum(ls, l => isBk(l) ? l.rent : mRent(l)))}</td><td>${arrState(tenantArrears(t.id))}</td><td><div class="acts">${ls[0] ? `<button class="btn sm" data-act="collect" data-id="${esc(ls[0].id)}">تحصيل</button>` : ''}<button class="btn sm alt" data-act="stmtTen" data-id="${esc(t.id)}">كشف</button><button class="btn sm alt" data-act="editTenant" data-id="${esc(t.id)}">تعديل</button></div></td></tr>`; }, tKind + '|' + pSel) : pSel && tIn('').length ? noRes() : emptyBox('لا يوجد مستأجرون. اضغط «مستأجر جديد» لتسجيل المستأجر وتأجيره الوحدة وتحصيل التأمين في شاشة واحدة.')}`;
+  ${ts.length ? pagedBox(['المستأجر', ctry().id[0], 'الهاتف', 'العقار / الوحدة', 'الإيجار', 'السداد', ''], ts, t => { const ls = tenantLeases(t.id).filter(l => leaseOn(l)); return `<tr class="click" data-act="tenant" data-id="${esc(t.id)}"><td><b>${esc(t.name)}</b>${t.kind === 'شركة' ? ' <span class="mute">(شركة)</span>' : ''}</td><td class="n">${esc(idT(t.civil))}</td><td class="n"><bdi dir="ltr">${esc(t.phone)}</bdi></td><td>${ls.length ? ls.map(l => esc(unitLabel(unit(l.unitId)))).join('<br>') : '<span class="mute">' + (t.guest ? 'لا يقيم الآن' : 'بلا عقد ساري') + '</span>'}</td><td class="n">${kd(sum(ls, l => isBk(l) ? l.rent : mRent(l)))}</td><td>${arrState(tenantArrears(t.id), tenantLate(t.id))}</td><td><div class="acts">${ls[0] ? `<button class="btn sm" data-act="collect" data-id="${esc(ls[0].id)}">تحصيل</button>` : ''}<button class="btn sm alt" data-act="stmtTen" data-id="${esc(t.id)}">كشف</button><button class="btn sm alt" data-act="editTenant" data-id="${esc(t.id)}">تعديل</button></div></td></tr>`; }, tKind + '|' + pSel) : pSel && tIn('').length ? noRes() : emptyBox('لا يوجد مستأجرون. اضغط «مستأجر جديد» لتسجيل المستأجر وتأجيره الوحدة وتحصيل التأمين في شاشة واحدة.')}`;
 }
 let lF = 'on', flSel = '';
 /* ---------- عقد الإيجار (0.27.0): نص العقد الورقي ببنوده، والبنود يعدّلها كل عميل (print_cfg.clauses) ---------- */
 const CL_DEF = [
   'يستأجر الطرف الثاني ({الوحدة}) الكائنة في {العنوان}، و{نوع_الإيجار} {الإيجار} ({الإيجار_كتابة})، وذلك لاستخدامها لغرض: {الغرض}.',
-  'يتعهد الطرف الثاني بدفع إيجار العين في أول كل {الفترة} مقدماً، ومقداره {الإيجار}.{الضريبة}{التأمين}',
+  'يتعهد الطرف الثاني بدفع إيجار العين في أول كل {الفترة} مقدماً، ومقداره {الإيجار}.{الموعد}{الضريبة}{التأمين}',
   '{المدة}، ويقوم المستأجر بتسليم العين المؤجرة وعقد الإيجار في تاريخ انتهاء العقد من غير مماطلة أو تأخير عن التاريخ المحدد لتسليم العقد.',
   'يقر الطرف الثاني أنه استلم العين المؤجرة خالية تماماً من العيوب وصالحة للاستعمال، ويتعهد بتسليم العين عند إخلائها بحالتها الأصلية، وإلا قام الطرف الأول بالإصلاحات اللازمة على حساب الطرف الثاني.',
   'يتعهد الطرف الثاني بأن يراعي عدم إجراء أي تعديلات أو تغييرات في العين المؤجرة، ولا يقيم أعمالاً صحية مهما كانت بسيطة، كما لا يجوز له وضع لافتات أو إنشاءات إعلانية أو تمديدات كهربائية إلا بتصريح كتابي من الطرف الأول، ويكون الطرف الثاني ملزماً عند انتهاء العقد بإعادة العين إلى ما كانت عليه عند التوقيع على هذا العقد، ويحق للطرف الأول استبقاء أي إضافة في العين دون أن يدفع عنها أي تعويض للطرف الثاني.',
@@ -5396,7 +5429,7 @@ const CL_DEF = [
   'يقر الطرف الثاني بأنه اطلع على كافة بنود وشروط هذا العقد، وبالتالي أصبح ملتزماً بها بعد التوقيع.',
   'حُرر هذا العقد من نسختين، بيد كل طرف نسخة.',
 ];
-const CL_KEYS = ['الوحدة', 'العنوان', 'الإيجار', 'الإيجار_كتابة', 'نوع_الإيجار', 'الفترة', 'الضريبة', 'التأمين', 'الغرض', 'المدة', 'التكاليف', 'الدولة'];
+const CL_KEYS = ['الوحدة', 'العنوان', 'الإيجار', 'الإيجار_كتابة', 'نوع_الإيجار', 'الفترة', 'الموعد', 'الضريبة', 'التأمين', 'الغرض', 'المدة', 'التكاليف', 'الدولة'];
 const clTpl = () => { const c = peRaw().clauses; return Array.isArray(c) && c.length ? c.map(String) : CL_DEF; };
 function clValues(l) {
   const u = unit(l.unitId) || {}, p = prop(u.propId) || {}, subs = u.split ? subUnits(u) : [], pa = parentOf(u);
@@ -5409,6 +5442,7 @@ function clValues(l) {
   return {
     'الوحدة': where, 'العنوان': [p.name, addrLine(p), p.paci ? paciL(p, 1) + ' ' + p.paci : ''].filter(Boolean).join('، '),
     'الإيجار': kdc(l.rent), 'الإيجار_كتابة': tafq(l.rent), 'نوع_الإيجار': PER[perOf(l)].l, 'الفترة': PER[perOf(l)].u,
+    'الموعد': clPay(l),
     'الضريبة': !(l.tax && +l.tax.r > 0) ? '' : (t => ' وتُضاف إليه ' + taxLbl(+l.tax.r) + (l.tax.from > l.start ? ' اعتباراً من ' + dmy(l.tax.from) : '') + ' وقدرها ' + kdc(t) + '، فيصبح المستحق كل ' + PER[perOf(l)].u + ' ' + kdc(num(l.rent) + t) + ' (' + tafq(num(num(l.rent) + t)) + ').')(taxOf(l.rent, +l.tax.r)),
     'التأمين': num(l.deposit) ? ' وقد دفع تأميناً قدره ' + kdc(l.deposit) + ' يُرد عند الإخلاء بعد خصم ما عليه.' : '',
     'الغرض': l.purpose || '............', 'المدة': l.end ? 'مدة الإيجار ' + len + ' تبدأ من ' + dmy(l.start) + hjP(l.start) + ' وتنتهي في ' + dmy(l.end) + hjP(l.end) : 'مدة الإيجار مفتوحة تبدأ من ' + dmy(l.start) + hjP(l.start),
@@ -5417,8 +5451,10 @@ function clValues(l) {
 }
 const hjP = d => HJ() ? ' (' + hj(d) + ')' : '';
 // بنود عدّلها المكتب قبل 0.48.0 ليس فيها {الضريبة}: تُلحق بآخر بند فيه مبلغ الإيجار حتى لا يُطبع عقد بلا ضريبته
-const clTax = a => { if (a.some(c => c.includes('{الضريبة}'))) return a; let i = -1; a.forEach((c, k) => { if (c.includes('{الإيجار}')) i = k; }); return i < 0 ? [...a, 'إيجار العين {الإيجار}.{الضريبة}'] : a.map((c, k) => k === i ? c + '{الضريبة}' : c); };
-const clFill = l => { const v = clValues(l); return (v['الضريبة'] ? clTax(clTpl()) : clTpl()).map(c => c.replace(/\{([^{}]+)\}/g, (m, k) => k in v ? v[k] : m)); };
+const clTax = (a, key = '{الضريبة}') => { if (a.some(c => c.includes(key))) return a; let i = -1; a.forEach((c, k) => { if (c.includes('{الإيجار}')) i = k; }); return i < 0 ? [...a, 'إيجار العين {الإيجار}.' + key] : a.map((c, k) => k === i ? c + key : c); };
+// موعد الدفع في نص العقد (0.83.0): لا يُكتب إلا لعقد يحمل موعده وفيه يوم محدد أو مهلة، فلا يتغير نص عقد مسجل قبل ذلك
+const clPay = l => { const p = DUE.pay(l.pay); return !l.pay || !(p.d || p.g) ? '' : ' ويستحق الإيجار ' + (p.d ? 'يوم ' + p.d + ' من الشهر' : 'في اليوم المقابل لبداية العقد') + (p.g ? '، ' + gTxt(p.g).replace('ومهلة', 'وللطرف الثاني مهلة') + ' بعده' : '') + '، وآخر موعد لأول دفعة ' + dmy(lastDay(l, l.start)) + '.'; };
+const clFill = l => { const v = clValues(l); let a = clTpl(); if (v['الضريبة']) a = clTax(a); if (v['الموعد']) a = clTax(a, '{الموعد}'); if (DUE.pay(l.pay).d) a = a.map(c => c.replace('في أول كل {الفترة} مقدماً', 'مقدماً عن كل {الفترة}')); return a.map(c => c.replace(/\{([^{}]+)\}/g, (m, k) => k in v ? v[k] : m)); };
 // نص العقد كما يُعرض ويُطبع. المعتمَد بتوقيع يبقى ببنوده المحفوظة يوم اعتماده
 function leaseText(l) {
   const u = unit(l.unitId) || {}, p = prop(u.propId) || {}, t = ten(l.tenantId) || {}, pa = parentOf(u), d = S.docs[leaseDocId(l.id)];
@@ -5475,7 +5511,7 @@ function vBkDoc() {
 }
 function vLeases() {
   const all = L('leases').filter(l => inProp(l, pSel)); let ls = all.filter(l => !isBk(l)); const t = today();
-  if (lF === 'on') ls = ls.filter(l => leaseOn(l) && !heldOn(l)); else if (lF === 'held') ls = ls.filter(l => heldOn(l)); else if (lF === 'soon') ls = ls.filter(l => !lMoved(l) && !swNew(l) && l.end && l.end >= t && l.end <= addD(t, 60)); else if (lF === 'late') ls = ls.filter(l => arrears(l) > EPS);
+  if (lF === 'on') ls = ls.filter(l => leaseOn(l) && !heldOn(l)); else if (lF === 'held') ls = ls.filter(l => heldOn(l)); else if (lF === 'soon') ls = ls.filter(l => !lMoved(l) && !swNew(l) && l.end && l.end >= t && l.end <= addD(t, 60)); else if (lF === 'late') ls = ls.filter(l => lateA(l) > EPS);
   const bks = Object.values(S.leases).filter(l => isBk(l) && !inArch(l) && inProp(l, pSel)), off = Object.values(S.leases).filter(l => !isBk(l) && l.void && !inArch(l) && inProp(l, pSel)); if (lF === 'void') ls = off;
   return `<div class="bar"><div><h1>العقود</h1><span class="mute">${L('leases').filter(l => !isBk(l) && leaseOn(l) && !heldOn(l) && inProp(l, pSel)).length} عقد ساري${pSel ? ' في ' + esc(prop(pSel)?.name) : ''}</span></div><button class="btn" data-act="addLease">عقد جديد</button></div>
   ${propPicker(lF === 'held' ? 'عقد منتهٍ' : 'عقد ساري', pid => L('leases').filter(l => !isBk(l) && leaseOn(l) && heldOn(l) === (lF === 'held') && inProp(l, pid)).length)}
@@ -5647,7 +5683,7 @@ function statement() {
   const txA = L('txns').filter(x => isU ? ids.has(x.unitId) : x.propId === stId), F = LED.flow(txA, stFrom, stTo), shown = F.rows.map(r => r.x), open = F.open, inT = F.plus, outT = F.minus, bal = F.bal;
   const dLs = L('leases').filter(l => isU ? ids.has(l.unitId) : (unit(l.unitId) || {}).propId === stId), D = depOf(dLs, txA, stFrom, stTo), inOf = id => sum(shown.filter(t => t.unitId === id && t.kind === 'in'), t => t.amount);
   // الكشف المجمّع للشقة الأم: ملخص لكل وحدة فرعية (المستأجر، الإيجار، المتأخر) ثم حركات الشقة وفرعياتها معاً
-  const subTbl = grp ? (() => { const rs = [U0, ...subs].map(x => { const l = unitLease(x.id), s2 = uStatus(x); return { x, l, s2, a: l ? arrears(l) : 0 }; });
+  const subTbl = grp ? (() => { const rs = [U0, ...subs].map(x => { const l = unitLease(x.id), s2 = uStatus(x); return { x, l, s2, a: l ? lateA(l) : 0 }; });
     return `<h2 style="margin-top:16px">الوحدات الفرعية</h2>${tableBox(['الوحدة', 'المستأجر', 'الحالة', 'الإيجار', 'المتأخر', 'وارد الفترة'], rs.map(r => `<tr><td><b>${esc(r.x === U0 ? r.x.no + ' (كاملة)' : r.x.no)}</b></td><td>${r.l ? esc(ten(r.l.tenantId)?.name) : ''}</td><td>${r.x.retired ? st('ink', 'أُلغيت') : st(r.s2.k, r.s2.t)}</td><td class="n">${r.l ? kd(r.l.rent) : ''}</td><td class="n">${r.a > EPS ? kd(r.a) : ''}</td><td class="n">${kd(inOf(r.x.id))}</td></tr>`).join(''), `<tfoot><tr><td>الإجمالي</td><td></td><td></td><td class="n">${kd(sum(rs.filter(r => r.l), r => r.l.rent))}</td><td class="n">${kd(sum(rs, r => Math.max(r.a, 0)))}</td><td class="n">${kd(inT)}</td></tr></tfoot>`)}`; })() : '';
   // ما في الوارد من مبالغ إضافية وإكرامية (0.59.0)
   const sps = new Map(shown.filter(x => x.kind === 'in').map(x => [x.id, splitTx(x)])), addT = num(sum([...sps.values()], v => v.add)), tipT = num(sum([...sps.values()], v => v.tip));
@@ -5662,7 +5698,7 @@ function statement() {
     { type: 'fields', cols: 2, items: peF([[isU ? 'العقار / الوحدة' : 'العقار', name, '', 1]]) },
     { type: 'fields', cols: peCols(), items: peF([['رصيد أول المدة', num(open), 'money'], ['الوارد', num(inT), 'money'], ['المنصرف', num(outT), 'money'], ['صافي الفترة', num(inT - outT), 'money'], ...spK.map(([k, v]) => [k, v, 'money'])]) },
     ...(grp ? [{ type: 'heading', text: 'الوحدات الفرعية' }, { type: 'table', columns: [{ key: 'u', label: 'الوحدة' }, { key: 't', label: 'المستأجر' }, { key: 's', label: 'الحالة' }, M('r', 'الإيجار'), M('a', 'المتأخر'), M('i', 'وارد الفترة')],
-      rows: [U0, ...subs].map(x => { const l = unitLease(x.id), a = l ? arrears(l) : 0; return { u: x === U0 ? x.no + ' (كاملة)' : x.no, t: l ? ten(l.tenantId)?.name : '', s: x.retired ? 'أُلغيت' : uStatus(x).t, r: l ? l.rent : '', a: a > EPS ? a : '', i: num(inOf(x.id)) }; }) }] : []),
+      rows: [U0, ...subs].map(x => { const l = unitLease(x.id), a = l ? lateA(l) : 0; return { u: x === U0 ? x.no + ' (كاملة)' : x.no, t: l ? ten(l.tenantId)?.name : '', s: x.retired ? 'أُلغيت' : uStatus(x).t, r: l ? l.rent : '', a: a > EPS ? a : '', i: num(inOf(x.id)) }; }) }] : []),
     ...(Object.keys(cats).length ? [{ type: 'heading', text: 'المصروفات حسب البند' }, { type: 'fields', cols: peCols(), items: Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: k, value: num(v), kind: 'money' })) }] : []),
     { type: 'table', columns: [{ key: 'd', label: 'التاريخ', kind: 'date' }, { key: 'n', label: 'السند', kind: 'ref' }, { key: 't', label: 'البيان', main: 1 }, { key: 'p', label: 'الطرف' }, M('a', 'وارد'), M('b', 'منصرف'), M('c', 'الرصيد')],
       rows: [{ t: 'رصيد أول المدة', c: num(open) }, ...F.rows.map(r => { const x = r.x, v = num(x.amount), i = x.kind === 'in'; return { d: x.date, n: x.no, t: bidiD((x.cat || '') + (x.note ? ' - ' + x.note : '') + spTxt(x)), p: party(x), a: i ? v : '', b: i ? '' : v, c: r.bal }; })], totals: { t: 'الإجمالي', a: num(inT), b: num(outT), c: num(bal) } },
@@ -5681,7 +5717,7 @@ function vSettings() {
   // ثلاث مجموعات في الشريط الداكن وأقسام المفتوحة في صف تحته (0.38.0). «عامة» تصلح لأي نظام وتُضبط مرة في البداية
   const own = isOwner(), usr = own && !AU.sup, cfg = can('settings.edit'), arc = can(UV) || can('people.void'), bak = opAct('export') || canRest();
   const G = [
-    ['props', 'العقارات', [['props', 'العقارات'], ...(cfg ? [['clauses', 'العقد والتوقيع']] : []), ...(arc ? [['arch', 'المؤرشفات']] : [])]],
+    ['props', 'العقارات', [['props', 'العقارات'], ...(cfg ? [['clauses', 'العقد والتوقيع'], ['due', 'مواعيد الدفع']] : []), ...(arc ? [['arch', 'المؤرشفات']] : [])]],
     ...(usr ? [['users', 'المستخدمون والدعم', [['users', 'المستخدمون'], ...(CLOUD && AU.org ? [['support', 'إذن الدعم الفني']] : []), ['about', 'عن الموقع']]]] : []),
     ['gen', 'عامة', [...(cfg ? [['office', 'الشركة والشعار'], ['loc', 'الدولة والعملة والضريبة'], ['print', 'الطباعة'], ['letters', 'حروف الأرقام']] : []), ...(bak ? [['backup', 'النسخ الاحتياطي']] : []), ...(own && CLOUD && AU.org ? [['issues', 'سجل المخالفات']] : []), ...(usr ? [] : [['about', 'عن الموقع']])]]
   ];
@@ -5708,6 +5744,7 @@ function vSettings() {
     loc: () => locSection(),
     letters: () => lettersSection(),
     clauses: () => clausesSection() + sigSection(),
+    due: () => dueSection(),
     print: () => peSettingsHtml(),
     users: () => tf(`  ${CLOUD && isOwner() ? cloudUsersSection() : ''}
   ${!CLOUD && isOwner() ? `<section class="card pad"><div class="bar"><h2 style="margin:0">المستخدمون والصلاحيات</h2><button class="btn" data-act="addUser">+ مستخدم</button></div>
@@ -6194,6 +6231,8 @@ const GUIDE = [
   ['المستأجرون والعقود', [
     ['مستأجر جديد', 'زر «+ مستأجر جديد» يجمع كل شيء في شاشة واحدة: بياناته، الوحدة، شروط العقد، وتحصيل التأمين وأول إيجار إن أردت. لو أغلقت النموذج قبل الحفظ تبقى مسودتك وتعود عند فتحه.'],
     ['بطاقة المستأجر', 'فيها كل إجراءاته: تحصيل، تجديد، كشف، إخلاء، تعديل.'],
+    ['متى يظهر المستأجر متأخراً؟', 'آخر موعد للدفع = يوم الاستحقاق + مهلة السماح، والتأخير من اليوم التالي له، وقبله يظهر «مستحق». مثال: يوم 5 ومهلة 5 أيام، فالمتأخر من يوم 11. اضبطهما للمكتب من «الإعدادات ← العقارات ← مواعيد الدفع»، أو لعقد واحد من نموذجه. الشهر القصير يُؤخذ آخر يوم فيه، ولا يتغير مبلغ ولا رصيد. وغرامة التأخير مقفولة حتى يفتحها المدير.'],
+    ['حزمة الإخلاء', 'من بطاقة المستأجر أو الوحدة ← «حزمة الإخلاء»: تسليم الوحدة عند السكن، واستلامها عند الخروج بفرق العدادات والمفاتيح، وبراءة الكهرباء والماء، والمخالصة النهائية. الناقص مكتوب أعلاها، ونقصها لا يمنع الإخلاء. «طباعة الحزمة» تطبع الأربع معاً، والتأمين يُسوّى بسند مستقل.'],
     ['انتهى العقد والمستأجر ما زال في الوحدة', 'تظهر الوحدة والعقد بحالة «منتهٍ والمستأجر باقٍ» في الرئيسية والإشعارات وصفحة العقود، ولا تُعد شاغرة. يستمر الإيجار شهرياً في يوم الدفع نفسه، والعقد السنوي أو الربعي يُقسم على شهوره. كل شهر يبدأ يُحسب كاملاً. وتخرج منها بأحد زرين في بطاقة الوحدة أو المستأجر: «تجديد» عقد جديد من اليوم التالي للنهاية وينتقل إليه ما دُفع زيادة، أو «إنهاء وتسليم» بتاريخ التسليم الفعلي فيتوقف الإيجار وتصير الوحدة شاغرة.'],
     ['أرقام العقود', 'العقود الجديدة ترقّم بالسنة مثل «ع 7/2026»، ويبدأ العد من 1 مع كل سنة. العقود القديمة تحتفظ بأرقامها.'],
     ['نوع الإيجار', 'في كل عقد قائمة «نوع الإيجار»: يومي، أسبوعي، شهري، ربع سنوي، نصف سنوي، سنوي. الشهري وما بعده عقد بدفعات مقدّمة في أول كل فترة، ومبلغ الإيجار هو مبلغ الفترة كلها (العقد السنوي يُكتب مبلغ السنة). اليومي والأسبوعي يفتحان نموذج الحجز القصير بما كتبته.'],
@@ -6723,21 +6762,21 @@ function formDoc(key, v, ref, id = uid(), extra = {}, cx = {}) {
   const c = { day: DAYN[pd(d).getDay()], date: dmy(d), fmt: dmy, tenant: t.name || D, civil: idT(t.civil) || D, idLabel: idL(t.civil), nat: t.nat || D,
     unit: l ? [utName(u), 'رقم ' + (u.no || ''), floorName(u.floor)].filter(Boolean).join(' ') : '', prop: p.name || D, area: p.area || D, block: p.block || D, plot: p.plot || D, street: p.street || D,
     owner: p.owner || orgName() || D, manager: orgName() || p.owner || D, leaseNo: (l && l.no) || D, leaseDate: l ? dmy(String((l.created || {}).at || l.start).slice(0, 10)) : D,
-    rent: l ? kdc(l.rent) + ' (' + tafq(l.rent) + ')' : D, out: v.out ? dmy(v.out) : D, fine: v.fine ? kdc(v.fine) + ' (' + tafq(v.fine) + ')' : D, ...cx };
+    rent: l ? kdc(l.rent) + ' (' + tafq(l.rent) + ')' : D, exit: l && l.evicted ? '\u2066' + dmy(l.evicted.date).replace(/-/g, '-\u2060') + '\u2069' : '', amount: v.amount ? kdc(v.amount) + ' (' + tafq(v.amount) + ')' : D, out: v.out ? dmy(v.out) : D, fine: v.fine ? kdc(v.fine) + ' (' + tafq(v.fine) + ')' : D, ...cx };
   const s = stamp();
-  return { id, src: '', ver: 1, type: F.type, form: key, title: F.t, date: d, paras: F.body(c, v), signs: F.sign(c, v), tenantId: l ? l.tenantId : '', unitId: l ? l.unitId : '', propId: p.id || '',
+  return { id, src: '', ver: 1, type: F.type, form: key, title: F.t, date: d, paras: F.body(c, v), signs: F.sign(c, v), tenantId: l ? l.tenantId : '', unitId: l ? l.unitId : '', propId: p.id || '', ...(l ? { leaseId: l.id } : {}),
     no: docNo(letter('doc'), Object.values(S.docs)), code: dCode(id), files: [], created: s, log: [{ t: 'إنشاء', by: s.by, at: s.at, n: F.t }], ...extra };
 }
 function formNew(preset = {}) {
-  const leases = L('leases').filter(l => !isBk(l) && leaseOn(l));
+  const leases = L('leases').filter(l => !isBk(l) && (leaseOn(l) || l.evicted)).sort((a, b) => leaseOn(b) - leaseOn(a));
   openForm({ title: 'نموذج ورقي', values: { key: preset.leaseId ? 'vacate' : 'book', leaseId: preset.leaseId || '', propId: preset.propId || pSel || '' }, saveText: 'التالي', fields: [
-    { k: 'key', label: 'النموذج', type: 'select', opts: Object.entries(FORMS()).filter(([, F]) => !preset.leaseId || F.lease).map(([k, F]) => ({ v: k, t: F.t })), req: 1, full: 1 },
-    ...(preset.leaseId ? [] : [{ k: 'leaseId', label: 'العقد (لنماذج المستأجر)', type: 'select', opts: leases.map(l => ({ v: l.id, t: (ten(l.tenantId)?.name || '') + ' · ' + unitLabel(unit(l.unitId)) })), blank: '- اختر -', full: 1 },
+    { k: 'key', label: 'النموذج', type: 'select', opts: Object.entries(FORMS()).filter(([, F]) => !preset.leaseId || (F.lease && !F.pkg)).map(([k, F]) => ({ v: k, t: F.t })), req: 1, full: 1 },
+    ...(preset.leaseId ? [] : [{ k: 'leaseId', label: 'العقد (لنماذج المستأجر)', type: 'select', opts: leases.map(l => ({ v: l.id, t: (ten(l.tenantId)?.name || '') + ' · ' + unitLabel(unit(l.unitId)) + (leaseOn(l) ? '' : ' (أُخليت)') })), blank: '- اختر -', full: 1 },
       { k: 'propId', label: 'العقار (لدفتر الوصولات والكتب)', type: 'select', opts: propOpts(), blank: '- اختر -', full: 1 }])],
     onSave: v => {
       const F = FORMS()[v.key], ref = F.lease ? preset.leaseId || v.leaseId : v.propId;
       if (!ref) return F.lease ? bad('leaseId', 'اختر العقد') : bad('propId', 'اختر العقار');
-      closeForm(); if (v.key === 'mgmt') mgNotice(unit(S.leases[ref].unitId).propId, ref); else formFill(v.key, ref); return 'wait';
+      closeForm(); if (F.pkg) pkgForm(ref, F.pkg); else if (v.key === 'mgmt') mgNotice(unit(S.leases[ref].unitId).propId, ref); else formFill(v.key, ref); return 'wait';
     } });
 }
 /* إشعار المستأجرين بتغيير إدارة العقار (0.49.0): ورقة لكل مستأجر بكل وحداته، من المسلِّمة (p.moved) أو من المستلمة.
@@ -6778,6 +6817,128 @@ function formFill(key, ref) {
       const d = formDoc(key, v, ref); save('docs', d);
       toast('تم إنشاء النموذج ' + d.no + '. اطبعه ووقّعه ثم ارفعه'); closeDrawer(); go('d-' + d.id);
     } });
+}
+/* ---------- حزمة الإخلاء (0.83.0): أربعة أجزاء على العقد l.ho = { in, out, util, rel }، ولكل جزء مستنده (doc) من forms.js ----------
+ * القراءات تُحفظ أرقاماً على العقد، والمستند صورتها للتوقيع. إعادة التسجيل تعدّل المستند نفسه ما لم يُوقَّع.
+ * النقص تنبيه لا يمنع الإخلاء. والعقد المجدد يأخذ قراءات السكن من العقد الذي قبله */
+const PKG = [['in', 'تسليم الوحدة للمستأجر عند السكن', 'deliver'], ['out', 'استلام الوحدة من المستأجر', 'receive'], ['util', 'براءة الكهرباء والماء', 'utilclr'], ['rel', 'المخالصة وإبراء الذمة', 'release']];
+const PKG_M = [['keys', 'المفاتيح'], ['elec', 'عداد الكهرباء'], ['water', 'عداد الماء']], UTIL_ST = { ok: 'مسددة ومعه براءة', due: 'عليه مبلغ لم يُسدَّد', na: 'ليست على المستأجر' };
+function pkgIn(l) { for (let x = l, n = 0; x && n < 50; x = x.from && S.leases[x.from], n++) { if (x.tenantId !== l.tenantId || x.unitId !== l.unitId) break; if ((x.ho || {}).in) return x.ho.in; } return null; }
+const pkgRec = (l, k) => (k === 'in' ? pkgIn(l) : (l.ho || {})[k]) || null;
+const pkgDoc = h => h && h.doc ? docGet(lastDoc(h.doc)) : null;
+// off: أُلغي مستنده فيُسجَّل من جديد
+const pkgOff = h => { const d = pkgDoc(h); return !!(d && (d.status === 'cancelled' || d.arch)); };
+const pkgOk = (l, k) => { const h = pkgRec(l, k); return !!h && !pkgOff(h) && !(k === 'util' && h.st === 'due'); };
+const pkgMiss = l => PKG.filter(([k]) => !pkgOk(l, k)).map(x => x[1]);
+const pkgRow = l => (m => ['حزمة الإخلاء', m.length ? 'ينقصها: ' + m.join('، ') : 'مكتملة'])(pkgMiss(l));
+const pkgBtn = (l, c, t = 'حزمة الإخلاء') => canDocEdit() && !isGuard() && !isMaint() && !isBk(l) ? `<button class="${c}" data-act="pkg" data-id="${esc(l.id)}">${t}</button>` : '';
+const rd = (v, u = '') => v === '' || v == null ? '' : num(v).toLocaleString('en-US', { maximumFractionDigits: 3 }) + u;
+function pkgFacts(l, k, h) {
+  const inn = k === 'out' ? pkgIn(l) : null, F = [['التاريخ', dmy(h.date)]];
+  if (k === 'in' || k === 'out') PKG_M.forEach(([m, t]) => F.push([t, h[m] == null ? '' : rd(h[m]) + (inn && inn[m] != null ? ' (الفرق ' + rd(num(h[m] - inn[m])) + ')' : '')]));
+  if (k === 'util') F.push(['الحالة', UTIL_ST[h.st] || ''], ['رقم الشهادة', h.no || (h.st === 'ok' ? 'لم يُكتب' : '')], ['المبلغ', num(h.amount) > 0 ? kdc(h.amount) : '']);
+  if (k === 'rel') F.push(['المتبقي يوم الإبراء', num(h.bal) > EPS ? kdc(h.bal) + ' على المستأجر' : num(h.bal) < -EPS ? kdc(-h.bal) + ' للمستأجر' : 'لا يوجد']);
+  return [...F, ['ملاحظات', h.note || '']];
+}
+function pkgDrawer(id) {
+  const l = S.leases[id]; if (!l || isBk(l)) return; const u = unit(l.unitId), t = ten(l.tenantId), m = pkgMiss(l), a = arrears(l), ed = can(PE_) && canDocEdit() && !SY.ro;
+  const ids = PKG.map(([k]) => pkgDoc(pkgRec(l, k))).filter(d => d && d.status !== 'cancelled' && !d.arch).map(d => d.id);
+  openDrawer(`<div class="dh c-${m.length ? 'vac' : 'ok'}"><div><div style="font-size:var(--fs-label)">حزمة الإخلاء · العقد ${esc(noS(l))}</div><big>${esc(t?.name || '')}</big><b>${esc(unitLabel(u))} · ${m.length ? 'مكتمل ' + (4 - m.length) + ' من 4' : 'مكتملة'}</b></div><button class="x" data-act="closeD" aria-label="إغلاق">×</button></div>
+  <div class="db"><dl class="facts" style="margin:0">${factH('المدة', esc(dmy(l.start) + ' إلى ' + (l.end ? dmy(l.end) : 'مفتوح')))}${factH('التسليم', l.evicted ? esc(dmy(l.evicted.date)) : 'لم يُسجَّل بعد', l.evicted ? '' : 'vac')}${factH('المتبقي على المستأجر', a > EPS ? esc(kdc(a)) : 'لا يوجد', a > EPS ? 'late' : 'ok')}${factH('التأمين', num(l.deposit) ? esc(kdc(l.deposit)) : 'لا يوجد')}</dl>
+  ${PKG.map(([k, tt]) => { const h = pkgRec(l, k), d = pkgDoc(h), off = pkgOff(h), own = k !== 'in' || !h || (l.ho || {}).in, w = !h ? ['late', 'ناقص'] : off ? ['late', 'أُلغي مستنده'] : pkgOk(l, k) ? ['ok', 'مسجّل'] : ['vac', 'عليه مبلغ'];
+    return `<div class="tl pk${h && !off ? '' : ' nil'}"><div class="tl-h"><b>${tt}</b>${st(...w)}</div>${h && !off ? `<dl class="facts">${pkgFacts(l, k, h).map(([a, b]) => factH(a, esc(b))).join('')}${d ? factH('المستند', docSt(d) + ' · ' + (d.files.length ? 'مرفقات ' + d.files.length : 'بلا نسخة مرفوعة')) : ''}${own ? '' : factH('المصدر', 'مسجّل على العقد السابق')}</dl>` : ''}
+    <div class="acts">${ed && !(d && d.signed && !off) ? `<button class="btn${h && !off ? ' alt' : ''}" data-act="pkgForm" data-id="${esc(id)}" data-k="${k}">${h && !off ? 'تعديل' : 'تسجيل'}</button>` : ''}${d ? `<button class="btn alt" data-act="doc" data-id="${esc(d.id)}">المستند والرفع</button>` : ''}</div></div>`; }).join('')}
+  <div class="dacts">${dActs([ids.length ? `<button class="btn" data-act="pkgPrint" data-id="${esc(id)}">طباعة الحزمة (${ids.length})</button>` : '', a > EPS ? `<button class="btn alt" data-act="collect" data-id="${esc(id)}">تحصيل المتبقي</button>` : '', !l.evicted && !l.moved && (leaseOn(l) || heldOn(l)) ? `<button class="btn no" data-act="evict" data-id="${esc(id)}">${heldOn(l) ? 'إنهاء وتسليم' : 'إخلاء الوحدة'}</button>` : '', `<button class="btn alt" data-act="leaseForms" data-id="${esc(id)}">نماذج أخرى</button>`, t ? `<button class="btn alt" data-act="tenant" data-id="${esc(t.id)}">بطاقة المستأجر</button>` : ''].filter(Boolean))}</div></div>`, () => pkgDrawer(id));
+}
+const pkgPrint = id => { const l = S.leases[id]; if (l) peDocsPrint(PKG.map(([k]) => pkgDoc(pkgRec(l, k))).filter(d => d && d.status !== 'cancelled' && !d.arch).map(d => d.id)); };
+function pkgForm(id, k) {
+  const l = S.leases[id], P0 = PKG.find(x => x[0] === k); if (!l || !P0) return; const h = (l.ho || {})[k], d0 = pkgDoc(h), old = h && !pkgOff(h) && d0;
+  if (old && d0.signed) { toast('المستند ' + d0.no + ' موقّع ومقفل. ألغه من صفحته أولاً ثم سجّل من جديد', 'info'); go('d-' + d0.id); return; }
+  const t = ten(l.tenantId), inn = k === 'out' ? pkgIn(l) : null, live = leaseOn(l) && !l.evicted, meter = k === 'in' || k === 'out', bal = arrears(l);
+  const day = k === 'in' ? l.start : k === 'out' ? (l.evicted || {}).date || today() : today(), noMeter = COST_KEYS.slice(0, 2).every(([c]) => costWho(l, c) !== 'tenant');
+  openForm({ title: P0[1], saveText: 'متابعة للتأكيد', values: { date: day, ...(k === 'util' ? { st: noMeter ? 'na' : '' } : {}), ...(h || {}) }, fields: [
+    { k: '_h', type: 'sep', label: (t?.name || '') + ' · ' + unitLabel(unit(l.unitId)) + (inn ? ' · عند السكن: ' + (PKG_M.filter(([m]) => inn[m] != null).map(([m, x]) => x + ' ' + rd(inn[m])).join('، ') || 'بلا قراءات') : k === 'rel' ? ' · المتبقي الآن: ' + (bal > EPS ? kdc(bal) : bal < -EPS ? 'له ' + kdc(-bal) : 'لا يوجد') : '') },
+    { k: 'date', label: k === 'in' ? 'تاريخ التسليم' : k === 'out' ? 'تاريخ الاستلام' : 'التاريخ', type: 'date', req: 1 },
+    ...(meter ? [{ k: 'keys', label: 'عدد المفاتيح', type: 'number' }, { k: 'elec', label: 'قراءة عداد الكهرباء', type: 'number', dec: 1 }, { k: 'water', label: 'قراءة عداد الماء', type: 'number', dec: 1 }] : []),
+    ...(k === 'util' ? [{ k: 'st', label: 'الكهرباء والماء', type: 'select', opts: Object.entries(UTIL_ST).map(([v, t]) => ({ v, t })), blank: '- اختر -', req: 1 }, { k: 'no', label: 'رقم شهادة براءة الذمة' }, { k: 'amount', label: 'المبلغ المتبقي (' + CUR + ')', type: 'number' }] : []),
+    { k: 'note', label: 'ملاحظات', type: 'textarea' }],
+    onSave: v => {
+      if (v.date < l.start && k !== 'in') return bad('date', 'التاريخ قبل بداية العقد (' + dmy(l.start) + ')'); if (v.date > today()) return bad('date', 'التاريخ لم يأتِ بعد');
+      if (meter && PKG_M.every(([m]) => v[m] === '')) return bad('keys', 'اكتب عدد المفاتيح أو قراءة عداد واحد على الأقل');
+      if (k === 'util' && !UTIL_ST[v.st]) return bad('st', 'اختر حالة الكهرباء والماء'); if (k === 'util' && v.st !== 'due') delete v.amount; if (k === 'util' && v.st !== 'ok') delete v.no;
+      const n = { date: v.date }; [...(meter ? PKG_M.map(x => x[0]) : k === 'util' ? ['st', 'no', 'amount'] : []), 'note'].forEach(x => { if (v[x] !== '' && v[x] != null) n[x] = v[x]; }); if (k === 'rel') n.bal = bal;
+      const low = inn ? PKG_M.slice(1).filter(([m]) => n[m] != null && inn[m] != null && n[m] < inn[m]).map(x => x[1]) : [];
+      confirmOp({ op: 'edit', title: P0[1], okText: 'حفظ وإنشاء المستند', rows: [['المستأجر', t?.name], ['العقار / الوحدة', unitLabel(unit(l.unitId))], ['رقم العقد', noS(l)], ...pkgFacts({ ...l, ho: { ...l.ho, [k]: n } }, k, n), ['تنبيه', low.length ? 'قراءة ' + low.join(' و') + ' أقل من قراءة السكن' : ''], ['العقد', k !== 'in' && live ? 'ما زال سارياً. سجّل الإخلاء أولاً ليُحسب المتبقي حتى يوم التسليم' : ''], ['التأمين', k === 'rel' && num(l.deposit) ? kdc(l.deposit) + ' خارج الإبراء، ويُسوّى وحده' : ''], ['المستند', old ? 'يُعدَّل ' + d0.no : 'مستند جديد للطباعة والتوقيع']],
+        onOk: () => { const cur = S.leases[id]; if (!cur) return; closeForm();
+          const cx = { inn, sg: k === 'rel' ? (bal > EPS ? 1 : bal < -EPS ? -1 : 0) : 0, bal: kdc(Math.abs(bal)) + ' (' + tafq(Math.abs(bal)) + ')', dep: num(l.deposit) ? kdc(l.deposit) : '' };
+          const nd = formDoc(P0[2], n, id, old ? d0.id : uid(), {}, cx), s = stamp();
+          S.docs[nd.id] = old ? { ...S.docs[d0.id], date: nd.date, paras: nd.paras, signs: nd.signs, log: [...(S.docs[d0.id].log || []), { t: 'تعديل', n: 'من حزمة الإخلاء', by: s.by, at: s.at }] } : { ...nd, ...(cur.demo ? { demo: 1 } : {}) };
+          save('leases', { ...cur, ho: { ...cur.ho, [k]: { ...n, doc: nd.id, ...s } } }); toast('حُفظ «' + P0[1] + '»، والمستند ' + (old ? d0.no : nd.no) + ' جاهز للطباعة'); pkgDrawer(id); } });
+      return 'wait';
+    } });
+}
+/* ---------- غرامة التأخير (0.83.0): مقفولة وبلا رقم حتى يفتحها المدير من «مواعيد الدفع» ----------
+ * print_cfg.fee = { on, k: fix مبلغ | pct نسبة من الدفعة، v }، وتكتبها set_late_fee وحدها (ملف 055) وتسجل كل فتح وإغلاق.
+ * لا تُضاف تلقائياً: زر على العقد، مرة لكل دفعة مضى آخر موعد لها. والقاعدة تفحص الشيء نفسه */
+const feeCfg = () => { const f = peRaw().fee || {}; return { on: f.on === true && num(f.v) > 0, k: f.k === 'pct' ? 'pct' : 'fix', v: num(f.v) }; };
+const feeT = f => f.k === 'pct' ? f.v + '% من الدفعة' : kdc(f.v) + ' لكل دفعة';
+const feeOf = (f, a) => f.k === 'pct' ? mny(num(a) * f.v / 100 + 1e-9) : mny(f.v);
+// الدفعات المتأخرة غير المسددة (الأقدم يُسدَّد أولاً) وليس عليها غرامة
+function feeDues(l) {
+  if (!feeCfg().on || isBk(l)) return []; let left = lateA(l); if (!(left > EPS)) return []; const has = new Set(rawExtras(l, '9999').filter(x => x.src === 'late').map(x => x.due)), out = [];
+  for (const c of charges(l).filter(c => lastDay(l, c.date) < today()).reverse()) { if (!(left > EPS)) break; left -= c.amount; if (!has.has(c.date) && feeOf(feeCfg(), c.amount) > 0) out.unshift(c); }
+  return out;
+}
+const feeBtn = l => feeDues(l).length ? `<button class="btn alt" data-act="feeAdd" data-id="${esc(l.id)}">غرامة تأخير</button>` : '';
+function feeAdd(id) {
+  const l = S.leases[id], f = feeCfg(), ds = l ? feeDues(l) : []; if (!ds.length) { toast(f.on ? 'لا توجد دفعة متأخرة بلا غرامة' : 'غرامة التأخير مقفولة. يفتحها المدير من الإعدادات', 'info'); return; }
+  openForm({ title: 'غرامة تأخير · ' + (ten(l.tenantId)?.name || ''), saveText: 'متابعة للتأكيد', values: { due: ds[0].date }, fields: [{ k: 'due', label: 'الدفعة المتأخرة', type: 'select', full: 1, opts: ds.map(c => ({ v: c.date, t: 'دفعة ' + dmy(c.date) + ' · ' + kdc(c.amount) + ' · آخر موعد ' + dmy(lastDay(l, c.date)) })) }],
+    onSave: v => { const c = ds.find(x => x.date === v.due); if (!c) return bad('due', 'اختر الدفعة'); const a = feeOf(f, c.amount), desc = 'غرامة تأخير عن دفعة ' + dmy(c.date);
+      confirmOp({ op: 'edit', title: 'إضافة غرامة تأخير', amount: a, rows: [['المستأجر', ten(l.tenantId)?.name], ['العقار / الوحدة', unitLabel(unit(l.unitId))], ['البيان', desc], ['آخر موعد كان', dmy(lastDay(l, c.date))], ['الغرامة المعتمدة', feeT(f)], ['المستحق بعدها', kdc(num(arrears(l) + a))]], okText: 'إضافة الغرامة',
+        onOk: () => { closeForm(); const cur = S.leases[id]; save('leases', { ...cur, extras: [...(cur.extras || []), { id: uid(), date: today(), amount: a, desc, src: 'late', due: c.date, ...stamp() }] }); toast('أُضيفت ' + desc + ': ' + kdc(a)); } });
+      return 'wait'; } });
+}
+/* ---- قسم «مواعيد الدفع» في الإعدادات ---- */
+let FEEH = null, FEEH_P = 0;
+async function loadFeeH() { if (FEEH_P) return; FEEH_P = 1; const org = AU.org.id; try { const { data, error } = await SB.from('audit_log').select('at,action,before,after').eq('org_id', org).in('action', ['late_fee_on', 'late_fee_off', 'late_fee_set']).order('at', { ascending: false }).limit(100); FEEH = { org, list: data || [], err: !!error }; } catch (e) { FEEH = { org, list: [], err: true }; }
+  FEEH_P = 0; if (view === 'settings' && sTab === 'due' && !formOpen()) render(); }
+const FEE_A = { late_fee_on: ['vac', 'فتح'], late_fee_set: ['info', 'تغيير القيمة'], late_fee_off: ['ink', 'إغلاق'] };
+function feeHist() {
+  if (!CLOUD || !AU.org) return ''; if (!FEEH || FEEH.org !== AU.org.id) { loadFeeH(); return '<p>جارٍ تحميل السجل…</p>'; } if (FEEH.err) return '<p>تعذّر تحميل السجل. افتح القسم مرة أخرى.</p>';
+  const val = x => x && x.on ? feeT({ k: x.k, v: num(x.v) }) : '-';
+  return FEEH.list.length ? `<h3 class="fsep">سجل الفتح والإغلاق</h3>${pagedBox(['العملية', 'قبل', 'بعد', 'بواسطة', 'الوقت'], FEEH.list.map(x => `<tr><td>${st(...FEE_A[x.action])}</td><td>${esc(val(x.before))}</td><td>${esc(val(x.after))}</td><td>${esc((x.after || {}).by || '')}</td><td class="n">${esc(whenTxt(x.at))}</td></tr>`), x => x, '', null, 'feeh')}` : '<p class="mute">لم تُفتح من قبل.</p>';
+}
+function dueSection() {
+  const c = dueCfg(), f = feeCfg(), n = L('leases').filter(l => !isBk(l) && (leaseOn(l) || heldOn(l)) && !(l.pay && l.pay.d != null && l.pay.g != null)).length;
+  return `<section class="card pad"><div class="bar to-foot"><h2 style="margin:0">مواعيد الدفع</h2><button class="btn" data-act="dueSave">حفظ المواعيد</button></div>
+    <div class="let-g due-g"><label class="field"><span class="lt">يوم الاستحقاق${tipL('يوم الاستحقاق')}</span><select id="due_d">${opts(DAY_OPTS, String(c.d))}</select></label>
+    <label class="field"><span class="lt">مهلة السماح بالأيام${tipL('مهلة السماح بالأيام')}</span><input id="due_g" type="text" inputmode="numeric" maxlength="2" value="${c.g}"></label></div>
+    <p style="margin:8px 0 0">يأخذها كل عقد جديد ويمكن تغييرها فيه. وتسري الآن على ${n} عقداً قائماً لم يُحدَّد له موعد خاص. المبالغ والأرصدة لا تتغير.</p></section>
+  ${isMgr() && !AU.sup ? `<section class="card pad"><h2 style="margin:0">غرامة التأخير ${f.on ? st('vac', 'مفتوحة: ' + feeT(f)) : st('ink', 'مقفولة')}</h2>
+    <p style="margin:6px 0">لا تُفتح إلا بعد رأي محامٍ. وبعد فتحها لا تُضاف تلقائياً: يضيفها الموظف بزر على العقد، مرة واحدة لكل دفعة متأخرة، ويمكن إلغاؤها. وكل فتح وإغلاق يُسجَّل باسم من فعله.</p>
+    <div class="let-g due-g"><label class="field">النوع<select id="fee_k">${opts([{ v: 'fix', t: 'مبلغ ثابت' }, { v: 'pct', t: 'نسبة من الدفعة %' }], f.on ? f.k : 'fix')}</select></label><label class="field">القيمة<input id="fee_v" type="text" inputmode="decimal" maxlength="10" value="${f.on ? f.v : ''}"></label></div>
+    <div class="acts" style="margin-top:10px"><button class="btn${f.on ? ' alt' : ''}" data-act="feeOn">${f.on ? 'حفظ القيمة' : 'فتح الغرامة'}</button>${f.on ? '<button class="btn no" data-act="feeOff">إغلاق الغرامة</button>' : ''}</div><br>${feeHist()}</section>` : ''}`;
+}
+function dueSave() {
+  if (SY.ro) { toast('للمشاهدة فقط'); return; } const g = DUE.int(digitsOf(($('#due_g') || {}).value).trim() || '0', DUE.MAXG); if (g == null) return need('#due_g', 'المهلة رقم صحيح من 0 إلى ' + DUE.MAXG + ' يوماً');
+  const o = dueCfg(), n = { d: +$('#due_d').value, g }; if (o.d === n.d && o.g === n.g) { toast('لم يتغير شيء', 'info'); return; }
+  const ls = L('leases').filter(l => !isBk(l) && !lMoved(l) && arrears(l) > EPS), cnt = cfg => ls.filter(l => num(DUE.late(arrears(l), charges(l), DUE.pay(l.pay, cfg), today())) > EPS).length;
+  confirmOp({ op: 'edit', title: 'تغيير مواعيد الدفع', rows: [['قبل', payTxt(o)], ['بعد', payTxt(n)], ['العقود المتأخرة الآن', String(cnt(o))], ['العقود المتأخرة بعد الحفظ', String(cnt(n))], ['المبالغ والأرصدة', 'لا تتغير'], ['العقود التي لها موعد خاص', 'لا تتغير']], okText: 'حفظ المواعيد',
+    onOk: async () => { try { await officePut({ pr: { ...peRaw(), due: n } }); } catch (e) { toast('تعذّر الحفظ: ' + e.message, 'err'); return; } C = null; toast('تم حفظ مواعيد الدفع: ' + payTxt(n)); render(); } });
+}
+async function feePut(on, k, v) {
+  if (!CLOUD) { await officePut({ pr: { ...peRaw(), fee: on ? { on, k, v } : { on: false } } }); return; }
+  const { data, error } = await SB.rpc('set_late_fee', { p_org: AU.org.id, p_on: on, p_kind: on ? k : null, p_val: on ? v : null });
+  if (error) throw new Error(/function|schema/.test(error.message) ? 'القاعدة تحتاج تحديثاً (ملف 055)' : error.message);
+  const put = o => { if (o) o.print_cfg = { ...(o.print_cfg || {}), fee: data }; }; put(AU.org); const x = AU.orgs.find(o => o.id === AU.org.id); if (x !== AU.org) put(x); FEEH = null;
+}
+function feeSet(on) {
+  if (!isMgr() || AU.sup) { toast('غرامة التأخير لمدير المنشأة فقط'); return; } if (SY.ro) { toast('للمشاهدة فقط'); return; } const f = feeCfg();
+  const go2 = (k, v, msg) => async () => { try { await feePut(on, k, v); } catch (e) { toast('تعذّر الحفظ: ' + e.message, 'err'); return; } toast(msg); render(); };
+  if (!on) return confirmOp({ op: 'edit', title: 'إغلاق غرامة التأخير', rows: [['الغرامة الآن', feeT(f)], ['الغرامات المضافة من قبل', 'تبقى حتى يلغيها المدير'], ['سجل التدقيق', 'يُكتب الإغلاق باسمك']], okText: 'إغلاق الغرامة', onOk: go2('', 0, 'أُغلقت غرامة التأخير') });
+  const k = $('#fee_k').value, v = +decOf($('#fee_v').value); if (!(v > 0) || (k === 'pct' && v > 100) || v > 1e9 || num(v) !== v) return need('#fee_v', k === 'pct' ? 'اكتب نسبة من 0.001 إلى 100' : 'اكتب قيمة الغرامة');
+  if (f.on && f.k === k && f.v === v) { toast('لم يتغير شيء', 'info'); return; }
+  confirmOp({ op: 'edit', title: f.on ? 'تغيير غرامة التأخير' : 'فتح غرامة التأخير', rows: [['قبل', f.on ? feeT(f) : 'مقفولة'], ['بعد', feeT({ k, v })], ['تنبيه', 'تأكد من رأي المحامي قبل فتحها'], ['الإضافة', 'بزر على العقد، ولا شيء يُضاف تلقائياً'], ['سجل التدقيق', 'يُكتب باسمك']], okText: f.on ? 'حفظ القيمة' : 'فتح الغرامة', onOk: go2(k, v, 'غرامة التأخير: ' + feeT({ k, v })) });
 }
 /* رفع مستند موقّع (بند 31): يُقرأ رمز QR من الصورة فيُعرف المستند، وإن تعذّر اختاره المستخدم من المنتظرة */
 async function qrDoc(files) {
@@ -7230,10 +7391,10 @@ document.addEventListener('click', e => {
     newBk: () => editBooking(null, id ? { unitId: id } : {}), bookTen: () => { closeDrawer(); editBooking(null, { tenantId: id }); }, bk: () => bookingDrawer(id), editBk: () => editBooking(id), bkCancel: () => cancelBooking(id), bkSec: () => bkSecBack(id),
     bkDoc: () => { closeDrawer(); bkdId = id; go('bkdoc'); }, bkPrint: () => peDocPrint(leaseDocId(bkdId)),
     calNav: () => { calM = monthKey(addM(calM + '-01', id === '1' ? -1 : 1)); render(); }, calDay: () => editBooking(null, { unitId: id, start: a.dataset.d }), addLease: () => editLease(), editLease: () => editLease(id),
-    renewHeld: () => { const l = S.leases[id]; if (!heldOn(l) || l.moved || l.evicted) return; closeDrawer(); const s = addD(l.end, 1); editLease(null, { _op: 'renew', _old: id, unitId: l.unitId, tenantId: l.tenantId, per: perOf(l), rent: l.rent, deposit: 0, start: s, end: addD(addM(s, 12), -1), purpose: l.purpose, ...(l.costs ? { costs: l.costs } : {}) }); },
-    renew: () => { const l = S.leases[id]; const s = l.end ? addD(l.end, 1) : today(); editLease(null, { _op: 'renew', unitId: l.unitId, tenantId: l.tenantId, per: perOf(l), rent: l.rent, deposit: 0, start: s, end: addD(addM(s, 12), -1), purpose: l.purpose, ...(l.costs ? { costs: l.costs } : {}) }); },
+    renewHeld: () => { const l = S.leases[id]; if (!heldOn(l) || l.moved || l.evicted) return; closeDrawer(); const s = addD(l.end, 1); editLease(null, { _op: 'renew', _old: id, unitId: l.unitId, tenantId: l.tenantId, per: perOf(l), rent: l.rent, deposit: 0, start: s, end: addD(addM(s, 12), -1), purpose: l.purpose, ...(l.pay ? { pay: l.pay } : {}), ...(l.costs ? { costs: l.costs } : {}) }); },
+    renew: () => { const l = S.leases[id]; const s = l.end ? addD(l.end, 1) : today(); editLease(null, { _op: 'renew', unitId: l.unitId, tenantId: l.tenantId, per: perOf(l), rent: l.rent, deposit: 0, start: s, end: addD(addM(s, 12), -1), purpose: l.purpose, ...(l.pay ? { pay: l.pay } : {}), ...(l.costs ? { costs: l.costs } : {}) }); },
     newLease: () => { const l = S.leases[id]; if (!l || !canSwap(l)) return; const t = today(), n = PER[perOf(l)].n; let k = 1; while (addM(l.start, k * n) < t || addM(l.start, k * n) < l.mgFrom) k++; let s = addM(l.start, k * n); if (l.end && s > l.end) s = addD(l.end, 1); closeDrawer();
-      editLease(null, { _op: 'swap', _old: id, unitId: l.unitId, tenantId: l.tenantId, per: perOf(l), rent: l.rent, deposit: l.deposit || '', depAt: depAt(l), start: s, end: addD(addM(s, 12), -1), purpose: l.purpose, notes: l.notes || '', ...(l.tax ? { tax: { r: l.tax.r, from: s } } : {}), ...(l.costs ? { costs: l.costs } : {}) }); },
+      editLease(null, { _op: 'swap', _old: id, unitId: l.unitId, tenantId: l.tenantId, per: perOf(l), rent: l.rent, deposit: l.deposit || '', depAt: depAt(l), start: s, end: addD(addM(s, 12), -1), purpose: l.purpose, notes: l.notes || '', ...(l.tax ? { tax: { r: l.tax.r, from: s } } : {}), ...(l.pay ? { pay: l.pay } : {}), ...(l.costs ? { costs: l.costs } : {}) }); },
     collect: () => { closeDrawer(); qc = { ...QC0, sel: id, keep: true }; if (location.hash === '#collect') render(); else location.hash = 'collect'; }, evict: () => evictLease(id), editAdj: () => editAdj(id),
     copyTxn: () => { const x = S.txns[id]; if (!x) return; const { kind, cat, amount, method, propId, unitId, payee, note } = x; editTxn(null, { _copy: 1, kind, cat, amount, method, propId, unitId, payee, note }); },
     addIn: () => editTxn(null, { kind: 'in', cat: 'إيجار' }), addOut: () => editTxn(null, { kind: 'out', cat: 'صيانة' }), addOutProp: () => editTxn(null, { kind: 'out', cat: 'صيانة', propId: id }), editTxn: () => editTxn(id),
@@ -7242,7 +7403,7 @@ document.addEventListener('click', e => {
     leaseTen: () => { closeDrawer(); editLease(null, { tenantId: id }); }, rcpt: () => { closeDrawer(); showReceipt(id); },
     stmtUnit: () => { stK = 'unit'; stId = id; go('statements'); }, stmtProp: () => { stK = 'prop'; stId = id; go('statements'); }, stmtTen: () => { stK = 'tenant'; stId = id; go('statements'); },
     installApp: () => installApp(),
-    formNew: () => { closeDrawer(); formNew(JSON.parse(a.dataset.preset || '{}')); }, leaseForms: () => { closeDrawer(); formNew({ leaseId: id }); }, docWait: () => { docPre = id; go('docs'); }, sigSave: () => saveSig(), clSave: () => saveClauses(), clReset: () => confirmOp({ op: 'del', title: 'الرجوع إلى البنود الأصلية', okText: 'البنود الأصلية', rows: [['بنود العقد الحالية', clTpl().length + ' تُحذف وترجع بنود النظام الأصلية (' + CL_DEF.length + ')'], ['العقود الموقّعة', 'لا تتغير']], onOk: () => saveClauses(CL_DEF) }),
+    formNew: () => { closeDrawer(); formNew(JSON.parse(a.dataset.preset || '{}')); }, leaseForms: () => { closeDrawer(); formNew({ leaseId: id }); }, pkg: () => pkgDrawer(id), pkgForm: () => pkgForm(id, a.dataset.k), pkgPrint: () => pkgPrint(id), feeAdd: () => feeAdd(id), dueSave: () => dueSave(), feeOn: () => feeSet(true), feeOff: () => feeSet(false), docWait: () => { docPre = id; go('docs'); }, sigSave: () => saveSig(), clSave: () => saveClauses(), clReset: () => confirmOp({ op: 'del', title: 'الرجوع إلى البنود الأصلية', okText: 'البنود الأصلية', rows: [['بنود العقد الحالية', clTpl().length + ' تُحذف وترجع بنود النظام الأصلية (' + CL_DEF.length + ')'], ['العقود الموقّعة', 'لا تتغير']], onOk: () => saveClauses(CL_DEF) }),
     clAdd: () => { const l = $('#clList'), r = l.lastElementChild.cloneNode(true); r.querySelector('textarea').value = ''; l.append(r); r.querySelector('textarea').focus(); },
     clDel: () => { const r = a.closest('.cl-row'); if (document.querySelectorAll('#clList .cl-row').length > 1) r.remove(); },
     letSave: () => saveLetters(), locSave: () => locSave(), ofcSave: () => { const v = (($('#ofcName') || {}).value || '').trim(); if (!v) { need('#ofcName', 'اكتب اسم الشركة'); return; } return saveOffice(namePatch(v), 'تم حفظ اسم الشركة: ' + v); },
@@ -7414,6 +7575,20 @@ function seed() {
       Object.assign(l, { end: addD(m1, -1), moved: { sw: 1, to: n.id, date: m1, end: l.end, by: 'بيانات تجريبية', at: m1 + 'T09:00:00.000Z' } }); const y = X[X.length - 1]; if (y.leaseId === l.id && y.date >= m1) Object.assign(y, { leaseId: n.id, amount: n.rent }); }
     if (u.propId !== pH.id) X.push({ id: uid(), no: 'ق-' + String(qi++).padStart(4, '0'), kind: 'in', cat: 'تأمين', amount: l.deposit, date: l.start, method: 'شيك', bank: 'بنك المثال', ref: '000451', unitId: u.id, propId: u.propId, leaseId: l.id, tenantId: tt.id });
   });
+  // يوم الاستحقاق ومهلة السماح (0.83.0): يوم 5 ومهلة 5 أيام، ودفعة في مهلتها الآن، وعقد يبدأ يوم 31. وما مضى آخر موعد له مسدد
+  { const dl = LS2.filter(l => { const u = U.find(x => x.id === l.unitId); return u.type === 'شقة' && !u.parentId && !u.split && [P[0].id, P[1].id].includes(u.propId) && l.per === 'm' && !l.adj && !l.moved && !l.from && !l.mgFrom && !l.tax && l.end > addD(t, 40) && !forceLate.has(u.id) && l.start < addM(m1, -2) && !T.find(x => x.id === l.tenantId).name.includes('('); }).slice(-3);
+    const re = (l, tag, pay, x = {}, owe = 0) => { Object.assign(l, { pay }, x); T.find(y => y.id === l.tenantId).name += ' (مثال ' + tag + ')'; for (let i = X.length - 1; i >= 0; i--) if (X[i].leaseId === l.id && X[i].cat === 'إيجار') X.splice(i, 1); X.filter(y => y.leaseId === l.id && y.cat === 'تأمين').forEach(y => y.date = l.start);
+      const cs = charges(l, t); cs.slice(0, cs.length - owe).filter(c => DUE.last(c.date, pay) < t).forEach(c => X.push({ id: uid(), no: 'ق-' + String(qi++).padStart(4, '0'), kind: 'in', cat: 'إيجار', amount: c.amount, date: DUE.day(c.date, pay.d), method: M1(), unitId: l.unitId, propId: U.find(x => x.id === l.unitId).propId, leaseId: l.id, tenantId: l.tenantId })); };
+    if (dl[0]) re(dl[0], 'يوم 5 ومهلة 5', { d: 5, g: 5 }, {}, 1);
+    if (dl[1]) re(dl[1], 'مستحق في مهلته', { d: +addD(t, -3).slice(8), g: 5 });
+    if (dl[2]) { let s = addD(addM(m1, -3), -1); while (!s.endsWith('-31')) s = addD(s.slice(0, 8) + '01', -1); re(dl[2], 'بداية يوم 31', { d: 0, g: 5 }, { start: s, end: addD(addM(s, 24), -1) }); } }
+  // حزمة إخلاء مكتملة على عقد انتهى قبل هذا الشهر (0.83.0). مستنداتها في seedDocs
+  { const u = U.find(x => x.type === 'شقة' && !x.pk && !x.split && !x.parentId && !x.maint && !forceVac.has(x.id) && [P[0].id, P[1].id].includes(x.propId) && !LS2.some(l => l.unitId === x.id));
+    if (u) { const out = addD(m1, -1), tt = { id: uid(), name: 'راشد المري (مثال حزمة إخلاء)', kind: 'فرد', phone: '+965 55500020', civil: '280010100020' }; T.push(tt);
+      const l = { id: uid(), no: 'ع-' + String(LS2.length + ln0).padStart(4, '0'), unitId: u.id, tenantId: tt.id, start: addM(m1, -12), end: out, per: 'm', rent: u.rent, deposit: u.rent, purpose: 'سكن عائلي', pay: { d: 5, g: 5 }, costs: { elec: 'tenant', water: 'tenant' }, evicted: { date: out, note: 'سُلّمت في موعدها', by: 'بيانات تجريبية', at: out + 'T09:00:00.000Z' },
+        ho: { in: { date: addM(m1, -12), keys: 3, elec: 12450, water: 830.5 }, out: { date: out, keys: 3, elec: 18920, water: 1012.25 }, util: { date: out, st: 'ok', no: 'ش-000 (مثال)' }, rel: { date: out, bal: 0 } } }; LS2.push(l);
+      charges(l, t).forEach(c => X.push({ id: uid(), no: 'ق-' + String(qi++).padStart(4, '0'), kind: 'in', cat: 'إيجار', amount: c.amount, date: addD(c.date, 4), method: M1(), unitId: u.id, propId: u.propId, leaseId: l.id, tenantId: tt.id }));
+      X.push({ id: uid(), no: 'ق-' + String(qi++).padStart(4, '0'), kind: 'in', cat: 'تأمين', amount: l.deposit, date: l.start, method: M1(), unitId: u.id, propId: u.propId, leaseId: l.id, tenantId: tt.id }); } }
   // عقد ملغي (0.66.0): يبقى في قسم «الملغاة» برقمه، ولا يأخذه عقد غيره
   { const u = U.find(x => forceVac.has(x.id) && x.type === 'ملحق'), tt = T[0]; if (u && tt) LS2.push({ id: uid(), no: 'ع-' + String(LS2.length + ln0).padStart(4, '0'), unitId: u.id, tenantId: tt.id, start: m1, end: addD(addM(m1, 12), -1), per: 'm', rent: u.rent, deposit: u.rent, purpose: 'سكن', void: { reason: 'سُجّل على الوحدة بالخطأ', by: 'بيانات تجريبية', at: m1 + 'T09:00:00.000Z' } }); }
   // تأجير 25 موقفاً لمستأجري المكاتب
@@ -7522,6 +7697,9 @@ function seedDocs(P, leases, txns, tenants) {
   leases.filter(l => !isBk(l) && leaseOn(l) && S.units[l.unitId]?.propId === P[0].id).slice(0, 2).forEach((l, i) => { const n = 15 + i * 9; src('l-' + l.id, 'l', l.id, 'contract', l, { printed: { n: 1, first: iso(n), last: iso(n) }, log: [{ t: 'طباعة', n: 'رقم 1', by, at: iso(n) }] }, n); });
   const v3 = txns.find(x => x.kind === 'out' && x !== v && x !== v2 && !x.void && x.propId === P[0].id);
   if (v3) src('t-' + v3.id, 't', v3.id, 'voucher', v3, { printed: { n: 1, first: iso(5), last: iso(5) }, log: [{ t: 'طباعة', n: 'رقم 1', by, at: iso(5) }] }, 5);
+  // مستندات حزمة الإخلاء (0.83.0)
+  const hL = leases.find(l => l.ho && l.ho.rel);
+  if (hL && FORMS().deliver) { let j = 80; const ho = { ...hL.ho }; for (const [k, , key] of PKG) { const id = uid(), d = formDoc(key, ho[k], hL.id, id, { demo: 1, printed: { n: 1, first: iso(3), last: iso(3) } }, { inn: k === 'out' ? ho.in : null, sg: 0, dep: kdc(hL.deposit) }); d.no = 'م ' + (j++) + '/' + t.slice(0, 4); if (k === 'util') d.files = [file('شهادة براءة الذمة', 3, 'util')]; S.docs[id] = d; ho[k] = { ...ho[k], doc: id, by, at: iso(3) }; } S.leases[hL.id] = { ...hL, ho }; }
   // نموذج ورقي مطبوع ينتظر التوقيع (0.30.0)
   if (inP[1] && FORMS().fine) { const id = uid(), d = formDoc('fine', { date: addD(t, -2), out: addD(t, 30), fine: 10 }, inP[1].id, id, { demo: 1, printed: { n: 1, first: iso(2), last: iso(2) } }); d.no = 'م 90/' + t.slice(0, 4); S.docs[id] = d; }
   // إشعار لمستأجر بيت استلمنا إدارته، جاهز للطباعة (0.49.0)

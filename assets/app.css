@@ -1544,3 +1544,9 @@ body:has(#aqarAssistant [class*="chat-window-toggle"]) .main:not(:has(.pgb:not([
 .qf-p input::-webkit-search-cancel-button{display:none}
 .dfx .tt .qf,.docs-tbl .tt .qf{display:none}
 @media (max-width:600px){.qf.has .btn.qf-b{max-width:90px}}
+/* حزمة الإخلاء (0.83.0): الجزء الناقص سطر واحد وزره بجانبه */
+.pk .tl-h{gap:8px}.pk .acts{margin-top:8px}
+.pk.nil{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.pk.nil .tl-h{flex-direction:column;align-items:flex-start;gap:2px;margin:0;min-width:0}
+.pk.nil .acts{margin:0;flex:none}.pk.nil .acts .btn{min-width:105px;width:auto}
+.pk .acts{display:flex;flex-wrap:nowrap;gap:8px}.pk .acts .btn{flex:1 1 0;min-width:0}

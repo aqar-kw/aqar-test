@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.82.1 · **Last updated:** 2026-12-29
+> **Covers version:** 0.83.0 · **Last updated:** 2026-12-29
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -99,6 +99,8 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 - Overlapping leases on a unit are blocked. Renewal and move-out are supported.
 - "Who pays" on every lease for electricity, water, AC maintenance, general maintenance and shared services. Each is included in the rent, paid by the tenant, or paid by the owner.
 - Leases that existed before management was taken over: take-over date, carried arrears, amounts prepaid to the previous manager, and who holds the deposit.
+- Due day and grace days (0.83.0): set for the office or per lease. A payment is late only from the day after the last date (due day plus grace), on every screen and in phone notifications (`assets/due.js`, mirrored in database file 055). Balances do not change. A late fee exists but is locked, has no default amount, and only the manager can open it; every switch is audited.
+- Exit package (0.83.0): move-in handover, move-out receipt with meter differences, electricity and water clearance, and final release, linked to the lease and printed together.
 - Printed lease.
 
 ### Short bookings (chalets)
@@ -162,7 +164,7 @@ Status: 🟠 **Partly built** · 🔴 **Not built** · 🟣 **Postponed**
 | --- | --- | --- |
 | **Signed documents** | 🟠 **Partly built** | Built in 0.14.0: documents page, statuses, upload and lock of signed copies, custody log, alerts, no hard delete. Remaining: electronic signature and a public verification page for the QR code |
 | **Full lease clauses** | 🔴 **Not built** | The complete text of the original paper lease, editable by each office |
-| **Move-out and handover forms** | 🔴 **Not built** | Move-out declaration, handover checklist, meter readings, final settlement |
+| **Move-out and handover forms** | 🟢 **Built** | In 0.31.0 and 0.83.0. Remaining: deposit settlement |
 | **Notices and claims** | 🔴 **Not built** | Monthly claim, reminder, payment warning, lawyer's letters |
 | **Transferring a property between management companies** | 🟢 **Built** | In 0.16.0, 0.17.0 and 0.49.0: ending management, handover statement, Excel file, taking over existing leases, direct transfer by code, a new lease that replaces and links to the old one, and printed notices to tenants |
 | **Reports** | 🔴 **Not built** | Arrears aging, monthly property report, net income per unit, owner statement with office commission |

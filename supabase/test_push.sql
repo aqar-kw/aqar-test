@@ -21,7 +21,7 @@ insert into public.records(org_id, col, id, prop_id, data) select 'fa000000-0000
   ('units', 'u1', 'fb000000-0000-0000-0000-000000000001', '{"no":"1","propId":"fb000000-0000-0000-0000-000000000001"}'), ('units', 'u2', 'fb000000-0000-0000-0000-000000000002', '{"no":"2","propId":"fb000000-0000-0000-0000-000000000002"}'),
   ('leases', 'l1', null, jsonb_build_object('unitId', 'u1', 'start', t - 4, 'rent', 100)), ('leases', 'l2', null, jsonb_build_object('unitId', 'u2', 'start', t - 4, 'rent', 100)),
   ('leases', 'l3', null, jsonb_build_object('unitId', 'u2', 'start', t - 4, 'rent', 100)), ('txns', 't3', null, '{"leaseId":"l3","kind":"in","cat":"إيجار","amount":100}'),
-  ('leases', 'l4', null, jsonb_build_object('unitId', 'u1', 'start', t - 1, 'rent', 100)), ('leases', 'l5', null, jsonb_build_object('unitId', 'u1', 'start', t - 330, 'end', t + 30, 'rent', 0)),
+  ('leases', 'l4', null, jsonb_build_object('unitId', 'u1', 'start', t - 1, 'rent', 100, 'pay', '{"g":3}'::jsonb)), ('leases', 'l5', null, jsonb_build_object('unitId', 'u1', 'start', t - 330, 'end', t + 30, 'rent', 0)),
   ('leases', 'l6', null, jsonb_build_object('unitId', 'u1', 'start', t - 330, 'end', t + 5, 'rent', 0)), ('leases', 'l7', null, jsonb_build_object('unitId', 'u1', 'start', t - 330, 'end', t + 15, 'rent', 0))) x(c, i, p, d);
 set local session_replication_role = origin;
 set local role authenticated;
@@ -33,7 +33,7 @@ select pg_temp.chk('المستخدم لا يقرأ المفاتيح ولا ال�
 reset role;
 select private.push_daily();
 create temp view q as select right(user_id::text, 1) u, kind, title, body from public.push_queue where sent_at is null;
-select pg_temp.chk('المدير: عقدان متأخران بلا المدفوع ولا الجديد', (select title || '|' || body from q where u = '1' and kind = 'late') = 'إيجار متأخر: عقدان|برج أ وحدة 1، برج ب وحدة 2');
+select pg_temp.chk('المدير: عقدان متأخران بلا المدفوع ولا الذي في مهلته', (select title || '|' || body from q where u = '1' and kind = 'late') = 'إيجار متأخر: عقدان|برج أ وحدة 1، برج ب وحدة 2');
 select pg_temp.chk('الحارس: عقاره فقط', (select body from q where u = '2' and kind = 'late') = 'برج أ وحدة 1' and not exists (select 1 from q where u = '2' and kind <> 'late'));
 select pg_temp.chk('نهاية العقد بعد 30 يوماً و5 أيام لا 15', (select title from q where u = '1' and kind = 'end') = 'ينتهي قريباً: عقدان');
 select pg_temp.chk('فني الصيانة ومنشأة أخرى ومن لم يفعّل: لا شيء', not exists (select 1 from q where u in ('3', '4', '6')));
