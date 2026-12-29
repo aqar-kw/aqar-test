@@ -2,7 +2,7 @@
 -- الحالة مشتقة من العقد نفسه، ولا خانة جديدة في السجلات: عقد مضت نهايته بلا تسليم مسجل ولا عقد لاحق على الوحدة.
 -- يُشغَّل بعد 051. يعيد تعريف دوال فقط ولا يغيّر أي سجل، ويصلح تشغيله أكثر من مرة.
 
--- آخر يوم فعلي للعقد: نهايته، أو يوم التسليم إن كان بعدها، أو '9999-12-31' لعقد مفتوح أو مستأجر ما زال في الوحدة.
+-- آخر يوم الوحدة فيه مشغولة: نهاية العقد، أو اليوم السابق للتسليم إن كان بعدها (يوم التسليم نفسه شاغرة)، أو '9999-12-31' لعقد مفتوح أو مستأجر ما زال في الوحدة.
 -- ومثلها في التطبيق stay() وlEnd()
 create or replace function private.lease_end(p_org uuid, p_id text, d jsonb) returns text
 language plpgsql stable security definer set search_path = '' as $$
@@ -12,7 +12,7 @@ begin
   if e = '' then return big; end if;
   if jsonb_typeof(d -> 'bk') = 'object' then return e; end if;
   if jsonb_typeof(d -> 'evicted') = 'object' then
-    if ev <= e then return e; end if; o := ev;
+    if ev <= e or not pg_input_is_valid(ev, 'date') then return e; end if; o := (ev::date - 1)::text;
   elsif e >= (now() at time zone 'Asia/Kuwait')::date::text then return e; end if;
   if jsonb_typeof(d -> 'moved') = 'object' and pg_input_is_valid(mv, 'date') then o := least(o, (mv::date - 1)::text); end if;
   if ev = '' then
@@ -93,7 +93,7 @@ create trigger lease_no_overlap_held before insert or update on public.records
   for each row when (new.col = 'leases' and current_user = 'authenticated') execute function private.lease_held_guard();
 
 -- ===== 2) إشعار الإيجار المتأخر: شهور ما بعد نهاية العقد =====
--- p_end آخر يوم فعلي (lease_end). وبعد نهاية العقد دفعة كل شهر، وللربعي وما فوق نصيب الشهر من الدفعة
+-- p_end يوم التسليم، أو lease_end لمن لم يُسلِّم. وبعد نهاية العقد دفعة كل شهر، وللربعي وما فوق نصيب الشهر من الدفعة
 drop function if exists private.push_charges(jsonb, date, date, int);
 create or replace function private.push_charges(l jsonb, p_upto date, p_moved date, p_dec int, p_end date default null) returns table(day date, amount numeric)
 language sql immutable set search_path = '' as $$
@@ -117,7 +117,7 @@ declare o jsonb; b numeric;
 begin
   select data into o from public.records where org_id = p_org and col = 'leases' and id = p_old;
   if o is null or p_deep > 20 then return 0; end if;
-  b := coalesce((select sum(amount) from private.push_charges(o, private.push_day(o->'moved'->>'date') - 1, p_moved, p_dec, private.push_day(private.lease_end(p_org, p_old, o)))), 0)
+  b := coalesce((select sum(amount) from private.push_charges(o, private.push_day(o->'moved'->>'date') - 1, p_moved, p_dec, private.push_day(greatest(private.lease_end(p_org, p_old, o), o->'evicted'->>'date')))), 0)
     + private.push_extras(p_org, p_old, o, date '9999-01-01', p_moved, p_dec, p_deep) - private.push_paid(p_org, p_old);
   return greatest(0, -b);
 end $$;
@@ -132,7 +132,7 @@ begin
       join public.records u on u.org_id = p_org and u.col = 'units' and u.id = r.data->>'unitId'
       join pp on pp.id = u.data->>'propId' and (pp.mv is null or pp.mv > today)
     where r.org_id = p_org and r.col = 'leases' and coalesce(r.data->>'void', '') in ('', 'false') and jsonb_typeof(r.data->'bk') is distinct from 'object'),
-  ch as (select ls.*, c.last, c.total from ls cross join lateral (select max(x.day) last, coalesce(sum(x.amount), 0) total from private.push_charges(ls.d, today, ls.mv, dec, private.push_day(private.lease_end(p_org, ls.id, ls.d))) x) c
+  ch as (select ls.*, c.last, c.total from ls cross join lateral (select max(x.day) last, coalesce(sum(x.amount), 0) total from private.push_charges(ls.d, today, ls.mv, dec, private.push_day(greatest(private.lease_end(p_org, ls.id, ls.d), ls.d->'evicted'->>'date'))) x) c
     where (p_from is null or c.last >= p_from) and (p_to is null or c.last <= p_to)),
   pd as (select t.data->>'leaseId' lid, sum(case when t.data->>'kind' = 'in' then 1 else -1 end * private.push_num(t.data->>'amount')) s
     from public.records t where t.org_id = p_org and t.col = 'txns' and coalesce(t.data->>'leaseId', '') <> '' and coalesce(t.data->>'void', '') in ('', 'false')
