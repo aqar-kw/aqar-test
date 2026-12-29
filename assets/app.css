@@ -269,6 +269,10 @@ tfoot td{font-weight:700;background:var(--paper2)}
 .dh .bk-up{width:70px;height:40px;border-radius:6px;border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff;font:inherit;font-weight:700;cursor:pointer}
 @media (min-width:701px){.drawer .dh .x{display:none}}
 .dh big{display:block;font-size:var(--fs-display);font-weight:700;line-height:1.2}
+/* 0.81.1: اسم العقار بجانب رقم الوحدة بخط كبير، والاسم الطويل يلتف ولا يُقصّ */
+.dh-u{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px}
+.dh-u b{font-size:var(--fs-h1);line-height:1.3;min-width:0;overflow-wrap:anywhere}
+.dh-u big{white-space:nowrap}
 .db{padding:16px 18px;display:flex;flex-direction:column;gap:14px}
 .facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .facts div{background:var(--paper2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
