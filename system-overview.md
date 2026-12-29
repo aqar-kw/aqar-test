@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.84.2 · **Last updated:** 2026-12-29
+> **Covers version:** 0.85.0 · **Last updated:** 2026-12-29
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -96,6 +96,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 
 - New tenant, lease, deposit and first payment on one screen.
 - Rent periods: daily, weekly, monthly, quarterly, half-yearly, yearly.
+- A lease term list (6 months to 5 years, or custom) fills in the end date, which stays editable (0.85.0).
 - Overlapping leases on a unit are blocked. Renewal and move-out are supported.
 - "Who pays" on every lease for electricity, water, AC maintenance, general maintenance and shared services. Each is included in the rent, paid by the tenant, or paid by the owner.
 - Leases that existed before management was taken over: take-over date, carried arrears, amounts prepaid to the previous manager, and who holds the deposit.
