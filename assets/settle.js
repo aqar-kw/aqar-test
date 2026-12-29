@@ -33,5 +33,13 @@
     }
     return { debt: n(debt), credit: n(credit), offset: n(off), held: n(held), applied: n(applied), refund: n(held - applied + credit - off), remain: n(remain), vouchers: v };
   }
-  root.AqarSettle = { BY_DEP, BY_CREDIT, plan };
+  /* شهر عدم الإبلاغ (0.88.0): على المستأجر أن يبلغ بالإخلاء في موعد أقصاه يوم day من الشهر الذي يخلي فيه، وإلا استحق إيجار الشهر التالي.
+   * exit تاريخ الإخلاء، told تاريخ إبلاغه، oe نهاية العقد الأصلية (فارغة = مفتوح). null = لا شرط، أو العقد لا يمتد إلى الشهر التالي */
+  function notice(day, exit, told, oe) {
+    if (!(+day > 0) || !exit) return null;
+    const [y, m] = exit.split('-').map(Number), iso = t => t.toISOString().slice(0, 10);
+    const from = iso(new Date(Date.UTC(y, m, 1))), last = iso(new Date(Date.UTC(y, m - 1, Math.min(+day, new Date(Date.UTC(y, m, 0)).getUTCDate()))));
+    return oe && oe < from ? null : { from, last, told: told || exit, late: (told || exit) > last };
+  }
+  root.AqarSettle = { BY_DEP, BY_CREDIT, plan, notice };
 })(typeof window === 'undefined' ? globalThis : window);

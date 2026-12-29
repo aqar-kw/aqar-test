@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.87.1 · **Last updated:** 2026-12-29
+> **Covers version:** 0.88.0 · **Last updated:** 2026-12-29
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -101,6 +101,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 - "Who pays" on every lease for electricity, water, AC maintenance, general maintenance and shared services. Each is included in the rent, paid by the tenant, or paid by the owner.
 - Leases that existed before management was taken over: take-over date, carried arrears, amounts prepaid to the previous manager, and who holds the deposit.
 - Due day and grace days (0.83.0): set for the office or per lease. A payment is late only from the day after the last date (due day plus grace), on every screen and in phone notifications (`assets/due.js`, mirrored in database file 055). Balances do not change. A late fee exists but is locked, has no default amount, and only the manager can open it; every switch is audited.
+- Move-out rules (0.88.0): manager chooses pro-rated or full last month; an extra month applies when the tenant misses the contract notice day, with a documented waiver. Managers can change or cancel a recorded move-out before settlement.
 - Final settlement (0.87.0): rent to eviction, arrears, utility bill, photographed damages and the held deposit, issued as numbered vouchers plus a printable declaration. Manager-only approval through `settle_lease` / `settle_cancel` (file 057); approved settlements are immutable and can only be cancelled with a reason and re-issued.
 - Special rent cases (0.84.0): free months and stepped rent (manager only, audited, never changing an installment that is due or partly paid), proration by actual days, payments from the first of the month, and a deposit paid in installments with a status each. The rule lives in `assets/rent.js`, mirrored in database file 056. Existing leases keep their amounts.
 - Exit package (0.83.0): move-in handover, move-out receipt with meter differences, electricity and water clearance, and final release, linked to the lease and printed together.
