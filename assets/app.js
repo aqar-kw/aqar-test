@@ -7254,11 +7254,15 @@ function vDoc() {
   const up = canDocOn(d) && live && !lockedF ? `<div class="acts"><label class="btn" for="docCam">تصوير بالكاميرا</label><input id="docCam" type="file" accept="image/*" capture="environment" hidden data-id="${esc(d.id)}"><label class="btn alt" for="docPick">اختيار صور أو PDF</label><input id="docPick" type="file" accept="image/*,application/pdf" multiple hidden data-id="${esc(d.id)}">${active ? `<button type="button" class="btn gold" data-act="docSign" data-id="${esc(d.id)}">اعتماد النسخة الموقّعة</button>` : ''}</div>` : lockedF ? `<p class="mute" style="margin:0">${st('ok', 'مقفل')} لا يُغيَّر الملف بعد الاعتماد. ${d.type === 'contract' || d.type === 'booking' ? 'أي تعديل يكون بنسخة محدّثة أو ملحق.' : ''}</p>` : '';
   const log = [...(d.o ? [{ t: 'إنشاء', by: d.src === 'l' ? (d.o.created || {}).by : d.o.by, at: d.src === 'l' ? (d.o.created || {}).at : d.o.at || d.o.date }] : []), ...(d.log || [])].filter(x => x.at).reverse();
   const printable = (d.src || d.paras) && d.status !== 'superseded' && !(d.src === 't' && d.o && d.o.void);
+  // تعديل العقد وتجديده من صفحة مستنده: بنفس أزرار وشروط بطاقة المستأجر (عقد ساري أو لم يبدأ، والعقار غير منقول)
+  const ls = d.src === 'l' && live && d.type === 'contract' ? d.o : null, lsOn = ls && !ls.void && !isBk(ls) && !isMv(unit(ls.unitId)?.propId) && (leaseOn(ls) || ls.start > today() && !lMoved(ls));
   const acts = [
     printable && d.files.some(x => !x.off && canFile(d, x)) ? `<button type="button" class="btn alt" data-act="docCmp" data-id="${esc(d.id)}">مقارنة بالأصل</button>` : '',
     tx && !tx.void ? `<button type="button" class="btn alt" data-act="rcpt" data-id="${esc(tx.id)}">عرض السند</button>` : '',
     printable ? `<button type="button" class="btn" data-act="docPrint" data-id="${esc(d.id)}">${d.printedN ? 'إعادة طباعة' : 'طباعة'}</button>` : '',
     printable ? `<button type="button" class="btn alt" data-act="docPdf" data-id="${esc(d.id)}" title="نسخة للإرسال يظهر فيها الختم والتوقيع: اختر «حفظ كملف PDF» في نافذة الطباعة">نسخة PDF</button>` : '',
+    lsOn ? `<button type="button" class="btn alt" data-act="editLease" data-id="${esc(ls.id)}">تعديل العقد</button>` : '',
+    lsOn && !swNew(ls) ? `<button type="button" class="btn alt" data-act="${heldOn(ls) ? 'renewHeld' : 'renew'}" data-id="${esc(ls.id)}">تجديد</button>` : '',
     edit && live ? `<button type="button" class="btn alt" data-act="docCust" data-id="${esc(d.id)}">مكان الأصل</button>` : '',
     edit && live && !d.src && !lockedF ? `<button type="button" class="btn alt" data-act="docData" data-id="${esc(d.id)}">تعديل البيانات</button>` : '',
     edit && live && d.src && !d.signed ? `<button type="button" class="btn alt" data-act="docData" data-id="${esc(d.id)}">تاريخ الانتهاء</button>` : '',

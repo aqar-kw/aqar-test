@@ -107,6 +107,8 @@ body{padding-top:var(--top-h);padding-right:var(--side-w);padding-bottom:calc(va
 .f-acts{flex:1;display:flex;align-items:center;gap:5px;min-width:0;padding:0 20px;overflow-x:auto}
 /* أزرار الشريط السفلي كنظام الصرف: 105×40، خط 12 */
 .f-acts .btn{height:40px;min-width:105px;width:auto;padding:0 6px;font-size:var(--fs-hint);flex:0 0 auto;border:2px solid rgba(255,255,255,.5);box-shadow:0 2px 8px rgba(0,0,0,.3)}
+/* كمبيوتر ضيق وثمانية أزرار: تُطوى كلمة «للدعم الفني» (الأرقام تبقى) حتى لا يُقص آخر زر */
+@media (min-width:901px) and (max-width:1440px){#foot:has(.f-acts .btn:nth-child(8)) .f-acts{padding:0 8px}#foot:has(.f-acts .btn:nth-child(8)) .f-sup span{display:none}}
 .f-acts .btn.alt,.f-back{background:transparent!important;border:2px solid rgba(255,255,255,.35)!important;color:#fff!important;box-shadow:none!important}
 .f-sup{display:flex;align-items:center;gap:8px;padding-left:16px;font-size:var(--fs-hint);color:#fff}
 .f-sup a{color:#fff;font-weight:600;direction:ltr}
