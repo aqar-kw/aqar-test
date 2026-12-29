@@ -1136,7 +1136,10 @@ function idx() {
 const unitLease = (uId, d) => (!d || d === today()) ? idx().lu[uId] : L('leases').find(l => l.unitId === uId && leaseOn(l, d));
 // المستحقات: كل فترة (شهر، ربع، نصف سنة، سنة) مقدماً في أولها. والحجز دفعة واحدة يوم الدخول، والملغى ما احتُفظ به فقط
 // l.mgFrom تاريخ استلامنا الإدارة: ما استحق قبله للإدارة السابقة. وما يستحق من يوم تسليم العقار لغيرنا ليس لنا
+// المعتمدة قبل يوم الإخلاء (0.89.0): إيجارها حتى تاريخ الخروج مستحق من يوم اعتمادها
+const exitUpto = (l, u) => l.fin && l.fin.exit > u && u >= today() ? l.fin.exit : u;
 function charges(l, upto = today()) {
+  upto = exitUpto(l, upto);
   const mv = mvDate(l); if (mv && isBk(l) && !bkOff(l) && l.start >= mv) return [];
   if (isBk(l)) { const c = l.bk.cancel; if (c) return num(c.keep) > 0 && c.date <= upto ? [{ date: c.date, amount: num(c.keep), k: 0, off: 1 }] : []; return l.start <= upto && !(l.mgFrom && l.start < l.mgFrom) ? [{ date: l.start, amount: num(l.rent), k: 0 }] : []; }
   const out = [], lim = l.end && l.end < upto ? l.end : upto, st = PER[perOf(l)].n; let k = 0;
@@ -1309,7 +1312,7 @@ const mvBal = (l, d, paid) => num(sum(charges(l, addD(d, -1)), c => c.amount) + 
 // بعد التسليم يخرج من كشفنا ما انتقل: المدفوع مقدماً دائماً، والمتأخر إن اختير أن تحصّله الجهة المستلمة
 function mvRow(l, upto) { const p = S.props[(S.units[l.unitId] || {}).propId], m = p && p.moved; if (!m || m.date > upto || m.date > today() || !mvLive(l, m.date)) return [];
   const b = mvBal(l, m.date, idx().paid[l.id] || 0); return b < -EPS || (b > EPS && m.arr === 'new') ? [{ id: 'mv', date: m.date, amount: -b, desc: (b > 0 ? 'متأخرات نُقلت إلى ' : 'مدفوع مقدماً نُقل إلى ') + m.to }] : []; }
-const extras = (l, upto = today()) => [...rawExtras(l, upto), ...liftRows(l, upto), ...prevRows(l, upto), ...mvRow(l, upto), ...swRow(l, upto)];
+const extras = (l, upto = exitUpto(l, today())) => [...rawExtras(l, upto), ...liftRows(l, upto), ...prevRows(l, upto), ...mvRow(l, upto), ...swRow(l, upto)];
 const DEPAT = { us: 'لدينا', owner: 'المالك', prev: 'الإدارة السابقة' };
 const depAt = l => DEPAT[l.depAt] ? l.depAt : 'us';
 // خانات العقد القائم قبل استلامنا الإدارة، في نموذجي «عقد جديد» و«مستأجر جديد»
@@ -1388,7 +1391,7 @@ function uStatus0(u) {
   if (a > EPS) return { k: 'late', t: 'متأخرة', l, a };
   return { k: 'ok', t: u.split ? 'مؤجرة كاملة' : 'مؤجرة', l };
 }
-function leaseState(l) { const t = today(); if (l.void) return st('late', vdT(l.void)); if (l.fin) return st('ink', 'منتهٍ بمخالصة'); if (lMoved(l) && mvLive(l, mvDate(l))) return st('ink', 'منقول'); if (l.start > t) return st('info', 'لم يبدأ'); if (heldOn(l)) return st('held', HELD); if (l.evicted && l.evicted.date <= t) return st('late', 'منتهي'); if (l.evicted) return st('vac', 'سيُخلي في ' + dmy(l.evicted.date)); if (l.end && l.end < t) return swNew(l) ? st('ink', 'حلّ محله عقد جديد') : st('late', 'منتهي'); if (l.end && l.end <= addD(t, 60)) return st('vac', 'ينتهي قريباً'); return st('ok', 'ساري'); }
+function leaseState(l) { const t = today(); if (l.void) return st('late', vdT(l.void)); if (l.fin) return l.fin.exit > t ? st('vac', 'خالَص، سيُخلي في ' + dmy(l.fin.exit)) : st('ink', 'منتهٍ بمخالصة'); if (lMoved(l) && mvLive(l, mvDate(l))) return st('ink', 'منقول'); if (l.start > t) return st('info', 'لم يبدأ'); if (heldOn(l)) return st('held', HELD); if (l.evicted && l.evicted.date <= t) return st('late', 'منتهي'); if (l.evicted) return st('vac', 'سيُخلي في ' + dmy(l.evicted.date)); if (l.end && l.end < t) return swNew(l) ? st('ink', 'حلّ محله عقد جديد') : st('late', 'منتهي'); if (l.end && l.end <= addD(t, 60)) return st('vac', 'ينتهي قريباً'); return st('ok', 'ساري'); }
 // حالة السداد: v الرصيد، وl منه المتأخر. والباقي مستحق لم يمضِ آخر موعد له
 function arrState(v, l, free, dep, short) { return (x => (dep > EPS ? x + '<br>' + st('late', 'تأمين متأخر ' + kd(dep)) : x) + (short > EPS ? '<br>' + st('vac', 'تأمين غير محصّل ' + kd(short)) : ''))(l > EPS ? st('late', 'متأخر ' + kd(l)) + (v - l > EPS ? '<br>' + st('vac', 'مستحق ' + kd(num(v - l))) : '') : v > EPS ? st('vac', 'مستحق ' + kd(v)) : v < -EPS ? st('info', 'مقدّم ' + kd(-v)) : free ? st('info', 'شهر مجاني') : st('ok', 'مسدد')); }
 const MST = { open: ['late', 'جديد'], prog: ['vac', 'قيد التنفيذ'], done: ['ok', 'منجز'] };
@@ -7071,7 +7074,7 @@ function pkgForm(id, k) {
  * الحساب من قواعد النظام نفسها (charges وextras والمدفوع والتأمين)، وتوزيعه على السندات من settle.js وحدها.
  * المسودة l.ho.fin تتعدل. والاعتماد والإلغاء بدالتي الخادم settle_lease وsettle_cancel (ملف 057): بعد الاعتماد l.fin مقفلة هي وسنداتها وإقرارها */
 const SETTLE = window.AqarSettle;
-const finCan = l => !!l && !isBk(l) && !l.void && !!l.evicted && l.evicted.date <= today() && !(l.moved && l.moved.sw) && !lMoved(l);
+const finCan = l => !!l && !isBk(l) && !l.void && !!l.evicted && !(l.moved && l.moved.sw) && !lMoved(l);
 const finBtn = (l, c) => l && (l.fin || finCan(l)) && !isGuard() && !isMaint() ? `<button class="${c}" data-act="fin" data-id="${esc(l.id)}">المخالصة النهائية</button>` : '';
 const finDraft = l => (l.ho || {}).fin || {};
 const monthTxt = d => 'شهر ' + +d.slice(5, 7) + '-' + d.slice(0, 4);
@@ -7086,8 +7089,9 @@ const finEarly = l => !!l.evicted && l.end === l.evicted.date && l.evicted.oe !=
 // عقود المستأجر في الوحدة (التجديدات)، الأقدم أولاً
 function finChain(l) { const out = [l]; for (let x = l, n = 0; x.from && S.leases[x.from] && n++ < 50;) { x = S.leases[x.from]; if (x.void || x.tenantId !== l.tenantId || x.unitId !== l.unitId) break; out.unshift(x); } return out; }
 function finCalc(l) {
-  const d = finDraft(l), dmg = d.damages || [];
-  const rows = finChain(l).map(x => ({ l: x, id: x.id, charges: num(sum(charges(x), c => c.amount)), extras: extras(x), paid: num(idx().paid[x.id] || 0), bal: arrears(x), held: Math.max(0, depOf([x], L('txns').filter(t => t.leaseId === x.id)).held) }));
+  const d = finDraft(l), dmg = d.damages || [], upto = l.evicted && l.evicted.date > today() ? l.evicted.date : today();
+  // الإيجار حتى تاريخ الإخلاء ولو كان قادماً
+  const rows = finChain(l).map(x => ({ l: x, id: x.id, charges: num(sum(charges(x, upto), c => c.amount)), extras: extras(x, upto), paid: num(idx().paid[x.id] || 0), bal: num(sum(charges(x, upto), c => c.amount) + sum(extras(x, upto), e => e.amount) - (idx().paid[x.id] || 0)), held: Math.max(0, depOf([x], L('txns').filter(t => t.leaseId === x.id)).held) }));
   const util = num(d.util), damage = num(sum(dmg, x => x.amount)), nt = ntcOf(l, d.nd), ntcAmt = nt && nt.late && !d.ntcw ? nt.amount : 0, p = SETTLE.plan(rows, util, num(damage + ntcAmt));
   // تأمين العقد الأخير الذي لم يُحصَّل: للعلم فقط، لا يُخصم ولا يصير ديناً
   const got = num(sum(rows, r => depOf([r.l], L('txns').filter(t => t.leaseId === r.id)).plus)), short = Math.max(0, num(num(l.deposit) - got));
@@ -7101,12 +7105,13 @@ function vFin() {
   const u = unit(l.unitId), t = ten(l.tenantId), head = `<div class="bar"><div><h1>المخالصة النهائية</h1><span class="mute">${esc((t?.name || '') + ' · ' + unitLabel(u) + ' · العقد ' + noS(l))}</span></div></div>`;
   if (l.fin) return head + finDone(l);
   const log = finLogHtml(l);
-  if (!finCan(l)) return head + emptyBox(l.moved && l.moved.sw ? 'حلّ محل هذا العقد عقد آخر، والمخالصة على العقد الأخير.' : 'المخالصة بعد تسجيل الإخلاء بتاريخ لا يتجاوز اليوم.', !l.evicted && can(PE_) ? `<button class="btn no" data-act="evict" data-id="${esc(l.id)}">تسجيل الإخلاء</button>` : '') + log;
+  if (!finCan(l)) return head + emptyBox(l.moved && l.moved.sw ? 'حلّ محل هذا العقد عقد آخر، والمخالصة على العقد الأخير.' : 'المخالصة بعد تسجيل الإخلاء.', !l.evicted && can(PE_) ? `<button class="btn no" data-act="evict" data-id="${esc(l.id)}">تسجيل الإخلاء</button>` : '') + log;
   const C0 = finCalc(l), { d, dmg, rows, p } = C0, ed = finEd(l), res = finResult(p.refund, p.remain);
   const balTxt = v => v > EPS ? `<span class="st c-late"><i></i>عليه ${kd(v)}</span>` : v < -EPS ? `<span class="st c-ok"><i></i>له ${kd(-v)}</span>` : st('ink', 'مسدد');
   const ex = rows.flatMap(r => r.extras.map(x => ({ r, x })));
   const fact = (k, v, c) => factH(k, v, c);
-  return head + `<dl class="facts">${fact('تاريخ الإخلاء', esc(dmy(l.evicted.date)))}${fact('الحالة', esc('مسودة لم تُعتمد'), 'vac')}${fact('النتيجة', esc(res[1]), res[0])}</dl>
+  const early = l.evicted.date > today() ? `<p class="fin-early">${st('vac', 'تاريخ الإخلاء قادم: ' + dmy(l.evicted.date))}<br>الاعتماد الآن يعني أن التلفيات وقراءات العدادات كما سُجلت الآن.</p>` : '';
+  return head + early + `<dl class="facts">${fact('تاريخ الإخلاء', esc(dmy(l.evicted.date)))}${fact('الحالة', esc('مسودة لم تُعتمد'), 'vac')}${fact('النتيجة', esc(res[1]), res[0])}</dl>
   <section class="st-sec"><h2>الإيجار والمستحقات حتى الإخلاء (${CUR})</h2>${tableBox(['العقد', 'من', 'الإيجار المستحق', 'مستحقات مسجلة', 'المسدد', 'الرصيد'], rows.map(r => `<tr><td>${esc(noS(r.l))}</td><td class="n">${esc(dmy(r.l.start))}</td><td class="n">${kd(r.charges)}</td><td class="n">${kd(sum(r.extras, x => x.amount))}</td><td class="n">${kd(r.paid)}</td><td class="n">${balTxt(r.bal)}</td></tr>`).join(''), '')}</section>
   ${ex.length ? `<section class="st-sec"><h2>مستحقات مسجلة سابقاً (محسوبة في الرصيد ولا تتكرر)</h2>${tableBox(['التاريخ', 'البيان', 'المبلغ'], ex.map(({ x }) => `<tr><td class="n">${esc(dmy(x.date))}</td><td>${esc(x.desc || '')}</td><td class="n">${kd(x.amount)}</td></tr>`).join(''), '')}</section>` : ''}
   <section class="st-sec"><h2>آخر شهر والإبلاغ بالإخلاء</h2><dl class="facts">${finEarly(l) ? fact('حساب آخر شهر', l.pro ? 'بالأيام الفعلية' : 'الشهر كامل') : ''}${C0.nt ? fact('تاريخ الإبلاغ', esc(dmy(C0.nt.told) + (C0.nt.late ? ' (بعد ' + dmy(C0.nt.last) + ')' : ' (في موعده)'))) + (C0.nt.late ? fact('إيجار ' + monthTxt(C0.nt.from) + ' لعدم الإبلاغ', esc(d.ntcw ? 'معفى: ' + d.ntcw : kdc(C0.ntcAmt)), d.ntcw ? 'ok' : 'late') : '') : fact('شهر عدم الإبلاغ', l.ntc ? 'لا ينطبق: العقد ينتهي قبل الشهر التالي' : 'العقد لا يشترطه')}</dl></section>
@@ -7187,7 +7192,7 @@ function finDocOf(l, C0, vs, date) {
   const cols = x => [{ key: 'a', label: 'البيان' }, { key: 'b', label: x + ' (' + CUR + ')' }];
   return [p('إنه في يوم ' + DAYN[pd(date).getDay()] + ' الموافق ' + dmy(date) + '.'),
     p('تمت المخالصة بين:\nالطرف الأول (المؤجر): ' + owner + (mgr !== owner ? '، ويمثله ' + mgr : '') + '.\nالطرف الثاني (المستأجر): ' + (t.name || D) + '، ' + idL(t.civil) + ': ' + (idT(t.civil) || D) + '.'),
-    p('عن ' + [utName(u), 'رقم ' + (u.no || ''), floorName(u.floor)].filter(Boolean).join(' ') + ' في عقار ' + (pr.name || D) + '، عقد الإيجار رقم (' + (l.no || D) + ')، وسُلّمت العين في \u2066' + dmy(l.evicted.date).replace(/-/g, '-\u2060') + '\u2069.'),
+    p('عن ' + [utName(u), 'رقم ' + (u.no || ''), floorName(u.floor)].filter(Boolean).join(' ') + ' في عقار ' + (pr.name || D) + '، عقد الإيجار رقم (' + (l.no || D) + ')، ' + (l.evicted.date > date ? 'وتُسلَّم' : 'وسُلّمت') + ' العين في \u2066' + dmy(l.evicted.date).replace(/-/g, '-\u2060') + '\u2069.'),
     h('المستحق على المستأجر'), { type: 'table', columns: cols('المبلغ'), rows: due },
     h('التأمين'), { type: 'table', columns: cols('المبلغ'), rows: dep },
     ...(vs.length ? [h('السندات'), { type: 'table', columns: [{ key: 'n', label: 'رقم السند' }, { key: 'k', label: 'النوع' }, { key: 'c', label: 'البند' }, { key: 'a', label: 'المبلغ (' + CUR + ')' }, { key: 'm', label: 'الطريقة' }], rows: vs.map(v => ({ n: '⟦' + v.id + '⟧', k: v.kind === 'in' ? 'قبض' : 'صرف', c: v.cat, a: money(v.amount), m: v.by || d.method || M1() })) }] : []),
@@ -7208,7 +7213,7 @@ function finApprove(id) {
   const C0 = finCalc(l), { d, dmg, rows, p: P, util } = C0;
   if (dmg.some(x => !x.file || !x.file.path)) { toast('أضف صورة لكل تلفية قبل الاعتماد', 'err'); return; }
   if (util > EPS && !d.utilRef) { toast('اكتب مرجع فاتورة الخدمات قبل الاعتماد', 'err'); return; }
-  confirmOp({ op: 'evict', title: 'اعتماد المخالصة النهائية', amount: P.refund > EPS ? P.refund : P.remain, rows: [['المستأجر', ten(l.tenantId)?.name], ['العقار / الوحدة', unitLabel(unit(l.unitId))], ['النتيجة', finResult(P.refund, P.remain)[1]], ['المخصوم من التأمين', kdc(P.applied)], ['عدد السندات', String(P.vouchers.length)], ...(C0.ntcAmt > EPS ? [['شهر عدم الإبلاغ', kdc(C0.ntcAmt)]] : []), ['تنبيه', 'بعد الاعتماد لا تتعدل المخالصة ولا سنداتها. التصحيح بإلغائها وإعادة إصدارها']], okText: 'اعتماد المخالصة',
+  confirmOp({ op: 'evict', title: 'اعتماد المخالصة النهائية', amount: P.refund > EPS ? P.refund : P.remain, rows: [['المستأجر', ten(l.tenantId)?.name], ['العقار / الوحدة', unitLabel(unit(l.unitId))], ['النتيجة', finResult(P.refund, P.remain)[1]], ['المخصوم من التأمين', kdc(P.applied)], ['عدد السندات', String(P.vouchers.length)], ...(C0.ntcAmt > EPS ? [['شهر عدم الإبلاغ', kdc(C0.ntcAmt)]] : []), ...(l.evicted.date > today() ? [['تاريخ الإخلاء قادم', dmy(l.evicted.date) + '. الاعتماد الآن يعني أن التلفيات وقراءات العدادات كما سُجلت الآن، وأي شيء يظهر بعدها يحتاج إلغاء المخالصة وإعادة إصدارها']] : []), ['تنبيه', 'بعد الاعتماد لا تتعدل المخالصة ولا سنداتها. التصحيح بإلغائها وإعادة إصدارها']], okText: 'اعتماد المخالصة',
     onOk: async () => {
       if (finBusy) return; finBusy = true; closeForm(); toast('جارٍ اعتماد المخالصة…', 'info');
       try {

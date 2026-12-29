@@ -1,5 +1,5 @@
 -- ============================================================================
--- نظام إدارة العقارات: إنشاء قاعدة البيانات من الصفر (الإصدار 0.88.0)
+-- نظام إدارة العقارات: إنشاء قاعدة البيانات من الصفر (الإصدار 0.89.0)
 -- ملف مولَّد تلقائياً بالأمر: bash tools/build-setup-sql.sh  (لا تعدّله يدوياً)
 -- المصدر: ملفات التغييرات المرقمة في مجلد supabase بترتيبها.
 --
@@ -9632,6 +9632,27 @@ grant execute on function public.evict_fix(uuid, text, jsonb) to authenticated;
 
 select 'تم تطبيق ملف 058 بنجاح' as "النتيجة", exists (select 1 from pg_trigger where tgname = 'a4_fin_exit') as "الحماية",
   (select count(*) from private.rec_fields where col = 'leases' and path in ('ntc','evicted.nd','evicted.oe')) = 3 as "الخانات";
+
+
+-- ############################################################################
+-- من الملف: 059_settle_early.sql
+-- ############################################################################
+
+-- 059 (0.89.0، 29-12-2026): اعتماد المخالصة من وقت تسجيل الإخلاء، ولو كان تاريخه قادماً (بطلب المستخدم)
+-- يزيل شرط «تاريخ لا يتجاوز اليوم» من settle_lease. الصلاحية (للمدير) والإلغاء بسبب وسجل التدقيق كما هي.
+-- شغّله في SQL Editor بعد 058 وقبل رفع الموقع 0.89.0. لا يغيّر أي سجل ولا أي مبلغ، وإعادة تشغيله لا تضر.
+do $$
+declare f constant regprocedure := 'public.settle_lease(uuid, text, jsonb)'; d text;
+  o constant text := 'private.push_day(d->''evicted''->>''date'') is null or private.push_day(d->''evicted''->>''date'') > today then raise exception ''سجّل الإخلاء (بتاريخ لا يتجاوز اليوم) قبل المخالصة''';
+  n constant text := 'private.push_day(d->''evicted''->>''date'') is null then raise exception ''سجّل الإخلاء قبل المخالصة''';
+begin
+  d := pg_get_functiondef(f);
+  if position(n in d) > 0 then return; end if;
+  if position(o in d) = 0 then raise exception '059: لم يُعثر على شرط تاريخ الإخلاء. لم يتغير شيء'; end if;
+  execute replace(d, o, n);
+end $$;
+
+select 'تم تطبيق ملف 059 بنجاح' as "النتيجة", position('لا يتجاوز اليوم' in pg_get_functiondef('public.settle_lease(uuid, text, jsonb)'::regprocedure)) = 0 as "الاعتماد المبكر";
 
 
 -- ############################################################################

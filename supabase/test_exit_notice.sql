@@ -49,6 +49,11 @@ select pg_temp.chk('المخالصة تحمله', (pg_temp.d('leases', 'L1')->'f
 select pg_temp.chk('الإلغاء يعيد تاريخ الإبلاغ', pg_temp.err($$select public.settle_cancel('fa000000-0000-0000-0000-000000000057', 'L1', 'تجربة')$$) = '' and pg_temp.d('leases', 'L1')->'ho'->'fin'->>'nd' = '2026-12-15');
 select pg_temp.chk('الإعفاء بسبب يُقبل', pg_temp.go(replace(p::text, '0058', '0059')::jsonb || '{"ntc":0,"remain":793.548,"ntcw":"اتفاق"}') = '') from k;
 select pg_temp.chk('والسبب محفوظ', pg_temp.d('leases', 'L1')->'fin'->>'ntcw' = 'اتفاق' and not (pg_temp.d('leases', 'L1')->'fin') ? 'ntcAmt');
+-- 059: الاعتماد قبل يوم الإخلاء
+select pg_temp.chk('يُلغي ثم يسجّل إخلاءً قادماً', pg_temp.err($$select public.settle_cancel('fa000000-0000-0000-0000-000000000057', 'L1', 'تجربة')$$) = ''
+  and pg_temp.fix(jsonb_build_object('date', to_char((now() + interval '20 days')::date, 'YYYY-MM-DD'), 'reason', 'موعد قادم')) = '');
+select pg_temp.chk('المدير يعتمد قبل يوم الإخلاء', pg_temp.go(replace(p::text, '0058', '0060')::jsonb || '{"ntc":0,"remain":793.548,"ntcw":"اتفاق"}') = '') from k;
+select pg_temp.chk('المخالصة تحمل التاريخ القادم', (pg_temp.d('leases', 'L1')->'fin'->>'exit')::date > current_date);
 reset role;
 select pg_temp.chk('لا مخالفات في المخطط', not exists (select 1 from private.rec_find((select array_agg(r) from public.records r where r.org_id = :o))));
 rollback;
