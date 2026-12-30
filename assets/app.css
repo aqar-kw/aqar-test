@@ -276,9 +276,8 @@ tfoot td{font-weight:700;background:var(--paper2)}
 .dh-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .dh-p{min-width:0;overflow-wrap:anywhere}
 .dh-p span{display:block;font-size:var(--fs-label)}
-.dh-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr);margin:0;border-top:1px solid rgba(255,255,255,.5);border-bottom:1px solid rgba(255,255,255,.5)}
-.dh-g>div{padding:5px 10px;border-inline-start:1px solid rgba(255,255,255,.5);min-width:0}
-.dh-g>div:first-child{border:0;padding-inline-start:0}
+.dh-g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.2fr);margin:0}
+.dh-g>div{padding-inline-end:10px;min-width:0}
 .dh-g dt{font-size:var(--fs-label)}
 .dh-g dd{margin:0;font-size:var(--fs-h1);font-weight:700;line-height:1.3;overflow-wrap:anywhere}
 .dh-g dd>span{display:block;font-size:var(--fs-body);white-space:nowrap}
