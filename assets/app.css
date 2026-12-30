@@ -1576,3 +1576,5 @@ body:has(#aqarAssistant [class*="chat-window-toggle"]) .main:not(:has(.pgb:not([
 .rep-d{scroll-margin-top:110px}
 @media (min-width:701px){.rep .kpis.k4{grid-template-columns:repeat(4,minmax(0,1fr))}.rep .kpis.k4:has(>.kpi:nth-child(5):last-child){grid-template-columns:repeat(5,minmax(0,1fr))}}
 @media (max-width:700px){.rv.rep .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.rv.rep .kpi b{font-size:18px;white-space:nowrap}}
+/* كشف المالك (0.93.0): ست بطاقات في صفين */
+@media (min-width:701px){.own .kpis.k4{grid-template-columns:repeat(3,minmax(0,1fr))}}

@@ -50,4 +50,15 @@ t('تسوية 500 مجموعة', ok, 500);
   t('المحصّل بأنواعه', [r.inc, r.back, r.got], [{ rent: 500, extra: 15, other: 20 }, 50, 485]);
   t('المصروفات بتصنيفها', [r.exp, r.spent], [{ 'صيانة': 40, 'خدمات': 10, 'أخرى': 30 }, 80]);
   t('الصافي = كشف العقار', [r.net, G.flow(txs, A, Z).net, r3(r.got - r.spent)], [405, 405, 405]); }
+// كشف المالك: العمولة من النسبة أو من سند يدوي، والصافي = المقبوض − المصروفات − العمولة
+{ const txs = [tx('in', 'إيجار', 500, A), tx('in', 'تأمين', 200, A), tx('in', 'رسوم خدمات', 20, A), tx('out', 'رد عربون', 50, A), tx('out', 'صيانة', 40, A), tx('out', 'رد تأمين', 100, A)];
+  const none = G.owner(txs, A, Z, null), rent = G.owner(txs, A, Z, { pct: 5, base: 'rent' }), all = G.owner(txs, A, Z, { pct: 5, base: 'all' });
+  t('بلا نسبة: يُحدد لاحقاً', [none.got, none.exp, none.comm, none.how, none.net], [470, 40, null, 'none', 430]);
+  t('النسبة من الإيجار بعد المردود', [rent.base, rent.comm, rent.net], [450, 22.5, 407.5]);
+  t('النسبة من كل المقبوض', [all.base, all.comm, all.net], [470, 23.5, 406.5]);
+  const man = G.owner([...txs, tx('out', 'عمولة', 30, A)], A, Z, { pct: 5, base: 'rent' });
+  t('السند اليدوي يغلب ولا يُحسب مرتين', [man.comm, man.auto, man.how, man.exp, man.net], [30, 22.5, 'manual', 40, 400]);
+  t('الصافي = صافي كشف العقار ناقص العمولة المحسوبة', r3(G.flow(txs, A, Z).net - rent.comm), rent.net);
+  t('خانتا كسر', G.owner([tx('in', 'إيجار', 333.33, A)], A, Z, { pct: 7.5 }, 2).comm, 25);
+  t('بلا حركة صفر', (x => [x.got, x.exp, x.net, x.comm])(G.owner([], A, Z, { pct: 5 })), [0, 0, 0, 0]); }
 console.log(bad ? bad + ' فشل من ' + n : 'نجحت ' + n + ' حالة'); process.exit(bad ? 1 : 0);

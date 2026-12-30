@@ -99,5 +99,17 @@
     for (const r of rows) if (r.back) back = num(back + num(r.x.amount)); else if (r.x.kind === 'in') { const k = inClass(r.x.cat); inc[k] = num(inc[k] + r.got); } else { const k = expClass(r.x.cat); exp[k] = num(exp[k] + r.exp); }
     return { rows, inc, exp, back, got: total(rows, 'got'), spent: total(rows, 'exp'), net: f.net };
   }
-  root.AqarLedger = { period, ratio, income, expClass, inClass, aging, bucket, split, SPLIT, PAYC, BACK, DEP, isDep, isPay, isBack, run, deposit, flow, other };
+  /* كشف المالك (0.93.0، النقطة 25) لعقار واحد: المقبوض والمصروف من income نفسه، وسندات «عمولة» تُعرض وحدها.
+   * العمولة: سند «عمولة» المسجّل في الشهر يغلب (إدخال يدوي موثق)، وإلا نسبة المكتب rate = { pct, base: rent|all } إن ضُبطت، وإلا null = «يُحدد لاحقاً».
+   * أساس rent: الإيجار المقبوض ناقص المردود. وall: كل المقبوض (بلا تأمين). dec: خانات كسر العملة */
+  const COMM = 'عمولة';
+  function owner(txs, from, to, rate, dec = 3) {
+    const r = income(txs, from, to), isC = q => q.x.kind === 'out' && q.x.cat === COMM;
+    const receipts = r.rows.filter(q => q.x.kind === 'in' || q.back), expenses = r.rows.filter(q => q.x.kind === 'out' && !q.back && !isC(q)), manual = r.rows.filter(isC);
+    const got = total(receipts, 'got'), exp = total(expenses, 'exp'), pct = rate && +rate.pct > 0 ? +rate.pct : 0;
+    const base = pct ? Math.max(0, rate.base === 'all' ? got : num(r.inc.rent - r.back)) : 0, p = 10 ** dec;
+    const auto = pct ? Math.round(base * pct / 100 * p + 1e-7) / p : null, comm = manual.length ? total(manual, 'exp') : auto, how = manual.length ? 'manual' : pct ? 'rate' : 'none';
+    return { receipts, expenses, manual, got, exp, base, auto, comm, how, net: num(got - exp - (comm || 0)) };
+  }
+  root.AqarLedger = { COMM, owner, period, ratio, income, expClass, inClass, aging, bucket, split, SPLIT, PAYC, BACK, DEP, isDep, isPay, isBack, run, deposit, flow, other };
 })(typeof window === 'undefined' ? globalThis : window);
