@@ -1622,3 +1622,16 @@ body:not(.r-login):not(.pe-on):not(.acc-on) .main.main.main{padding-top:6px}
 @media (max-width:600px){.tt-fp .pk{flex:1 1 45%}}
 .tt-fp .pk-i{border:1px solid var(--line);border-radius:8px;background-color:var(--card);color:var(--text);font:inherit;padding:8px}
 @media (max-width:600px){.tt-pgd .tt-fb{order:2;margin-top:-6px;flex:1 1 calc(100% - 50px);justify-content:center}}
+
+/* إيصال السند على الشاشة (0.98.2): خط أكبر ولون حاد. الطباعة لا تتغير */
+@media screen{
+.qc .stmt.rcpt,.qc .stmt.rcpt :is(h2,.mute,.rcpt-amt,.rcpt-text,.tafq,dt,dd:not(.st),.rcpt-sign,.doc-mark,.doc-mark *){color:#000}
+.qc .rcpt .rcpt-hd h2{font-size:24px}
+.qc .rcpt .rcpt-hd .mute{font-size:17px}
+.qc .rcpt .rcpt-hd .rcpt-amt{font-size:40px}
+.qc .rcpt :is(.rcpt-text,.rcpt-text p){font-size:19px;font-weight:600}
+.qc .rcpt .facts dt{font-size:16px}
+.qc .rcpt .facts dd{font-size:19px}
+.qc .rcpt .rcpt-sign{font-size:17px}
+}
+@media screen and (max-width:420px){.qc .rcpt .rcpt-hd h2{font-size:19px}.qc .rcpt .rcpt-hd .rcpt-amt{font-size:28px}.qc .rcpt .rcpt-hd .mute{font-size:15px}.qc .rcpt :is(.rcpt-text,.rcpt-text p){font-size:17px}.qc .rcpt .facts dd{font-size:17px}}
