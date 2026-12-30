@@ -3728,8 +3728,8 @@ function renderBars() {
   const ctx = (!u || isGuard() || isSA() || isMaint() ? '' : view === 'home' && !SY.ro ? '<button type="button" class="btn" data-act="addIn">+ سند قبض</button><button type="button" class="btn" data-act="addOut">+ سند صرف</button><button type="button" class="btn alt" data-act="addTenant">+ مستأجر جديد</button>' : '');
   // الجوال كنظام الصرف: أزرار الصفحة في سطر فوق أيقونات التنقل
   let ma = $('#mActs'); if (!ma) { ma = document.createElement('div'); ma.id = 'mActs'; ma.className = 'macts no-print'; document.body.appendChild(ma); }
-  // الجوال بلا شريط سفلي للرجوع: بطاقة التحصيل المفتوحة من القائمة يرجع منها بزر هنا (0.89.0)
-  ma.innerHTML = ctx + (u && (view === 'collect' && qc.sel && !qc.rcpt || view === 'tenant' && qc.ret) ? `<button type="button" class="btn alt" data-act="back">${svg(TI.back, 18)}رجوع</button>` : '');
+  // الرجوع على الجوال بزر رجوع الهاتف نفسه، لا بزر في الشريط (0.96.2)
+  ma.innerHTML = ctx;
   $('#foot').innerHTML = `<div class="f-ver" title="${esc('الإصدار ' + CFG.version + ' · ' + dmy(CFG.versionDate) + (showHours() ? '\n' + workTip() : ''))}">${verBadge()}</div>
   <div class="f-acts">${back}${ctx}</div>
   ${nums.length ? `<div class="f-sup"><span>${esc(sup.label || 'للدعم الفني')}</span><a href="https://wa.me/${waNum(nums[0])}" target="_blank" rel="noopener" title="واتساب">${WA_ICON}</a><div class="f-nums">${nums.map(n => `<a href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">${esc(n)}</a>`).join('')}</div></div>` : ''}`;
@@ -8201,6 +8201,12 @@ function pgAnim() { const m = $('#main'), o = ZM.r; if (!m || !m.animate || !o |
   const r = m.getBoundingClientRect(); if (!r.width) return;
   m.animate([{ transform: 'scale(.98)', opacity: .75, transformOrigin: `${o.left + o.width / 2 - r.left}px ${o.top + o.height / 2 - r.top}px` }, { transform: 'none', opacity: 1, transformOrigin: `${o.left + o.width / 2 - r.left}px ${o.top + o.height / 2 - r.top}px` }], { duration: 150, easing: 'ease-out' }); }
 addEventListener('hashchange', onHash);
+// زر رجوع الهاتف من بطاقة التحصيل (أو الإيصال) يعيد قائمة التحصيل السريع. ونافذة الوحدة المفتوحة تُغلق أولاً
+addEventListener('popstate', () => {
+  if (view !== 'collect' || location.hash !== '#collect' || history.state?.qcCard || !(qc.sel && qc.list || qc.rcpt)) return;
+  if (!$('#drawer').hidden) { closeDrawer(); history.pushState({ qcCard: 1 }, ''); return; }
+  qc = { ...QC0, q: qc.q, prop: qc.prop, method: qc.method }; render(); scrollTo(0, 0);
+});
 function setBind(path, v) { const ks = path.split('.'); let o = addS; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks[ks.length - 1]] = v; }
 function go(v) { if (location.hash === '#' + v) route(); else location.hash = v; }
 
@@ -8300,7 +8306,7 @@ document.addEventListener('click', e => {
     saveWork: () => { const v = Math.round(Number(String(($('#workBase') || {}).value || '0').replace(/[^\d.-]/g, '')) || 0); try { localStorage.setItem(LS + '-workbase', String(v)); } catch (x) {} toast('تم الحفظ: ≈ ' + workTotal() + ' ساعة عمل'); render(); },
     qcOpen: () => { closePanels(); qc = { ...QC0, sel: id, keep: true }; if (location.hash === '#collect') render(); else location.hash = 'collect'; },
     qcLift: () => { qc.lift = id; const v = ($('#qcAmt') || {}).value; render(); if (v && $('#qcAmt')) $('#qcAmt').value = v; },
-    qcSel: () => { qc = { ...QC0, q: qc.q, prop: qc.prop, method: qc.method, sel: id, list: true }; render(); scrollTo(0, 0); },
+    qcSel: () => { qc = { ...QC0, q: qc.q, prop: qc.prop, method: qc.method, sel: id, list: true }; if (matchMedia('(max-width:900px)').matches) history.pushState({ qcCard: 1 }, ''); render(); scrollTo(0, 0); },
     qcM: () => qcSet('n', +id), qcD: () => qcSet('nd', +id), qcX: () => qcSet('nx', +id), qcAll: () => qcSet('n', null), qcOth: () => { qcKeep(() => { qc.oth = !qc.oth; }); if (qc.oth) $('#qcOthL')?.scrollIntoView({ block: 'center' }); },
     qcOff: () => toast(id, 'info'), qcTen: () => { qc.ret = true; tenantDrawer(id); }, qcPaySel: () => qcPaySel(a.dataset.ck), qcAddEx: () => qcAddEx(), qcMore: () => { [qc.rcpt, qc.more] = [qc.more[0], [...qc.more.slice(1), qc.rcpt]]; qc.fresh = true; render(); scrollTo(0, 0); }, qcMethod: () => { qc.method = id; const v = ($('#qcAmt') || {}).value; render(); if (v && $('#qcAmt')) $('#qcAmt').value = v; },
     rcptDet: () => { const x = S.txns[id]; if (!x) return; if ((S.docs['t-' + id] || {}).signed) { toast('السند موقّع ومقفل'); return; } save('txns', { ...x, nodet: x.nodet ? 0 : 1 }); },
