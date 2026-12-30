@@ -167,7 +167,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 ### Vendors and expense approval (0.97.0)
 
 - One vendors/contractors registry used by expenses and maintenance requests, with duplicate merge and linking of old free-text names without rewriting records.
-- An approval limit set by the "owner" (one manager account flagged by the platform owner). Expenses above it become separate requests that enter no statement until approved; nobody approves their own request; same-vendor same-day splitting is counted; every decision is audit-logged. Enforced in the database.
+- An approval limit set by the management account owner (one manager; only the owner can transfer ownership). Expenses above it become separate requests that enter no statement until approved; nobody approves their own request; same-vendor same-day splitting is counted; every decision is audit-logged. Enforced in the database.
 
 ## 5. What is not built yet
 

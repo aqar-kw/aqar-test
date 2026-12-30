@@ -138,9 +138,9 @@ Deno.serve(async (req) => {
   }
   async function newOrg(name: string, kind: string, managerId: string, trialDays = 92) {
     const { data: o, error } = await admin.from('organizations').insert({ name, kind: kind === 'office' ? 'office' : 'owner', status: 'trial', trial_ends_at: new Date(Date.now() + trialDays * 864e5).toISOString() }).select('id').single();
-    if (error || !o) throw new Error('تعذّر إنشاء المنشأة');
+    if (error || !o) throw new Error('تعذّر إنشاء حساب الإدارة');
     const { error: e2 } = await admin.from('memberships').insert({ org_id: o.id, user_id: managerId, role: 'manager' });
-    if (e2) throw new Error('تعذّر ربط المدير بالمنشأة');
+    if (e2) throw new Error('تعذّر ربط المدير بحساب الإدارة');
     await audit(o.id, 'create_org', 'organizations', o.id, { name, kind });
     return o.id as string;
   }
@@ -249,7 +249,7 @@ Deno.serve(async (req) => {
     if (act === 'create_client') {
       if (!caller.sa) return fail('هذا لصاحب النظام فقط', 403);
       if (!phone) return fail('رقم الجوال غير صحيح');
-      const orgName = String(b.org_name || '').trim().slice(0, 120); if (!orgName) return fail('اكتب اسم المنشأة');
+      const orgName = String(b.org_name || '').trim().slice(0, 120); if (!orgName) return fail('اكتب اسم حساب الإدارة');
       const trialDays = b.trial_days == null ? 92 : Math.round(Number(b.trial_days));
       if (!(trialDays >= 1 && trialDays <= 3650)) return fail('مدة التجربة من يوم إلى 3650 يوماً');
       if (!name) return fail('اكتب اسم المدير');
@@ -309,7 +309,7 @@ Deno.serve(async (req) => {
     if (act === 'phone_code' || act === 'change_phone') {
       if (!phone) return fail('رقم الجوال غير صحيح');
       const own = await checkOwn(MODES[await modeName()]); if (own instanceof Response) return own;
-      if (/@phone\./i.test(own.email)) return fail('أضف بريداً إلى حسابك أولاً، أو اطلب من مدير منشأتك تغيير الرقم', 403);
+      if (/@phone\./i.test(own.email)) return fail('أضف بريداً إلى حسابك أولاً، أو اطلب من مدير حساب إدارتك تغيير الرقم', 403);
       if (own.phone === phone) return fail('هذا رقمك الحالي');
       if (await phoneTaken(caller.id)) return fail('هذا الجوال مسجّل لحساب آخر');
       const anon = anonClient();
@@ -332,9 +332,9 @@ Deno.serve(async (req) => {
     // الإجراءات التالية لمدير المنشأة
     const org_id = String(b.org_id || '');
     const { data: mine } = await admin.from('memberships').select('role, active').eq('org_id', org_id).eq('user_id', caller.id).maybeSingle();
-    if (!(mine?.role === 'manager' && mine.active) && !caller.sa) return fail('هذا لمدير المنشأة فقط', 403);
+    if (!(mine?.role === 'manager' && mine.active) && !caller.sa) return fail('هذا لمدير حساب الإدارة فقط', 403);
     const { data: org } = await admin.from('organizations').select('status, users_limit, trial_ends_at').eq('id', org_id).maybeSingle();
-    if (!org) return fail('المنشأة غير موجودة', 404);
+    if (!org) return fail('حساب الإدارة غير موجود', 404);
     const trialOver = org.status === 'trial' && org.trial_ends_at && Date.parse(org.trial_ends_at) + 7 * 864e5 < Date.now();
     if (act === 'add_member' && (trialOver || !['trial', 'active', 'grace'].includes(org.status))) return fail('الحساب للقراءة فقط، لا يمكن إضافة مستخدمين', 403);
 
@@ -352,7 +352,7 @@ Deno.serve(async (req) => {
         if ((count ?? 0) >= org.users_limit) return fail('وصلت حد المستخدمين في باقتك (' + org.users_limit + ')');
       }
       const { data: sp } = await admin.from('profiles').select('is_super_admin').eq('phone', phone).maybeSingle();
-      if (sp?.is_super_admin) return fail('هذا جوال صاحب النظام، ولا يُضاف لمنشأة');
+      if (sp?.is_super_admin) return fail('هذا جوال صاحب النظام، ولا يُضاف لحساب إدارة');
       const u = await ensureUser(phone, b.password, name);
       // الفحوص والتسجيل في سجل العمليات داخل القاعدة، باسم من أضاف
       const { error } = await admin.rpc('member_add', { p_by: caller.id, p_org: org_id, p_user: u.id, p_role: role, p_props: prop_ids, p_all, p_perms });
@@ -368,9 +368,15 @@ Deno.serve(async (req) => {
       const uid = String(b.user_id || ''), isPw = act === 'set_password';
       if (isPw) { const pp = pwProblem(b.password, MODES[await modeName()].strongPw); if (pp) return fail(pp); } else if (!phone) return fail('رقم الجوال غير صحيح');
       const { data: ms } = await admin.from('memberships').select('org_id').eq('user_id', uid);
-      if (!ms?.length || !ms.some(x => x.org_id === org_id)) return fail('المستخدم ليس في منشأتك', 404);
+      if (!ms?.length || !ms.some(x => x.org_id === org_id)) return fail('المستخدم ليس في حساب إدارتك', 404);
+      // مالك حساب الإدارة (062): لا يغيّر كلمة سره ولا رقمه مدير آخر، وإلا دخل بحسابه واعتمد مصروف نفسه. قبل الملف لا يوجد العمود
+      if (!caller.sa && uid !== caller.id) {
+        const { data: own, error: oe } = await admin.from('memberships').select('is_owner').eq('org_id', org_id).eq('user_id', uid).maybeSingle();
+        if (oe && oe.code !== '42703') return fail('تعذّر التحقق، أعد المحاولة');
+        if (own?.is_owner) return fail('هذا مالك حساب الإدارة، ويغيّر ' + (isPw ? 'كلمة سره' : 'رقمه') + ' بنفسه', 403);
+      }
       const { data: pr } = await admin.from('profiles').select('is_super_admin, phone').eq('id', uid).maybeSingle();
-      if (!caller.sa && (ms.some(x => x.org_id !== org_id) || pr?.is_super_admin)) return fail('هذا المستخدم مرتبط بمنشأة أخرى، ويغيّر ' + (isPw ? 'كلمة سره' : 'رقمه') + ' بنفسه', 403);
+      if (!caller.sa && (ms.some(x => x.org_id !== org_id) || pr?.is_super_admin)) return fail('هذا المستخدم مرتبط بحساب إدارة آخر، ويغيّر ' + (isPw ? 'كلمة سره' : 'رقمه') + ' بنفسه', 403);
       if (isPw) {
         const { error } = await admin.auth.admin.updateUserById(uid, { password: await (await sealer(admin))(String(b.password)) });
         if (error) return fail('تعذّر تغيير كلمة السر');

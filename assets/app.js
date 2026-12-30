@@ -5,7 +5,7 @@
 'use strict';
 const CFG = window.APP_CONFIG || {};
 /* ---------- الدولة والعملة (0.23.0) ----------
-   اختيار كل منشأة في print_cfg.loc: { c: الدولة، cur: العملة، sy: شكل الرمز }، ومن لم تختر فلها الافتراضي في config.js.
+   اختيار كل حساب إدارة في print_cfg.loc: { c: الدولة، cur: العملة، sy: شكل الرمز }، ومن لم تختر فلها الافتراضي في config.js.
    العملة: [الاسم المعرّف، الرمز العربي، خانات الكسر، مؤنث؟، صيغ الوحدة، مؤنث الكسر؟، صيغ الكسر، رمز دولي إن وُجد]
    الصيغ: مفرد | مفرد مع «واحد» | مثنى | جمع (3 إلى 10). الخانات حسب الاستعمال الفعلي (الليرة اللبنانية والدينار العراقي بلا كسور) */
 // جدولا العملات والدول والتفقيط في محرك الطباعة (مصدر واحد)، ويُقرآن هنا منه
@@ -233,8 +233,10 @@ const defUType = p => ptype(p).unit;
 
 const toastK = t => /^(تعذ|لا يمكن|خطأ|نوع الملف غير)/.test(t) ? 'err' : /^(تم|حُفظ|سُجل|سُجّل|انتهى|أُرشف|أُلغي|أُضيف|أُعيد|أُنشئ|أُزيل|أُخرج|اعتُمد|وُزّع|قُسّم|عُدّل|نُسخ|رجع|فُتح|استُبعد|حُذف|وصل)/.test(t) ? 'ok' : 'info';
 // t: نص، أو دالة ترجع النص وقت عرضه (رقم السند يصدر من الخادم). x.now: يُعرض فوراً. x.act: زر داخل الرسالة { t, fn }، ومعه تبقى الرسالة حتى تُغلق
+// «منشأة» اسم داخلي: رسائل القاعدة القديمة تظهر للعميل «حساب الإدارة»
+const accName = t => String(t).replace(/(ل?)(هذه )?(ال|بال|لل)?منشأة( أخرى| التجريبية)?/g, (m, l, dem, al, adj) => (al === 'بال' ? 'بحساب الإدارة' : al === 'لل' ? 'لحساب الإدارة' : al ? l + 'حساب الإدارة' : l + 'حساب إدارة') + (dem ? ' هذا' : '') + (adj ? (adj === ' أخرى' ? ' آخر' : ' التجريبي') : '')).replace(/منشأتك/g, 'حساب إدارتك').replace(/المنشآت/g, 'حسابات الإدارة');
 function toast(t, kind, x = {}) {
-  const s = typeof t === 'function' ? t() : t, k = kind || toastK(s);
+  const s = accName(typeof t === 'function' ? t() : t), k = kind || toastK(s);
   // رسالة قيلت مع حفظ سجل لا تظهر حتى يصل إلى القاعدة (0.77.0)
   if (SV.tick && !x.now && k !== 'err' && (SV.bad || svHold(t, k))) return;
   const e = $('#toast'), E = window.AccountEngine, hide = () => { e.style.display = 'none'; try { e.hidePopover(); } catch (z) {} };
@@ -319,7 +321,7 @@ function archBtn(c, id) {
     if (c === 'units' && S.units[id].split) return 'الوحدة مقسمة إلى وحدات فرعية. ألغِ التقسيم من بطاقتها أولاً، أو أرشف الوحدة الفرعية الخاطئة وحدها';
     if (!archLinks(c, id)) return '';
     if (canForce()) { archForce(c, id); return 'wait'; }
-    return 'عليه عقود أو حركات مالية، فلا يُؤرشف من هنا. ' + (isMgr() ? 'أرشفته القسرية تحتاج دخول مدير المنشأة والاتصال بقاعدة البيانات' : 'إن كان مُدخلاً بالخطأ فاطلب من المدير أرشفته، أو صحّح بياناته بالتعديل');
+    return 'عليه عقود أو حركات مالية، فلا يُؤرشف من هنا. ' + (isMgr() ? 'أرشفته القسرية تحتاج دخول مدير حساب الإدارة والاتصال بقاعدة البيانات' : 'إن كان مُدخلاً بالخطأ فاطلب من المدير أرشفته، أو صحّح بياناته بالتعديل');
   }, delAsk: () => { const o = S[c][id], us = c === 'props' ? Object.values(S.units).filter(u => u.propId === id && !u.void) : [], ms = c === 'tenants' || !can('maint.void') ? [] : L('maint').filter(m => (c === 'props' ? m.propId : m.unitId) === id);
     return { title: 'أرشفة ' + archNm(c, o), rows: [['يُؤرشف معه', [us.length && cntT(us.length, 'وحدة واحدة', 'وحدتان', 'وحدات', 'وحدة'), ms.length && cntT(ms.length, 'طلب صيانة واحد', 'طلبا صيانة', 'طلبات صيانة', 'طلب صيانة')].filter(Boolean).join(' و')], ['النتيجة', 'يختفي من القوائم والأعداد، ولا يُحذف نهائياً'], ['الاسترجاع', ARCH_AT]] }; } };
 }
@@ -1489,7 +1491,7 @@ const TIPS = {
   'فاتورة الكهرباء': 'من يدفع فاتورة الكهرباء. «شامل في الإيجار» يعني أن المالك يدفعها ولا يُحمَّل المستأجر شيئاً.',
   'الصيانة العامة': 'أعطال داخل الوحدة: سباكة، كهرباء، نجارة، دهان. «على المستأجر» يجعل تكلفة طلب الصيانة مستحقة في كشفه بعد اعتمادها.',
   'المشتركات': 'المصعد وإنارة المدخل وتنظيف الأماكن المشتركة. تبقى مصروفاً على العقار، ولا تدخل كشف المستأجر إلا إن كانت عليه.',
-  'منشأة تجريبية': 'تظهر لها «بيانات تجريبية» وحدها، وتُحذف هذه البيانات عند إلغاء العلامة.'
+  'حساب إدارة تجريبي': 'تظهر له «بيانات تجريبية» وحدها، وتُحذف هذه البيانات عند إلغاء العلامة.'
 };
 const lab = (label, extra = '') => { const t = tipL(label); return t ? `<span class="lt">${label}${extra}${t}</span>` : label + extra; };
 // سطور الشرح تتحول إلى علامة ⓘ (قاعدة توفير المساحة): شرح أزرار الأقسام، وفقرة الشرح تحت عنوان القسم. الضغط عليها يُظهر الشرح (كمبيوتر وجوال)
@@ -2739,7 +2741,7 @@ async function axCheck(now) {
   try {
     const { data, error } = await SB.rpc('my_access', { p_org: o.id }); if (error || AU.org !== o || !SY.on) return;
     AX.at = Date.now();
-    if (!data) { if (formOpen()) closeForm(); toast('أوقف المدير دخولك إلى هذه المنشأة', 'err'); syStop(); locWipe(AU.user.id); U = { list: [], cur: '' }; LS = LS0; UK = LS + '-users'; COLS.forEach(c => S[c] = {}); C = null; AU.org = null; closePanels(); await afterLogin(AU.user); return; }
+    if (!data) { if (formOpen()) closeForm(); toast('أوقف المدير دخولك إلى حساب الإدارة هذا', 'err'); syStop(); locWipe(AU.user.id); U = { list: [], cur: '' }; LS = LS0; UK = LS + '-users'; COLS.forEach(c => S[c] = {}); C = null; AU.org = null; closePanels(); await afterLogin(AU.user); return; }
     const old = AX.sig, was = AX, n = { role: data.role, all: data.all, propIds: data.props || [], perms: { ids: data.ids, docs: data.docs, ...(data.ops ? { ops: data.ops } : {}) } };
     axSet(n); const same = AX.sig === old; AX = was; if (same) return;
     // نموذج مفتوح: لا يُغلق على صاحبه، ويُعاد السؤال بعد إغلاقه. والقاعدة تفرض الجديد من الآن
@@ -3135,7 +3137,7 @@ async function accPush() {
 // محرك «حسابي» يأخذه دائماً، فزر التفعيل لا يغيب إن فُتحت الصفحة قبل رد الخادم أو انقطع الاتصال
 function accPushA() {
   if (!CLOUD) return { why: 'تعمل إشعارات الجهاز بعد الدخول بحساب، لا في التجربة على هذا الجهاز.' };
-  if (!isSA() && !pushEv().length) return { why: 'إشعارات الجهاز لمستخدمي المنشأة، ولا تعمل في دخول الدعم.' };
+  if (!isSA() && !pushEv().length) return { why: 'إشعارات الجهاز لمستخدمي حساب الإدارة، ولا تعمل في دخول الدعم.' };
   const go = k => async (...x) => { if (!ACC.push) await accPush(); if (!ACC.push) throw new Error('تعذّر الاتصال بالخادم، حاول مرة أخرى'); return ACC.push[k](...x); };
   return { events: pushEv(), status: async () => { const no = ACC.push ? '' : await accPush(); return no || ACC.push.status(); }, enable: go('enable'), disable: go('disable'), getEvents: go('getEvents'), setEvents: go('setEvents') };
 }
@@ -3229,12 +3231,12 @@ async function accMount() {
     adapter: accAdapter(), storageKey: LS0, deviceId: devId(), noTabs: true, noFoot: true, tab: aTab, theme: isDark() ? 'dark' : 'light',
     user: { name: u.name, phone: p.phone ? '+' + p.phone : '', email: realEmail(p.email) || '', ...ACC.me },
     systemName: CFG.brandName || 'كراء تك', nameEn: ACC.dev, quiet: ACC.dev, phonePh: 'مثال: 96500000000', onPhone: ph => { const d = ph.replace(/\D/g, ''); AU.prof = { ...AU.prof, phone: d }; const x = U.list.find(u => u.id === U.cur); if (x) x.phone = d; if (ACC.dev) SB.rpc('acc_activity_tag').then(() => {}, () => {}); },
-    info: [['الدور', (isSA() ? 'صاحب النظام' : ROLES[u.role]) || ''], ...(CLOUD && AU.org ? [...(multi ? [] : [['المنشأة', AU.org.name]]), ['الاشتراك', orgTxt.textContent.replace(/(\d+)-(\d+)-(\d+)/, '$1/$2/$3')]] : [])],
+    info: [['الدور', (isSA() ? 'صاحب النظام' : ROLES[u.role]) || ''], ...(CLOUD && AU.org ? [...(multi ? [] : [['حساب الإدارة', AU.org.name]]), ['الاشتراك', orgTxt.textContent.replace(/(\d+)-(\d+)-(\d+)/, '$1/$2/$3')]] : [])],
     orgs: multi ? AU.orgs.map(o => ({ id: o.id, name: o.name, current: !!AU.org && o.id === AU.org.id })) : null,
     onSwitchOrg: id => { closePanels(); U = { list: [], cur: '' }; AU.step = 'orgs'; route(); pickOrg(id); },
     emailHelp: 'تدخل به بدل رقم الجوال، وتستعيد كلمة السر برمز يصلك عليه.' + (CFG.auth && CFG.auth.google ? ' وإن كان بريد Gmail تدخل به بزر Google.' : ''),
     sign: isSA() ? null : { stamp: true, stampLabel: 'الختم الشخصي', stampText: CLOUD && AU.org ? AU.org.name : orgName(), stamp2: true, stamp2Label: 'ختم الحالة', stamp2Words: [['صُرف', 'out'], ['مدفوع', 'in'], ['استُلم', 'in']],
-      stamp2On: { def: 'out', opts: [['out', 'سندات الصرف'], ['in', 'سندات القبض'], ['all', 'الاثنين']] }, help: 'يُطبع التوقيع والختم الشخصي على السندات والحجوزات التي تسجّلها أنت، وختم الحالة مع التاريخ على السند غير الملغي. المقاس بالمليمتر هو مقاس الورق، والصورة هنا مكبّرة للوضوح. ما زاد عرضه عن خانته في السند (نحو 42 مم في A4 وA5 العرضي) يُصغَّر ليدخل فيها.' }, orgLogTitle: 'سجل دخول مستخدمي المنشأة',
+      stamp2On: { def: 'out', opts: [['out', 'سندات الصرف'], ['in', 'سندات القبض'], ['all', 'الاثنين']] }, help: 'يُطبع التوقيع والختم الشخصي على السندات والحجوزات التي تسجّلها أنت، وختم الحالة مع التاريخ على السند غير الملغي. المقاس بالمليمتر هو مقاس الورق، والصورة هنا مكبّرة للوضوح. ما زاد عرضه عن خانته في السند (نحو 42 مم في A4 وA5 العرضي) يُصغَّر ليدخل فيها.' }, orgLogTitle: 'سجل دخول مستخدمي حساب الإدارة',
     idle: ACC.ok ? { min: 5, cap: ACC.me.cap || SEC.idle || 120, def: SEC.idle } : null, password: { min: 8, strong: SEC.strong },
     themes: { list: THEMES, value: curTheme(), set: setTheme }, widths: { presets: [1000, 1200, 1500, 1800], def: 1500, set: pageWidth }, install: standalone() ? null : installApp,
     custom: isSA() ? [{ id: 'mode', into: 'security', title: 'وضع الأمان للنظام كله', values: { mode: SEC.mode },
@@ -3334,15 +3336,15 @@ function vAuth() {
     <form class="form flat" id="bootForm" novalidate><label for="b_code">رمز التجهيز (من محرر SQL، انظر دليل الموقع الجديد)<input id="b_code" autocomplete="off" required></label><label for="b_name">اسمك<input id="b_name" autocomplete="name" required></label>${phoneField('b_phone')}
     ${pwField('b_pass', 'كلمة السر (8 أحرف على الأقل)', 'new-password')}${pwField('b_pass2', 'تأكيد كلمة السر', 'new-password')}
     ${err}<button type="submit" class="btn big" data-t="إنشاء الحساب">إنشاء الحساب</button></form>`);
-  if (s === 'orgs') return wrap(`<h1>اختر المنشأة</h1><p class="mute">حسابك مرتبط بأكثر من منشأة. بيانات كل منشأة منفصلة تماماً.</p>
+  if (s === 'orgs') return wrap(`<h1>اختر حساب الإدارة</h1><p class="mute">حسابك مرتبط بأكثر من حساب إدارة. بيانات كل حساب منفصلة تماماً.</p>
     <div class="ulist">${AU.orgs.map(o => `<button class="urow" data-act="pickOrg" data-id="${esc(o.id)}"><span class="tb-av ink">${esc(initial(o.name))}</span><span><b>${esc(o.name)}</b><small>${esc(CROLES[o.role] || '')} · ${o.kind === 'office' ? 'مكتب إدارة عقارات' : 'مالك عقار'}</small></span></button>`).join('')}</div>
     <div class="acts" style="margin-top:14px"><button class="btn alt" data-act="logout">خروج</button></div>`);
   if (s === 'suspended') { const sup = (CFG.support && CFG.support.numbers) || [];
-    return wrap(`<h1>حساب منشأتك موقوف مؤقتاً</h1><p>${AU.org && AU.org.name ? '«' + esc(AU.org.name) + '»: ' : ''}بياناتك محفوظة كاملة، ولم يُحذف منها شيء. لإعادة تفعيل الحساب تواصل مع الدعم الفني:</p>
+    return wrap(`<h1>حساب إدارتك موقوف مؤقتاً</h1><p>${AU.org && AU.org.name ? '«' + esc(AU.org.name) + '»: ' : ''}بياناتك محفوظة كاملة، ولم يُحذف منها شيء. لإعادة تفعيل الحساب تواصل مع الدعم الفني:</p>
     <div class="acts">${sup.map(n => `<a class="btn wa" href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">واتساب <bdi dir="ltr">${esc(n)}</bdi></a>`).join('')}</div>
-    <div class="acts" style="margin-top:10px">${AU.orgs.length > 1 ? '<button class="btn" data-act="switchOrg">منشأة أخرى</button>' : ''}<button class="btn alt" data-act="logout">خروج</button></div>`); }
-  if (s === 'noorg') return wrap(`<h1>حسابك غير مرتبط بمنشأة</h1><p class="mute">اطلب من مدير منشأتك إضافتك، أو تواصل مع الدعم الفني.</p><div class="acts"><button class="btn alt" data-act="logout">خروج</button></div>`);
-  if (s === 'forgot') return wrap(`<h1>استعادة كلمة السر</h1><p class="mute">اكتب البريد المضاف إلى حسابك، ونرسل لك رمزاً من 6 أرقام. إن كان حسابك بالجوال فقط بلا بريد، فاطلب من مدير منشأتك تغيير كلمة السر.</p>
+    <div class="acts" style="margin-top:10px">${AU.orgs.length > 1 ? '<button class="btn" data-act="switchOrg">حساب إدارة آخر</button>' : ''}<button class="btn alt" data-act="logout">خروج</button></div>`); }
+  if (s === 'noorg') return wrap(`<h1>حسابك غير مرتبط بحساب إدارة</h1><p class="mute">اطلب من مدير حساب إدارتك إضافتك، أو تواصل مع الدعم الفني.</p><div class="acts"><button class="btn alt" data-act="logout">خروج</button></div>`);
+  if (s === 'forgot') return wrap(`<h1>استعادة كلمة السر</h1><p class="mute">اكتب البريد المضاف إلى حسابك، ونرسل لك رمزاً من 6 أرقام. إن كان حسابك بالجوال فقط بلا بريد، فاطلب من مدير حساب إدارتك تغيير كلمة السر.</p>
     <form class="form flat" id="forgotForm" novalidate><label for="f_email">البريد الإلكتروني<input id="f_email" type="email" autocomplete="email" dir="ltr" value="${esc(AU.fEmail || '')}" required></label>
     ${err}<button type="submit" class="btn big" data-t="إرسال الرمز">إرسال الرمز</button></form>
     <p class="lg-forgot"><a href="#" data-act="lgBack">رجوع إلى الدخول</a></p>`);
@@ -3389,7 +3391,9 @@ function loadClients() {
     const pm = {}; ps.forEach(p => pm[p.id] = p);
     const gs = await allRows(() => SB.from('support_grants').select('org_id,level,ends_at,revoked_at').order('id'));
     const cn = await allRows(() => SB.rpc('org_counts').order('org_id')).catch(() => []); const cm = {}; cn.forEach(x => cm[x.org_id] = x);
+    const no = (await SB.rpc('orgs_no_owner')).data || [];
     AU.clients = (os || []).map(o => { const g = (gs || []).filter(x => x.org_id === o.id && supLive(x)).sort((a, b) => (b.ends_at ? 0 : 1) - (a.ends_at ? 0 : 1))[0]; const mm = (ms || []).filter(m => m.org_id === o.id && m.active); const mg = mm.find(m => m.role === 'manager'); return { ...o, sup: g || null, nProps: (cm[o.id] || {}).props || 0, nUnits: (cm[o.id] || {}).units || 0, users: mm.length, mgrId: mg ? mg.user_id : '', mgr: mg ? pm[mg.user_id] || {} : null }; });
+    AU.clients.forEach(c => c.noOwner = no.includes(c.id));
     AU.clientsAt = Date.now(); render(); laBell();
   })().catch(() => { AU.clients = []; AU.clientsAt = Date.now(); toast('تعذّر تحميل العملاء'); render(); });
 }
@@ -3417,16 +3421,16 @@ let clF = '';
 function vClients() {
   const ready = clientsReady(), all = AU.clients || [], cs = all.filter(CL_F[clF][1]);
   return `<div class="bar"><h1>العملاء</h1><button class="btn gold" data-act="addClient">+ عميل جديد</button></div>
-    ${!ready ? '<p>جارٍ التحميل…</p>' : all.length ? `<div class="fsel"><label>الحالة<select id="clF">${Object.entries(CL_F).map(([k, x]) => `<option value="${k}"${k === clF ? ' selected' : ''}>${x[0]}</option>`).join('')}</select></label></div>` + pagedBox(['العميل', 'النوع', 'المدير', 'الحجم', 'المستخدمون', 'فُتح', 'الحالة', 'إذن الدعم', ''], cs.map(c => { const s = ORG_ST[c.status] || ['info', c.status]; return `<tr><td><b>${esc(c.name)}</b>${c.demo ? '<small class="sub2">منشأة تجريبية</small>' : ''}</td><td>${kindT(c)}</td><td><b>${esc(c.mgr ? c.mgr.full_name || '' : '-')}</b>${c.mgr ? `<small class="sub2"><bdi dir="ltr">${esc(showPhone(c.mgr.phone))}</bdi></small>` : ''}</td><td>${c.nProps} عقار<small class="sub2">${c.nUnits} وحدة</small></td><td class="n">${c.users}</td><td class="n">${esc(dmy(String(c.created_at).slice(0, 10)))}</td><td>${st(s[0], s[1])}${c.trial_ends_at ? `<small class="sub2" style="white-space:nowrap">التجربة حتى ${esc(dmy(String(c.trial_ends_at).slice(0, 10)))}</small>` : ''}</td><td>${c.sup ? st('ok', SUP_LV[c.sup.level || 'view'][0]) + `<small class="sub2">${c.sup.ends_at ? 'حتى ' + esc(dtTxt(c.sup.ends_at)) : 'دائم'}</small>` : st('info', 'لا يوجد')}</td><td><div class="acts">${c.sup ? `<button class="btn sm" data-act="openClient" data-id="${esc(c.id)}" title="يفتح بيانات العميل بمستوى الإذن الذي منحه، ويُسجَّل الاطلاع في سجل يراه العميل">فتح البيانات</button>` : ''}<button class="btn sm alt" data-act="editClient" data-id="${esc(c.id)}">تعديل</button><button class="btn sm alt" data-act="orgOwner" data-id="${esc(c.id)}" title="حساب المدير الذي يعتمد مصروفات المدراء">المالك</button></div></td></tr>`; }), x => x, clF, null, 'clients')
+    ${!ready ? '<p>جارٍ التحميل…</p>' : all.length ? `<div class="fsel"><label>الحالة<select id="clF">${Object.entries(CL_F).map(([k, x]) => `<option value="${k}"${k === clF ? ' selected' : ''}>${x[0]}</option>`).join('')}</select></label></div>` + pagedBox(['العميل', 'النوع', 'المدير', 'الحجم', 'المستخدمون', 'فُتح', 'الحالة', 'إذن الدعم', ''], cs.map(c => { const s = ORG_ST[c.status] || ['info', c.status]; return `<tr><td><b>${esc(c.name)}</b>${c.demo ? '<small class="sub2">حساب إدارة تجريبي</small>' : ''}</td><td>${kindT(c)}</td><td><b>${esc(c.mgr ? c.mgr.full_name || '' : '-')}</b>${c.mgr ? `<small class="sub2"><bdi dir="ltr">${esc(showPhone(c.mgr.phone))}</bdi></small>` : ''}</td><td>${c.nProps} عقار<small class="sub2">${c.nUnits} وحدة</small></td><td class="n">${c.users}</td><td class="n">${esc(dmy(String(c.created_at).slice(0, 10)))}</td><td>${st(s[0], s[1])}${c.trial_ends_at ? `<small class="sub2" style="white-space:nowrap">التجربة حتى ${esc(dmy(String(c.trial_ends_at).slice(0, 10)))}</small>` : ''}</td><td>${c.sup ? st('ok', SUP_LV[c.sup.level || 'view'][0]) + `<small class="sub2">${c.sup.ends_at ? 'حتى ' + esc(dtTxt(c.sup.ends_at)) : 'دائم'}</small>` : st('info', 'لا يوجد')}</td><td><div class="acts">${c.sup ? `<button class="btn sm" data-act="openClient" data-id="${esc(c.id)}" title="يفتح بيانات العميل بمستوى الإذن الذي منحه، ويُسجَّل الاطلاع في سجل يراه العميل">فتح البيانات</button>` : ''}<button class="btn sm alt" data-act="editClient" data-id="${esc(c.id)}">تعديل</button>${c.noOwner ? `<button class="btn sm alt" data-act="orgOwner" data-id="${esc(c.id)}" title="لم يبقَ لهذا الحساب مالك مفعّل">استرداد المالك</button>` : ''}</div></td></tr>`; }), x => x, clF, null, 'clients')
       : emptyBox('لا يوجد عملاء بعد.', '<button class="btn gold" data-act="addClient">+ افتح أول عميل</button>')}`;
 }
 function editClient(id) {
   const c = (AU.clients || []).find(x => x.id === id); if (!c) return;
 
   openForm({ title: 'العميل: ' + c.name, values: { name: c.name, kind: c.kind, status: c.status, demo: c.demo ? '1' : '0', trial: c.trial_ends_at ? String(c.trial_ends_at).slice(0, 10) : '' }, fields: [
-    { k: 'name', label: 'اسم المنشأة', req: 1, full: 1 }, { k: 'kind', label: 'النوع', type: 'select', opts: [{ v: 'office', t: 'مكتب إدارة عقارات' }, { v: 'owner', t: 'مالك عقار' }] },
+    { k: 'name', label: 'اسم حساب الإدارة', req: 1, full: 1 }, { k: 'kind', label: 'النوع', type: 'select', opts: [{ v: 'office', t: 'مكتب إدارة عقارات' }, { v: 'owner', t: 'مالك عقار' }] },
     { k: 'status', label: 'الحالة', type: 'select', opts: Object.entries(ORG_ST).map(([v, x]) => ({ v, t: x[1] })) },
-    { k: 'demo', label: 'منشأة تجريبية', type: 'select', opts: [{ v: '0', t: 'لا: عميل حقيقي' }, { v: '1', t: 'نعم: يظهر لها زر البيانات التجريبية' }], full: 1 },
+    { k: 'demo', label: 'حساب إدارة تجريبي', type: 'select', opts: [{ v: '0', t: 'لا: عميل حقيقي' }, { v: '1', t: 'نعم: يظهر لها زر البيانات التجريبية' }], full: 1 },
     { k: 'trial', label: 'نهاية التجربة', type: 'date' }, { k: 'password', label: 'كلمة سر جديدة للمدير (اتركها فارغة إن لم تغيّرها)', type: 'text' },
     ],
     onSave: v => {
@@ -3454,7 +3458,12 @@ function cloudUsersSection() {
     <div class="ulist">${U.list.map(u => `<button class="urow mrow" data-act="editMember" data-id="${esc(u.id)}">${avatar(u.id, u.name, ' ink')}
       <span class="mi"><b>${esc(u.name)}${u.id === U.cur ? ' <small class="you">(أنت)</small>' : ''}</b><small>${esc(CROLES[u.role] || u.role)} · ${esc(CROLE_TIP[u.role] || '')}</small>
       ${u.role === 'guard' || AX.on && u.role !== 'manager' ? `<small>العقارات: ${esc(memScope(u))}</small>` : ''}${memGr(u) ? `<small>مُنح أيضاً: ${esc(memGr(u))}</small>` : ''}${AX.on && memOps(u) ? `<small>${esc(memOps(u))}</small>` : ''}<small><bdi dir="ltr">${esc(showPhone(u.phone))}</bdi></small></span>
-      <span class="ms">${closeOf(u.id) ? st('vac', 'يطلب إغلاق حسابه') : ''}${u.active ? st('ok', 'فعّال') : st('late', 'موقوف')}</span></button>`).join('')}</div></section>`;
+      <span class="ms">${u.id === APR.owner ? st('ink', 'مالك حساب الإدارة') : ''}${closeOf(u.id) ? st('vac', 'يطلب إغلاق حسابه') : ''}${u.active ? st('ok', 'فعّال') : st('late', 'موقوف')}</span></button>`).join('')}</div>${ownerNote()}</section>`;
+}
+// مالك حساب الإدارة (062): واحد، ينقلها هو وحده
+function ownerNote() {
+  const next = U.list.some(u => u.role === 'manager' && u.active && u.id !== APR.owner);
+  return `<p style="margin:10px 0 0">مالك حساب الإدارة: <b>${esc(APR.ownerName || 'لم يُحدَّد. راسل الدعم الفني لتعيينه')}</b>. يعتمد مصروفات المدراء فوق الحد، ولا ينقل الملكية غيره.</p>${isAccOwner() && next ? '<div class="acts" style="margin-top:8px"><button class="btn alt" data-act="ownerMove">نقل ملكية الحساب</button></div>' : ''}`;
 }
 const memberProps = () => L('props').filter(p => isUuid(p.id)).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 const roleOpts = () => Object.entries(CROLES).map(([v, t]) => ({ v, t: t + ' (' + CROLE_TIP[v] + ')' }));
@@ -3515,7 +3524,7 @@ function addMember() {
     onSave: v => {
       const ph = normPhone(v.phone); if (!ph) return bad('phone', 'اكتب رقم الجوال صحيحاً مع مفتاح الدولة');
       const se = scopeErr(v), sv = scopeVals(v); if (se) return se;
-      if (U.list.some(u => u.phone === ph)) return bad('phone', 'هذا الجوال موجود في المنشأة');
+      if (U.list.some(u => u.phone === ph)) return bad('phone', 'هذا الجوال موجود في حساب الإدارة');
       formWait(true);
       acctFn('add_member', { org_id: AU.org.id, name: v.name, phone: ph, role: v.role, password: v.password, prop_ids: sv.props, ...(AX.on ? { all: sv.all, perms: sv.perms } : {}) })
         .then(async r => { closeForm(); await loadMembers(); render(); toast('تمت إضافة المستخدم: ' + v.name + (r.existing_user ? '. له حساب سابق فيدخل بكلمة سره الحالية' : '. أعطه جواله وكلمة السر المؤقتة')); })
@@ -3533,11 +3542,11 @@ function editMember(id) {
   openForm({ title: 'المستخدم: ' + o.name, values: { role: o.role, propIds: o.propIds, scope: o.all ? 'all' : 'some', gr: Object.keys(GRANTS).filter(k => (o.perms || {})[k] === true), active: o.active ? '1' : '0', phone: o.phone ? '+' + o.phone : '' }, live: scopeLive, fields: [
     ...(self || !SEC.phone ? [] : [{ k: 'phone', label: 'رقم الجوال (اسم الدخول)', type: 'tel', req: 1 }]),
     { k: 'role', label: 'الدور', type: 'select', opts: roleOpts(), req: 1, full: 1 },
-    { k: 'active', label: 'الحالة', type: 'select', opts: [{ v: '1', t: 'فعّال' }, { v: '0', t: 'موقوف (لا يستطيع الدخول للمنشأة)' }], full: 1 },
+    { k: 'active', label: 'الحالة', type: 'select', opts: [{ v: '1', t: 'فعّال' }, { v: '0', t: 'موقوف (لا يستطيع الدخول لحساب الإدارة)' }], full: 1 },
     { k: 'password', label: 'كلمة سر جديدة (اتركها فارغة إن لم تغيّرها)', type: 'text', full: 1 },
     ...(self || !ACC.dev ? [] : [{ k: 'out', label: 'أجهزته', type: 'checks', opts: [{ v: '1', t: 'إخراجه الآن من كل أجهزته' }], full: 1 }]),
     ...scopeFields()],
-    deleteText: 'إزالة من المنشأة',
+    deleteText: 'إزالة من حساب الإدارة',
     onSave: v => {
       const se = scopeErr(v), sv = scopeVals(v); if (se) return se;
       if (v.password && v.password.length < 8) return bad('password', 'كلمة السر 8 أحرف على الأقل');
@@ -3554,11 +3563,11 @@ function editMember(id) {
     },
     onDelete: () => {
       formWait(true); $('#ferr').textContent = '';
-      memberFn('member_remove', { p_user: id }).then(async () => { closeForm(); await loadMembers(); render(); toast('تمت إزالة ' + o.name + ' من المنشأة'); })
+      memberFn('member_remove', { p_user: id }).then(async () => { closeForm(); await loadMembers(); render(); toast('تمت إزالة ' + o.name + ' من حساب الإدارة'); })
         .catch(e => { formWait(false); srvErr(e.message); });
       return 'wait';
     },
-    delAsk: () => ({ title: 'إزالة ' + o.name + ' من المنشأة', okText: 'تأكيد الإزالة', rows: [['الدور', ROLES[o.role]], ['الجوال', o.phone ? '+' + o.phone : ''], ['النتيجة', 'لا يستطيع الدخول إلى المنشأة، ويبقى ما سجّله باسمه']] }) });
+    delAsk: () => ({ title: 'إزالة ' + o.name + ' من حساب الإدارة', okText: 'تأكيد الإزالة', rows: [['الدور', ROLES[o.role]], ['الجوال', o.phone ? '+' + o.phone : ''], ['النتيجة', 'لا يستطيع الدخول إلى حساب الإدارة، ويبقى ما سجّله باسمه']] }) });
 }
 function formWait(b) { const s = $('#frm button[type=submit]'), d = $('#frm [data-fact=del]'); if (d) d.disabled = b; if (s) { s.disabled = b; if (b) { s.dataset.t = s.textContent; s.textContent = 'لحظة…'; } else if (s.dataset.t) s.textContent = s.dataset.t; } }
 
@@ -3567,7 +3576,7 @@ const TRIALS = [{ v: '7', t: 'أسبوع' }, { v: '14', t: 'أسبوعان' }, {
 const trialTxt = d => { const x = TRIALS.find(t => +t.v === d); return x ? x.t : d + ' يوم'; };
 function addClient() {
   openForm({ title: 'عميل جديد', values: { org_kind: 'office', trial: '92' }, saveText: 'فتح الحساب', fields: [
-    { k: 'org_name', label: 'اسم المنشأة', req: 1, full: 1 }, { k: 'org_kind', label: 'النوع', type: 'select', opts: [{ v: 'office', t: 'مكتب إدارة عقارات' }, { v: 'owner', t: 'مالك عقار' }], full: 1 },
+    { k: 'org_name', label: 'اسم حساب الإدارة', req: 1, full: 1 }, { k: 'org_kind', label: 'النوع', type: 'select', opts: [{ v: 'office', t: 'مكتب إدارة عقارات' }, { v: 'owner', t: 'مالك عقار' }], full: 1 },
     { k: 'name', label: 'اسم المدير', req: 1 }, { k: 'phone', label: 'جوال المدير', type: 'tel', req: 1 },
     { k: 'password', label: 'كلمة السر المؤقتة للمدير (8 أحرف على الأقل)', type: 'text', full: 1 },
     { k: 'trial', label: 'مدة التجربة', type: 'select', opts: TRIALS }, { k: 'days', label: 'عدد الأيام (عند اختيار عدد محدد)', type: 'number' }],
@@ -3667,7 +3676,7 @@ function bellHtml() {
 function panelHtml(k) {
   if (k === 'theme') { const cur = curTheme(); return `<h3>الثيم</h3><div class="th-grid">${THEMES.map(([v, t, c]) => `<button class="th-i${cur === v ? ' on' : ''}" data-act="setTheme" data-id="${v}"><i style="background:${c}"></i><b>${t}</b>${cur === v ? '<small>الحالي</small>' : ''}</button>`).join('')}</div>`; }
   if (k === 'acc') { 
-    return `${CLOUD && AU.org ? `<div class="org-box"><b>${esc(AU.org.name)}</b><div>${orgLine()}</div>${AU.orgs.length > 1 ? '<button class="btn sm alt" data-act="switchOrg">تبديل المنشأة</button>' : ''}</div>` : ''}
+    return `${CLOUD && AU.org ? `<div class="org-box"><b>${esc(AU.org.name)}</b><div>${orgLine()}</div>${AU.orgs.length > 1 ? '<button class="btn sm alt" data-act="switchOrg">تبديل حساب الإدارة</button>' : ''}</div>` : ''}
     ${isGuard() || isSA() || isMaint() ? '' : '<a class="pi" href="#settings">الإعدادات</a>'}${CLOUD ? '<a class="pi" href="#security">الأمان وسجل الدخول</a>' : ''}${standalone() ? '' : `<button class="pi" data-act="installApp"><span style="display:flex;align-items:center;gap:8px">${svg(TI.dl)}تثبيت التطبيق</span></button>`}`; }
   return bellHtml();
 }
@@ -4493,7 +4502,7 @@ function namePatch(v) {
   return { pr: raw };
 }
 /* ---------- شاشة الإعداد الأول (0.20.0) ----------
-   تظهر للمدير عند أول دخول ما دامت المنشأة بلا شعار ولا إعدادات محفوظة، وتُفتح ثانية من «الإعدادات ← عامة ← الشركة والشعار».
+   تظهر للمدير عند أول دخول ما دام حساب الإدارة بلا شعار ولا إعدادات محفوظة، وتُفتح ثانية من «الإعدادات ← عامة ← الشركة والشعار».
    كل خطوة تُحفظ عند «التالي» في نفس مكان الإعدادات. الحالة في print_cfg.setup: { s: آخر خطوة، done: 1 } */
 const SU_STEPS = ['الاسم', 'العملة', 'الشعار', 'الحروف', 'البداية'];
 let SU = { s: 1, name: null, auto: '', busy: false };
@@ -5424,12 +5433,12 @@ function mvUndo(id) {
  * المسلِّمة تنشئ رمزاً من تبويب «التسليم»، والمستلمة تكتبه من «الإعدادات ← العقارات». النسخ كله في القاعدة دفعة واحدة. */
 const XF = {}; // حالة رمز كل عقار منقول: { on, at, d, err }
 const xfOn = () => CLOUD && SY.on;
-const XF_ERR = { currency: 'عملة الجهة المسلِّمة تختلف عن عملتكم، فلا يُنقل العقار بالرمز. استعملوا ملف Excel للعقار بعد تحويل المبالغ', 'not moved': 'أنهِ إدارة العقار أولاً', 'already accepted': 'استلمت الجهة الأخرى العقار من قبل', stale: 'تغيّرت بيانات العقار من جهاز آخر. أعد المحاولة', 'not found': 'الرمز غير صحيح. راجعه مع الجهة المسلِّمة', expired: 'انتهت مدة الرمز. اطلب رمزاً جديداً', canceled: 'أُلغي هذا الرمز. اطلب رمزاً جديداً', rejected: 'رُفض هذا الرمز من قبل. اطلب رمزاً جديداً', accepted: 'استُعمل هذا الرمز من قبل', 'same org': 'هذا الرمز من منشأتك نفسها. يكتبه مدير الجهة المستلمة', changed: 'غيّرت الجهة المسلِّمة بيانات العقار بعد إنشاء الرمز. اطلب رمزاً جديداً', 'name exists': 'عندك عقار بالاسم نفسه. اكتب اسماً آخر', demo: 'هذا عقار تجريبي، ولا يُستلم إلا في منشأة تجريبية', 'org read only': 'حساب المنشأة للقراءة فقط' };
+const XF_ERR = { currency: 'عملة الجهة المسلِّمة تختلف عن عملتكم، فلا يُنقل العقار بالرمز. استعملوا ملف Excel للعقار بعد تحويل المبالغ', 'not moved': 'أنهِ إدارة العقار أولاً', 'already accepted': 'استلمت الجهة الأخرى العقار من قبل', stale: 'تغيّرت بيانات العقار من جهاز آخر. أعد المحاولة', 'not found': 'الرمز غير صحيح. راجعه مع الجهة المسلِّمة', expired: 'انتهت مدة الرمز. اطلب رمزاً جديداً', canceled: 'أُلغي هذا الرمز. اطلب رمزاً جديداً', rejected: 'رُفض هذا الرمز من قبل. اطلب رمزاً جديداً', accepted: 'استُعمل هذا الرمز من قبل', 'same org': 'هذا الرمز من حساب إدارتك نفسه. يكتبه مدير الجهة المستلمة', changed: 'غيّرت الجهة المسلِّمة بيانات العقار بعد إنشاء الرمز. اطلب رمزاً جديداً', 'name exists': 'عندك عقار بالاسم نفسه. اكتب اسماً آخر', demo: 'هذا عقار تجريبي، ولا يُستلم إلا في حساب إدارة تجريبي', 'org read only': 'حساب الإدارة للقراءة فقط' };
 async function xfRpc(fn, args) {
   let r; try { r = await SB.rpc(fn, { p_org: SY.org, ...args }); } catch (e) { throw new Error('تعذّر الاتصال. حاول مرة أخرى'); }
   if (!r.error) return r.data;
   const m = String(r.error.message || ''), k = (m.match(/xfer: (.+)$/) || [])[1];
-  const e = new Error(XF_ERR[k] || (/PGRST202|42883/.test(r.error.code || '') ? 'القاعدة تحتاج تحديثاً: شغّل الملف 017_property_transfer.sql' : /not allowed/.test(m) ? 'هذه العملية لمدير المنشأة فقط' : r.error.code ? 'تعذّر التنفيذ: ' + m : 'تعذّر الاتصال. حاول مرة أخرى')); e.k = k || ''; throw e;
+  const e = new Error(XF_ERR[k] || (/PGRST202|42883/.test(r.error.code || '') ? 'القاعدة تحتاج تحديثاً: شغّل الملف 017_property_transfer.sql' : /not allowed/.test(m) ? 'هذه العملية لمدير حساب الإدارة فقط' : r.error.code ? 'تعذّر التنفيذ: ' + m : 'تعذّر الاتصال. حاول مرة أخرى')); e.k = k || ''; throw e;
 }
 const xfCode = c => String(c || '').replace(/(.{4})(?=.)/g, '$1-');
 // يُرسل ما لم يُحفظ ويجلب آخر البيانات، حتى تُحسب الأرصدة على ما في القاعدة
@@ -6966,7 +6975,7 @@ function impSave() {
 const GUIDE = [
   ['البداية', [
     ['أين أجد كل إعداد؟', '«الإعدادات» ثلاثة تبويبات، وأقسام كل تبويب في الصف الذي تحته. «العقارات»: العقارات وملفات Excel، العقد والتوقيع، المؤرشفات. «المستخدمون والدعم»: المستخدمون، إذن الدعم، عن الموقع. «عامة»، وتُضبط مرة في البداية: الشركة والشعار، الدولة والعملة والضريبة، الطباعة، حروف الأرقام، النسخ الاحتياطي.'],
-    ['شاشة الإعداد الأول', 'تظهر لمدير المنشأة عند أول دخول: اكتب اسم الشركة، ارفع الشعار، واضبط حروف أرقام المستندات، وكل خطوة تُحفظ عند «التالي». «تخطي الآن» يؤجلها، وتفتحها متى شئت من «الإعدادات ← عامة ← الشركة والشعار» بزر «إعادة شاشة الإعداد»، وتجد فيها ما كتبته.'],
+    ['شاشة الإعداد الأول', 'تظهر لمدير حساب الإدارة عند أول دخول: اكتب اسم الشركة، ارفع الشعار، واضبط حروف أرقام المستندات، وكل خطوة تُحفظ عند «التالي». «تخطي الآن» يؤجلها، وتفتحها متى شئت من «الإعدادات ← عامة ← الشركة والشعار» بزر «إعادة شاشة الإعداد»، وتجد فيها ما كتبته.'],
     ['أول خطوة', 'من «الإعدادات» أضف عقارك بزر «إضافة عقار»: اكتب الاسم والنوع والعنوان، ثم عدد الأدوار ووحدات كل دور وأنواعها وإيجارها. تُنشأ الوحدات وأرقامها تلقائياً.'],
     ['عندك بيانات كثيرة؟', 'من «الإعدادات ← العقارات» نزّل النموذج، وعبّئ العقارات والوحدات والمستأجرين والعقود، ثم ارفعه وراجع كل صف قبل الحفظ. الخانات فيها قوائم منسدلة حتى لا يُكتب نوع خطأ.'],
     ['استيراد عقار موجود', 'إن كان في الملف عقار مسجَّل من قبل تظهر رسالة «العقار موجود بالفعل» لكل عقار وحده. «تحديث الموجود» يغيّر ما كُتب في الملف فقط، والخانة الفارغة لا تمسح شيئاً، والعقود والمدفوعات القائمة لا تتغير. «إضافة عقار جديد بنفس الاسم» أو «باسم جديد» تنشئ نسخة بوحداتها دون العقود المسجَّلة على الأصل. وإغلاق الرسالة يستبعد هذا العقار وحده. ولتعديل عقار في Excel: من صفحته ← «بيانات العقار» ← «تصدير هذا العقار»، ثم عدّل الملف وارفعه.'],
@@ -7051,7 +7060,7 @@ function vImp() {
 }
 
 /* ---------- إذن الدعم الفني لصاحب النظام ---------- */
-const SUP_LV = { view: ['اطلاع فقط', 'يرى بياناتك ولا يغيّر شيئاً'], edit: ['اطلاع وتعديل', 'يرى ويصحّح البيانات، ولا يحذف ولا يغيّر المستخدمين'], full: ['تحكم كامل', 'كأنه مدير المنشأة، لتجهيز الحساب أو نقل البيانات'] };
+const SUP_LV = { view: ['اطلاع فقط', 'يرى بياناتك ولا يغيّر شيئاً'], edit: ['اطلاع وتعديل', 'يرى ويصحّح البيانات، ولا يحذف ولا يغيّر المستخدمين'], full: ['تحكم كامل', 'كأنه مدير حساب الإدارة، لتجهيز الحساب أو نقل البيانات'] };
 const SUP_DUR = [{ v: '1', t: '24 ساعة' }, { v: '7', t: 'أسبوع' }, { v: '30', t: 'شهر' }, { v: '0', t: 'دائم حتى ألغيه' }, { v: 'x', t: 'عدد أيام محدد' }];
 let SUPG = null;
 async function loadSupport() {
@@ -7107,12 +7116,12 @@ async function rmLoad() {
 }
 function egSet() {
   if (!isSA()) return; const on = !RM.g;
-  confirmOp({ op: 'sec', title: (on ? 'تفعيل' : 'إيقاف') + ' حماية التعديل المتزامن', rows: [['النتيجة', on ? 'يُرفض حفظ من عدّل على نسخة قديمة، ويرى من عدّل ومتى، في كل المنشآت فوراً' : 'يعود الحفظ الأخير ليغلب، وقد يُمسح تعديل موظف آخر دون تنبيه'], ['السجلات الموجودة', 'لا تتغير']], okText: on ? 'تفعيل' : 'إيقاف',
+  confirmOp({ op: 'sec', title: (on ? 'تفعيل' : 'إيقاف') + ' حماية التعديل المتزامن', rows: [['النتيجة', on ? 'يُرفض حفظ من عدّل على نسخة قديمة، ويرى من عدّل ومتى، في كل حسابات الإدارة فوراً' : 'يعود الحفظ الأخير ليغلب، وقد يُمسح تعديل موظف آخر دون تنبيه'], ['السجلات الموجودة', 'لا تتغير']], okText: on ? 'تفعيل' : 'إيقاف',
     onOk: async () => { const { error } = await SB.rpc('set_edit_guard', { p_on: on }); if (error) { toast('تعذّر التبديل', 'err'); return; } toast(on ? 'تعمل حماية التعديل المتزامن' : 'توقفت حماية التعديل المتزامن'); await rmLoad(); render(); } });
 }
 function dgSet() {
   if (!isSA()) return; const on = !RM.d;
-  confirmOp({ op: 'sec', title: (on ? 'تفعيل' : 'إيقاف') + ' منع التكرار', rows: [['النتيجة', on ? 'يرفض الخادم مستأجراً أو عقاراً مطابقاً لموجود إلا بقرار وسبب مكتوب، في كل المنشآت فوراً' : 'يبقى التنبيه في النماذج، والخادم يسجّل المطابق ولا يرفضه'], ['السجلات الموجودة', 'لا تتغير']], okText: on ? 'تفعيل' : 'إيقاف',
+  confirmOp({ op: 'sec', title: (on ? 'تفعيل' : 'إيقاف') + ' منع التكرار', rows: [['النتيجة', on ? 'يرفض الخادم مستأجراً أو عقاراً مطابقاً لموجود إلا بقرار وسبب مكتوب، في كل حسابات الإدارة فوراً' : 'يبقى التنبيه في النماذج، والخادم يسجّل المطابق ولا يرفضه'], ['السجلات الموجودة', 'لا تتغير']], okText: on ? 'تفعيل' : 'إيقاف',
     onOk: async () => { const { error } = await SB.rpc('set_dup_guard', { p_on: on }); if (error) { toast('تعذّر التبديل', 'err'); return; } toast(on ? 'يعمل منع التكرار في الخادم' : 'توقف منع التكرار في الخادم'); await rmLoad(); render(); } });
 }
 const rmTxt = () => { const on = (RM.l || []).filter(x => x.mode === 'reject'); return !on.length ? 'كل سجل يخالف مخطط نوعه يُكتب هنا، والحفظ يتم ولا يُرفض.' : on.length === RM.l.length ? 'كل حفظ يخالف المخطط يُرفض برسالة توضح السبب، وما هنا مخالفات قديمة.' : 'يُرفض الحفظ المخالف في: ' + on.map(x => x.title).join('، ') + '. وباقي الأنواع يُكتب هنا ولا يُرفض.'; };
@@ -7125,7 +7134,7 @@ function rmSection() {
 }
 function rmSet(col) {
   const x = (RM.l || []).find(r => r.col === col); if (!x || !isSA()) return; const on = x.mode !== 'reject';
-  confirmOp({ op: 'sec', title: (on ? 'تفعيل رفض المخالف: ' : 'إيقاف الرفض: ') + x.title, rows: [['النتيجة', on ? 'أي حفظ جديد يخالف مخطط هذا النوع يُرفض برسالة، في كل المنشآت فوراً' : 'يرجع النوع إلى التسجيل فقط فوراً، ولا يُرفض حفظ'], ['السجلات الموجودة', 'لا تتغير'], ...(on && x.open ? [['مخالفات قديمة', x.open + '، ولا توقف تعديل سجلاتها']] : [])], okText: on ? 'تفعيل' : 'إيقاف',
+  confirmOp({ op: 'sec', title: (on ? 'تفعيل رفض المخالف: ' : 'إيقاف الرفض: ') + x.title, rows: [['النتيجة', on ? 'أي حفظ جديد يخالف مخطط هذا النوع يُرفض برسالة، في كل حسابات الإدارة فوراً' : 'يرجع النوع إلى التسجيل فقط فوراً، ولا يُرفض حفظ'], ['السجلات الموجودة', 'لا تتغير'], ...(on && x.open ? [['مخالفات قديمة', x.open + '، ولا توقف تعديل سجلاتها']] : [])], okText: on ? 'تفعيل' : 'إيقاف',
     onOk: async () => { const { error } = await SB.rpc('set_rec_mode', { p_col: col, p_mode: on ? 'reject' : 'log' }); if (error) { toast('تعذّر التبديل', 'err'); return; } toast(on ? 'صار الحفظ المخالف مرفوضاً' : 'رجع النوع إلى التسجيل فقط'); await rmLoad(); render(); } });
 }
 function supportSection() {
@@ -7865,7 +7874,7 @@ async function feePut(on, k, v) {
   const put = o => { if (o) o.print_cfg = { ...(o.print_cfg || {}), fee: data }; }; put(AU.org); const x = AU.orgs.find(o => o.id === AU.org.id); if (x !== AU.org) put(x); FEEH = null;
 }
 function feeSet(on) {
-  if (!isMgr() || AU.sup) { toast('غرامة التأخير لمدير المنشأة فقط'); return; } if (SY.ro) { toast('للمشاهدة فقط'); return; } const f = feeCfg();
+  if (!isMgr() || AU.sup) { toast('غرامة التأخير لمدير حساب الإدارة فقط'); return; } if (SY.ro) { toast('للمشاهدة فقط'); return; } const f = feeCfg();
   const go2 = (k, v, msg) => async () => { try { await feePut(on, k, v); } catch (e) { toast('تعذّر الحفظ: ' + e.message, 'err'); return; } toast(msg); render(); };
   if (!on) return confirmOp({ op: 'edit', title: 'إغلاق غرامة التأخير', rows: [['الغرامة الآن', feeT(f)], ['الغرامات المضافة من قبل', 'تبقى حتى يلغيها المدير'], ['سجل التدقيق', 'يُكتب الإغلاق باسمك']], okText: 'إغلاق الغرامة', onOk: go2('', 0, 'أُغلقت غرامة التأخير') });
   const k = $('#fee_k').value, v = +decOf($('#fee_v').value); if (!(v > 0) || (k === 'pct' && v > 100) || v > 1e9 || num(v) !== v) return need('#fee_v', k === 'pct' ? 'اكتب نسبة من 0.001 إلى 100' : 'اكتب قيمة الغرامة');
@@ -8393,10 +8402,10 @@ function importData(file) {
   if (!file) return; const i = $('#importFile'), ask = (title, rows, onOk) => confirmOp({ op: 'unarch', title, okText: 'متابعة', rows, onOk }), r = new FileReader(); if (i) i.value = '';
   const add = d => { let n = 0; COLS.forEach(c => Object.entries(d[c] || {}).forEach(([k, v]) => { if (!S[c][k]) { S[c][k] = v; n++; } })); C = null; if (n) persist(); toast(n ? 'تمت إضافة ' + cntT(n, 'سجل واحد', 'سجلين', 'سجلات', 'سجلاً') + ' من النسخة الاحتياطية' : 'كل ما في الملف موجود عندك، فلم يتغير شيء'); go('home'); };
   r.onload = () => { let j, d; try { j = JSON.parse(r.result); d = j.data || j; if (!d || typeof d.props !== 'object') throw 0; } catch (e) { toast('تعذّرت قراءة الملف: ليس نسخة احتياطية من النظام', 'err'); return; }
-    if (CLOUD && j.org && AU.org && j.org !== AU.org.id) { toast('لا يمكن الاسترجاع: هذا الملف نسخة احتياطية لمنشأة أخرى، ولم يتغير شيء', 'err'); return; }
+    if (CLOUD && j.org && AU.org && j.org !== AU.org.id) { toast('لا يمكن الاسترجاع: هذا الملف نسخة احتياطية لحساب إدارة آخر، ولم يتغير شيء', 'err'); return; }
     // النسخ القديمة لا تحمل رقم المنشأة: إن لم يشترك الملف مع بياناتك في أي عقار يُنبَّه في التأكيد
     const odd = CLOUD && !j.org && Object.keys(S.props).length && !Object.keys(d.props).some(k => S.props[k]);
-    ask('استرجاع نسخة احتياطية', [['الملف', file.name], ['تاريخ النسخة', j.exported ? dtTxt(j.exported) : ''], ['تنبيه', odd ? 'لا يوجد أي عقار مشترك بين الملف وبياناتك الحالية، وقد يكون لمنشأة أخرى' : ''], ['ما يُضاف', 'السجلات غير الموجودة عندك فقط'], ['سجلاتك الحالية', 'لا تتغير ولا يُحذف منها شيء']], () => add(d)); };
+    ask('استرجاع نسخة احتياطية', [['الملف', file.name], ['تاريخ النسخة', j.exported ? dtTxt(j.exported) : ''], ['تنبيه', odd ? 'لا يوجد أي عقار مشترك بين الملف وبياناتك الحالية، وقد يكون لحساب إدارة آخر' : ''], ['ما يُضاف', 'السجلات غير الموجودة عندك فقط'], ['سجلاتك الحالية', 'لا تتغير ولا يُحذف منها شيء']], () => add(d)); };
   r.readAsText(file);
 }
 
@@ -8440,7 +8449,7 @@ function demoLoc(P, T) {
   T.forEach((t, i) => { t.name = t.name.replace('الفحيحيل', 'النخيل'); if (t.phone) t.phone = demoTel(digitsOf(t.phone).slice(-7)); if (t.civil) t.civil = demoId(i); });
 }
 function seed() {
-  if (!demoOk()) { toast('البيانات التجريبية متاحة للمنشآت التجريبية فقط'); return; }
+  if (!demoOk()) { toast('البيانات التجريبية متاحة لحسابات الإدارة التجريبية فقط'); return; }
   if (hasDemo()) { toast('البيانات التجريبية موجودة بالفعل'); return; }
   let r = 7; const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
   const t = today(), m1 = t.slice(0, 8) + '01';
@@ -8939,7 +8948,7 @@ function aprSettings() {
   const own = isAccOwner();
   return `<section class="card pad"><div class="bar to-foot"><h2 style="margin:0">اعتماد المصروفات</h2>${own ? '<button type="button" class="btn" data-act="aprLimit">حفظ الحد</button>' : ''}</div>
   <p>المصروف فوق الحد لا يُسجَّل إلا باعتماد. ومجموع المورد في اليوم الواحد يُحسب معاً.</p>
-  ${own ? `<div class="let-g due-g"><label class="field"><span class="lt">حد الاعتماد (${esc(CUR)})</span><input id="aprLim" type="text" inputmode="decimal" value="${APR.limit ?? ''}" placeholder="فارغ = متوقف"></label></div>` : `<p>${APR.limit ? st('ok', 'يعمل') + ' <b>' + kdc(APR.limit) + '</b>' : st('info', 'متوقف')}</p><p class="mute">يغيّره مالك المكتب وحده${APR.ownerName ? ': ' + esc(APR.ownerName) : '. لم يُحدَّد المالك بعد، ويحدده صاحب النظام'}.</p>`}</section>`;
+  ${own ? `<div class="let-g due-g"><label class="field"><span class="lt">حد الاعتماد (${esc(CUR)})</span><input id="aprLim" type="text" inputmode="decimal" value="${APR.limit ?? ''}" placeholder="فارغ = متوقف"></label></div>` : `<p>${APR.limit ? st('ok', 'يعمل') + ' <b>' + kdc(APR.limit) + '</b>' : st('info', 'متوقف')}</p><p class="mute">يغيّره مالك حساب الإدارة وحده${APR.ownerName ? ': ' + esc(APR.ownerName) : '. لم يُحدَّد المالك بعد، ويحدده صاحب النظام'}.</p>`}</section>`;
 }
 async function aprLimitSave() {
   const raw = String($('#aprLim')?.value ?? '').trim(), v = raw === '' ? null : mny(raw);
@@ -8952,17 +8961,24 @@ async function aprLimitSave() {
   APR = { ...APR, limit: v }; try { localStorage.setItem(APRK(), JSON.stringify(APR)); } catch (e) {}
   render(); toast(v ? 'تم تشغيل حد الاعتماد: ' + kdc(v) : 'أُوقف حد الاعتماد');
 }
+// استرداد: لصاحب النظام حين لا يبقى مالك مفعّل
 async function orgOwnerPick(orgId) {
   const { data, error } = await SB.rpc('org_managers', { p_org: orgId });
   if (error || !data) { toast('تعذّر تحميل المدراء', 'err'); return; }
-  const cur = data.find(m => m.owner);
-  openForm({ title: 'مالك المكتب', values: { u: cur ? cur.user_id : '' }, saveText: 'تحديد المالك', fields: [{ k: 'u', label: 'حساب المدير الذي هو المالك', type: 'select', opts: data.filter(m => m.active).map(m => ({ v: m.user_id, t: m.name || '-' })), blank: '- اختر -', req: 1, full: 1 }],
-    onSave: v => { SB.rpc('set_org_owner', { p_org: orgId, p_user: v.u }).then(r => { if (r.error) toast(/[\u0600-\u06FF]/.test(r.error.message) ? r.error.message : 'تعذّر تحديد المالك', 'err'); else toast('تم تحديد مالك المكتب'); }); } });
+  ownerForm(orgId, data.filter(m => m.active).map(m => ({ v: m.user_id, t: m.name || '-' })), 'استرداد مالك حساب الإدارة', () => { AU.clients = null; render(); });
+}
+function ownerMove() {
+  if (!isAccOwner()) return;
+  ownerForm(SY.org, U.list.filter(u => u.role === 'manager' && u.active && u.id !== U.cur).map(u => ({ v: u.id, t: u.name })), 'نقل ملكية حساب الإدارة', () => aprPull().then(() => render()));
+}
+function ownerForm(orgId, list, title, after) {
+  openForm({ title, values: {}, saveText: 'متابعة', fields: [{ k: 'u', label: 'المدير الذي يصبح مالك حساب الإدارة', type: 'select', opts: list, blank: '- اختر -', req: 1, full: 1 }],
+    onSave: v => { const name = (list.find(x => x.v === v.u) || {}).t || ''; setTimeout(() => confirmOp({ op: 'sec', title, rows: [['المالك الجديد', name], ['النتيجة', 'يعتمد مصروفات المدراء، ويضع حد الاعتماد، وهو وحده ينقل الملكية'], ['السجل', 'يُسجَّل النقل في سجل التدقيق']], okText: 'تأكيد', onOk: async () => { const r = await SB.rpc('set_org_owner', { p_org: orgId, p_user: v.u }); if (r.error) { toast(/[\u0600-\u06FF]/.test(r.error.message) ? r.error.message : 'تعذّر نقل الملكية', 'err'); return; } toast('مالك حساب الإدارة الآن: ' + name); after(); } }), 60); } });
 }
 const spendActs = (id) => ({
   vndNew: () => editVendor(), vnd: () => vndDrawer(id), vndEdit: () => editVendor(id), vndMerge: () => vndMerge(id), vndUnmerge: () => vndUnmerge(id), vndOld: () => vndOld(),
   apr: () => aprDrawer(id), aprOk: () => aprOk(id), aprNo: () => aprNo(id), aprCancel: () => aprCancel(id), aprRec: () => { const a = S.apr[id]; if (a && a.status === 'approved') { const x = aprRecord(a); toast(() => noW('سُجّل سند صرف', S.txns[x.id] || x)); aprDrawer(id); } },
-  aprLimit: () => aprLimitSave(), orgOwner: () => orgOwnerPick(id), aprList: () => { closePanels(); go('approvals'); },
+  aprLimit: () => aprLimitSave(), orgOwner: () => orgOwnerPick(id), ownerMove: () => ownerMove(), aprList: () => { closePanels(); go('approvals'); },
 });
 
 /* ---------- التشغيل ---------- */

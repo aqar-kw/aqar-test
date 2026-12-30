@@ -1,6 +1,6 @@
 -- 062 (0.97.0، 30-12-2026): سجل الموردين واعتماد المصروفات (النقطة 26، الأمر الأول)
 -- 1) نوعان جديدان من السجلات: vendors (مورد أو منفذ) وapr (طلب اعتماد مصروف). وخانة المورد في السند وطلب الصيانة.
--- 2) علامة «المالك» على حساب مدير واحد (يحددها صاحب النظام)، وحد الاعتماد للمنشأة (يغيّره المالك وحده).
+-- 2) علامة «المالك» على حساب مدير واحد (يحددها صاحب النظام)، وحد الاعتماد لحساب الإدارة (يغيّره المالك وحده).
 -- 3) فوق الحد لا يُسجَّل سند صرف إلا بطلب معتمد. ومن يطلب لا يعتمد طلبه، وطلب المدير يعتمده المالك، وطلب المالك «اعتماد ذاتي» في سجل التدقيق.
 -- 4) منع التجزئة: سندات المورد نفسه في اليوم نفسه تُجمع في حساب الحد.
 -- شغّله في SQL Editor بعد 061 وقبل رفع الموقع 0.97.0. لا يغيّر أي سجل ولا أي مبلغ، والحد يبدأ متوقفاً. وإعادة تشغيله لا تضر.
@@ -90,7 +90,7 @@ language plpgsql security definer set search_path = '' as $$
 declare w uuid := private.org_owner(p_org); v numeric := round(p_limit, 3);
 begin
   if auth.uid() is not null and private.is_super_admin() is not true and (w is distinct from auth.uid() or not private.org_writable(p_org)) then
-    raise exception 'حد الاعتماد يغيّره مالك المكتب وحده' using errcode = '42501'; end if;
+    raise exception 'حد الاعتماد يغيّره مالك حساب الإدارة وحده' using errcode = '42501'; end if;
   if v is not null and (v <= 0 or v > 1000000000) then raise exception 'اكتب مبلغاً أكبر من صفر، أو اتركه فارغاً لإيقاف الاعتماد' using errcode = '22023'; end if;
   -- المالك الضمني (المدير الوحيد) يُثبَّت، فلا ينتقل لمدير يُضاف بعده
   if w is not null then update public.memberships set is_owner = true where org_id = p_org and user_id = w and not is_owner
@@ -102,7 +102,7 @@ end $$;
 revoke execute on function public.set_apr_limit(uuid, numeric) from public, anon;
 grant execute on function public.set_apr_limit(uuid, numeric) to authenticated;
 
--- لصاحب النظام: مدراء المنشأة ومن منهم المالك، وتحديده
+-- لصاحب النظام عند الاسترداد: مدراء الحساب ومن منهم المالك
 create or replace function public.org_managers(p_org uuid) returns table(user_id uuid, name text, active boolean, owner boolean)
 language sql stable security definer set search_path = '' as $$
   select m.user_id, coalesce(p.full_name, ''), m.active, coalesce(m.user_id = private.org_owner(p_org), false)
@@ -112,28 +112,65 @@ $$;
 revoke execute on function public.org_managers(uuid) from public, anon;
 grant execute on function public.org_managers(uuid) to authenticated;
 
+-- النقل بيد المالك الحالي وحده. وصاحب النظام يعيّن فقط إن لم يبقَ مالك مفعّل
 create or replace function public.set_org_owner(p_org uuid, p_user uuid) returns void
 language plpgsql security definer set search_path = '' as $$
+declare w uuid;
 begin
-  if auth.uid() is not null and private.is_super_admin() is not true then raise exception 'not allowed' using errcode = '42501'; end if;
+  perform 1 from public.organizations o where o.id = p_org for no key update;
+  w := private.org_owner(p_org);
+  if auth.uid() is not null and w is distinct from auth.uid() and not (w is null and private.is_super_admin() is true) then
+    raise exception 'ملكية حساب الإدارة ينقلها مالكه الحالي وحده' using errcode = '42501'; end if;
   if not exists (select 1 from public.memberships m where m.org_id = p_org and m.user_id = p_user and m.active and m.role = 'manager') then
-    raise exception 'المالك حساب مدير مفعّل في هذه المنشأة' using errcode = '22023'; end if;
+    raise exception 'المالك حساب مدير مفعّل في حساب الإدارة هذا' using errcode = '22023'; end if;
   update public.memberships set is_owner = false where org_id = p_org and is_owner and user_id <> p_user;
   update public.memberships set is_owner = true where org_id = p_org and user_id = p_user;
-  insert into public.audit_log(org_id, user_id, action, table_name, row_id) values (p_org, auth.uid(), 'set_org_owner', 'memberships', p_org);
+  insert into public.audit_log(org_id, user_id, action, table_name, row_id) values (p_org, auth.uid(), 'set_org_owner', 'memberships', p_user);
 end $$;
 revoke execute on function public.set_org_owner(uuid, uuid) from public, anon;
 grant execute on function public.set_org_owner(uuid, uuid) to authenticated;
+
+create or replace function public.orgs_no_owner() returns uuid[]
+language sql stable security definer set search_path = '' as $$
+  select coalesce(array_agg(o.id), '{}') from public.organizations o
+  where private.is_super_admin() and private.org_owner(o.id) is null
+    and exists (select 1 from public.memberships m where m.org_id = o.id and m.active and m.role = 'manager')
+$$;
+revoke execute on function public.orgs_no_owner() from public, anon;
+grant execute on function public.orgs_no_owner() to authenticated;
+
+-- المدير الوحيد مالك تلقائياً وتبقى العلامة معه
+create or replace function private.owner_fix() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare o uuid := case when tg_op = 'DELETE' then old.org_id else new.org_id end; only_one uuid;
+begin
+  if not exists (select 1 from public.organizations g where g.id = o)
+     or exists (select 1 from public.memberships m where m.org_id = o and m.is_owner and m.active and m.role = 'manager') then return null; end if;
+  select min(m.user_id::text)::uuid into only_one from public.memberships m where m.org_id = o and m.active and m.role = 'manager' having count(*) = 1;
+  if only_one is null then return null; end if;
+  update public.memberships set is_owner = false where org_id = o and is_owner;
+  update public.memberships set is_owner = true where org_id = o and user_id = only_one;
+  return null;
+end $$;
+revoke execute on function private.owner_fix() from public, anon, authenticated;
+drop trigger if exists owner_fix on public.memberships;
+create trigger owner_fix after insert or update or delete on public.memberships for each row execute function private.owner_fix();
+
+-- الحسابات القائمة: أقدم مدير مفعّل
+update public.memberships set is_owner = true where id in (
+  select distinct on (m.org_id) m.id from public.memberships m
+  where m.active and m.role = 'manager' and not exists (select 1 from public.memberships x where x.org_id = m.org_id and x.is_owner)
+  order by m.org_id, m.created_at, m.user_id);
 
 -- مدير آخر لا يغيّر دور المالك ولا يوقفه ولا يزيله، وإلا صار هو المالك وتخطى الاعتماد
 create or replace function private.owner_guard() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if old.is_owner and auth.uid() is not null and auth.uid() <> old.user_id and private.is_super_admin() is not true
+  if old.is_owner and old.active and old.role = 'manager' and auth.uid() is not null and auth.uid() <> old.user_id and private.is_super_admin() is not true
      and (tg_op = 'DELETE' or new.role <> old.role or new.active is distinct from old.active or not new.is_owner) then
-    -- حذف المنشأة أو المستخدم كله ليس من هذا الباب
+    -- حذف حساب الإدارة أو المستخدم كله ليس من هذا الباب
     if exists (select 1 from public.organizations o where o.id = old.org_id) then
-      raise exception 'حساب المالك لا يغيّر دوره ولا يوقفه ولا يزيله مدير آخر' using errcode = '42501'; end if;
+      raise exception 'مالك حساب الإدارة لا يغيّر دوره ولا يوقفه ولا يزيله مدير آخر' using errcode = '42501'; end if;
   end if;
   return case when tg_op = 'DELETE' then old else new end;
 end $$;
@@ -150,7 +187,7 @@ $$;
 revoke execute on function private.role_orgs(text[]) from public, anon;
 grant execute on function private.role_orgs(text[]) to authenticated;
 
--- الموردون سجل المنشأة كلها (بلا عقار). وطلب الاعتماد يتبع عقاره، ودور الصيانة يرى طلباته هو
+-- الموردون سجل حساب الإدارة كلها (بلا عقار). وطلب الاعتماد يتبع عقاره، ودور الصيانة يرى طلباته هو
 drop policy if exists rec_select_vendor on public.records;
 create policy rec_select_vendor on public.records for select to authenticated using (
   (col = 'vendors' and org_id = any ((select private.role_orgs('{accountant,viewer,maint}'))::uuid[]))
@@ -353,6 +390,6 @@ create trigger push_apr_t after insert on public.records referencing new table a
 notify pgrst, 'reload schema';
 
 select 'تم تطبيق ملف 062 بنجاح' as "النتيجة",
-  (select count(*) from pg_trigger where tgname in ('a5_rec_apr','a5_rec_spend','push_apr_t','owner_guard')) = 4 as "الحماية",
+  (select count(*) from pg_trigger where tgname in ('a5_rec_apr','a5_rec_spend','push_apr_t','owner_guard','owner_fix')) = 5 as "الحماية",
   (select count(*) from private.rec_fields where col in ('vendors','apr')) > 30 as "الخانات",
   (select count(*) from public.organizations where apr_limit is not null) = 0 as "الحد متوقف";
