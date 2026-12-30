@@ -378,10 +378,16 @@ dialog::backdrop{background:rgba(15,23,32,.5)}
 .qc-h{display:flex;align-items:center;gap:14px}
 .qc-h b{display:block;font-size:var(--fs-h2)}
 .qc-h small{color:var(--muted)}
+.qc-h{flex-wrap:wrap}
+.qc-h>div:not(.qc-go){flex:1 1 180px;min-width:0}
+.qc-go{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.qc-go .btn{min-width:105px;white-space:nowrap}
+@media (max-width:560px){.qc-go{flex:1 0 100%}}
 .qc-k{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .qc-k div{background:var(--paper2);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .qc-k span{display:block;font-size:var(--fs-hint);color:var(--muted)}
 .qc-k b{font-size:var(--fs-h1);font-variant-numeric:tabular-nums;color:var(--ink-text)}
+.qc-nx{margin:-8px 0 0;font-size:14px;font-weight:600}
 .qc-k b.c-late{color:var(--late)}.qc-k b.c-ok{color:var(--ok)}
 .qc-m{display:flex;flex-wrap:wrap;gap:6px}
 .qc-list{display:flex;flex-direction:column;gap:6px}
@@ -393,8 +399,8 @@ dialog::backdrop{background:rgba(15,23,32,.5)}
 .qc-it.on i{background:var(--ok);border-color:var(--ok)}
 .qc-it.on i::after{content:"";width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
 .qc-wide{width:100%}
-.qc-two{display:flex;flex-wrap:wrap;gap:8px}
-.qc-two .btn{flex:1 1 200px;white-space:nowrap}
+.qc-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.qc-two .btn{width:100%;white-space:nowrap}
 .qc-amt{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:var(--fs-label);font-weight:600}
 .qc-amt input{flex:1;min-width:0;height:40px;border:2px solid var(--line);border-radius:6px;padding:0 10px;background:var(--card);color:var(--text)}
 .qc-amt>div{flex-basis:100%}
