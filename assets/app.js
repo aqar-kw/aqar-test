@@ -2677,7 +2677,7 @@ const canAny = (...a) => a.some(can);
 const OPW = OPK.filter(k => !/\.(view|export)$/.test(k));
 // الزر وما يحتاجه من صلاحية (كلها معاً). الزر غير المسموح يغيب من كل الشاشات، والضغط عليه إن بقي لا يعمل، والخادم يرفض الحفظ
 const PC = 'people.create', PE_ = 'people.edit', TC = 'txns.create', UE = 'props.edit', UC = 'props.create', UV = 'props.void', DV_ = 'docs.void';
-const OPACT = { ownComm: [TC], finDmg: ['people.edit'], finUtil: ['people.edit'], finNote: ['people.edit'], addIn: [TC], addOut: [TC], addOutProp: [TC], collect: [TC], qcPay: [TC], qcPaySel: [TC], qcAddEx: ['people.edit'], qcOpen: [TC], qcNew: [TC], copyTxn: [TC], rcptDet: ['txns.edit'],
+const OPACT = { ownComm: [TC], finDmg: ['people.edit'], finUtil: ['people.edit'], finNote: ['people.edit'], addIn: [TC], addOut: [TC], addOutProp: [TC], collect: [TC], qcPay: [TC], qcPaySel: [TC], qcAddEx: ['people.edit'], qcOpen: [TC], copyTxn: [TC], rcptDet: ['txns.edit'],
   addTenant: [PC], newTenant: [PC], addLease: [PC], leaseUnit: [PC], leaseUnitM: [PC], leaseTen: [PC], newBk: [PC], bookTen: [PC], calDay: [PC], renew: [PC], renewHeld: [PC, PE_], newLease: [PC, PE_],
   editTenant: [PE_], editLease: [PE_], evict: [PE_], chqAdd: [PE_], chqRepl: [PE_], chqBounce: [PE_], chqVoid: [PE_], chqCollect: [TC], editBk: [PE_], bkCancel: [PE_, TC], bkSec: [PE_, TC], mCharge: [PE_, 'maint.edit'],
   addFloor: [UC], addUnit: [UC], addUnitFloor: [UC], bldAdd: [UC, UE], copyFloor: [UC, UE], splitUnit: [UC, UE], unsplitUnit: [UE, UV], mergeUnit: [UE, UV, 'maint.edit'], editProp: [UE], editUnit: [UE], editFloor: [UE], renum: [UE], bldNames: [UE], fEdit: [UE], dspEdit: [UE], dspEnd: [UE], distUtil: [UE, PE_, TC],
@@ -4081,23 +4081,37 @@ function voucherDoc(x) {
   <dl class="facts">${facts}</dl>
   <div class="rcpt-sign">${sign}</div>${docMark('t-' + x.id)}</div></div>`;
 }
+// أزرار السند (0.98.1): على الكمبيوتر تنزل إلى الشريط السفلي بجانب «رجوع»، وعلى الهاتف تبقى داخل الصفحة. ترتيبها واحد، والزر غير المتاح يبقى ظاهراً باهتاً.
 function qcReceipt(x) {
-  const t = ten(x.tenantId), out = x.kind === 'out', nm = out ? 'سند الصرف' : 'سند القبض';
-  if (x.void) return `<div class="qc"><h1>${esc(withNo(nm, x.no))} ${vdT(x.void)}</h1><p>${st('late', vdT(x.void))} ${esc(x.void.reason)} · ${esc(x.void.by)}</p><button class="btn alt" data-act="${out ? 'addOut' : 'qcNew'}">${out ? 'سند صرف جديد' : 'تحصيل جديد'}</button></div>`;
+  const t = ten(x.tenantId), out = x.kind === 'out', nm = out ? 'سند الصرف' : 'سند القبض', phone = matchMedia('(max-width:900px)').matches;
+  const acts = h => `<div class="${phone ? 'vch-acts' : 'acts foot-acts'} no-print">${h}</div>`;
+  const b = (text, act, id, cls = 'alt', off = '') => `<button type="button" class="btn ${cls}${off ? ' is-off' : ''}" data-act="${off ? 'qcOff' : act}" data-id="${esc(off || id)}"${off ? ` title="${esc(off)}" aria-disabled="true"` : ''}>${text}</button>`;
+  const l = x.leaseId && S.leases[x.leaseId];
+  const again = out ? b('سند صرف جديد', 'addOut', '') : b('تحصيل للمستأجر', 'qcOpen', x.leaseId, 'alt', l ? '' : 'هذا السند غير مربوط بعقد');
+  if (x.void) return `<div class="qc"><h1>${esc(withNo(nm, x.no))} ${vdT(x.void)}</h1><p>${st('late', vdT(x.void))} ${esc(x.void.reason)} · ${esc(x.void.by)}</p>${acts(again)}</div>`;
   if (out) return `<div class="qc"><div class="bar no-print"><div><h1>${esc(noW(nm, x))}</h1><span class="mute">اطبع السند ووقّعه من المستلم، أو احفظه PDF من نافذة الطباعة.</span></div></div>
-  <div class="rmodes no-print"><section class="card pad"><div class="acts"><button type="button" class="btn" data-act="qcPrint" data-id="${esc(x.id)}">طباعة السند</button><button type="button" class="btn alt" data-act="doc" data-id="t-${esc(x.id)}">النسخة الموقّعة</button><button type="button" class="btn alt" data-act="addOut">سند صرف جديد</button></div>${x.printed ? `<p style="margin:6px 0 0">${st('ok', 'طُبع السند')}</p>` : ''}</section></div>
+  ${acts(b('طباعة السند', 'qcPrint', x.id, '') + b('النسخة الموقّعة', 'doc', 't-' + x.id) + again)}${x.printed ? `<p class="no-print" style="margin:0">${st('ok', 'طُبع السند')}</p>` : ''}
   ${voucherDoc(x)}</div>`;
   const wa = 'https://wa.me/' + (t?.phone ? waNum(t.phone) : '') + '?text=' + encodeURIComponent(rcptText(x));
-  return `<div class="qc"><div class="bar no-print"><div><h1>${qc.fresh ? 'تم تسجيل ' : ''}${esc(noW(nm, x))}</h1><span class="mute">اختر طريقة الإيصال: إيصال النظام، أو صورة الإيصال المكتوب باليد.</span></div></div>
-  <div class="rmodes no-print">
-    <section class="card pad"><h2>إيصال النظام</h2><p class="mute">يُطبع أو يُرسل للمستأجر واتساب.</p><div class="acts"><button type="button" class="btn" data-act="qcPrint" data-id="${esc(x.id)}">طباعة الإيصال</button><button type="button" class="btn alt" data-act="doc" data-id="t-${esc(x.id)}">النسخة الموقّعة</button>${x.lift || (S.leases[x.leaseId] || {}).adj ? `<button type="button" class="btn alt" data-act="rcptDet" data-id="${esc(x.id)}">${x.nodet ? 'إظهار التفصيل' : 'إخفاء التفصيل'}</button>` : ''}<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${WA_ICON}إرسال واتساب</a></div>
-    ${t?.phone ? '' : '<p class="mute" style="margin:6px 0 0">لا يوجد هاتف للمستأجر، سيطلب منك واتساب اختيار جهة الاتصال.</p>'}${x.printed ? `<p style="margin:6px 0 0">${st('ok', 'طُبع إيصال النظام')}</p>` : ''}</section>
+  const more = qc.more.length && S.txns[qc.more[0]] ? qc.more.length + 1 : 0;
+  const photoText = x.photo || x.photoPath ? 'تغيير الصورة' : 'تصوير الإيصال';
+  const shot = can('txns.edit') ? `<label class="btn alt" for="rcptPhoto">${photoText}</label>` : b(photoText, '', '', 'alt', 'تصوير الإيصال يحتاج صلاحية تعديل السندات');
+  const note = [x.printed ? st('ok', 'طُبع إيصال النظام') : '', t?.phone ? '' : '<span class="mute">لا يوجد هاتف للمستأجر، سيطلب منك واتساب اختيار جهة الاتصال.</span>'].filter(Boolean).join(' · ');
+  return `<div class="qc"><div class="bar no-print"><div><h1>${qc.fresh ? 'تم تسجيل ' : ''}${esc(noW(nm, x))}</h1><span class="mute">اطبع إيصال النظام أو أرسله، أو صوّر الإيصال المكتوب باليد.</span></div></div>
+  ${acts(b('طباعة الإيصال', 'qcPrint', x.id, '')
+    + `<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${WA_ICON}إرسال واتساب</a>`
+    + b('النسخة الموقّعة', 'doc', 't-' + x.id)
+    + (phone ? '' : shot)
+    + b(!x.nodet && (x.lift || (l || {}).adj) ? 'إخفاء التفصيل' : 'إظهار التفصيل', 'rcptDet', x.id, 'alt', x.lift || (l || {}).adj ? '' : 'لا يوجد تفصيل لهذا السند')
+    + b(more ? `السند التالي (${more})` : 'السند التالي', 'qcMore', '', 'alt', more ? '' : 'لا يوجد سند آخر من هذه العملية')
+    + again)}
+  ${note ? `<p class="no-print" style="margin:0">${note}</p>` : ''}
+  <div class="rmodes one no-print">
     <section class="card pad"${can('txns.edit') ? '' : ' hidden'}><h2>إيصال يدوي</h2><p class="mute">صوّر الإيصال المكتوب باليد بكاميرا الجوال، واكتب رقمه.</p>
-    <div class="qc-part"><input id="rcptManNo" type="text" inputmode="numeric" placeholder="رقم الإيصال اليدوي" value="${esc(x.manualNo || '')}" aria-label="رقم الإيصال اليدوي"><label class="btn" for="rcptPhoto">${x.photo || x.photoPath ? 'تغيير الصورة' : 'تصوير الإيصال'}</label><input id="rcptPhoto" type="file" accept="image/*" capture="environment" hidden data-id="${esc(x.id)}"></div>
+    <div class="qc-part"><input id="rcptManNo" type="text" inputmode="numeric" placeholder="رقم الإيصال اليدوي" value="${esc(x.manualNo || '')}" aria-label="رقم الإيصال اليدوي">${phone ? shot : ''}<input id="rcptPhoto" type="file" accept="image/*" capture="environment" hidden data-id="${esc(x.id)}"></div>
     ${x.photoPath || safeImg(x.photo) ? `<div class="rphoto"><img ${x.photoPath ? `data-spath="${esc(x.photoPath)}"` : `src="${esc(x.photo)}"`} alt="صورة الإيصال اليدوي">${st('ok', 'حُفظت صورة الإيصال' + (x.manualNo ? ' رقم ' + x.manualNo : ''))}</div>` : ''}</section>
   </div>
-  ${voucherDoc(x)}
-  <div class="qc-acts no-print">${qc.more.length && S.txns[qc.more[0]] ? `<button type="button" class="btn alt" data-act="qcMore">السند التالي (${qc.more.length + 1} سندات)</button>` : ''}<button type="button" class="btn alt" data-act="qcNew">تحصيل جديد</button></div></div>`;
+  ${voucherDoc(x)}</div>`;
 }
 // تصغير الصورة قبل حفظها (دالة واحدة لكل الصور: إيصال، ترويسة، شعار). type: 'image/jpeg' أو 'image/png' للشفافية
 function compressImg(file, max = 1100, q = 0.6, type = 'image/jpeg') {
@@ -8404,8 +8418,7 @@ document.addEventListener('click', e => {
     qcM: () => qcSet('n', +id), qcD: () => qcSet('nd', +id), qcX: () => qcSet('nx', +id), qcAll: () => qcSet('n', null), qcOth: () => { qcKeep(() => { qc.oth = !qc.oth; }); if (qc.oth) $('#qcOthL')?.scrollIntoView({ block: 'center' }); },
     qcOff: () => toast(id, 'info'), qcLate: () => qcLate(), qcTen: () => { qc.ret = true; tenantDrawer(id); }, qcPaySel: () => qcPaySel(a.dataset.ck), qcAddEx: () => qcAddEx(), qcMore: () => { [qc.rcpt, qc.more] = [qc.more[0], [...qc.more.slice(1), qc.rcpt]]; qc.fresh = true; render(); scrollTo(0, 0); }, qcMethod: () => { qc.method = id; const v = ($('#qcAmt') || {}).value; render(); if (v && $('#qcAmt')) $('#qcAmt').value = v; },
     rcptDet: () => { const x = S.txns[id]; if (!x) return; if ((S.docs['t-' + id] || {}).signed) { toast('السند موقّع ومقفل'); return; } save('txns', { ...x, nodet: x.nodet ? 0 : 1 }); },
-    qcPay: () => qcPay(id, a.dataset.ck), qcNew: () => { qc = { ...QC0, method: qc.method, prop: qc.prop }; render(); const i = $('#qcQ'); if (i) i.focus(); },
-    qcPrint: () => peDocPrint('t-' + id),
+    qcPay: () => qcPay(id, a.dataset.ck), qcPrint: () => peDocPrint('t-' + id),
     view: () => { VIEW = id; document.documentElement.setAttribute('data-view', id); try { localStorage.setItem('aqar_view', id); } catch (x) {} render(); },
     openProp: () => go('p-' + id), tab: () => { pTab = id; render(); }, stab: () => { sTab = id; if (id === 'issues') ISS = null; LCD = null; render(); scrollTo(0, 0); }, atab: () => { if (ACC.h) { ACC.h.open(id); scrollTo(0, 0); } }, accSave: () => ACC.h && ACC.h.save(), accUndo: () => ACC.h && ACC.h.undo(), uf: () => { uFilter = id; render(); }, lf: () => { lF = id; render(); },
     fEdit: () => { fEdit = !fEdit; render(); }, editFloor: () => editFloor(id, a.dataset.floor), copyFloor: () => copyFloor(id, a.dataset.floor), addFloor: () => addFloor(id),

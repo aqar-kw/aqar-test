@@ -109,6 +109,8 @@ body{padding-top:var(--top-h);padding-right:var(--side-w);padding-bottom:calc(va
 .f-acts .btn{height:40px;min-width:105px;width:auto;padding:0 6px;font-size:var(--fs-hint);flex:0 0 auto;border:2px solid rgba(255,255,255,.5);box-shadow:0 2px 8px rgba(0,0,0,.3)}
 /* كمبيوتر ضيق وثمانية أزرار: تُطوى كلمة «للدعم الفني» (الأرقام تبقى) حتى لا يُقص آخر زر */
 @media (min-width:901px) and (max-width:1440px){#foot:has(.f-acts .btn:nth-child(8)) .f-acts{padding:0 8px}#foot:has(.f-acts .btn:nth-child(8)) .f-sup span{display:none}}
+/* ثمانية أزرار على شاشة ضيقة (سند القبض 0.98.1): تضيق حتى تظهر كلها بلا تمرير */
+@media (min-width:901px) and (max-width:1200px){#foot:has(.f-acts .btn:nth-child(8)) .f-sup{display:none}#foot:has(.f-acts .btn:nth-child(8)) .f-acts{gap:3px;padding:0 4px}#foot:has(.f-acts .btn:nth-child(8)) .f-acts .btn{min-width:0;padding:0 2px;border-width:1px}}
 .f-acts .btn.alt,.f-back{background:transparent!important;border:2px solid rgba(255,255,255,.35)!important;color:#fff!important;box-shadow:none!important}
 .f-sup{display:flex;align-items:center;gap:8px;padding-left:16px;font-size:var(--fs-hint);color:#fff}
 .f-sup a{color:#fff;font-weight:600;direction:ltr}
@@ -417,14 +419,15 @@ dialog::backdrop{background:rgba(15,23,32,.5)}
 .qc-part .btn{height:50px;flex:1 0 auto;white-space:nowrap}
 @media (min-width:561px){.qc-part .btn{flex:0 0 auto}}
 @media (max-width:560px){.qc-part input{flex:1 1 140px}.qc-part .btn[data-id=part]{flex:0 0 auto}.qc-part .btn:not([data-id=part]){order:1;flex:1 0 100%}}
-.qc-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.qc-acts .btn{height:54px;font-size:var(--fs-h3)}
+.vch-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.vch-acts .btn{min-width:0;width:100%;padding:0 4px}
+.rmodes.one{grid-template-columns:minmax(0,1fr)}
 .btn.wa{background:#1F7A4C}
 .btn.wa svg{fill:#fff}
 .rcpt{max-width:560px}
 .rcpt-amt{font-size:var(--fs-hero);font-weight:700;color:#1B2733;margin:4px 0 12px;font-variant-numeric:tabular-nums}
 .rcpt-sign{display:flex;justify-content:space-between;margin-top:22px;color:#2C2B27;font-size:var(--fs-label)}
-@media (max-width:560px){.qc-k b{font-size:var(--fs-h2)}.qc-acts{grid-template-columns:1fr}.qn{min-width:54px;font-size:var(--fs-h2)}}
+@media (max-width:560px){.qc-k b{font-size:var(--fs-h2)}.qn{min-width:54px;font-size:var(--fs-h2)}}
 
 /* ===== نافذة التأكيد ===== */
 .cdlg{width:min(460px,94vw);padding:0;border-radius:12px}
