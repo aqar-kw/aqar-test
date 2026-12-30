@@ -8202,6 +8202,7 @@ if (window.ResizeObserver) new ResizeObserver(() => fitCards()).observe(document
 if (document.fonts) document.fonts.ready.then(fitPick);
 function render() {
   C = null; locSync();
+  if (window.splashDone && !(CLOUD && AU.step === 'loading')) splashDone();
   if (peHold() || accHold()) return;
   renderBars();
   Object.keys(PGS).forEach(k => delete PGS[k]);
@@ -8752,6 +8753,7 @@ function applyConfig() {
   $('#brandName').textContent = CFG.brandMark || CFG.brandName || '';
   $('#brandSub').textContent = subTxt();
   if (CFG.logo) { const lg = $('#logo'); lg.textContent = ''; lg.classList.add('has-img'); const im = new Image(); im.src = CFG.logo; im.alt = CFG.brandName || ''; lg.appendChild(im); }
+  else $('#logo').textContent = 'الشعار';
   const c = CFG.colors || {}, rs = document.documentElement.style;
   if (c.ink) rs.setProperty('--ink', c.ink); if (c.accent) rs.setProperty('--accent', c.accent);
   Object.entries(CFG.typeColors || {}).forEach(([k, v]) => { if (PTYPES[k] && v) PTYPES[k].color = v; });
