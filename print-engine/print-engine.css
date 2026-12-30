@@ -420,6 +420,8 @@
 .tabbed .ui-seg{display:flex;align-items:center;gap:6px;margin:0 0 6px;min-height:40px}
 .tabbed .ui-seg .ui-c{flex:1;min-width:0}
 .ui-back{margin-inline-start:auto}
+/* تطبيق مضيف يجعل رجوع الهاتف يقوم مقام الزر (data-host-back)، فيُخفى على الهاتف وحده */
+@media (max-width:900px){:host([data-host-back]) .ui-back{display:none}}
 .ui-pt{display:flex;border-bottom:2px solid var(--text);background:var(--card)}
 .ui-pt.sub{margin-bottom:8px}
 .ui-pt button{flex:1;min-width:0;height:42px;padding:0 2px;border:0;border-bottom:3px solid transparent;background:none;color:var(--text);font:inherit;font-weight:700;white-space:nowrap;cursor:pointer}

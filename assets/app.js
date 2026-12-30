@@ -297,7 +297,7 @@ function remove(col, id) { const o = S[col][id]; if (o) save(col, archived(o)); 
 // إلغاء معاملة (عقد، حجز، طلب صيانة) بسبب إلزامي، ويُسجَّل من ألغى ومتى
 function cancelRec(col, id, title, after, rows = []) {
   const o = S[col][id]; if (!o) return;
-  openForm({ title, saveText: 'تأكيد الإلغاء', closeText: 'رجوع', fields: [...(rows.length ? [{ k: '_r', type: 'info', rows }] : []), { k: 'reason', label: 'سبب الإلغاء', type: 'textarea', req: 1 }],
+  openForm({ title, saveText: 'تأكيد الإلغاء', closeText: bkPhone() ? 'تراجع' : 'رجوع', fields: [...(rows.length ? [{ k: '_r', type: 'info', rows }] : []), { k: 'reason', label: 'سبب الإلغاء', type: 'textarea', req: 1 }],
     onSave: v => { if (!v.reason) return bad('reason', 'اكتب سبب الإلغاء'); const x = stamp(); save(col, { ...o, void: { reason: v.reason, by: x.by, byId: x.byId, at: x.at } }); toast('تم ' + title + '. يبقى محفوظاً برقمه'); if (after) after(); } });
 }
 
@@ -425,7 +425,7 @@ function dupDraw() {
   ${!p && !edit && !why && dupSeen(m) && !no ? '<p class="du-w">وحدة ثانية للمستأجر نفسه؟ اختر «استخدام الموجود»، ويكمل العقد باسمه وبياناته كما هي.</p>' : ''}
   ${why ? `<label class="du-r">سبب ${edit ? 'الحفظ' : 'الإنشاء'} رغم التشابه (يُحفظ باسمك ووقتك)<textarea id="duR" rows="2" maxlength="300"></textarea></label>` : ''}</div>
   <div class="err f-err" id="duE" role="alert">${esc(why ? '' : [no && '«' + use + '» غير متاح: ' + no, noNew && '«إنشاء رغم التشابه» غير متاح: ' + noNew].filter(Boolean).join('. '))}</div>
-  <div class="cf-acts">${why ? `<button type="button" class="btn" data-dact="ok">${edit ? 'حفظ' : 'إنشاء'} مع السبب</button><button type="button" class="btn alt" data-dact="back">رجوع</button>`
+  <div class="cf-acts">${why ? `<button type="button" class="btn" data-dact="ok">${edit ? 'حفظ' : 'إنشاء'} مع السبب</button><button type="button" class="btn alt" data-dact="back">${bkPhone() ? 'إلغاء' : 'رجوع'}</button>`
     : `<button type="button" class="btn du-1" data-dact="use"${no ? ' disabled' : ''}>${use}</button><button type="button" class="btn alt" data-dact="new"${noNew ? ' disabled' : ''}>${edit ? 'حفظ' : 'إنشاء'} رغم التشابه</button><button type="button" class="btn alt" data-dact="no">${sync ? edit ? 'إلغاء تعديلي' : 'لاحقاً' : 'إلغاء'}</button>`}</div>`;
 }
 function dupEnd(r) { const d = DU; DU = null; if ($('#ddlg').open) $('#ddlg').close(); if (d) d.done(r); }
@@ -445,7 +445,7 @@ function formDone() { if (formState && formState.draft) try { localStorage.remov
 /* سجل رفضه الخادم لأنه مطابق لموجود (KT410): سجّله جهاز آخر في اللحظة نفسها، أو كُتب هنا دون اتصال. يبقى على هذا الجهاز مع ما ارتبط به حتى يختار المستخدم */
 let DUQ = [], duBusy = false; const dupLater = new Set(); // ما أجّله المستخدم لا يُسأل عنه حتى حفظه التالي
 async function dupSync() {
-  if (!DUQ.length || duBusy || !SY.on || !me() || view === 'login' || formState || ['dlg', 'cdlg', 'xdlg', 'ddlg', 'idlg', 'ldlg'].some(d => $('#' + d).open)) return;
+  if (!DUQ.length || duBusy || !SY.on || !me() || view === 'login' || formState || ['dlg', 'cdlg', 'xdlg', 'ddlg', 'idlg', 'ldlg', 'bdlg'].some(d => $('#' + d).open)) return;
   duBusy = true; const { c, id } = DUQ.shift(), o = S[c][id];
   try {
     if (!o || o.void) return; const edit = id in SY.snap[c], ms = await dupFind(c, o, id); if (!ms.some(m => m.lvl > 2)) { syKick(); return; }
@@ -846,7 +846,7 @@ const cfRows = e => { const mk = cfMine(e), sk = e.srv && e.base ? cfKeys(e).fil
   return cfKeys(e).filter(k => mk.includes(k) || sk.includes(k) && !(cfNil(e.base[k]) && ['costs', 'bkc', 'cat', 'num', 'sharedParking'].includes(k))).sort((a, b) => mk.includes(b) - mk.includes(a)).map(k => ({ t: (e.ti || {})[k] || (k === 'void' ? 'الأرشفة أو الإلغاء' : 'خانة أخرى'), k, m: mk.includes(k), s: sk.includes(k), cur: e.srv ? cfCell(e, k, e.srv[k]) : '-', me: cfCell(e, k, e.mine[k]) })); };
 const cfWho = e => e.me ? 'حسابك من جهاز أو صفحة أخرى' : e.by || 'موظف آخر';
 function cfShow() {
-  if (!CF.length || !SY.on || !me() || view === 'login' || formState || $('#xdlg').open || $('#cdlg').open || $('#ddlg').open || $('#idlg').open || $('#ldlg').open || $('#dlg').open) return;
+  if (!CF.length || !SY.on || !me() || view === 'login' || formState || $('#xdlg').open || $('#cdlg').open || $('#ddlg').open || $('#idlg').open || $('#ldlg').open || $('#dlg').open || $('#bdlg').open) return;
   const e = CF[0], nm = COL1[e.c], rows = cfRows(e), v = !e.gone && e.srv.void && !(e.base && e.base.void);
   $('#toast').style.display = 'none';
   $('#xbox').innerHTML = `<div class="cf-h c-vac"><b>${e.gone ? 'لم يعد السجل موجوداً' : v ? 'أُلغي السجل أو أُرشف قبل أن تحفظ' : 'سبقك تعديل آخر على ' + nm}${CF.length > 1 ? ' (1 من ' + CF.length + ')' : ''}</b><span>لم يُحفظ تعديلك حتى لا يُمسح ${e.gone ? 'شيء' : 'التعديل الآخر'}.</span></div>
@@ -1586,6 +1586,7 @@ function openForm(opt) {
   $('#frm').innerHTML = `<h3>${esc(title)}</h3><div class="f-body${wide ? ' f-grid' : ''}">${dr ? '<div class="drft f-full">استُرجع ما كتبته سابقاً ولم تحفظه. <button type="button" class="btn sm alt" data-fact="nodraft">مسح المسودة</button></div>' : ''}${CN && (CN.id === values.id || CN.open) ? cnHtml() : ''}${g.join('')}</div><div class="err f-err" id="ferr" role="alert"></div><div class="ffoot"><div class="acts">${noSave ? `<button type="button" class="btn"${why(permWhy([saveOp]))}>${esc(saveText)}</button>` : `<button type="submit" class="btn">${esc(saveText)}</button>`}<button type="button" class="btn alt" data-fact="close">${noSave ? 'إغلاق' : closeText}</button>${extra ? `<button type="button" class="btn alt" data-fact="extra">${esc(extra.text)}</button>` : ''}</div>${onDelete ? `<button type="button" class="btn del" data-fact="del" data-t0="${esc(deleteText)}">${esc(deleteText)}</button>` : noDel ? `<button type="button" class="btn del"${why(noDel)}>${esc(deleteText)}</button>` : ''}</div>`;
   $('#dlg').classList.toggle('f-wide', wide); $('#dlg').showModal(); kbFit();
   if (live) live($('#frm'), null);
+  formState.snap = bkSnap(); formState.keep = formKeep || !!opt.dirty; formKeep = false;
   const first = $('#frm').querySelector('input,select,textarea'); if (still) { const h = $('#frm h3'); h.tabIndex = -1; h.style.outline = 'none'; h.focus(); } else if (first) first.focus(); // still: نافذة للقراءة أولاً، فلا تغطيها لوحة المفاتيح
 }
 // لوحة مفاتيح الجوال تغطي أسفل النافذة ولا تصغّرها (0.67.1): نقيس المساحة الظاهرة فوقها ونعطي النافذة ارتفاعها، فتبقى الأزرار ظاهرة
@@ -1613,7 +1614,7 @@ $('#frm').addEventListener('input', e => { if (e.target.type !== 'date') return;
 const formVals = frm => { const fd = new FormData(frm), g = k => String(fd.get(k) ?? '').trim(); return { unitId: g('unitId'), tenantId: g('tenantId'), name: g('name') || g('newName'), phone: g('phone') || g('newPhone'), civil: g('civil') || g('newCivil'), start: g('start'), per: g('per') }; };
 function perSwitch(frm, e) { if (!e || !e.target || e.target.name !== 'per') return false; const v = formVals(frm), short = !!SHORT[v.per];
   if (short === !!frm.querySelector('[name=out]')) return false;
-  closeForm(); const base = { unitId: v.unitId, start: v.start || today(), per: v.per };
+  closeForm(); formKeep = true; const base = { unitId: v.unitId, start: v.start || today(), per: v.per };
   if (short) editBooking(null, { ...base, tenantId: v.tenantId, newName: v.name, newPhone: v.phone, newCivil: v.civil });
   else if (v.tenantId) editLease(null, { ...base, tenantId: v.tenantId }); else newTenant({ ...base, name: v.name, phone: v.phone, civil: v.civil });
   return true; }
@@ -1669,7 +1670,7 @@ $('#frm').addEventListener('submit', e => {
   for (const f of formState.fields) { if (noVal(f)) continue; if (f.type === 'checks' || f.type === 'ops') { v[f.k] = fd.getAll(f.k).map(String); continue; } if (f.type === 'rows') { v[f.k] = rowsVal(fd, f); continue; } let x = (fd.get(f.k) ?? '').toString().trim(); if (f.type === 'number') x = x === '' ? '' : isMoney(f) ? mny(x) : num(x);
     if (f.type === 'tel' && x !== '') { const cc = String(fd.get(f.k + '__cc') || orgCC()), ph = parsePhone(cc, x); if (!ph) { fieldErr(f.k, 'الرقم غير صحيح: ' + ccLen(cc) + ' بعد مفتاح الدولة'); return; } x = telStore(ph); try { localStorage.setItem(LS0 + '-cc', ph.cc); } catch (e) {} }
     v[f.k] = x; if (f.req && (x === '' || x === null)) { fieldErr(f.k, needTxt(f)); return; } }
-  formState.odds = []; { const opt = formState.opt, v0 = structuredClone(v); SV.form = { open: () => openForm({ ...opt, values: { ...opt.values, ...v0 } }) }; } const msg = formState.onSave(v); if (msg === 'wait') return; if (msg && msg.bad) { const fs = formState; fieldErr(msg.bad, msg.m, msg.i, msg.odd && (() => { if (formState !== fs) return; fs.kept = [...(fs.kept || []), msg.odd]; $('#frm').requestSubmit($('#frm [type=submit]')); })); return; } if (typeof msg === 'string') { $('#ferr').textContent = msg; return; }
+  formState.odds = []; { const opt = formState.opt, v0 = structuredClone(v); SV.form = { open: () => openForm({ ...opt, dirty: true, values: { ...opt.values, ...v0 } }) }; } const msg = formState.onSave(v); if (msg === 'wait') return; if (msg && msg.bad) { const fs = formState; fieldErr(msg.bad, msg.m, msg.i, msg.odd && (() => { if (formState !== fs) return; fs.kept = [...(fs.kept || []), msg.odd]; $('#frm').requestSubmit($('#frm [type=submit]')); })); return; } if (typeof msg === 'string') { $('#ferr').textContent = msg; return; }
   if (formState && formState.draft) try { localStorage.removeItem(DRK(formState.draft)); } catch (x) {}
   $('#dlg').close(); formState = null;
 });
@@ -1688,6 +1689,7 @@ $('#frm').addEventListener('click', e => {
     const run = () => { if (formState !== fs) return; const r = fs.onDelete(); if (r === 'wait') return; if (typeof r === 'string') { $('#ferr').textContent = r; return; } if (formState !== fs) return; $('#dlg').close(); formState = null; };
     if (fs.delAsk) confirmOp({ op: 'del', okText: a.dataset.t0, ...fs.delAsk(), onOk: run }); else run(); }
 });
+let formKeep = false;   // نافذة أعيد فتحها بما كتبه المستخدم: تبقى «لم تُحفظ»
 function closeForm() { if ($('#dlg').open) $('#dlg').close(); formState = null; }
 
 /* ---------- نافذة التأكيد: لا يُسجَّل قبض أو صرف أو عقد أو إخلاء إلا بعد «تأكيد» ---------- */
@@ -1699,7 +1701,7 @@ function confirmOp({ op, title, rows, amount, amountLabel, okText, onOk }) {
   $('#cbox').innerHTML = `<div class="cf-h c-${c}"><b>${esc(title || t)}</b><span>راجع البيانات. ${op === 'del' ? 'لن يتغير' : 'لن يُسجَّل'} شيء قبل الضغط على «${esc(okText || 'تأكيد')}».</span></div>
   ${amount != null ? `<div class="cf-amt c-${c}"><small>${esc(amountLabel || 'المبلغ')}</small>${kdc(amount)}${tafqHtml(amount)}</div>` : ''}
   <dl class="cf-rows">${rows.filter(r => r[1] !== '' && r[1] != null).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-  <div class="cf-acts"><button type="button" class="btn cf-ok c-${c}" data-cact="ok">${esc(okText || 'تأكيد')}</button><button type="button" class="btn alt" data-cact="no">${op === 'del' ? 'رجوع' : 'إلغاء'}</button></div>`;
+  <div class="cf-acts"><button type="button" class="btn cf-ok c-${c}" data-cact="ok">${esc(okText || 'تأكيد')}</button><button type="button" class="btn alt" data-cact="no">${op === 'del' && !bkPhone() ? 'رجوع' : 'إلغاء'}</button></div>`;
   $('#cdlg').showModal(); $('#cbox [data-cact=no]').focus();
 }
 $('#cdlg').addEventListener('click', e => { const a = e.target.closest('[data-cact]'); if (!a) return; $('#cdlg').close(); const f = cOk; cOk = null; if (a.dataset.cact === 'ok' && f) f(); });
@@ -2129,7 +2131,7 @@ const landAsk = (sub, lic = '') => new Promise(done => { landDone = done;
   $('#lbox').innerHTML = `<div class="cf-h c-late"><b>هذا الشاليه مسجّل «${LAND_S}»</b><span>${esc(sub)}</span></div>
   <p class="land-t">أعلنت وزارة المالية في يونيو 2026 حظر تأجير الشاليهات والاستراحات المرخصة منها للغير، وبدأت في يوليو 2026 سحب المواقع المخالفة. راجع شروط الترخيص قبل المتابعة. القرار لك، وإن أكملت يُحفظ باسمك ووقته.</p>${lic ? `
   <p class="land-t land-l${licDue(lic) ? ' due' : ''}"><b>ترخيص الشاليه:</b> ${esc(licTxt(lic))}.</p>` : ''}
-  <div class="cf-acts"><button type="button" class="btn" data-land="0">رجوع</button><button type="button" class="btn alt" data-land="1">أكمل رغم التنبيه</button></div>`;
+  <div class="cf-acts"><button type="button" class="btn" data-land="0">${bkPhone() ? 'إلغاء' : 'رجوع'}</button><button type="button" class="btn alt" data-land="1">أكمل رغم التنبيه</button></div>`;
   $('#ldlg').showModal(); $('#lbox [data-land="0"]').focus(); });
 function landEnd(ok) { const f = landDone; landDone = null; if ($('#ldlg').open) $('#ldlg').close(); if (f) f(ok); }
 $('#ldlg').addEventListener('cancel', e => { e.preventDefault(); landEnd(false); });
@@ -3369,12 +3371,12 @@ function vAuth() {
   if (s === 'forgot') return wrap(`<h1>استعادة كلمة السر</h1><p class="mute">اكتب البريد المضاف إلى حسابك، ونرسل لك رمزاً من 6 أرقام. إن كان حسابك بالجوال فقط بلا بريد، فاطلب من مدير حساب إدارتك تغيير كلمة السر.</p>
     <form class="form flat" id="forgotForm" novalidate><label for="f_email">البريد الإلكتروني<input id="f_email" type="email" autocomplete="email" dir="ltr" value="${esc(AU.fEmail || '')}" required></label>
     ${err}<button type="submit" class="btn big" data-t="إرسال الرمز">إرسال الرمز</button></form>
-    <p class="lg-forgot"><a href="#" data-act="lgBack">رجوع إلى الدخول</a></p>`);
+    <p class="lg-forgot desk-only"><a href="#" data-act="lgBack">رجوع إلى الدخول</a></p>`);
   if (s === 'reset') return wrap(`<h1>كلمة سر جديدة</h1><p class="mute">اكتب الرمز الذي وصلك على <bdi dir="ltr">${esc(AU.fEmail || '')}</bdi>، ثم كلمة السر الجديدة.</p>
     <form class="form flat" id="resetForm" novalidate><label for="r_code">الرمز<input id="r_code" inputmode="numeric" autocomplete="one-time-code" dir="ltr" maxlength="6" placeholder="000000" required></label>
     ${pwField('r_pass', 'كلمة السر الجديدة (' + pwHint() + ')', 'new-password')}${pwField('r_pass2', 'تأكيد كلمة السر', 'new-password')}
     ${err}<button type="submit" class="btn big" data-t="تغيير كلمة السر والدخول">تغيير كلمة السر والدخول</button></form>
-    <p class="lg-forgot"><a href="#" data-act="forgotPw">إعادة إرسال الرمز</a> · <a href="#" data-act="lgBack">رجوع إلى الدخول</a></p>`);
+    <p class="lg-forgot"><a href="#" data-act="forgotPw">إعادة إرسال الرمز</a><span class="desk-only"> · <a href="#" data-act="lgBack">رجوع إلى الدخول</a></span></p>`);
   const byMail = AU.lt === 'email';
   return wrap(`<h1>تسجيل الدخول</h1>
     <div class="lg-tabs" role="tablist"><button type="button" role="tab" aria-selected="${!byMail}" class="${byMail ? '' : 'on'}" data-act="lgTab" data-id="phone">الجوال</button><button type="button" role="tab" aria-selected="${byMail}" class="${byMail ? 'on' : ''}" data-act="lgTab" data-id="email">البريد الإلكتروني</button></div>
@@ -5730,7 +5732,7 @@ function tabInfo(p) {
 
 /* ---------- لوحة تفاصيل الوحدة ---------- */
 let dRe = null; // 0.17.4: بطاقة مفتوحة تتحدث مع كل رسم للصفحة
-function openDrawer(html, re) { dRe = re || null; const was = !$('#drawer').hidden; $('#drawer').classList.remove('wide'); $('#drawer').innerHTML = html; $('#drawer').hidden = false; $('#drawerBg').hidden = false; if (!was) zmIn($('#drawer')); enhanceTables($('#drawer')); cnPut(); }
+function openDrawer(html, re) { bkTyped.delete($('#drawer')); dRe = re || null; const was = !$('#drawer').hidden; $('#drawer').classList.remove('wide'); $('#drawer').innerHTML = html; $('#drawer').hidden = false; $('#drawerBg').hidden = false; if (!was) zmIn($('#drawer')); enhanceTables($('#drawer')); cnPut(); }
 // حركة النوافذ (0.10.7، اقتراح المستخدم): النافذة تكبر من الزر الذي فُتحت منه، وتصغر راجعة إليه عند الإغلاق
 const ZM = { el: null, r: null };
 const zmRect = () => { const e = ZM.el; if (e && e.isConnected && e.offsetParent) { const r = e.getBoundingClientRect(); if (r.width) return r; } return ZM.r; };
@@ -6870,7 +6872,7 @@ function impDraw(err) {
   <dl class="cf-rows">${rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
   ${nm === null ? `<div class="iq">${opt('upd', 'تحديث الموجود', 'ما كُتب في الملف فقط، دون العقود والمدفوعات', noU)}${opt('same', 'إضافة عقار جديد بنفس الاسم', 'نسخة ثانية بوحداتها، والأصل يبقى كما هو', noN)}${opt('new', 'إضافة عقار باسم جديد', 'تكتب الاسم الجديد، والأصل يبقى كما هو', noN)}</div>`
     : `<label class="du-r">الاسم الجديد للعقار<input id="iqN" type="text" maxlength="120" value="${esc(nm)}"${err ? ' class="bad" aria-invalid="true"' : ''}></label><div class="err f-err" role="alert">${esc(err || '')}</div>`}</div>
-  <div class="cf-acts">${nm === null ? '<button type="button" class="btn alt" data-iact="no">إغلاق دون استيراد هذا العقار</button>' : '<button type="button" class="btn" data-iact="ok">إضافة بهذا الاسم</button><button type="button" class="btn alt" data-iact="back">رجوع</button>'}</div>`;
+  <div class="cf-acts">${nm === null ? '<button type="button" class="btn alt" data-iact="no">إغلاق دون استيراد هذا العقار</button>' : '<button type="button" class="btn" data-iact="ok">إضافة بهذا الاسم</button><button type="button" class="btn alt" data-iact="back">' + (bkPhone() ? 'إلغاء' : 'رجوع') + '</button>'}</div>`;
   if (nm !== null) { const e = $('#iqN'); e.focus(); e.select(); }
 }
 function impEnd(r) { const d = IQ; IQ = null; if ($('#idlg').open) $('#idlg').close(); if (d) d.done(r); }
@@ -8377,12 +8379,6 @@ function pgAnim() { const m = $('#main'), o = ZM.r; if (!m || !m.animate || !o |
   const r = m.getBoundingClientRect(); if (!r.width) return;
   m.animate([{ transform: 'scale(.98)', opacity: .75, transformOrigin: `${o.left + o.width / 2 - r.left}px ${o.top + o.height / 2 - r.top}px` }, { transform: 'none', opacity: 1, transformOrigin: `${o.left + o.width / 2 - r.left}px ${o.top + o.height / 2 - r.top}px` }], { duration: 150, easing: 'ease-out' }); }
 addEventListener('hashchange', onHash);
-// زر رجوع الهاتف من بطاقة التحصيل (أو الإيصال) يعيد قائمة التحصيل السريع. ونافذة الوحدة المفتوحة تُغلق أولاً
-addEventListener('popstate', () => {
-  if (view !== 'collect' || location.hash !== '#collect' || history.state?.qcCard || !(qc.sel && qc.list || qc.rcpt)) return;
-  if (!$('#drawer').hidden) { closeDrawer(); history.pushState({ qcCard: 1 }, ''); return; }
-  qc = { ...QC0, q: qc.q, prop: qc.prop, method: qc.method }; render(); scrollTo(0, 0);
-});
 function setBind(path, v) { const ks = path.split('.'); let o = addS; for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]]; o[ks[ks.length - 1]] = v; }
 function go(v) { if (location.hash === '#' + v) route(); else location.hash = v; }
 
@@ -8482,7 +8478,7 @@ document.addEventListener('click', e => {
     saveWork: () => { const v = Math.round(Number(String(($('#workBase') || {}).value || '0').replace(/[^\d.-]/g, '')) || 0); try { localStorage.setItem(LS + '-workbase', String(v)); } catch (x) {} toast('تم الحفظ: ≈ ' + workTotal() + ' ساعة عمل'); render(); },
     qcOpen: () => { closePanels(); qc = { ...QC0, sel: id, keep: true }; if (location.hash === '#collect') render(); else location.hash = 'collect'; },
     qcLift: () => { qc.lift = id; const v = ($('#qcAmt') || {}).value; render(); if (v && $('#qcAmt')) $('#qcAmt').value = v; },
-    qcSel: () => { qc = { ...QC0, q: qc.q, prop: qc.prop, method: qc.method, sel: id, list: true }; if (matchMedia('(max-width:900px)').matches) history.pushState({ qcCard: 1 }, ''); render(); scrollTo(0, 0); },
+    qcSel: () => { qc = { ...QC0, q: qc.q, prop: qc.prop, method: qc.method, sel: id, list: true }; render(); scrollTo(0, 0); },
     qcM: () => qcSet('n', +id), qcD: () => qcSet('nd', +id), qcX: () => qcSet('nx', +id), qcAll: () => qcSet('n', null), qcOth: () => { qcKeep(() => { qc.oth = !qc.oth; }); if (qc.oth) $('#qcOthL')?.scrollIntoView({ block: 'center' }); },
     qcOff: () => toast(id, 'info'), qcLate: () => qcLate(), qcTen: () => { qc.ret = true; tenantDrawer(id); }, qcPaySel: () => qcPaySel(a.dataset.ck), qcAddEx: () => qcAddEx(), qcMore: () => { [qc.rcpt, qc.more] = [qc.more[0], [...qc.more.slice(1), qc.rcpt]]; qc.fresh = true; render(); scrollTo(0, 0); }, qcMethod: () => { qc.method = id; const v = ($('#qcAmt') || {}).value; render(); if (v && $('#qcAmt')) $('#qcAmt').value = v; },
     rcptDet: () => { const x = S.txns[id]; if (!x) return; if ((S.docs['t-' + id] || {}).signed) { toast('السند موقّع ومقفل'); return; } save('txns', { ...x, nodet: x.nodet ? 0 : 1 }); },
@@ -9129,6 +9125,96 @@ const spendActs = (id) => ({
   apr: () => aprDrawer(id), aprOk: () => aprOk(id), aprNo: () => aprNo(id), aprCancel: () => aprCancel(id), aprRec: () => { const a = S.apr[id]; if (a && a.status === 'approved') { const x = aprRecord(a); toast(() => noW('سُجّل سند صرف', S.txns[x.id] || x)); aprDrawer(id); } },
   aprLimit: () => aprLimitSave(), orgOwner: () => orgOwnerPick(id), ownerMove: () => ownerMove(), aprList: () => { closePanels(); go('approvals'); },
 });
+
+/* رجوع الهاتف (0.99.1): لا زر «رجوع» على الهاتف. كل شيء مفتوح فوق الصفحة (نافذة، بطاقة، قائمة، إشعارات، بحث، خطوة داخلية) طبقة لها خطوة في سجل المتصفح،
+   فزر رجوع الهاتف يغلق الأعلى وحده ثم يرجع صفحة. وما كُتب فيه ولم يُحفظ يُسأل عنه قبل إغلاقه. الكمبيوتر كما هو: لا تُضاف له خطوات. */
+const BK = { stack: [], d: 0, href: location.href, skip: false, t: 0, timer: 0, ask: null };
+const bkPhone = () => matchMedia('(max-width:900px)').matches;
+const bkTyped = new WeakSet();
+const bkRoots = () => [...document.querySelectorAll('body>*, #accHost, #accHost *, #peHost')].map(e => e.shadowRoot).filter(Boolean);
+
+// المفتوح الآن، من الصفحة نفسها لا من الأزرار التي فتحته
+function bkOpen() {
+  const l = [];
+  if (view === 'login' && ['forgot', 'reset'].includes(AU.step)) l.push('login');
+  if (view === 'setup') for (let i = 2; i <= SU.s; i++) l.push('su' + i);
+  if (view === 'collect' && (qc.sel && qc.list || qc.rcpt)) l.push('qc');
+  bkRoots().forEach(r => { if (!bkWatched.has(r)) { bkWatched.add(r); bkObs.observe(r, { childList: true, subtree: true }); } l.push(...r.querySelectorAll('.ov, .ui-pick'));
+    if (r.host.id === 'peHost') r.host.setAttribute('data-host-back', '');
+    if (r.querySelector('.ui-back')) l.push('pe'); });
+  if (document.body.classList.contains('nav-open')) l.push('nav');
+  ['#drawer', '#tbPanel', '#searchFloat', '#msheet'].forEach(s => { const e = $(s); if (e && !e.hidden) l.push(e); });
+  l.push(...document.querySelectorAll('.tt-pop, dialog[open], #tipBox'));
+  const q = document.activeElement?.closest?.('.qf-p'); if (q) l.push(q);
+  if (astParts().open) l.push('ast');
+  return l;
+}
+// الترتيب حسب وقت الفتح: الأخير هو الأعلى
+function bkList() { const now = bkOpen(); BK.stack = [...BK.stack.filter(k => now.includes(k)), ...now.filter(k => !BK.stack.includes(k))]; return BK.stack; }
+
+const bkSnap = () => [...new FormData($('#frm'))].map(([k, v]) => k + '=' + (v instanceof File ? v.name + v.size : v)).join('&');
+function bkDirty(k) {
+  if (k === $('#dlg')) return !!formState && (!!formState.keep || !!formState.touched && bkSnap() !== formState.snap);
+  return typeof k !== 'string' && bkTyped.has(k);
+}
+function bkShut(k) {
+  const esc1 = () => k.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  if (k === 'login') { AU.step = 'login'; AU.err = ''; route(); }
+  else if (typeof k === 'string' && /^su\d/.test(k)) suGo(SU.s - 1);
+  else if (k === 'qc') { qc = { ...QC0, q: qc.q, prop: qc.prop, method: qc.method }; render(); scrollTo(0, 0); }
+  else if (k === 'pe') bkRoots().forEach(r => r.querySelector('.ui-back')?.click());
+  else if (k === 'nav') closeNav();
+  else if (k === 'ast') astParts().tgl?.click();
+  else if (k.id === 'drawer') { bkTyped.delete(k); closeDrawer(); }
+  else if (['tbPanel', 'searchFloat', 'msheet'].includes(k.id)) closePanels();
+  else if (k.id === 'dlg') { k.close(); formState = null; SV.form = null; }
+  else if (k.matches('#ddlg, #ldlg, #idlg, #xdlg')) { bkTyped.delete(k); k.dispatchEvent(new Event('cancel', { cancelable: true })); }   // لكل منها معنى الإغلاق الخاص به، و#xdlg لا يُغلق إلا باختيار
+  else if (k.tagName === 'DIALOG') k.close();
+  else if (k.matches('.ov, .ui-pick')) esc1();
+  else if (k.matches('.qf-p')) document.activeElement.blur();
+  else k.remove();
+}
+// ما فيه كتابة لم تُحفظ: سؤال أولاً، و«البقاء» هو البارز
+function bkClose(k) {
+  if (!bkDirty(k)) { bkShut(k); return; }
+  BK.ask = { k, f: document.activeElement };
+  $('#bdlg').showModal(); $('#bdlg [data-bk=stay]').focus();
+}
+$('#bdlg').addEventListener('click', e => { const a = e.target.closest('[data-bk]'); if (!a) return; const x = BK.ask; $('#bdlg').close(); if (a.dataset.bk === 'drop' && x) { bkTyped.delete(x.k); bkShut(x.k); } });
+$('#bdlg').addEventListener('close', () => { const x = BK.ask; BK.ask = null; setTimeout(() => { if (x && x.f?.isConnected && x.f.offsetParent) x.f.focus(); }, 0); });
+// أندرويد قد يرسل الرجوع للنافذة مباشرة (cancel) دون سجل المتصفح
+$('#dlg').addEventListener('cancel', e => { if (!bkPhone()) return; e.preventDefault(); bkClose($('#dlg')); });
+
+// سجل المتصفح يطابق عدد الطبقات: خطوة لكل طبقة، وما أُغلق بزره تُحذف خطوته
+function bkSync() {
+  if (BK.skip || !bkPhone()) return;
+  const n = bkList().length, d = history.state?.kb || 0;
+  if (n > d) for (let i = d + 1; i <= n; i++) history.pushState({ kb: i }, '');
+  else if (n < d) { BK.skip = true; BK.t = setTimeout(() => { BK.skip = false; bkSoon(); }, 700); history.go(n - d); return; }
+  BK.d = n; BK.href = location.href;
+}
+function bkSoon() { if (!BK.timer) BK.timer = setTimeout(() => { BK.timer = 0; bkSync(); }, 30); }   // بعد hashchange ورسم الصفحة
+addEventListener('popstate', () => {
+  const d = history.state?.kb || 0, was = BK.d, same = location.href === BK.href;
+  BK.d = d; BK.href = location.href;
+  if (BK.skip) { BK.skip = false; clearTimeout(BK.t); }
+  else if (same && d < was && bkPhone()) { const top = bkList().at(-1); if (top) bkClose(top); }
+  bkSoon();
+});
+
+const bkWatched = new WeakSet(), bkObs = new MutationObserver(bkSoon);
+bkObs.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden', 'open', 'class'] });
+['click', 'focusin', 'focusout', 'keydown'].forEach(t => document.addEventListener(t, () => { bkSoon(); if (t === 'click') setTimeout(bkSoon, 500); }, true));
+document.addEventListener('close', e => { bkTyped.delete(e.target); bkSoon(); }, true);
+// الكتابة الفعلية: ما لمسه المستخدم بيده، لا ما ملأه النظام
+['input', 'change', 'click'].forEach(t => document.addEventListener(t, e => {
+  if (!e.isTrusted) return; const p = e.composedPath(), el = p[0];
+  if (p.includes($('#frm'))) { if (formState) formState.touched = true; return; }
+  if (t === 'click' || !el.matches?.('textarea, input:not([type=search]):not([type=checkbox]):not([type=radio]):not([type=file])') || el.dataset.df) return;
+  const box = p.find(x => x.id === 'drawer' || x.tagName === 'DIALOG' || x.classList?.contains('ov'));
+  if (box) bkTyped.add(box);
+}, true));
+if (history.state?.kb) history.replaceState(null, '');   // صفحة أعيد تحميلها
 
 /* ---------- التشغيل ---------- */
 function applyConfig() {

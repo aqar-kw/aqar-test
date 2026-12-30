@@ -1658,3 +1658,7 @@ body:not(.r-login):not(.pe-on):not(.acc-on) .main.main.main{padding-top:6px}
 #toast.tst-ok{background:var(--al-ok)}#toast.tst-err{background:#C40000}
 [data-theme="dark"] #toast.tst-ok{background:#0B7A33}
 }
+
+/* رجوع الهاتف (0.99.1): روابط «رجوع» للكمبيوتر وحده */
+@media (max-width:900px){.desk-only{display:none}}
+#bdlg .cf-acts{grid-template-columns:1fr}
