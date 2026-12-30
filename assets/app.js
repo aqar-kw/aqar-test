@@ -4135,7 +4135,7 @@ function qcReceipt(x) {
   const again = out ? b('سند صرف جديد', 'addOut', '') : b('تحصيل للمستأجر', 'qcOpen', x.leaseId, 'alt', l ? '' : 'هذا السند غير مربوط بعقد');
   if (x.void) return `<div class="qc"><h1>${esc(withNo(nm, x.no))} ${vdT(x.void)}</h1><p>${st('late', vdT(x.void))} ${esc(x.void.reason)} · ${esc(x.void.by)}</p>${acts(again)}</div>`;
   if (out) return `<div class="qc"><div class="bar no-print"><div><h1>${esc(noW(nm, x))}</h1><span class="mute">اطبع السند ووقّعه من المستلم، أو احفظه PDF من نافذة الطباعة.</span></div></div>
-  ${acts(b('طباعة السند', 'qcPrint', x.id, '') + b('النسخة الموقّعة', 'doc', 't-' + x.id) + again)}${x.printed ? `<p class="no-print" style="margin:0">${st('ok', 'طُبع السند')}</p>` : ''}
+  ${acts(b('طباعة السند', 'qcPrint', x.id, '') + b('مشاركة PDF', 'qcShare', x.id, 'gold') + b('النسخة الموقّعة', 'doc', 't-' + x.id) + again)}${x.printed ? `<p class="no-print" style="margin:0">${st('ok', 'طُبع السند')}</p>` : ''}
   ${voucherDoc(x)}</div>`;
   const wa = 'https://wa.me/' + (t?.phone ? waNum(t.phone) : '') + '?text=' + encodeURIComponent(rcptText(x));
   const more = qc.more.length && S.txns[qc.more[0]] ? qc.more.length + 1 : 0;
@@ -4145,6 +4145,7 @@ function qcReceipt(x) {
   return `<div class="qc"><div class="bar no-print"><div><h1>${qc.fresh ? 'تم تسجيل ' : ''}${esc(noW(nm, x))}</h1><span class="mute">اطبع إيصال النظام أو أرسله، أو صوّر الإيصال المكتوب باليد.</span></div></div>
   ${acts(b('طباعة الإيصال', 'qcPrint', x.id, '')
     + `<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${WA_ICON}إرسال واتساب</a>`
+    + b('مشاركة PDF', 'qcShare', x.id, 'gold')
     + b('النسخة الموقّعة', 'doc', 't-' + x.id)
     + (phone ? '' : shot)
     + b(!x.nodet && (x.lift || (l || {}).adj) ? 'إخفاء التفصيل' : 'إظهار التفصيل', 'rcptDet', x.id, 'alt', x.lift || (l || {}).adj ? '' : 'لا يوجد تفصيل لهذا السند')
@@ -4232,11 +4233,29 @@ function peDocVars(d) {
   return peVars([t.name || o.payer || o.payee, t.phone, p && p.name, u && u.no, p && addrLine(p)]);
 }
 let peBusy = false;
-async function pePrint(doc, { loc, ...o } = {}) {
+/* «مشاركة PDF» (0.100.0): نفس مستند الطباعة ملفاً يُرسل من قائمة المشاركة في الهاتف، وعلى الكمبيوتر يُنزَّل */
+let shotLoad = null;
+const loadShot = () => window.modernScreenshot ? Promise.resolve() : shotLoad || (shotLoad = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'assets/vendor/modern-screenshot.js?v=4.7.0'; s.onload = ok; s.onerror = () => { shotLoad = null; s.remove(); no(new Error('تعذّر تحميل أداة إنشاء الملف')); }; document.head.appendChild(s); }));
+async function peDeliver(blob, name, text) {
+  const t = $('#toast'); if (t) { clearTimeout(t._ht); t.style.display = 'none'; try { t.hidePopover(); } catch (e) {} } // رسالة التجهيز كانت تغطي الأزرار
+  const file = new File([blob], name, { type: 'application/pdf' }), data = { files: [file], title: name.replace(/\.pdf$/, ''), ...(text ? { text } : {}) };
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+    const send = () => navigator.share(data).catch(e => { if (e.name !== 'AbortError') toast('تعذّرت المشاركة: ' + e.message, 'err'); });
+    // المتصفح لا يفتح قائمة المشاركة إلا بعد لمسة قريبة: إن طال تجهيز الملف تظهر نافذة بزر إرسال
+    if (!navigator.userActivation || navigator.userActivation.isActive) return send();
+    openForm({ title: 'الملف جاهز', fields: [{ k: '_n', type: 'info', rows: [['الملف', name]] }], saveText: 'إرسال الملف', onSave: () => { send(); } });
+    return;
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  toast('نُزّل الملف. أرفقه في واتساب', 'info');
+}
+async function pePrint(doc, { loc, share, text, ...o } = {}) {
   if (peBusy) return; if (!window.PrintEngine) { toast('لم يُحمَّل محرك الطباعة. حدّث الصفحة', 'err'); return; }
   peBusy = true;
-  try { await peFiles(); const c = peCfg(); if (loc && (loc.cur !== LOC.cur || c.org.currency.code !== LOC.cur)) c.org.currency = { code: loc.cur, label: curSym(loc.cur, loc.sy), decimals: CURS[loc.cur][2] }; await window.PrintEngine.print({ org: c.org, prefs: c.prefs, doc, vars: peVars(), ...o }); }
-  catch (e) { toast('تعذّرت الطباعة: ' + e.message, 'err'); }
+  try { await peFiles(); const c = peCfg(); if (loc && (loc.cur !== LOC.cur || c.org.currency.code !== LOC.cur)) c.org.currency = { code: loc.cur, label: curSym(loc.cur, loc.sy), decimals: CURS[loc.cur][2] }; const inp = { org: c.org, prefs: c.prefs, doc, vars: peVars(), ...o };
+    if (!share) await window.PrintEngine.print(inp);
+    else { toast('جارٍ تجهيز الملف…', 'info'); await loadShot(); const r = await window.PrintEngine.pdf({ ...inp, onProgress: (n, all) => { if (all > 4 && n % 5 === 0) toast(`جارٍ تجهيز الملف… صفحة ${n} من ${all}`, 'info'); } }); await peDeliver(r.blob, `${doc.title || 'مستند'} ${doc.number || today()}`.replace(/[\\/:*?"<>|]+/g, '-').trim() + '.pdf', text); } }
+  catch (e) { toast((share ? 'تعذّر إنشاء الملف: ' : 'تعذّرت الطباعة: ') + e.message, 'err'); }
   peBusy = false;
 }
 // أعمدة ملخص الكشف: أربعة على الورق العرضي واثنان على الطولي
@@ -4323,11 +4342,12 @@ async function peUserSign(id) {
   const x = r.data || {}, m = x.opts || {};
   return { ...(x.stamp2 ? {} : demo()), ...(safeImg(x.signature) && { userSign: x.signature, userSignMm: m.signature }), ...(safeImg(x.stamp) && { userStamp: { src: x.stamp, mm: m.stamp } }), ...(x.stamp2 && { stateStamp: state(x.stamp2, m.stamp2) }) };
 }
-async function peDocPrint(id, target) {
+async function peDocPrint(id, target, share) {
   { const d = docGet(id); if (d && d.o && d.o.noTmp) await noReady(d.src === 't' ? 'txns' : 'leases', d.o.id); }
   const doc = peDoc(id); if (!doc || peBusy) return;
   peBusy = true; try { Object.assign(doc, await peUserSign(id)); } finally { peBusy = false; }
-  pePrint(doc, { target, loc: docLoc(id), onPrint: () => {
+  const t = share && id.startsWith('t-') ? S.txns[id.slice(2)] : null, bl = share && id.startsWith('l-') ? S.leases[bkdId] : null;
+  pePrint(doc, { target, share, text: t && t.kind !== 'out' ? rcptText(t) : bl && isBk(bl) ? bkText(bl) : '', loc: docLoc(id), onPrint: () => {
     const x = S.txns[id.slice(2)]; if (id.startsWith('t-') && x && (!x.printed || !x.for) && !voucherOld(x) && can('txns.edit') && !SY.ro) { S.txns[x.id] = { ...x, printed: x.printed || stamp(), for: voucherFor(x), ...(!x.for && voucherTax(x) ? { vat: voucherTax(x) } : {}) }; persist(); }
     if (canDocRec(id)) docPrinted(id);
   } });
@@ -4335,11 +4355,11 @@ async function peDocPrint(id, target) {
 // عدة مستندات في طباعة واحدة، كل مستند يبدأ بصفحة جديدة وله رقمه وكوده
 function peDocsPrint(ids) { const docs = ids.map(peDoc).filter(Boolean); if (docs.length) pePrint(docs[0], { docs, onPrint: () => { const a = ids.filter(canDocRec); if (a.length) docPrinted(...a); } }); }
 // زر الطباعة العام: المستند أو الكشف المعروض، وإلا الصفحة نفسها كما هي
-function printPage() {
+function printPage(share) {
   const id = curDocId(); if (id) return peDocPrint(id);
   if (view === 'prop' && pTab === 'hand' && handDoc) return pePrint({ type: 'statement', date: today(), verify: false, ...handDoc });
-  if (view === 'statements' && ['col', 'mon', 'own', 'rev', 'tax', 'aging', 'chqs'].includes(stK)) return pePrint({ type: 'statement', date: today(), verify: false, ...stDoc });
-  if (view === 'statements' && stId && stDoc) return pePrint({ type: 'statement', date: today(), verify: false, period: { from: stFrom, to: stTo }, ...stDoc });
+  if (view === 'statements' && ['col', 'mon', 'own', 'rev', 'tax', 'aging', 'chqs'].includes(stK)) return pePrint({ type: 'statement', date: today(), verify: false, ...stDoc }, { share, target: share && 'digital' });
+  if (view === 'statements' && stId && stDoc) return pePrint({ type: 'statement', date: today(), verify: false, period: { from: stFrom, to: stTo }, ...stDoc }, { share, target: share && 'digital' });
   print();
 }
 /* ---- تبويب «الطباعة» في الإعدادات: صفحة إعدادات المحرك نفسها، وأزرارها في الشريط السفلي ---- */
@@ -5981,7 +6001,7 @@ function vBkDoc() {
   const l = S.leases[bkdId]; if (!l || !isBk(l)) return emptyBox('اختر الحجز من التقويم أو بطاقة الضيف ثم «تأكيد الحجز».', '<a class="btn" href="#home">الرئيسية</a>');
   const u = unit(l.unitId), t = ten(l.tenantId) || {}, r = bkRem(l), paid = num(idx().paid[l.id] || 0), f = factH;
   const wa = 'https://wa.me/' + (t.phone ? waNum(t.phone) : '') + '?text=' + encodeURIComponent(bkText(l));
-  return `<div class="bar no-print"><div><h1>${esc(withNo('تأكيد الحجز', l.no))}</h1><span class="mute">${esc(t.name || '')} · ${esc(unitLabel(u))}</span></div><div class="acts"><button class="btn" data-act="bkPrint">طباعة</button><button class="btn alt" data-act="doc" data-id="${esc(leaseDocId(l.id))}">المستند</button><a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${WA_ICON}إرسال واتساب</a></div></div>
+  return `<div class="bar no-print"><div><h1>${esc(withNo('تأكيد الحجز', l.no))}</h1><span class="mute">${esc(t.name || '')} · ${esc(unitLabel(u))}</span></div><div class="acts"><button class="btn" data-act="bkPrint">طباعة</button><button class="btn gold" data-act="bkShare">مشاركة PDF</button><button class="btn alt" data-act="doc" data-id="${esc(leaseDocId(l.id))}">المستند</button><a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${WA_ICON}إرسال واتساب</a></div></div>
   <div class="qc"><div class="rcpt-wrap"><div class="stmt rcpt"><div class="head rcpt-hd"><div><h2>${bkOff(l) ? 'إلغاء حجز' : 'تأكيد حجز'}</h2><div class="mute">رقم الحجز <b>${esc(l.no || '')}</b> · تاريخ الإصدار ${esc(dmy(today()))}</div><div class="mute">${esc(orgName())}</div></div>
   <div class="rcpt-amt">${kdc(l.rent)}${tafqHtml(l.rent)}</div></div>
   <dl class="facts">${f('الضيف', '<b>' + esc(t.name || '') + '</b>')}${f('الهاتف', t.phone ? `<bdi dir="ltr">${esc(t.phone)}</bdi>` : '')}${f('المكان', esc(unitLabel(u)))}${f('نوع الإيجار', esc(perName(l)))}
@@ -6433,7 +6453,7 @@ let stK = 'tenant', stId = '', stFrom = '', stTo = '';
 function vStatements() {
   const y = today().slice(0, 4); if (!stFrom) stFrom = y + '-01-01'; if (!stTo) stTo = today();
   const ents = stK === 'tenant' ? tenOpts() : stK === 'unit' ? unitOptsA() : propOptsA(); if (!ents.some(e => e.v === stId)) stId = ents[0]?.v || '';
-  return `<div class="bar"><h1>كشوف الحساب</h1><button class="btn alt no-print" data-act="print">طباعة</button></div>
+  return `<div class="bar"><h1>كشوف الحساب</h1><button class="btn alt no-print" data-act="print">طباعة</button><button class="btn gold no-print" data-act="stShare">مشاركة PDF</button></div>
   <div class="tabs pg-tabs" role="tablist">${[['tenant', 'كشف مستأجر'], ['unit', 'كشف وحدة'], ['prop', 'كشف عقار'], ['col', 'كشف التحصيل'], ['mon', 'تقرير العقار'], ...(ownCan() || stK === 'own' ? [['own', 'كشف المالك']] : []), ['aging', 'أعمار المتأخرات'], ['chqs', 'الشيكات'], ['rev', 'المراجعة'], ...(hasTax() || stK === 'tax' ? [['tax', 'الضريبة']] : [])].map(([k, n]) => `<button role="tab" aria-selected="${stK === k}" class="${stK === k ? 'on' : ''}" data-act="stKt" data-id="${k}">${n}</button>`).join('')}</div>
   ${stK === 'col' ? colReport() : stK === 'mon' ? monReport() : stK === 'own' ? ownReport() : stK === 'rev' ? reviewReport() : stK === 'aging' ? agingReport() : stK === 'chqs' ? chqReport() : stK === 'tax' ? taxReport() : `<div class="fsel"><label>${stK === 'tenant' ? 'المستأجر' : stK === 'unit' ? 'الوحدة' : 'العقار'}<select id="stId"${stK === 'tenant' ? ' data-pick="المستأجر"' : ''}>${opts(ents, stId)}</select></label><label>من<input type="date" id="stFrom" value="${esc(stFrom)}"></label><label>إلى<input type="date" id="stTo" value="${esc(stTo)}"></label></div>
   ${stId ? statement() : emptyBox('لا توجد بيانات لإصدار كشف.')}`}`;
@@ -8466,7 +8486,7 @@ document.addEventListener('click', e => {
     qcM: () => qcSet('n', +id), qcD: () => qcSet('nd', +id), qcX: () => qcSet('nx', +id), qcAll: () => qcSet('n', null), qcOth: () => { qcKeep(() => { qc.oth = !qc.oth; }); if (qc.oth) $('#qcOthL')?.scrollIntoView({ block: 'center' }); },
     qcOff: () => toast(id, 'info'), qcLate: () => qcLate(), qcTen: () => { qc.ret = true; tenantDrawer(id); }, qcPaySel: () => qcPaySel(a.dataset.ck), qcAddEx: () => qcAddEx(), qcMore: () => { [qc.rcpt, qc.more] = [qc.more[0], [...qc.more.slice(1), qc.rcpt]]; qc.fresh = true; render(); scrollTo(0, 0); }, qcMethod: () => { qc.method = id; const v = ($('#qcAmt') || {}).value; render(); if (v && $('#qcAmt')) $('#qcAmt').value = v; },
     rcptDet: () => { const x = S.txns[id]; if (!x) return; if ((S.docs['t-' + id] || {}).signed) { toast('السند موقّع ومقفل'); return; } save('txns', { ...x, nodet: x.nodet ? 0 : 1 }); },
-    qcPay: () => qcPay(id, a.dataset.ck), qcPrint: () => peDocPrint('t-' + id),
+    qcPay: () => qcPay(id, a.dataset.ck), qcPrint: () => peDocPrint('t-' + id), qcShare: () => peDocPrint('t-' + id, 'digital', true),
     view: () => { VIEW = id; document.documentElement.setAttribute('data-view', id); try { localStorage.setItem('aqar_view', id); } catch (x) {} render(); },
     openProp: () => go('p-' + id), tab: () => { pTab = id; render(); }, stab: () => { sTab = id; if (id === 'issues') ISS = null; LCD = null; render(); scrollTo(0, 0); }, atab: () => { if (ACC.h) { ACC.h.open(id); scrollTo(0, 0); } }, accSave: () => ACC.h && ACC.h.save(), accUndo: () => ACC.h && ACC.h.undo(), uf: () => { uFilter = id; render(); }, lf: () => { lF = id; render(); },
     fEdit: () => { fEdit = !fEdit; render(); }, editFloor: () => editFloor(id, a.dataset.floor), copyFloor: () => copyFloor(id, a.dataset.floor), addFloor: () => addFloor(id),
@@ -8487,7 +8507,7 @@ document.addEventListener('click', e => {
     detT: () => { if (detOpen.has(id)) detOpen.delete(id); else detOpen.add(id); render(); },
     leaseUnit: () => editLease(null, { unitId: id }), leaseUnitM: () => editLease(null, { unitId: id, per: 'm' }),
     newBk: () => editBooking(null, id ? { unitId: id } : {}), bookTen: () => { closeDrawer(); editBooking(null, { tenantId: id }); }, bk: () => bookingDrawer(id), editBk: () => editBooking(id), bkCancel: () => cancelBooking(id), bkSec: () => bkSecBack(id),
-    bkDoc: () => { closeDrawer(); bkdId = id; go('bkdoc'); }, bkPrint: () => peDocPrint(leaseDocId(bkdId)),
+    bkDoc: () => { closeDrawer(); bkdId = id; go('bkdoc'); }, bkPrint: () => peDocPrint(leaseDocId(bkdId)), bkShare: () => peDocPrint(leaseDocId(bkdId), 'digital', true),
     calNav: () => { calM = monthKey(addM(calM + '-01', id === '1' ? -1 : 1)); render(); }, calDay: () => editBooking(null, { unitId: id, start: a.dataset.d }), addLease: () => editLease(), editLease: () => editLease(id),
     renewHeld: () => { const l = S.leases[id]; if (!heldOn(l) || l.moved || l.evicted) return; closeDrawer(); const s = addD(l.end, 1); editLease(null, { _op: 'renew', _old: id, unitId: l.unitId, tenantId: l.tenantId, per: perOf(l), rent: l.rent, deposit: 0, start: s, end: durEnd(s, 12), purpose: l.purpose, ...(l.pay ? { pay: l.pay } : {}), ...(l.costs ? { costs: l.costs } : {}) }); },
     renew: () => { const l = S.leases[id]; const s = l.end ? addD(l.end, 1) : today(); editLease(null, { _op: 'renew', unitId: l.unitId, tenantId: l.tenantId, per: perOf(l), rent: l.rent, deposit: 0, start: s, end: durEnd(s, 12), purpose: l.purpose, ...(l.pay ? { pay: l.pay } : {}), ...(l.costs ? { costs: l.costs } : {}) }); },
@@ -8511,7 +8531,7 @@ document.addEventListener('click', e => {
     purgeDemo: () => { const n = COLS.reduce((x, c) => x + Object.values(S[c]).filter(o => o.demo).length, 0); confirmOp({ op: 'del', title: 'حذف البيانات التجريبية', okText: 'حذف التجريبية', rows: [['السجلات التجريبية', String(n)], ['العقارات', L('props').filter(o => o.demo).map(o => o.name).slice(0, 4).join('، ') + (L('props').filter(o => o.demo).length > 4 ? '…' : '')], ['بياناتك الحقيقية', 'تبقى كما هي'], ['بعد الحذف', 'لا تُسترجع، ويمكن إضافة بيانات تجريبية جديدة']], onOk: () => { const k = purgeDemo(); toast(k ? 'تم حذف البيانات التجريبية (' + k + ' سجل) وبقيت بياناتك الحقيقية' : 'لا توجد بيانات تجريبية'); go('settings'); } }); },
     mvProp: () => mvProp(id), mgNotice: () => mgNotice(id), mvUndo: () => mvUndo(id), mvXls: () => exportProps(id), xfNew: () => xfNew(id), xfGet: () => xfGet(), xfOk: () => xfAccept(a), xfNo: () => xfReject(), xfCancel: () => xfCancel(id),
     xfCopy: () => { const c = xfCode(((XF[id] || {}).d || {}).code), done = () => toast('نُسخ الرمز: ' + c); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(c).then(done, () => toast('تعذّر النسخ. الرمز: ' + c, 'info')); else toast('الرمز: ' + c, 'info'); },
-    print: () => printPage(), seed: () => seed(), export: () => exportData(),
+    print: () => printPage(), stShare: () => printPage(true), seed: () => seed(), export: () => exportData(),
   };
   if (!opAct(a.dataset.act) || (a.dataset.act === 'go' && !opNav(id))) { toast(opAct(a.dataset.act) ? OPDENY : opWhy(a.dataset.act), 'info'); return; }
   if (mvLocked(a.dataset.act, id)) return;

@@ -19,6 +19,8 @@ PrintEngine.print({ org, doc, prefs });
 PrintEngine.print({ org, doc, prefs, target: 'digital' });
 // معاينة داخل عنصر
 PrintEngine.render(element, { org, doc, prefs });
+// ملف PDF للمشاركة: { blob, pages }. يحتاج مكتبة modern-screenshot محمّلة (1.25.0)
+PrintEngine.pdf({ org, doc, prefs });
 // صفحة الإعدادات. بدون onSave تُحفظ على الجهاز
 PrintEngine.mountSettings(element, { org, prefs, theme: 'light', onSave: ({ prefs, org }) => save(prefs, org) });
 ```

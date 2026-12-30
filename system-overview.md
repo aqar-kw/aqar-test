@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.100.0 · **Last updated:** 2026-12-30
+> **Covers version:** 0.101.0 · **Last updated:** 2026-12-30
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -147,7 +147,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 - Every element of the printed page (header, body, footer, and what is inside them) is picked from one list or tapped in the preview, with all its controls in one place. Elements can be dragged, per paper size.
 - Users can add their own elements: text, image, or a Gregorian or Hijri date, in the header, body, or footer. Text can include automatic values (current user, tenant, property, dates).
 - Alignment and equal spacing for several elements, snap lines while dragging, undo and redo, ready header layouts, copying a layout to the other paper sizes, a logo of any aspect ratio, the logo as a watermark, eight separator line styles with color and thickness, and moving or copying any element (barcode, QR, logo, number, and so on) between header, body, and footer.
-- Recorded documents carry a barcode, QR, verification code and reprint counter, plus a PDF copy with stamp and signature.
+- Recorded documents carry a barcode, QR, verification code and reprint counter, plus a PDF copy with stamp and signature. "Share PDF" (0.101.0) builds the same pages into a PDF file for vouchers, booking confirmations and statements: phone share sheet, or download on desktop.
 - The signature and personal stamp a user saves in My account are printed at their real size (mm) on the receipts, vouchers and bookings that user recorded, plus an optional dated status stamp ("paid") on vouchers that are not cancelled. Stamps come from an uploaded image or a built-in stamp maker, in common stamp sizes or a custom one.
 
 ### Platform and security

@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.24.0';
+const VERSION = '1.25.0';
 const D = W.document;
 
 /* ===== العملات والتفقيط =====
@@ -1115,6 +1115,68 @@ async function buildAll(input) {
   }
   return { r, ds, counts };
 }
+/* ملف PDF من صور JPEG، صورة لكل صفحة بمقاسها بالمم. لا يحتاج مكتبة */
+function pdfFile(pages) {
+  const enc = new TextEncoder(), parts = [], offs = []; let at = 0;
+  const put = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); at += b.length; };
+  const obj = (n, body, stream) => { offs[n] = at; put(`${n} 0 obj\n${body}\n`); if (stream) { put('stream\n'); put(stream); put('\nendstream\n'); } put('endobj\n'); };
+  put('%PDF-1.4\n');
+  obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2, `<< /Type /Pages /Count ${pages.length} /Kids [${pages.map((p, i) => `${3 + i * 3} 0 R`).join(' ')}] >>`);
+  pages.forEach((p, i) => {
+    const n = 3 + i * 3, w = +(p.wMm * 72 / 25.4).toFixed(2), h = +(p.hMm * 72 / 25.4).toFixed(2), draw = `q ${w} 0 0 ${h} 0 0 cm /I Do Q`;
+    obj(n, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /I ${n + 2} 0 R >> >> /Contents ${n + 1} 0 R >>`);
+    obj(n + 1, `<< /Length ${draw.length} >>`, draw);
+    obj(n + 2, `<< /Type /XObject /Subtype /Image /Width ${p.pw} /Height ${p.ph} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpg.length} >>`, p.jpg);
+  });
+  const xref = at, size = 3 + pages.length * 3;
+  put(`xref\n0 ${size}\n0000000000 65535 f \n`);
+  for (let n = 1; n < size; n++) put(String(offs[n]).padStart(10, '0') + ' 00000 n \n');
+  put(`trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  return new Blob(parts, { type: 'application/pdf' });
+}
+/* أداة الصورة لا ترى خطوط الصفحة، فتُضمَّن فيها بياناتها: خطوط Google المحمّلة والخطوط المرفوعة. بدونها يتداخل الكلام */
+const fontData = {};
+const b64 = buf => { const a = new Uint8Array(buf); let s = ''; for (let i = 0; i < a.length; i += 32768) s += W.String.fromCharCode.apply(null, a.subarray(i, i + 32768)); return W.btoa(s); };
+async function fontCss() {
+  let out = '';
+  for (const href of new Set([...D.querySelectorAll('link[rel="stylesheet"][href^="https://fonts.googleapis.com/"]')].map(l => l.href))) {
+    fontData[href] = fontData[href] || (async () => {
+      let css = await (await W.fetch(href)).text();
+      // العربي واللاتيني يكفيان
+      const own = css.split('/* ').filter(x => /^(arabic|latin) \*\//.test(x)).map(x => '/* ' + x).join(''); if (own) css = own;
+      for (const u of new Set([...css.matchAll(/url\((https:\/\/fonts\.gstatic\.com\/[^)]+)\)/g)].map(m => m[1]))) css = css.split(u).join('data:font/woff2;base64,' + b64(await (await W.fetch(u)).arrayBuffer()));
+      return css;
+    })().catch(e => { delete fontData[href]; throw e; });
+    out += await fontData[href];
+  }
+  for (const [n, f] of Object.entries(files)) for (const w of [400, 700]) if (f[w]) out += `@font-face{font-family:'${n}';font-weight:${w};src:url(data:font/ttf;base64,${b64(f[w])})}`;
+  return out;
+}
+/* نفس صفحات الطباعة ملف PDF للمشاركة، ولا يمس الطباعة. يحتاج مكتبة modern-screenshot محمّلة في الصفحة */
+async function pdf(input) {
+  const shot = W.modernScreenshot; if (!shot) throw new Error('لم تُحمَّل أداة إنشاء الملف');
+  const { r, ds, counts } = await buildAll({ ...input, target: 'digital' });
+  const h = D.createElement('div'); h.setAttribute('aria-hidden', 'true'); h.style.cssText = 'position:fixed;top:0;left:-20000px;width:3000px;pointer-events:none;z-index:-1';
+  const s = shadow(h), pages = []; D.body.appendChild(h);
+  try {
+    await s.ready; s.box.append(...r.pages);
+    await Promise.all([...s.box.querySelectorAll('img')].map(i => i.decode ? i.decode().catch(() => {}) : 0));
+    const list = r.pages.filter(p => !p.classList.contains('pe-blank-page')), cssText = await fontCss();
+    // الكشف الطويل بدقة أقل قليلاً حتى يبقى الملف صالحاً للإرسال
+    const long = list.length > 4, opts = { scale: long ? 1.6 : 2.2, backgroundColor: '#fff', font: { cssText }, style: { margin: '0', boxShadow: 'none', transform: 'none' } };
+    for (const el of list) {
+      if (input.onProgress) input.onProgress(pages.length + 1, list.length);
+      // Safari يرسم الصور المضمّنة من المحاولة الثانية
+      if (/^((?!chrome|android).)*safari/i.test(W.navigator.userAgent)) await shot.domToCanvas(el, opts);
+      const cv = await shot.domToCanvas(el, opts);
+      const bin = W.atob(cv.toDataURL('image/jpeg', long ? .8 : .92).split(',')[1]), jpg = new Uint8Array(bin.length); for (let k = 0; k < bin.length; k++) jpg[k] = bin.charCodeAt(k);
+      pages.push({ jpg, pw: cv.width, ph: cv.height, wMm: el.offsetWidth * 25.4 / 96, hMm: el.offsetHeight * 25.4 / 96 });
+    }
+  } finally { h.remove(); }
+  ds.forEach((d, k) => saveCount(d, counts[k])); if (input.onPrint) input.onPrint({ count: counts[0], code: r.code, pages: pages.length });
+  return { blob: pdfFile(pages), pages: pages.length, warnings: r.warnings };
+}
 /* target: 'paper' للورق، 'digital' لنسخة PDF (يظهر فيها الختم والتوقيع الرقميان) */
 async function print(input) {
   const { r, ds, counts } = await buildAll(input), doc = ds[0], count = counts[0];
@@ -1868,5 +1930,5 @@ function mountSettings(target, opts) {
   return { get: () => ({ prefs: normalize(prefs), org: { ...org } }), set: v => { if (v.prefs) prefs = normalize(v.prefs); if (v.org) org = { ...org, ...v.org }; hist.un = []; hist.re = []; hist.cur = snap(); unBtns(); draw(1); preview(); }, theme: t => { ui.dataset.theme = t; }, action: a => { const b = $(`.ui-foot [data-a="${a}"]`); if (!b) return; if (b.disabled) return msg('«نسخ الترتيب» من تبويبي «العناصر» و«الصفحة» في مقاسات الورق والحراري', 'err'); b.click(); }, message: msg, destroy: () => { ro.disconnect(); s.box.textContent = ''; } };
 }
 
-return { VERSION, CURRENCIES: CURS, COUNTRIES: CTRY, amountWords, SIZES, DOC_TYPES, PRESETS, defaults, normalize, compactPrefs, exportPrefs, importPrefs, applyPreset, render, build, print, addFont, removeFont, fontData: async n => await fileFont(n) ? { 400: files[n][400], 700: files[n][700] } : null, mountSettings, samples, sampleOrg, qrSvg, qrMatrix, code128Svg, duration, setCssUrl: u => { cssUrl = u; } };
+return { VERSION, CURRENCIES: CURS, COUNTRIES: CTRY, amountWords, SIZES, DOC_TYPES, PRESETS, defaults, normalize, compactPrefs, exportPrefs, importPrefs, applyPreset, render, build, print, pdf, addFont, removeFont, fontData: async n => await fileFont(n) ? { 400: files[n][400], 700: files[n][700] } : null, mountSettings, samples, sampleOrg, qrSvg, qrMatrix, code128Svg, duration, setCssUrl: u => { cssUrl = u; } };
 });
