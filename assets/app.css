@@ -386,17 +386,20 @@ dialog::backdrop{background:rgba(15,23,32,.5)}
 .qc-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
 .qc-two .btn{width:100%;white-space:nowrap}
 .qc-k{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.qc-k div{background:var(--paper2);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.qc-k>*{background:var(--paper2);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0}
+.qc-kb{display:flex;flex-direction:column;align-items:flex-start;text-align:right;color:var(--text);border:2px solid var(--accent);cursor:pointer}
+.qc-kb.is-off{border-color:var(--line);opacity:.55;cursor:default}
+.qc-note{min-height:22px;margin:0;font-size:var(--fs-label);font-weight:600;line-height:1.55}
+@media (max-width:560px){.qc-note{min-height:44px}}
 .qc-k span{display:block;font-size:var(--fs-hint);color:var(--muted)}
 .qc-k b{font-size:var(--fs-h1);font-variant-numeric:tabular-nums;color:var(--ink-text)}
-.qc-nx{margin:-8px 0 0;font-size:14px;font-weight:600}
 .qc-k b.c-late{color:var(--late)}.qc-k b.c-ok{color:var(--ok)}
 .qc-m{display:flex;flex-wrap:wrap;gap:6px}
 .qc-m:not(.qc-lift)>.fbtn{flex:1 1 90px;width:auto;min-width:90px;max-width:none;padding-inline:6px;white-space:nowrap}
 .qc-list{display:flex;flex-direction:column;gap:6px}
 .qc-it{display:flex;align-items:center;gap:8px;min-height:40px;width:100%;padding:4px 10px;border:2px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);font-size:var(--fs-label);font-weight:600;text-align:right}
 .qc-it i{width:18px;height:18px;flex:none;border:2px solid var(--text);border-radius:3px;display:grid;place-items:center}
-.qc-it span{flex:1;min-width:0}
+.qc-it>span{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:10px}
 .qc-it b{font-variant-numeric:tabular-nums;white-space:nowrap}
 .qc-it.on{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 10%,var(--card))}
 .qc-it.on i{background:var(--ok);border-color:var(--ok)}
@@ -406,12 +409,14 @@ dialog::backdrop{background:rgba(15,23,32,.5)}
 .qc-amt input{flex:1;min-width:0;height:40px;border:2px solid var(--line);border-radius:6px;padding:0 10px;background:var(--card);color:var(--text)}
 .qc-amt>div{flex-basis:100%}
 .qc-amt>div:empty{display:none}
-.qc-it span small{display:block;font-size:14px;font-weight:600}
+.qc-it>span small{font-size:14px;font-weight:600;color:var(--vac)}
 .btn.is-off,.macts .btn.is-off,.f-acts .btn.is-off{opacity:.45}
 .qc-full{height:60px;font-size:var(--fs-h2);background:var(--ok)}
-.qc-part{display:flex;gap:8px}
-.qc-part input{flex:1;min-width:0;height:50px;border:1px solid var(--line);border-radius:6px;padding:0 12px;background:var(--paper2);color:var(--text);font-size:var(--fs-h2)}
-.qc-part .btn{height:50px}
+.qc-part{display:flex;flex-wrap:wrap;gap:8px}
+.qc-part input{flex:1 1 200px;min-width:0;height:50px;border:1px solid var(--line);border-radius:6px;padding:0 12px;background:var(--paper2);color:var(--text);font-size:var(--fs-h2)}
+.qc-part .btn{height:50px;flex:1 0 auto;white-space:nowrap}
+@media (min-width:561px){.qc-part .btn{flex:0 0 auto}}
+@media (max-width:560px){.qc-part input{flex:1 1 140px}.qc-part .btn[data-id=part]{flex:0 0 auto}.qc-part .btn:not([data-id=part]){order:1;flex:1 0 100%}}
 .qc-acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .qc-acts .btn{height:54px;font-size:var(--fs-h3)}
 .btn.wa{background:#1F7A4C}
@@ -1596,3 +1601,8 @@ body:has(#aqarAssistant [class*="chat-window-toggle"]) .main:not(:has(.pgb:not([
 @media (max-width:700px){.rv.rep .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.rv.rep .kpi b{font-size:18px;white-space:nowrap}}
 /* كشف المالك (0.93.0): ست بطاقات في صفين */
 @media (min-width:701px){.own .kpis.k4{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* أقل مسافة بين الشريط العلوي وأول المحتوى في كل الصفحات (0.97.0، بطلبه) */
+body:not(.r-login):not(.pe-on):not(.acc-on) .main.main.main{padding-top:6px}
+@media (max-width:900px){body:not(.r-login):not(.pe-on):not(.acc-on) .main.main.main{padding-top:4px}}
+.main .qc>.bar:has(h1.pg-h){display:none}
