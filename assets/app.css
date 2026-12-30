@@ -378,7 +378,13 @@ dialog::backdrop{background:rgba(15,23,32,.5)}
 .qc-h{display:flex;align-items:center;gap:14px}
 .qc-h b{display:block;font-size:var(--fs-h2)}
 .qc-h small{color:var(--muted)}
-.qc-h>div{min-width:0}
+.qc-h{flex-wrap:wrap}
+.qc-h>div:not(.qc-go){flex:1 1 180px;min-width:0}
+.qc-go{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.qc-go .btn{min-width:105px;white-space:nowrap}
+@media (max-width:560px){.qc-go{flex:1 0 100%}}
+.qc-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}
+.qc-two .btn{width:100%;white-space:nowrap}
 .qc-k{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .qc-k div{background:var(--paper2);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .qc-k span{display:block;font-size:var(--fs-hint);color:var(--muted)}

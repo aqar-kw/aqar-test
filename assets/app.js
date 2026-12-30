@@ -3829,8 +3829,14 @@ function qcCard(l) {
   const main = bk ? (d.total > EPS ? 'تحصيل كامل' : 'تحصيل الإيجار مقدّماً') + ': ' + kdc(num((d.total > EPS ? d.total : num(l.rent)) + (lf ? lf.a : 0))) : qcMainT(P);
   // الإيجار القادم إن كان متدرجاً، حتى لا يبدو فرق الشهر القادم خطأ
   const nx = bk ? null : RENT.live(l.steps).filter(x => x.from > today() && (!l.end || x.from <= l.end)).sort((a, b) => a.from.localeCompare(b.from))[0];
+  // الأزرار في البطاقة، وعلى الكمبيوتر مكررة في الشريط السفلي أيضاً (بطلبه «هنا وهنا»)
+  const three = [qcBtn('chqAdd', l.id, 'تسجيل شيك مؤجل', bk ? 'لا شيكات للحجز اليومي' : chqNo(l) || (opAct('chqAdd') ? '' : 'ليست لك صلاحية تسجيل الشيكات')),
+    qcBtn('qcOth', '', nOth ? `تحصيلات أخرى (${nOth}): ${kd(P.allOther)}` : 'تحصيلات أخرى', nOth ? '' : bk ? 'غير متاحة للحجز اليومي' : 'لا يوجد على المستأجر غير الإيجار', ` aria-expanded="${!!qc.oth}"`),
+    qcBtn('qcAddEx', '', 'إضافة مستحق', bk ? 'غير متاح للحجز اليومي' : lMoved(l) ? 'العقد أُخلي، فلا يُضاف عليه مستحق' : SY.ro ? 'للمشاهدة فقط' : opAct('qcAddEx') ? '' : 'ليست لك صلاحية تعديل العقود')].join('');
+  const go = [qcBtn('unit', l.unitId, 'فتح الوحدة', u ? '' : 'الوحدة غير موجودة'),
+    qcBtn('qcTen', l.tenantId, 'فتح المستأجر', t ? '' : 'المستأجر غير موجود')].join('');
   return `<div class="qc"><div class="bar"><h1>تحصيل سريع</h1></div>
-    <section class="card qc-sel"><div class="qc-h"><span class="qn big">${esc(u?.no)}</span><div><b>${esc(t?.name)}</b><small>${esc(unitLabel(u))} · ${esc(floorName(u?.floor))}${t?.phone ? ' · <bdi dir="ltr">' + esc(t.phone) + '</bdi>' : ''}</small></div></div>
+    <section class="card qc-sel"><div class="qc-h"><span class="qn big">${esc(u?.no)}</span><div><b>${esc(t?.name)}</b><small>${esc(unitLabel(u))} · ${esc(floorName(u?.floor))}${t?.phone ? ' · <bdi dir="ltr">' + esc(t.phone) + '</bdi>' : ''}</small></div><div class="qc-go">${go}</div></div>
     <div class="qc-k"><div><span>${esc(bk ? 'مبلغ الحجز' : adjOn(l).length ? 'المطلوب للدفعة' : PER[perOf(l)].l + (gr > num(l.rent) ? ' مع الضريبة' : ''))}</span><b>${kd(gr)}</b></div>${bk ? `<div><span>المدفوع</span><b>${kd(idx().paid[l.id] || 0)}</b></div>` : `<div><span>المتأخر</span><b class="${late > EPS ? 'c-late' : ''}">${kd(late)}</b></div>`}<div><span>الإجمالي المستحق</span><b class="${total > EPS ? bk || late > EPS ? 'c-late' : 'c-vac' : 'c-ok'}">${kd(total)}</b></div></div>
     ${nx && Math.abs(rentG(l, nx.from) - gr) > EPS ? `<p class="qc-nx">الإيجار من ${esc(dmy(nx.from))} يصبح ${kd(rentG(l, nx.from))}</p>` : ''}
     ${bk ? `<p style="margin:0">حجز ${esc(dmy(l.start))} إلى ${esc(dmy(bkOut(l)))} · ${nights(l.start, bkOut(l))} ليلة</p>` : dueA(l) > EPS ? `<p style="margin:0">${st('vac', 'مستحق ' + kd(dueA(l)) + '، آخر موعد ' + dmy(lastDay(l, dueNext(l))))}</p>` : total > EPS ? '' : `<p class="mute" style="margin:0">لا يوجد مبلغ مستحق الآن. أي دفعة تُسجَّل مقدّماً للفترات القادمة.</p>`}
@@ -3841,12 +3847,8 @@ function qcCard(l) {
     ${bk ? '' : chqOpen(l).length ? `<div class="qc-list" role="group" aria-label="شيكات لم تُحصَّل"><b>شيكات لم تُحصَّل</b>${chqOpen(l).sort((a, b) => a.due.localeCompare(b.due)).map(c => chqLine(l, c)).join('')}</div>` : ''}
     <button type="button" class="btn qc-full" id="qcMain" data-act="${bk ? 'qcPay' : 'qcPaySel'}" data-id="full" data-ck="${esc(txCk('in', l.id))}">${main}</button>
     <div class="qc-part"><input id="qcAmt" type="text" inputmode="decimal" placeholder="${bk ? 'أو اكتب مبلغاً آخر' : 'أو مبلغ إيجار آخر'}" aria-label="مبلغ آخر"><button type="button" class="btn alt" data-act="qcPay" data-id="part" data-ck="${esc(txCk('in', l.id))}">تحصيل المبلغ</button></div>
-    <div class="acts foot-acts">${[
-      qcBtn('chqAdd', l.id, 'تسجيل شيك مؤجل', bk ? 'لا شيكات للحجز اليومي' : chqNo(l) || (opAct('chqAdd') ? '' : 'ليست لك صلاحية تسجيل الشيكات')),
-      qcBtn('qcOth', '', nOth ? `تحصيلات أخرى (${nOth}): ${kd(P.allOther)}` : 'تحصيلات أخرى', nOth ? '' : bk ? 'غير متاحة للحجز اليومي' : 'لا يوجد على المستأجر غير الإيجار', ` aria-expanded="${!!qc.oth}"`),
-      qcBtn('qcAddEx', '', 'إضافة مستحق', bk ? 'غير متاح للحجز اليومي' : lMoved(l) ? 'العقد أُخلي، فلا يُضاف عليه مستحق' : SY.ro ? 'للمشاهدة فقط' : opAct('qcAddEx') ? '' : 'ليست لك صلاحية تعديل العقود'),
-      qcBtn('unit', l.unitId, 'فتح الوحدة', u ? '' : 'الوحدة غير موجودة'),
-      qcBtn('qcTen', l.tenantId, 'فتح المستأجر', t ? '' : 'المستأجر غير موجود')].join('')}</div>
+    <div class="qc-two">${three}</div>
+    ${matchMedia('(max-width:900px)').matches ? '' : `<div class="acts foot-acts">${three}${go}</div>`}
     ${nOth && qc.oth ? `<div class="qc-list" id="qcOthL" role="group" aria-label="تحصيلات أخرى">${P.it.dep.map((x, i) => qcChk('qcD', P.nd, x, i) + (i === P.nd - 1 ? qcAmtRow('qcDa', x, qc.da) : '')).join('')}${P.it.other.map((x, i) => qcChk('qcX', P.nx, x, i) + (i === P.nx - 1 ? qcAmtRow('qcXa', x, qc.xa) : '')).join('')}</div>` : ''}
     <div class="err" id="qcErr"></div></section></div>`;
 }
