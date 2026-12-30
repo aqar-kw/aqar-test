@@ -1568,3 +1568,11 @@ body:has(#aqarAssistant [class*="chat-window-toggle"]) .main:not(:has(.pgb:not([
 .fin-ph img{width:100%;height:100%;object-fit:cover;display:block}
 
 .fin-early{margin:0 0 8px;font-size:14px}
+
+/* كشف التحصيل وتقرير العقار (0.92.0): الرقم القابل للتتبع */
+.drill{cursor:pointer;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.drill:hover,.drill.on{color:var(--info);text-decoration-thickness:2px}
+.rep .kpi small{display:block;color:var(--text)}
+.rep-d{scroll-margin-top:110px}
+@media (min-width:701px){.rep .kpis.k4{grid-template-columns:repeat(4,minmax(0,1fr))}.rep .kpis.k4:has(>.kpi:nth-child(5):last-child){grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media (max-width:700px){.rv.rep .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.rv.rep .kpi b{font-size:18px;white-space:nowrap}}

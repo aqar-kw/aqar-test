@@ -11,6 +11,8 @@
  * المتأخر وأعماره (0.91.0): من توزيع السندات نفسه (split)، لا من صافي الرصيد. البند المتبقي متأخر إذا مضى آخر موعد له، وعمره من آخر موعد (والإضافي من تاريخه).
  *   الشيك المؤجل لا يُعد مدفوعاً ولا متأخراً حتى تمضي مهلة السماح بعد تاريخه، ثم يعود متأخراً حتى يُحصَّل أو يُعلَّم مرتجعاً
  *
+ * تحصيل الشهر ونسبته (0.92.0): period وratio. إيراد العقار ومصروفه وصافيه: income. كلاهما للتقارير ولوحة التحكم وكشف المالك
+ *
  * كل دالة: ما قبل from رصيد أول المدة، وما بعد to لا يُحسب، وكل إجمالي مجموع الصفوف نفسها */
 (function (root) {
   'use strict';
@@ -80,5 +82,22 @@
     const sum = f => num(items.reduce((s, x) => s + f(x), 0)), by = [0, 1, 2, 3, 4].map(b => sum(x => x.b === b ? x.open : 0));
     return { items, by, late: num(by[1] + by[2] + by[3] + by[4]), wait: by[0], chq: sum(x => x.chq), rem: sum(x => x.rem), age: items.reduce((m, x) => x.open > 0 && x.age > m ? x.age : m, 0) };
   }
-  root.AqarLedger = { aging, bucket, split, SPLIT, PAYC, BACK, DEP, isDep, isPay, isBack, run, deposit, flow, other };
+  /* تحصيل فترة من مستحقاتها هي (0.92.0): المستحق = المحصّل + المتأخر + لم يحن موعده + المغطى بشيك مؤجل.
+   * dues وitems من aging نفسه. prev: ما تأخر من قبل الفترة. المتأخر كله بتاريخ اليوم */
+  function period(dues, items, from, to) {
+    const inP = d => d >= from && d <= to, sum = (a, f) => num(a.reduce((s, x) => s + f(x), 0)), its = items.filter(x => inP(x.date));
+    const due = sum(dues.filter(d => inP(d.date) && d.a > 0), d => d.a), late = sum(its.filter(x => x.b > 0), x => x.open), wait = sum(its.filter(x => !x.b), x => x.open), chq = sum(its, x => x.chq);
+    return { due, late, wait, chq, got: num(due - late - wait - chq), prev: sum(items.filter(x => x.date < from && x.b > 0), x => x.open) };
+  }
+  const ratio = (got, due) => due > 0 ? Math.floor(got / due * 1000) / 10 : null;
+  // إيراد الفترة ومصروفها: من flow نفسه فالصافي = صافي كشف العقار. المردود للمستأجر من مدفوعه يُطرح من المحصّل لا يُعد مصروفاً
+  const EXPC = { 'صيانة': 'صيانة', 'كهرباء وماء': 'خدمات', 'نظافة': 'خدمات' }, expClass = c => EXPC[c] || 'أخرى';
+  const inClass = c => c === 'مستحقات إضافية' ? 'extra' : PAYC.includes(c) ? 'rent' : 'other';
+  function income(txs, from, to) {
+    const f = flow(txs, from, to), rows = f.rows.map(r => ({ x: r.x, back: isBack(r.x), got: r.x.kind === 'in' ? num(r.x.amount) : isBack(r.x) ? -num(r.x.amount) : 0, exp: r.x.kind === 'out' && !isBack(r.x) ? num(r.x.amount) : 0 }));
+    const inc = { rent: 0, extra: 0, other: 0 }, exp = { 'صيانة': 0, 'خدمات': 0, 'أخرى': 0 }; let back = 0;
+    for (const r of rows) if (r.back) back = num(back + num(r.x.amount)); else if (r.x.kind === 'in') { const k = inClass(r.x.cat); inc[k] = num(inc[k] + r.got); } else { const k = expClass(r.x.cat); exp[k] = num(exp[k] + r.exp); }
+    return { rows, inc, exp, back, got: total(rows, 'got'), spent: total(rows, 'exp'), net: f.net };
+  }
+  root.AqarLedger = { period, ratio, income, expClass, inClass, aging, bucket, split, SPLIT, PAYC, BACK, DEP, isDep, isPay, isBack, run, deposit, flow, other };
 })(typeof window === 'undefined' ? globalThis : window);

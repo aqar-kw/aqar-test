@@ -36,4 +36,18 @@ for (let i = 0; i < 500; i++) {
   ok += [D, F, O, P].every(r => add(r.rows, 'plus') === r.plus && add(r.rows, 'minus') === r.minus && r3(r.open + r.plus - r.minus) === r.bal) && r3(F.net + D.cash) === cash && r3(P.minus + D.plus + O.plus) === add(ins, 'amount') ? 1 : 0;
 }
 t('تسوية 500 مجموعة', ok, 500);
+// تحصيل الفترة (0.92.0): المستحق = المحصّل + المتأخر + لم يحن + شيك، لكل شهر
+{ const dues = [{ date: '2026-10-01', a: 100 }, { date: '2026-11-01', a: 100 }, { date: '2026-11-10', a: 30, oth: 1, now: 1 }, { date: '2026-12-01', a: 100 }, { date: '2027-01-01', a: 100 }];
+  const g = G.aging({ dues, pays: [tx('in', 'إيجار', 160, '2026-11-05')], cheques: [{ due: '2026-12-28', amount: 100 }], last: d => d.slice(0, 8) + '05', today: '2026-12-30', upto: '2027-01-31' });
+  const m = (a, b) => G.period(dues, g.items, a, b), nov = m('2026-11-01', '2026-11-30'), dec = m('2026-12-01', '2026-12-31'), jan = m('2027-01-01', '2027-01-31');
+  t('تشرين الثاني: محصّل ومتأخر', [nov.due, nov.got, nov.late, nov.wait, nov.chq, nov.prev], [130, 60, 70, 0, 0, 0]);
+  t('كانون الأول: متأخر وسابق', [dec.due, dec.got + dec.late + dec.wait + dec.chq, dec.prev], [100, 100, 70]);
+  t('القادم لم يحن', [jan.due, jan.wait, jan.late], [100, 100, 0]);
+  t('النسبة', [G.ratio(60, 130), G.ratio(100, 100), G.ratio(0, 0)], [46.1, 100, null]); }
+// إيراد العقار: صافيه صافي كشف العقار، والتأمين خارجه، والمردود يُطرح من المحصّل
+{ const txs = [tx('in', 'إيجار', 500, A), tx('in', 'تأمين', 200, A), tx('in', 'رسوم خدمات', 20, A), tx('in', 'مستحقات إضافية', 15, A), tx('out', 'صيانة', 40, A), tx('out', 'نظافة', 10, A), tx('out', 'رواتب عمال', 30, A), tx('out', 'رد عربون', 50, A), tx('out', 'رد تأمين', 100, A)];
+  const r = G.income(txs, A, Z);
+  t('المحصّل بأنواعه', [r.inc, r.back, r.got], [{ rent: 500, extra: 15, other: 20 }, 50, 485]);
+  t('المصروفات بتصنيفها', [r.exp, r.spent], [{ 'صيانة': 40, 'خدمات': 10, 'أخرى': 30 }, 80]);
+  t('الصافي = كشف العقار', [r.net, G.flow(txs, A, Z).net, r3(r.got - r.spent)], [405, 405, 405]); }
 console.log(bad ? bad + ' فشل من ' + n : 'نجحت ' + n + ' حالة'); process.exit(bad ? 1 : 0);

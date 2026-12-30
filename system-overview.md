@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.91.0 · **Last updated:** 2026-12-29
+> **Covers version:** 0.92.0 · **Last updated:** 2026-12-30
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -102,6 +102,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 - Leases that existed before management was taken over: take-over date, carried arrears, amounts prepaid to the previous manager, and who holds the deposit.
 - Due day and grace days (0.83.0): set for the office or per lease. A payment is late only from the day after the last date (due day plus grace), on every screen and in phone notifications (`assets/due.js`, mirrored in database file 055). Balances do not change. A late fee exists but is locked, has no default amount, and only the manager can open it; every switch is audited.
 - Move-out rules (0.88.0): manager chooses pro-rated or full last month; an extra month applies when the tenant misses the contract notice day, with a documented waiver. Managers can change or cancel a recorded move-out before settlement.
+- Monthly collection and property reports (0.92.0): due = collected + late + not yet due + post-dated cheques; property income, expenses by class, net and occupancy, each figure traceable to vouchers (`LED.period` and `LED.income` in `assets/ledger.js`).
 - Arrears aging and post-dated cheques (0.91.0): aging buckets per tenant and property; cheques are stored on the lease, never count as paid before collection (one receipt per cheque, unique index), bounce with a reason and an optional office fee, replacement linked. Lateness now follows voucher allocation everywhere, including push notifications (file 060, mirrored in `assets/ledger.js`).
 - Settlement (0.90.0) can be approved as soon as the move-out is recorded, even for a future date; rent runs to that date.
 - Final settlement (0.87.0): rent to eviction, arrears, utility bill, photographed damages and the held deposit, issued as numbered vouchers plus a printable declaration. Manager-only approval through `settle_lease` / `settle_cancel` (file 057); approved settlements are immutable and can only be cancelled with a reason and re-issued.
@@ -173,7 +174,7 @@ Status: 🟠 **Partly built** · 🔴 **Not built** · 🟣 **Postponed**
 | **Move-out and handover forms** | 🟢 **Built** | In 0.31.0 and 0.83.0. Remaining: deposit settlement |
 | **Notices and claims** | 🔴 **Not built** | Monthly claim, reminder, payment warning, lawyer's letters |
 | **Transferring a property between management companies** | 🟢 **Built** | In 0.16.0, 0.17.0 and 0.49.0: ending management, handover statement, Excel file, taking over existing leases, direct transfer by code, a new lease that replaces and links to the old one, and printed notices to tenants |
-| **Reports** | 🔴 **Not built** | Arrears aging, monthly property report, net income per unit, owner statement with office commission |
+| **Reports** | 🟡 **Partly built** | Built: arrears aging (0.91.0), monthly collection report and property report (0.92.0). Not built: owner statement with office commission |
 | **Checks** | 🔴 **Not built** | Post-dated and returned checks with due alerts. A check is only a payment method today |
 | **Workers and guards** | 🔴 **Not built** | Records, residency permits, salaries, advances and petty cash |
 | **Annual maintenance contracts** | 🔴 **Not built** | Elevators, AC and others, with renewal alerts |
