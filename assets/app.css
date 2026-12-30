@@ -1635,3 +1635,25 @@ body:not(.r-login):not(.pe-on):not(.acc-on) .main.main.main{padding-top:6px}
 .qc .rcpt .rcpt-sign{font-size:17px}
 }
 @media screen and (max-width:420px){.qc .rcpt .rcpt-hd h2{font-size:19px}.qc .rcpt .rcpt-hd .rcpt-amt{font-size:28px}.qc .rcpt .rcpt-hd .mute{font-size:15px}.qc .rcpt :is(.rcpt-text,.rcpt-text p){font-size:17px}.qc .rcpt .facts dd{font-size:17px}}
+
+/* 0.98.3: التنبيهات والملاحظات بخط أكبر ولون حاد على الشاشة (الطباعة كما هي) */
+@media screen{
+:root{--al-fz:calc(17px + var(--ae-fz,0px));--al-info:#0B5CAD;--al-info-bg:#E3F0FD;--al-info-tx:#062F57;--al-late:#C40000;--al-late-bg:#FFE4E4;--al-late-tx:#8E0000;--al-vac:#D96C00;--al-vac-bg:#FFEFD6;--al-vac-tx:#6E3400;--al-ok:#0B7A33;--al-ok-bg:#E0F5E7;--al-ok-tx:#064D20}
+[data-theme="dark"]{--al-info:#4AA8FF;--al-info-bg:#0F2A45;--al-info-tx:#E4F1FF;--al-late:#FF5A4D;--al-late-bg:#3F1512;--al-late-tx:#FFD9D5;--al-vac:#FFAA2B;--al-vac-bg:#3A2706;--al-vac-tx:#FFE8BF;--al-ok:#3FD877;--al-ok-bg:#0F3320;--al-ok-tx:#D8FBE5}
+.tax-n:not(:has(.btn)),.note,.pre-box,.doc-alerts,.xl-hint,.f-odd{--ac:var(--al-info);--ab:var(--al-info-bg);--at:var(--al-info-tx)}
+.tax-n:has(.st.c-ok),.note:has(.st.c-ok){--ac:var(--al-ok);--ab:var(--al-ok-bg);--at:var(--al-ok-tx)}
+.tax-n:has(.st.c-vac),.note:has(.st.c-vac),.pre-box,.doc-alerts,.f-odd{--ac:var(--al-vac);--ab:var(--al-vac-bg);--at:var(--al-vac-tx)}
+.tax-n:has(.st.c-late),.note:has(.st.c-late){--ac:var(--al-late);--ab:var(--al-late-bg);--at:var(--al-late-tx)}
+.tax-n:not(:has(.btn)),.note{font-size:var(--al-fz);font-weight:700;line-height:1.7;color:var(--at);background:var(--ab);border:1px solid var(--ac);border-inline-start:6px solid var(--ac);border-radius:8px;padding:10px 14px}
+.tax-n:not(:has(.btn)) .st,.note .st{color:var(--at);font-size:inherit;white-space:normal}
+.tax-n .st i,.note .st i{width:11px;height:11px;flex-basis:11px;background:var(--ac)}
+.pre-box,.doc-alerts,.xl-hint,.f-odd{background:var(--ab);border:1px solid var(--ac);border-inline-start:6px solid var(--ac)}
+.pre-row>div:first-child b,.xl-hint b,.doc-alerts h2,.doc-al h3{font-size:var(--al-fz);color:var(--at)}
+.pre-row>div:first-child small,.xl-hint span{font-size:var(--fs-h3);font-weight:700;color:var(--at)}
+.qc-note{font-size:var(--al-fz);font-weight:700;color:var(--al-info-tx)}
+.f-msg{font-size:var(--al-fz);color:var(--al-late)}
+.f-odd b{font-size:var(--al-fz);color:var(--at)}
+#toast{font-size:var(--al-fz);font-weight:700}
+#toast.tst-ok{background:var(--al-ok)}#toast.tst-err{background:#C40000}
+[data-theme="dark"] #toast.tst-ok{background:#0B7A33}
+}
