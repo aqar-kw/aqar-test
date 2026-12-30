@@ -1546,7 +1546,7 @@ function field(f, val) {
   else if (f.type === 'textarea') inp = `<textarea id="${id}" name="${f.k}" rows="2">${esc(val)}</textarea>`;
   // خانة نص لها مقترحات f.list ويُكتب فيها غيرها
   else if (f.list) inp = `<input id="${id}" name="${f.k}" list="${id}_l" autocomplete="off" value="${esc(val)}"${req}><datalist id="${id}_l">${f.list.map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>`;
-  else inp = `<input id="${id}" name="${f.k}" type="${f.type || 'text'}"${f.ph ? ` placeholder="${esc(f.ph)}"` : ''}${f.type === 'number' ? (f.dec || isMoney(f) || /م²|مساحة|مبلغ|الإيجار|التكلفة|التأمين/.test(f.label || '') ? ` inputmode="decimal" step="${isMoney(f) ? STEP() : '0.001'}" min="0"${isMoney(f) ? bigStep(f.k) : ''}` : ' inputmode="numeric" step="1" min="0"') : ''} value="${esc(val)}"${f.ltr ? ' dir="ltr"' : ''}${req}>`;
+  else inp = `<input id="${id}" name="${f.k}" autocomplete="off"${f.num ? ' inputmode="numeric" dir="ltr"' : ''} type="${f.type || 'text'}"${f.ph ? ` placeholder="${esc(f.ph)}"` : ''}${f.type === 'number' ? (f.dec || isMoney(f) || /م²|مساحة|مبلغ|الإيجار|التكلفة|التأمين/.test(f.label || '') ? ` inputmode="decimal" step="${isMoney(f) ? STEP() : '0.001'}" min="0"${isMoney(f) ? bigStep(f.k) : ''}` : ' inputmode="numeric" step="1" min="0"') : ''} value="${esc(val)}"${f.ltr ? ' dir="ltr"' : ''}${req}>`;
   return `<label for="${id}">${f.type === 'date' && HJ() ? `<span>${lab(esc(f.label), f.req ? ' *' : '')}<small class="hj" data-hj>${esc(hj(val))}</small></span>` : lab(esc(f.label), f.req ? ' *' : '')}${inp}</label>`;
 }
 // draft: مفتاح المسودة؛ ما يُكتب ولم يُحفظ يعود عند فتح النموذج نفسه (كالصرف)
@@ -5920,11 +5920,11 @@ function chqAdd(lid, of) {
   const l = S.leases[lid]; if (!l) return; const no = chqNo(l); if (no) { toast(no, 'info'); return; }
   const old = of ? chqList(l).find(c => c.id === of) : null; closeDrawer();
   openForm({ title: (old ? 'استبدال الشيك ' + old.no : 'تسجيل شيك مؤجل') + ' · ' + (ten(l.tenantId)?.name || ''), saveText: 'متابعة للتأكيد', values: { bank: old?.bank || '', amount: old ? old.amount : rentG(l, today()), due: old ? today() : nextDue(l) || today() },
-    fields: [{ k: 'no', label: 'رقم الشيك', req: 1 }, { k: 'bank', label: 'البنك', req: 1 }, { k: 'amount', label: 'قيمة الشيك (' + CUR + ')', type: 'number', req: 1 }, { k: 'due', label: 'تاريخ الاستحقاق', type: 'date', req: 1 }, { k: 'note', label: 'ملاحظة', type: 'textarea' }],
+    fields: [{ k: 'chqNo', label: 'رقم الشيك', req: 1, num: 1 }, { k: 'bank', label: 'البنك', req: 1 }, { k: 'amount', label: 'قيمة الشيك (' + CUR + ')', type: 'number', req: 1 }, { k: 'due', label: 'تاريخ الاستحقاق', type: 'date', req: 1 }, { k: 'note', label: 'ملاحظة', type: 'textarea' }],
     onSave: v => {
       if (!(v.amount > 0)) return bad('amount', 'قيمة الشيك أكبر من صفر');
-      if (L('leases').some(x => chqList(x).some(c => c.no === v.no && nz(c.bank) === nz(v.bank) && chqK(x, c) !== 'back'))) return bad('no', 'هذا الشيك مسجل من قبل على البنك نفسه');
-      const c = { id: uid(), no: v.no, bank: v.bank, amount: v.amount, due: v.due, ...(v.note ? { note: v.note } : {}), ...(old ? { of: old.id } : {}) };
+      if (L('leases').some(x => chqList(x).some(c => c.no === v.chqNo && nz(c.bank) === nz(v.bank) && chqK(x, c) !== 'back'))) return bad('chqNo', 'هذا الشيك مسجل من قبل على البنك نفسه');
+      const c = { id: uid(), no: v.chqNo, bank: v.bank, amount: v.amount, due: v.due, ...(v.note ? { note: v.note } : {}), ...(old ? { of: old.id } : {}) };
       confirmOp({ op: 'edit', title: old ? 'استبدال شيك' : 'تسجيل شيك مؤجل', amount: c.amount, rows: [...chqRows(l, c), ...(old ? [['بدل الشيك', old.no + ' · ' + old.bank]] : []), ['قبل التحصيل', 'لا يُحسب مدفوعاً']], okText: 'تسجيل الشيك',
         onOk: () => { closeForm(); chqSave(lid, x => ({ ...x, chqs: [...(x.chqs || []), { ...c, ...stamp() }] })); toast((old ? 'تم استبدال الشيك بالشيك ' : 'تم تسجيل الشيك ') + c.no); } });
       return 'wait'; } });
