@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.96.2 · **Last updated:** 2026-12-30
+> **Covers version:** 0.97.0 · **Last updated:** 2026-12-30
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -163,6 +163,11 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 - Interactive first-run setup for a new client, and a short setup guide (`دليل-التشغيل.md`).
 - Downloadable and restorable backup, and demo data with an example of every property type.
 - Two display modes (classic tables, infographic cards) and 11 color themes.
+
+### Vendors and expense approval (0.97.0)
+
+- One vendors/contractors registry used by expenses and maintenance requests, with duplicate merge and linking of old free-text names without rewriting records.
+- An approval limit set by the "owner" (one manager account flagged by the platform owner). Expenses above it become separate requests that enter no statement until approved; nobody approves their own request; same-vendor same-day splitting is counted; every decision is audit-logged. Enforced in the database.
 
 ## 5. What is not built yet
 
