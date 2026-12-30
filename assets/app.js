@@ -3579,6 +3579,7 @@ const TI = {
   dl: 'M12 3v12M7 10l5 5 5-5M5 21h14',
   xls: 'M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M8 13l4 5M12 13l-4 5',
   cols: 'M4 4h16v16H4zM9.5 4v16M14.5 4v16',
+  filter: 'M3 5h18l-7 8v6l-4-2v-4z',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM21 21l-4.3-4.3', snd: 'M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12', mute: 'M4 9v6h4l5 4V5L8 9zM17 9.5l5 5M22 9.5l-5 5', bell: 'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0',
   print: 'M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z',
   sun: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4',
@@ -4646,6 +4647,36 @@ function tblTitle(box) {
   let e = box; while (e && e !== document.body) { let p = e.previousElementSibling; while (p) { const h = p.matches('.al-top') ? null : p.matches('h1,h2,h3') ? p : p.querySelector && p.querySelector('h1,h2,h3'); if (h) return h.textContent.trim(); p = p.previousElementSibling; } e = e.parentElement; }
   return ($('#tbPage') && $('#tbPage').textContent) || document.title;
 }
+/* فلاتر الجدول (0.98.0): تُبنى من الصفوف نفسها لكل جدول: الأعمدة النصية، وشهر كل عمود تاريخ، والعقار من «العقار / الوحدة»،
+ * ونوع الحركة من عمودي المبالغ، وما يعلنه الصف في data-f (تصنيف، طريقة دفع، وحدة) */
+// ما يعلنه صف سند من فلاتر
+const txF = x => ({ 'التصنيف': x.cat || '', 'طريقة الدفع': x.method || '', 'الوحدة': x.unitId ? unitLabel(unit(x.unitId)) : '' });
+const extraOf = h => { const m = /^\s*<tr[^>]*?\sdata-f="([^"]*)"/.exec(h); return m ? JSON.parse(m[1].replace(/&(?:amp|lt|gt|quot|#39);/g, x => UNESC[x])) : {}; };
+const fAttr = o => ' data-f="' + esc(JSON.stringify(Object.fromEntries(Object.entries(o).filter(([k, v]) => v)))) + '"';
+const DMY_RX = /^(\d{1,2})-(\d{1,2})-(\d{4})/, FPAIR = [['مستحق', 'مدفوع'], ['وارد', 'منصرف'], ['محصّل', 'مصروف']];
+function facets(heads, tx, extra) {
+  const rows = tx.map(() => ({})), meta = new Map();
+  const put = (i, k, v, sk) => { if (!v) return; rows[i][k] = v; if (!meta.has(k)) meta.set(k, new Map()); meta.get(k).set(v, sk || ''); };
+  const dates = heads.map((h, k) => h && tx.some(t => DMY_RX.test(t[k] || '')) ? k : -1).filter(k => k >= 0);
+  tx.forEach((t, i) => {
+    Object.entries(extra[i] || {}).forEach(([k, v]) => put(i, k, v));
+    heads.forEach((h, k) => {
+      const v = (t[k] || '').trim(); if (!h || !v) return;
+      if (dates.includes(k)) { const d = DMY_RX.exec(v); if (d) { const mk = d[3] + '-' + d[2].padStart(2, '0'); put(i, dates.length > 1 ? 'شهر «' + h + '»' : 'الشهر', monthName(mk), mk); } return; }
+      if (h === 'العقار / الوحدة') { put(i, 'العقار', v.split(' / ')[0]); put(i, h, v); return; }
+      if (!/^(البيان|السند|الرقم|رقم|المخالفة|البيانات|التفاصيل|ما ارتبط)/.test(h) && sortVal(v) === null && v.length <= 80) put(i, h, v);
+    });
+    for (const [a, b] of FPAIR) { const x = heads.indexOf(a), y = heads.indexOf(b); if (x >= 0 && y >= 0) put(i, 'نوع الحركة', t[x] ? a : t[y] ? b : ''); }
+  });
+  const list = [...meta].map(([k, m]) => {
+    const n = rows.filter(r => r[k]).length, month = k === 'الشهر' || k.startsWith('شهر «');
+    // لا فلتر لعمود بقيمة واحدة، ولا لعمود كل صفوفه مختلفة (يكفيه البحث)
+    if (m.size < 2 || m.size > 250 || (!month && n > 8 && m.size > n * .9)) return null;
+    const vs = [...m.keys()].sort((a, b) => month ? m.get(b).localeCompare(m.get(a)) : pgColl.compare(a, b));
+    return { k, vs, o: month ? 0 : k === 'نوع الحركة' ? 1 : 2 };
+  }).filter(Boolean).sort((a, b) => a.o - b.o);
+  return { list, rows };
+}
 function enhanceTables(root) {
   (root || document).querySelectorAll('.tbl').forEach((box, i) => {
     if (box.dataset.tt) return; box.dataset.tt = '1';
@@ -4658,14 +4689,18 @@ function enhanceTables(root) {
     box.querySelectorAll('tfoot td').forEach((td, k) => { if (heads[k]) td.dataset.label = heads[k]; });
     const key = tblKey(box, i), stt = TBS[key] || (TBS[key] = { q: '', sort: -1, dir: 1, f: {} }), total = pg ? pg.items.length : rows.length;
     if (pg && stt.sig !== pg.sig) { stt.sig = pg.sig; stt.p = 0; }
-    const ledger = !!box.querySelector('tfoot');   // الكشوف برصيد متراكم: بحث فقط بلا ترتيب أو فلتر حتى لا يختل الرصيد
-    const filt = ledger || total < 3 ? [] : heads.map((h, k) => { if (!h) return null; const vs = [...new Set((pg ? pg.tx.map(t => t[k]) : rows.map(r => cellTxt(r.cells[k]))).filter(Boolean))]; return vs.length >= 2 && vs.length <= 8 && vs.length < total && vs.every(v => sortVal(v) === null && v.length <= 40) ? { k, h, vs: vs.sort((a, b) => a.localeCompare(b, 'ar')) } : null; }).filter(Boolean);
-    // فلتر عمود لم يعد في القائمة (بعد تغيير التبويب مثلاً) لا يبقى يخفي الصفوف بلا أن يظهر
-    if (pg) Object.keys(stt.f).forEach(k => { const f = filt.find(x => x.k === +k); if (!f || !f.vs.includes(stt.f[k])) delete stt.f[k]; });
+    const ledger = !!box.querySelector('tfoot');   // الكشوف برصيد متراكم: لا ترتيب، والفلترة لا تغيّر عمود الرصيد
+    // المستندات لها فلاترها الخاصة
+    const FC = total < 3 || box.closest('.docs-tbl') ? { list: [], rows: [] } : facets(heads, pg ? pg.tx : rows.map(r => [...r.cells].map(cellTxt)), pg ? pg.items.map(x => extraOf(pg.row(x))) : rows.map(r => r.dataset.f ? JSON.parse(r.dataset.f) : {}));
+    let FV = FC.rows; const filt = FC.list;
+    if (!pg) rows.forEach((r, k) => { r._fv = FC.rows[k] || {}; });
+    // فلتر لم يعد في القائمة (بعد تغيير التبويب مثلاً) لا يبقى يخفي الصفوف بلا أن يظهر
+    Object.keys(stt.f).forEach(k => { const f = filt.find(x => x.k === k); if (!f || !f.vs.includes(stt.f[k])) delete stt.f[k]; });
     const bar = document.createElement('div'); bar.className = 'tt no-print';
     bar.innerHTML = qFloat(`<input type="search" class="tt-q" placeholder="بحث في الجدول" value="${esc(stt.q)}" aria-label="بحث في الجدول">`, stt.q)
-      + filt.map(f => `<select class="tt-f" data-k="${f.k}" aria-label="${esc(f.h)}"><option value="">${esc(f.h)}: الكل</option>${f.vs.map(v => `<option${stt.f[f.k] === v ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select>`).join('')
-      + `<span class="tt-n"></span><button type="button" class="btn sm alt tt-c" title="إظهار أو إخفاء أعمدة الجدول">${svg(TI.cols || TI.print, 16)}الأعمدة</button><button type="button" class="btn sm alt tt-x" title="تصدير Excel">${svg(TI.xls || TI.print, 16)}Excel</button><button type="button" class="btn sm alt tt-p" title="طباعة الجدول">${svg(TI.print, 16)}طباعة</button>`;
+      + (filt.length ? '<button type="button" class="btn sm alt tt-fb" title="فلترة صفوف الجدول"></button>' : '')
+      + `<span class="tt-n"></span><button type="button" class="btn sm alt tt-c" title="إظهار أو إخفاء أعمدة الجدول">${svg(TI.cols || TI.print, 16)}الأعمدة</button><button type="button" class="btn sm alt tt-x" title="تصدير Excel">${svg(TI.xls || TI.print, 16)}Excel</button><button type="button" class="btn sm alt tt-p" title="طباعة الجدول">${svg(TI.print, 16)}طباعة</button>`
+      + (filt.length ? `<div class="tt-fp" hidden>${filt.map((f, n) => `<select class="tt-f" data-k="${esc(f.k)}" aria-label="${esc(f.k)}"${f.vs.length > 15 ? ` data-pick="1" id="ttf-${i}-${n}"` : ''}><option value="">${esc(f.k)}: الكل</option>${f.vs.map(v => `<option value="${esc(v)}"${stt.f[f.k] === v ? ' selected' : ''}>${esc(f.k)}: ${esc(v)}</option>`).join('')}</select>`).join('')}<button type="button" class="btn sm alt tt-fc">مسح الفلاتر</button></div>` : '');
     // عنوان الجدول (h2/h3 قبله مباشرة) ينتقل إلى سطر البحث نفسه في أقصى اليمين، ويبقى الأصلي للطباعة فقط
     let hd = box.previousElementSibling;
     // قوائم الفلترة فوق الجدول (.fsel بقوائم فقط) تنتقل إلى سطر البحث نفسه باسمها داخل القائمة، ويُحذف فلتر العمود المكرر لها
@@ -4673,7 +4708,7 @@ function enhanceTables(root) {
       let at = bar.querySelector('.qf');
       [...hd.children].forEach(l => { const sel = l.querySelector('select'), name = [...l.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
         [...sel.options].forEach(o => o.textContent = name + ': ' + o.textContent); sel.classList.add('tt-f', 'tt-own'); sel.setAttribute('aria-label', name);
-        bar.querySelectorAll('select.tt-f:not(.tt-own)').forEach(x => { if (x.getAttribute('aria-label') === name) { x.remove(); } });
+        bar.querySelectorAll('select.tt-f:not(.tt-own)').forEach(x => { if (x.getAttribute('aria-label') === name) { delete stt.f[name]; x.remove(); } });
         at.after(sel); at = sel; });
       const prev = hd.previousElementSibling; hd.remove(); hd = prev;
     }
@@ -4693,6 +4728,19 @@ function enhanceTables(root) {
     };
     const totName = part => box.querySelectorAll('tfoot td').forEach(td => { if (td.dataset.tot || td.textContent.trim() === 'الإجمالي') { td.dataset.tot = 1; td.textContent = part ? 'إجمالي الكشف كاملاً' : 'الإجمالي'; } });
     let pgb = null, colApply = () => {};
+    // «فلترة»: مطوية حتى تُطلب، وتبقى ظاهرة ما دام فيها فلتر مختار
+    const fp = bar.querySelector('.tt-fp'), fb = bar.querySelector('.tt-fb');
+    const fMark = () => { if (!fb) return; const n = Object.values(stt.f).filter(Boolean).length; fp.hidden = !(stt.open || n); fb.innerHTML = svg(TI.filter, 16) + 'فلترة' + (n ? ' (' + n + ')' : ''); fb.classList.toggle('on', n > 0); fb.setAttribute('aria-expanded', !fp.hidden); };
+    // في الكشوف: «إجمالي النتائج» لأعمدة المبالغ عند البحث أو الفلترة. الرصيد لا يُجمع، وإجمالي الكشف الكامل يبقى تحته
+    const ledFoot = (list, part) => {
+      if (!ledger || (pg && pg.sums)) return; const tf = box.querySelector('tfoot'), old = tf.querySelector('tr.sum-r'); if (old) old.remove();
+      const base = tf.querySelector('tr:not([class])'); if (!part || !list.length || !base) return;
+      const cells = [...base.cells].flatMap(td => [td, ...Array(td.colSpan - 1).fill(null)]).map((td, k) => { if (!td) return ''; if (!heads[k] || /رصيد|المحتفظ|نسبة|أقدم|مضى/.test(heads[k])) return ''; const t = cellTxt(td); if (sortVal(t) === null) return '';
+        const v = num(list.reduce((a, r) => { const x = sortVal(r[k] || ''); return a + (typeof x === 'number' ? x : 0); }, 0)); return /[.]\d/.test(t) || !/^\d+$/.test(t) ? kd(v) : String(v); });
+      if (!cells.some(Boolean)) return; const b = heads.indexOf('البيان'), at = b >= 0 && !cells[b] ? b : cells.findIndex((c, k) => !c && heads[k]), lb = at < 0 ? 0 : at; cells[lb] = 'إجمالي النتائج';
+      const tr = document.createElement('tr'); tr.className = 'sum-r'; tr.innerHTML = cells.map((c, k) => `<td class="${ths[k].classList.contains('col-h') ? 'col-h' : /\d/.test(c) ? 'n' : ''}" ${k === lb ? '' : `data-label="${esc(heads[k])}"`}>${esc(c)}</td>`).join('');
+      tf.insertBefore(tr, tf.firstChild); filsify(tr);
+    };
     const sortMark = () => ths.forEach((th, k) => { th.classList.toggle('s-up', stt.sort === k && stt.dir === 1); th.classList.toggle('s-dn', stt.sort === k && stt.dir === -1); });
     const pgDraw = () => {
       const n = pg.vis.length, sz = pgSize(), pages = Math.max(1, Math.ceil(n / sz)); stt.p = Math.min(Math.max(0, stt.p || 0), pages - 1);
@@ -4719,28 +4767,31 @@ function enhanceTables(root) {
     const apply = keep => {
       if (pg) {
         const q = nz(stt.q), fs = Object.entries(stt.f).filter(([k, v]) => v);
-        let v = pg.items.map((x, k) => k); if (fs.length) v = v.filter(k => fs.every(([c, x]) => pg.tx[k][c] === x));
+        let v = pg.items.map((x, k) => k); if (fs.length) v = v.filter(k => fs.every(([c, x]) => (FV[k] || {})[c] === x));
         if (q) v = v.filter(k => nz(pg.tx[k].filter((t, c) => heads[c]).join(' ')).includes(q));
         if (stt.sort >= 0) { const c = stt.sort, sv = pg.tx.map(t => sortVal(t[c])); v.sort((a, b) => stt.dir * (sv[a] !== null && sv[b] !== null ? sv[a] - sv[b] : pgColl.compare(pg.tx[a][c], pg.tx[b][c]))); }
-        pg.vis = v; if (keep !== true) stt.p = 0; sortMark(); pgDraw(); if (pg.sums) pg.sums.cards(v.map(k => pg.items[k])); return;
+        pg.vis = v; if (keep !== true) stt.p = 0; sortMark(); fMark(); pgDraw(); ledFoot(v.map(k => pg.tx[k]), v.length < total); if (pg.sums) pg.sums.cards(v.map(k => pg.items[k])); return;
       }
       const q = nz(stt.q);
       let list = rows.slice();
       if (!ledger && stt.sort >= 0) { const k = stt.sort; list.sort((a, b) => { const x = cellTxt(a.cells[k]), y = cellTxt(b.cells[k]), nx = sortVal(x), ny = sortVal(y); return stt.dir * (nx !== null && ny !== null ? nx - ny : x.localeCompare(y, 'ar')); }); list.forEach(r => tb.appendChild(r)); }
       let n = 0;
-      rows.forEach(r => { const ok = (!q || nz(r.innerText).includes(q)) && Object.entries(stt.f).every(([k, v]) => !v || cellTxt(r.cells[k]) === v); r.hidden = !ok; if (ok) n++; });
+      rows.forEach(r => { const ok = (!q || nz(r.innerText).includes(q)) && Object.entries(stt.f).every(([k, v]) => !v || r._fv[k] === v); r.hidden = !ok; if (ok) n++; });
       bar.querySelector('.tt-n').textContent = n === rows.length ? rows.length + ' سجل' : n + ' من ' + rows.length;
       setNone(!n && rows.length > 0);
       // الكشف برصيد متراكم فإجماليه لا يتبع البحث، ويُسمّى باسمه حتى لا يُظن مجموع النتائج
       if (ledger) totName(n < rows.length);
-      sortMark();
+      ledFoot(rows.filter(r => !r.hidden).map(r => [...r.cells].map(cellTxt)), n < rows.length);
+      sortMark(); fMark();
     };
     bar.querySelector('.tt-q').addEventListener('input', e => { stt.q = e.target.value; apply(); });
     bar.querySelectorAll('.tt-f[data-k]').forEach(sel => sel.addEventListener('change', () => { stt.f[sel.dataset.k] = sel.value; apply(); }));
+    if (fb) { fb.addEventListener('click', () => { stt.open = fp.hidden; if (!stt.open && Object.values(stt.f).some(Boolean)) stt.open = false; fp.hidden = !stt.open; fb.setAttribute('aria-expanded', stt.open); });
+      fp.querySelector('.tt-fc').addEventListener('click', () => { stt.f = {}; fp.querySelectorAll('select').forEach(x => { x.value = ''; const t = x.previousElementSibling; if (x.dataset.pk && t) t.firstChild.value = x.options[0].text; }); apply(); }); }
     if (!ledger) ths.forEach((th, k) => { if (!heads[k]) return; th.classList.add('sortable'); th.title = 'ترتيب'; th.addEventListener('click', () => { if (stt.sort === k) stt.dir = -stt.dir; else { stt.sort = k; stt.dir = 1; } apply(); }); });
     // الأعمدة: المخفية بالاسم، والعرض بالبكسل
     const ck = colKey(box, heads), cp = colPrefs()[ck] || { h: [], w: {} }; box.dataset.ck = ck;
-    colApply = () => { const hid = new Set(cp.h); heads.forEach((h, k) => { const off = h && hid.has(h); ths[k].classList.toggle('col-h', off); rows.forEach(r => r.cells[k] && r.cells[k].classList.toggle('col-h', off)); box.querySelectorAll('tfoot tr:not([class])').forEach(r => r.cells[k] && r.cells[k].classList.toggle('col-h', off)); if (cp.w[h]) { ths[k].style.width = ths[k].style.minWidth = cp.w[h] + 'px'; } });
+    colApply = () => { const hid = new Set(cp.h); heads.forEach((h, k) => { const off = h && hid.has(h); ths[k].classList.toggle('col-h', off); rows.forEach(r => r.cells[k] && r.cells[k].classList.toggle('col-h', off)); box.querySelectorAll('tfoot tr:not([class]),tfoot tr.sum-r').forEach(r => r.cells[k] && r.cells[k].classList.toggle('col-h', off)); if (cp.w[h]) { ths[k].style.width = ths[k].style.minWidth = cp.w[h] + 'px'; } });
       box.querySelectorAll('.sum-c').forEach(td => { td.colSpan = visN(); }); bar.querySelector('.tt-c').classList.toggle('on', cp.h.length > 0); };
     bar.querySelector('.tt-c').addEventListener('click', ev => {
       ev.stopPropagation(); let pop = bar.querySelector('.tt-pop'); if (pop) { pop.remove(); return; }
@@ -6142,7 +6193,7 @@ function monReport() {
   ${sumTbl}
   <h2>الوحدات</h2>${pagedBox(['الوحدة', 'المستأجر', 'الحالة', 'الإيجار', 'المحصّل', 'المصروفات', 'المتأخر'], rows.map(r => `<tr><td><b>${esc(r.no)}</b></td><td>${esc(r.t)}</td><td>${r.s ? st(r.s.k, r.s.t) : ''}</td><td class="n">${r.rent ? kd(r.rent) : ''}</td><td class="n">${r.got ? f('unit:' + r.id, r.got) : ''}</td><td class="n">${r.exp ? f('unit:' + r.id, r.exp) : ''}</td><td class="n">${r.late > EPS ? drill('agProp', prP, kd(r.late)) : ''}</td></tr>`), x => x, [prP, prFrom, prTo].join('|'), null, 'monu', `<tfoot><tr><td>الإجمالي</td><td></td><td></td><td></td><td class="n">${kd(U.got)}</td><td class="n">${kd(U.exp)}</td><td class="n">${kd(U.late)}</td></tr></tfoot>`)}
   <p class="tax-n">${esc(note)}</p>
-  <div id="repV" class="rep-d"><h2>${esc(fName)}</h2>${vs.length ? pagedBox(['التاريخ', 'السند', 'البيان', 'الطرف', 'الوحدة', 'محصّل', 'مصروف'], vs.map(({ x, got, exp }) => `<tr class="click" data-act="rcpt" data-id="${esc(x.id)}"><td class="n">${esc(dmy(x.date))}</td><td><bdi>${esc(x.no || '')}</bdi></td><td>${esc((x.cat || '') + (x.note ? ' - ' + x.note : ''))}</td><td>${esc(party(x))}</td><td>${esc(wh(x))}</td><td class="n">${got ? kd(got) : ''}</td><td class="n">${exp ? kd(exp) : ''}</td></tr>`), x => x, [prP, prFrom, prTo, prF].join('|'), null, 'monv', `<tfoot><tr><td></td><td></td><td>الإجمالي</td><td></td><td></td><td class="n">${kd(vg)}</td><td class="n">${kd(ve)}</td></tr></tfoot>`) : emptyBox('لا توجد سندات.')}</div></div>`;
+  <div id="repV" class="rep-d"><h2>${esc(fName)}</h2>${vs.length ? pagedBox(['التاريخ', 'السند', 'البيان', 'الطرف', 'الوحدة', 'محصّل', 'مصروف'], vs.map(({ x, got, exp }) => `<tr${fAttr(txF(x))} class="click" data-act="rcpt" data-id="${esc(x.id)}"><td class="n">${esc(dmy(x.date))}</td><td><bdi>${esc(x.no || '')}</bdi></td><td>${esc((x.cat || '') + (x.note ? ' - ' + x.note : ''))}</td><td>${esc(party(x))}</td><td>${esc(wh(x))}</td><td class="n">${got ? kd(got) : ''}</td><td class="n">${exp ? kd(exp) : ''}</td></tr>`), x => x, [prP, prFrom, prTo, prF].join('|'), null, 'monv', `<tfoot><tr><td></td><td></td><td>الإجمالي</td><td></td><td></td><td class="n">${kd(vg)}</td><td class="n">${kd(ve)}</td></tr></tfoot>`) : emptyBox('لا توجد سندات.')}</div></div>`;
 }
 /* ---- كشف المالك الشهري (0.93.0، النقطة 25) ----
  * لا تعريف هنا: المستحق من colLease، والمتأخر وأعماره من agRows، والمقبوض والمصروف والعمولة من LED.owner، والتأمين من depOf.
@@ -6433,16 +6484,16 @@ function statement() {
     // سطر لكل فترة: «إيجار ديسمبر» للشهري، «إيجار الربع من … إلى …» للدوري، وسطر واحد للحجز
     const cDesc = (l, c) => isBk(l) ? (c.off ? 'محتفظ به من حجز ملغى ' : 'حجز ' + nights(l.start, bkOut(l)) + ' ليلة ') + (l.no || '') + ' من ' + dmy(l.start) + ' إلى ' + dmy(bkOut(l)) : perOf(l) === 'm' || c.h ? 'إيجار ' + monthName(c.date.slice(0, 7)) + (c.h ? ' (بعد نهاية العقد)' : '') : PER[perOf(l)].l.replace(/ \(.*\)$/, '') + ' من ' + dmy(c.date) + ' إلى ' + dmy(perEnd(l, c.date, c.h, c.till));
     const tDesc = c => c.tax ? ' (منه ضريبة ' + kdc(c.tax) + ')' : '';
-    ls.forEach(l => { charges(l, stTo).forEach(c => rows.push({ date: c.date, desc: cDesc(l, c) + rTxt(c) + adjTxt(c) + tDesc(c) + ' - ' + unitLabel(unit(l.unitId)), dr: c.amount, cr: 0 }));
-      extras(l, stTo).forEach(x => rows.push({ date: x.date, desc: x.desc + ' - ' + unitLabel(unit(x.unitId || l.unitId)), ...(x.amount < 0 ? { dr: 0, cr: num(-x.amount) } : { dr: num(x.amount), cr: 0, ex: 1 }) })); });
-    L('txns').filter(x => x.tenantId === stId && LED.isBack(x) && x.date <= stTo).forEach(x => rows.push({ date: x.date, desc: x.cat + ' - سند ' + (x.no || ''), dr: num(x.amount), cr: 0 }));
+    ls.forEach(l => { charges(l, stTo).forEach(c => rows.push({ date: c.date, desc: cDesc(l, c) + rTxt(c) + adjTxt(c) + tDesc(c) + ' - ' + unitLabel(unit(l.unitId)), dr: c.amount, cr: 0, f: { 'الوحدة': unitLabel(unit(l.unitId)), 'التصنيف': isBk(l) ? 'حجز' : 'إيجار' } }));
+      extras(l, stTo).forEach(x => rows.push({ date: x.date, f: { 'الوحدة': unitLabel(unit(x.unitId || l.unitId)), 'التصنيف': x.amount < 0 ? 'خصم' : 'مستحقات إضافية' }, desc: x.desc + ' - ' + unitLabel(unit(x.unitId || l.unitId)), ...(x.amount < 0 ? { dr: 0, cr: num(-x.amount) } : { dr: num(x.amount), cr: 0, ex: 1 }) })); });
+    L('txns').filter(x => x.tenantId === stId && LED.isBack(x) && x.date <= stTo).forEach(x => rows.push({ date: x.date, f: txF(x), desc: x.cat + ' - سند ' + (x.no || ''), dr: num(x.amount), cr: 0 }));
     const tx = L('txns').filter(x => x.tenantId === stId);
-    tx.filter(LED.isPay).forEach(x => rows.push({ date: x.date, desc: x.cat + ' - سند ' + (x.no || '') + (x.note ? ' - ' + x.note : ''), dr: 0, cr: num(x.amount) }));
+    tx.filter(LED.isPay).forEach(x => rows.push({ date: x.date, f: txF(x), desc: x.cat + ' - سند ' + (x.no || '') + (x.note ? ' - ' + x.note : ''), dr: 0, cr: num(x.amount) }));
     const F = LED.run(rows.map(r => ({ ...r, plus: r.dr, minus: r.cr })), stFrom, stTo), shown = F.rows, open = F.open, dr = F.plus, cr = F.minus, bal = F.bal;
-    const body = shown.map(r => `<tr><td class="n">${esc(dmy(r.date))}</td><td>${esc(r.desc)}</td><td class="n">${r.plus ? kd(r.plus) : ''}</td><td class="n">${r.minus ? kd(r.minus) : ''}</td><td class="n">${kd(r.bal)}</td></tr>`);
+    const body = shown.map(r => `<tr${fAttr(r.f || {})}><td class="n">${esc(dmy(r.date))}</td><td>${esc(r.desc)}</td><td class="n">${r.plus ? kd(r.plus) : ''}</td><td class="n">${r.minus ? kd(r.minus) : ''}</td><td class="n">${kd(r.bal)}</td></tr>`);
     // خارج الرصيد: التأمين في قسمه، والرسوم وغيرها في قسم وحدها، فيساوي كل إجمالي مجموع صفوفه
     const sig = [stK, stId, stFrom, stTo].join('|'), D = depOf(ls, tx, stFrom, stTo), dp = depPart(D, sig, null, depAgreed(ls)), ds = depSec(ls), O = LED.other(tx, stFrom, stTo), oDesc = x => (x.cat || '') + (x.note ? ' - ' + x.note : '');
-    const oth = O.rows.length ? `<div class="st-sec"><h2>مبالغ خارج الرصيد</h2>${pagedBox(['التاريخ', 'السند', 'البيان', 'المبلغ'], O.rows.map(r => `<tr><td class="n">${esc(dmy(r.date))}</td><td>${esc(r.x.no || '')}</td><td>${esc(oDesc(r.x))}</td><td class="n">${kd(r.plus)}</td></tr>`), x => x, sig, null, 'stmtoth', `<tfoot><tr><td></td><td></td><td>الإجمالي</td><td class="n">${kd(O.plus)}</td></tr></tfoot>`)}</div>` : '';
+    const oth = O.rows.length ? `<div class="st-sec"><h2>مبالغ خارج الرصيد</h2>${pagedBox(['التاريخ', 'السند', 'البيان', 'المبلغ'], O.rows.map(r => `<tr${fAttr(txF(r.x))}><td class="n">${esc(dmy(r.date))}</td><td>${esc(r.x.no || '')}</td><td>${esc(oDesc(r.x))}</td><td class="n">${kd(r.plus)}</td></tr>`), x => x, sig, null, 'stmtoth', `<tfoot><tr><td></td><td></td><td>الإجمالي</td><td class="n">${kd(O.plus)}</td></tr></tfoot>`)}</div>` : '';
     const dK = D.rows.length || D.open ? [['التأمين المحتفظ به', D.held]] : [];
     const cq = ls.filter(l => !l.void).flatMap(l => chqList(l).filter(c => ['wait', 'due'].includes(chqK(l, c))).map(c => ({ l, c }))).sort((a, b) => a.c.due.localeCompare(b.c.due)), cqT = num(sum(cq, r => r.c.amount));
     const cqN = 'شيكات لم تُحصَّل (لا تدخل في المدفوع)', cqSec = cq.length ? `<div class="st-sec"><h2>${cqN}</h2>${tableBox(['الاستحقاق', 'رقم الشيك', 'البنك', 'القيمة', 'الحالة'], cq.map(({ l, c }) => `<tr><td class="n">${esc(dmy(c.due))}</td><td><bdi>${esc(c.no)}</bdi></td><td>${esc(c.bank)}</td><td class="n">${kd(c.amount)}</td><td>${chqSt(l, c)}${chqWhyH(c)}</td></tr>`).join(''), `<tfoot><tr><td></td><td></td><td>الإجمالي</td><td class="n">${kd(cqT)}</td><td></td></tr></tfoot>`, 'stmtchq')}</div>` : '';
@@ -6469,7 +6520,7 @@ function statement() {
   const sps = new Map(shown.filter(x => x.kind === 'in').map(x => [x.id, splitTx(x)])), addT = num(sum([...sps.values()], v => v.add)), tipT = num(sum([...sps.values()], v => v.tip));
   const spTxt = x => { const v = sps.get(x.id); return v && (v.add || v.tip) ? ' (منه' + (v.add ? ' إضافي ' + kd(v.add) : '') + (v.tip ? ' إكرامية للمكتب ' + kd(v.tip) : '') + ')' : ''; };
   const spK = [...(addT || tipT ? [['دخل الإيجار دون الإضافي', num(sum(shown.filter(x => x.kind === 'in' && RENTC.includes(x.cat)), x => x.amount) - addT - tipT)]] : []), ...(addT ? [['مبالغ إضافية', addT]] : []), ...(tipT ? [['إكرامية للمكتب', tipT]] : []), ...(D.rows.length || D.open ? [['التأمين المحتفظ به', D.held]] : []), ...(D.rows.some(r => r.how === 'tx') ? [['النقد الفعلي شامل التأمين', num(F.net + D.cash)]] : [])];
-  const body = F.rows.map(r => { const x = r.x, v = num(x.amount); return `<tr><td class="n">${esc(dmy(x.date))}</td><td>${esc(x.no)}</td><td>${esc(x.cat)}${x.note ? ' - ' + esc(x.note) : ''}${esc(spTxt(x))}</td><td>${esc(x.tenantId ? ten(x.tenantId)?.name : (x.payee || (isU ? '' : (x.unitId ? unitLabel(unit(x.unitId)) : ''))))}${grp && x.unitId ? ' · ' + esc(unit(x.unitId)?.no || '') : ''}</td><td class="n">${x.kind === 'in' ? kd(v) : ''}</td><td class="n">${x.kind === 'out' ? kd(v) : ''}</td><td class="n">${kd(r.bal)}</td></tr>`; });
+  const body = F.rows.map(r => { const x = r.x, v = num(x.amount); return `<tr${fAttr(txF(x))}><td class="n">${esc(dmy(x.date))}</td><td>${esc(x.no)}</td><td>${esc(x.cat)}${x.note ? ' - ' + esc(x.note) : ''}${esc(spTxt(x))}</td><td>${esc(x.tenantId ? ten(x.tenantId)?.name : (x.payee || (isU ? '' : (x.unitId ? unitLabel(unit(x.unitId)) : ''))))}${grp && x.unitId ? ' · ' + esc(unit(x.unitId)?.no || '') : ''}</td><td class="n">${x.kind === 'in' ? kd(v) : ''}</td><td class="n">${x.kind === 'out' ? kd(v) : ''}</td><td class="n">${kd(r.bal)}</td></tr>`; });
   const cats = {}; shown.filter(x => x.kind === 'out').forEach(x => cats[x.cat] = (cats[x.cat] || 0) + num(x.amount)); const cm = Math.max(1, ...Object.values(cats));
   const party = x => (x.tenantId ? ten(x.tenantId)?.name || '' : (x.payee || (isU ? '' : (x.unitId ? unitLabel(unit(x.unitId)) : '')))) + (grp && x.unitId ? ' · ' + (unit(x.unitId)?.no || '') : '');
   const dp = depPart(D, [stK, stId, stFrom, stTo].join('|'), party);
