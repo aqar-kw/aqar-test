@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.99.0 · **Last updated:** 2026-12-30
+> **Covers version:** 0.100.0 · **Last updated:** 2026-12-30
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -163,6 +163,9 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 - Interactive first-run setup for a new client, and a short setup guide (`دليل-التشغيل.md`).
 - Downloadable and restorable backup, and demo data with an example of every property type.
 - Two display modes (classic tables, infographic cards) and 11 color themes.
+
+### Buttons never disappear (0.100.0)
+A button blocked by permission or record state stays visible and dimmed, and tapping it states the reason. Buttons that make no sense for the record stay hidden. The database still enforces the rules.
 
 ### Vendors and expense approval (0.99.0)
 
