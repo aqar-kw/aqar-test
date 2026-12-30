@@ -27,7 +27,7 @@ set local session_replication_role = origin;
 set local role authenticated;
 do $$ begin for n in 1..5 loop perform pg_temp.as_user(n); perform public.acc_push_subscribe('https://fcm.googleapis.com/' || n, 'k', 'a', 'ua'); end loop; end $$;
 select pg_temp.as_user(1);
-select pg_temp.chk('الجهاز الجديد بكل الأنواع', public.acc_push_events('https://fcm.googleapis.com/1') = array['late','end','mnt']);
+select pg_temp.chk('الجهاز الجديد بكل الأنواع', public.acc_push_events('https://fcm.googleapis.com/1') = array['late','end','mnt','apr']);
 select pg_temp.chk('جهاز غيري لا يظهر', public.acc_push_events('https://fcm.googleapis.com/2') is null);
 select pg_temp.chk('المستخدم لا يقرأ المفاتيح ولا الطابور', pg_temp.err('select * from public.push_config') <> '' and pg_temp.err('select * from public.push_queue') <> '' and pg_temp.err('select public.push_keys()') <> '' and pg_temp.err($$select public.push_take('x')$$) <> '' and pg_temp.err($$select public.push_dead('{}')$$) <> '' and pg_temp.err('select private.push_daily()') <> '');
 reset role;

@@ -33,10 +33,10 @@ insert into want(t, ok) select 'سُجّلت المخالفة', count(*) = 1 fro
 
 \echo === 2) التبديل لصاحب النظام فقط
 select pg_temp.try('المدير لا يبدّل الوضع', $$select public.set_rec_mode('tenants','reject')$$, '42501');
-insert into want(t, ok) select 'المدير لا يرى عدد المخالفات', count(*) = 7 and count(open) = 0 from public.rec_modes();
+insert into want(t, ok) select 'المدير لا يرى عدد المخالفات', count(*) = 9 and count(open) = 0 from public.rec_modes();
 select set_config('request.jwt.claim.sub', :'S', false);
 select public.set_rec_mode(m.col, 'reject') from public.rec_modes() m;
-insert into want(t, ok) select 'كل الأنواع رفض', bool_and(mode = 'reject') and count(open) = 7 from public.rec_modes();
+insert into want(t, ok) select 'كل الأنواع رفض', bool_and(mode = 'reject') and count(open) = 9 from public.rec_modes();
 select set_config('request.jwt.claim.sub', :'M', false);
 
 \echo === 3) العمل الطبيعي يُقبل
