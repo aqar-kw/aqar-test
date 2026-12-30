@@ -387,6 +387,13 @@ dialog::backdrop{background:rgba(15,23,32,.5)}
 .qc-it.on i{background:var(--ok);border-color:var(--ok)}
 .qc-it.on i::after{content:"";width:5px;height:9px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg) translate(-1px,-1px)}
 .qc-wide{width:100%}
+.qc-two{display:flex;flex-wrap:wrap;gap:8px}
+.qc-two .btn{flex:1 1 200px;white-space:nowrap}
+.qc-amt{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:var(--fs-label);font-weight:600}
+.qc-amt input{flex:1;min-width:0;height:40px;border:2px solid var(--line);border-radius:6px;padding:0 10px;background:var(--card);color:var(--text)}
+.qc-amt>div{flex-basis:100%}
+.qc-amt>div:empty{display:none}
+.qc-it span small{display:block;font-size:14px;font-weight:600}
 .qc-full{height:60px;font-size:var(--fs-h2);background:var(--ok)}
 .qc-part{display:flex;gap:8px}
 .qc-part input{flex:1;min-width:0;height:50px;border:1px solid var(--line);border-radius:6px;padding:0 12px;background:var(--paper2);color:var(--text);font-size:var(--fs-h2)}

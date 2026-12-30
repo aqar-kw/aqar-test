@@ -2675,7 +2675,7 @@ const canAny = (...a) => a.some(can);
 const OPW = OPK.filter(k => !/\.(view|export)$/.test(k));
 // الزر وما يحتاجه من صلاحية (كلها معاً). الزر غير المسموح يغيب من كل الشاشات، والضغط عليه إن بقي لا يعمل، والخادم يرفض الحفظ
 const PC = 'people.create', PE_ = 'people.edit', TC = 'txns.create', UE = 'props.edit', UC = 'props.create', UV = 'props.void', DV_ = 'docs.void';
-const OPACT = { ownComm: [TC], finDmg: ['people.edit'], finUtil: ['people.edit'], finNote: ['people.edit'], addIn: [TC], addOut: [TC], addOutProp: [TC], collect: [TC], qcPay: [TC], qcOthPay: [TC], qcOpen: [TC], qcNew: [TC], copyTxn: [TC], rcptDet: ['txns.edit'],
+const OPACT = { ownComm: [TC], finDmg: ['people.edit'], finUtil: ['people.edit'], finNote: ['people.edit'], addIn: [TC], addOut: [TC], addOutProp: [TC], collect: [TC], qcPay: [TC], qcPaySel: [TC], qcAddEx: ['people.edit'], qcOpen: [TC], qcNew: [TC], copyTxn: [TC], rcptDet: ['txns.edit'],
   addTenant: [PC], newTenant: [PC], addLease: [PC], leaseUnit: [PC], leaseUnitM: [PC], leaseTen: [PC], newBk: [PC], bookTen: [PC], calDay: [PC], renew: [PC], renewHeld: [PC, PE_], newLease: [PC, PE_],
   editTenant: [PE_], editLease: [PE_], evict: [PE_], chqAdd: [PE_], chqRepl: [PE_], chqBounce: [PE_], chqVoid: [PE_], chqCollect: [TC], editBk: [PE_], bkCancel: [PE_, TC], bkSec: [PE_, TC], mCharge: [PE_, 'maint.edit'],
   addFloor: [UC], addUnit: [UC], addUnitFloor: [UC], bldAdd: [UC, UE], copyFloor: [UC, UE], splitUnit: [UC, UE], unsplitUnit: [UE, UV], mergeUnit: [UE, UV, 'maint.edit'], editProp: [UE], editUnit: [UE], editFloor: [UE], renum: [UE], bldNames: [UE], fEdit: [UE], dspEdit: [UE], dspEnd: [UE], distUtil: [UE, PE_, TC],
@@ -3764,7 +3764,7 @@ function fitPick() {
 const inProp = (l, pid) => !pid || unit(l.unitId)?.propId === pid;
 
 /* ---------- التحصيل السريع: ابحث، اختر، حصّل ---------- */
-const QC0 = { q: '', prop: '', sel: '', method: 'نقداً', rcpt: '', lift: '', n: null, nd: null, nx: null, oth: false, more: '', list: false };
+const QC0 = { q: '', prop: '', sel: '', method: 'نقداً', rcpt: '', lift: '', n: null, nd: null, nx: null, da: null, xa: null, oth: false, more: [], list: false };
 let qc = { ...QC0 };
 function qcLeases() {
   // العقار المنقول: متأخراته السابقة فقط
@@ -3791,52 +3791,84 @@ function qcItems(l) {
   for (let i = dues.length - 1; i >= 0 && back > EPS; i--) { const g = Math.min(back, Math.max(0, dues[i].a) - r.rem[i]); if (g > 0) { r.rem[i] = num(r.rem[i] + g); back = num(back - g); } }
   const open = dues.map((d, i) => ({ ...d, rem: r.rem[i] })).filter(d => d.rem > EPS), monthly = PER[perOf(l)].n === 1;
   const name = d => (d.rent ? 'إيجار ' + (monthly ? 'شهر ' + monthName(monthKey(d.date)) : 'الفترة من ' + dmy(d.date)) : d.desc || 'مستحقات') + (d.rem < d.a - EPS ? ' (الباقي)' : '') + (d.date > t ? ' (مقدماً)' : '');
-  const item = d => ({ t: name(d), a: d.rem, fut: d.date > t });
+  // لماذا يختلف مبلغ الشهر عن المبلغ المعروض أعلى البطاقة
+  const now = rentG(l, t), why = d => !d.rent || Math.abs(d.a - now) <= EPS ? '' : [RENT.rentOn(l, d.date) !== RENT.rentOn(l, t) ? 'إيجار متدرج من ' + dmy(RENT.live(l.steps).filter(s => s.from <= d.date).map(s => s.from).sort().pop() || l.start) : '',
+    ...(d.adj || []).map(x => (x.sign < 0 ? 'خصم' : 'إضافة') + (x.desc ? ': ' + x.desc : '') + ' ' + kdc(x.a)), d.tax ? 'شامل الضريبة' : '', d.till ? 'كسر شهر' : ''].filter(Boolean).join('، ');
+  const item = d => ({ t: name(d), a: d.rem, fut: d.date > t, why: why(d) });
   const rent = open.filter(d => !d.oth && (d.date <= t || !d.h || heldOn(l))).map(item), other = open.filter(d => d.oth && d.date <= t).map(item);
   const plan = depState(l), short = plan.length ? 0 : depShort(l);
-  const dep = plan.length ? plan.filter(x => ['late', 'part', 'due'].includes(x.k)).map(x => ({ t: 'قسط التأمين ' + x.n + (x.k === 'late' ? ' (متأخر)' : ''), a: x.rem })) : short > EPS ? [{ t: 'تأمين غير محصّل', a: short }] : [];
+  const dep = plan.length ? plan.filter(x => ['late', 'part', 'due'].includes(x.k)).map(x => ({ t: 'قسط التأمين ' + x.n + (x.k === 'late' ? ' (متأخر)' : x.k === 'part' ? ' (الباقي)' : ''), a: x.rem })) : short > EPS ? [{ t: 'تأمين غير محصّل' + (short < num(l.deposit) - EPS ? ' (الباقي)' : ''), a: short }] : [];
   return { rent, other, dep, due: rent.filter(x => !x.fut).length };
 }
-// المختار: عدد من أول القائمة. للإيجار افتراضياً كل المستحق، وإن لم يوجد فالدفعة القادمة
+// المختار: عدد من أول القائمة. للإيجار افتراضياً كل المستحق، وإن لم يوجد فالدفعة القادمة. التأمين والإضافي لا يُختاران إلا بالضغط
 function qcPick(l) {
   const it = qcItems(l), tg = liftTarget(l), lf = qc.lift ? tg : null;
-  const n = Math.min(it.rent.length, qc.n ?? (it.due || (lf && lf.due <= today() ? 0 : 1))), nd = Math.min(it.dep.length, qc.nd ?? it.dep.length), nx = Math.min(it.other.length, qc.nx ?? it.other.length);
+  const n = Math.min(it.rent.length, qc.n ?? (it.due || (lf && lf.due <= today() ? 0 : 1))), nd = Math.min(it.dep.length, qc.nd ?? 0), nx = Math.min(it.other.length, qc.nx ?? 0);
   const tot = a => num(sum(a, x => x.a));
-  return { it, tg, lf, n, nd, nx, rent: tot(it.rent.slice(0, n)), dep: tot(it.dep.slice(0, nd)), ex: tot(it.other.slice(0, nx)), rentDue: tot(it.rent.filter(x => !x.fut)), allOther: tot([...it.dep, ...it.other]) };
+  // مبلغ آخر بند مختار يقبل التخفيض، وما قبله كامل (السداد للأقدم أولاً)
+  const sel = (list, k, typed) => list.slice(0, k).map((x, i) => ({ ...x, pay: i === k - 1 && typed != null ? qcNum(typed) : x.a }));
+  const dep = sel(it.dep, nd, qc.da), ex = sel(it.other, nx, qc.xa), paid = a => num(sum(a, x => x.pay)), rent = tot(it.rent.slice(0, n));
+  return { it, tg, lf, n, nd, nx, rent, dep, ex, rentPay: num(rent + (lf ? lf.a : 0)), oth: num(paid(dep) + paid(ex)), rentDue: tot(it.rent.filter(x => !x.fut)), allOther: tot([...it.dep, ...it.other]) };
 }
-const qcChk = (act, list, n, x, i) => `<button type="button" class="qc-it${i < n ? ' on' : ''}" role="checkbox" aria-checked="${i < n}" data-act="${act}" data-id="${i}"><i></i><span>${esc(x.t)}</span><b>${kd(x.a)}</b></button>`;
+const qcNum = s => mny(String(s || '').replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/[^\d.]/g, ''));
+const qcChk = (act, n, x, i) => `<button type="button" class="qc-it${i < n ? ' on' : ''}" role="checkbox" aria-checked="${i < n}" data-act="${act}" data-id="${i}"><i></i><span>${esc(x.t)}${x.why ? `<small>${esc(x.why)}</small>` : ''}</span><b>${kd(x.a)}</b></button>`;
+// سطر التحذير تحت المبلغ الجزئي: أكثر من المستحق خطأ، والصغير جداً تنبيه فقط
+function qcAmtHint(x, v) {
+  const a = qcNum(v), low = a > 0 && a < x.a && (OD.pay(a, x.a, x.a, 0) || {}).d === 'low';
+  const t = a > x.a + EPS ? 'لا يزيد عن المستحق ' + kdc(x.a) + '. الزيادة تُسجَّل من «إضافة مستحق»' : low ? 'دفعة جزئية صغيرة. المستحق على البند ' + kdc(x.a) : '';
+  return t ? `<small class="f-part" role="status"><i></i><b>${esc(t)}</b></small>` : '';
+}
+const qcAmtRow = (id, x, v) => `<div class="qc-amt"><label for="${id}">المبلغ المحصّل</label><input id="${id}" type="text" inputmode="decimal" value="${esc(v ?? String(x.a))}"><div id="${id}H">${qcAmtHint(x, v ?? x.a)}</div></div>`;
+const qcMainT = P => (P.oth > EPS ? 'تحصيل المحدد' : !P.n && P.lf ? 'تحصيل فرق الخصم' : 'تحصيل الإيجار') + ': ' + kdc(num(P.rentPay + P.oth));
 function qcCard(l) {
   const u = unit(l.unitId), t = ten(l.tenantId), d = qcDue(l), bk = isBk(l), P = bk ? null : qcPick(l), tg = P ? P.tg : liftTarget(l), lf = qc.lift ? tg : null, gr = bk ? num(l.rent) : rentG(l, today());
   const total = bk ? d.total : num(P.rentDue + sum(P.it.other, x => x.a)), late = bk ? 0 : Math.max(0, lateA(l));
   const shown = P ? Math.min(P.it.rent.length, P.it.due + Math.max(1, P.n - P.it.due + 1)) : 0, nOth = P ? P.it.dep.length + P.it.other.length : 0;
-  const full = bk ? num((d.total > EPS ? d.total : num(l.rent)) + (lf ? lf.a : 0)) : num(P.rent + (lf ? lf.a : 0));
-  const main = bk ? (d.total > EPS ? 'تحصيل كامل' : 'تحصيل الإيجار مقدّماً') : !P.n && lf ? 'تحصيل فرق الخصم' : 'تحصيل الإيجار';
+  const main = bk ? (d.total > EPS ? 'تحصيل كامل' : 'تحصيل الإيجار مقدّماً') + ': ' + kdc(num((d.total > EPS ? d.total : num(l.rent)) + (lf ? lf.a : 0))) : qcMainT(P);
+  const canEx = !bk && !lMoved(l);
   return `<div class="qc"><div class="bar"><h1>تحصيل سريع</h1></div>
     <section class="card qc-sel"><div class="qc-h"><span class="qn big">${esc(u?.no)}</span><div><b>${esc(t?.name)}</b><small>${esc(unitLabel(u))} · ${esc(floorName(u?.floor))}${t?.phone ? ' · <bdi dir="ltr">' + esc(t.phone) + '</bdi>' : ''}</small></div></div>
     <div class="qc-k"><div><span>${esc(bk ? 'مبلغ الحجز' : adjOn(l).length ? 'المطلوب للدفعة' : PER[perOf(l)].l + (gr > num(l.rent) ? ' مع الضريبة' : ''))}</span><b>${kd(gr)}</b></div>${bk ? `<div><span>المدفوع</span><b>${kd(idx().paid[l.id] || 0)}</b></div>` : `<div><span>المتأخر</span><b class="${late > EPS ? 'c-late' : ''}">${kd(late)}</b></div>`}<div><span>الإجمالي المستحق</span><b class="${total > EPS ? bk || late > EPS ? 'c-late' : 'c-vac' : 'c-ok'}">${kd(total)}</b></div></div>
     ${bk ? `<p style="margin:0">حجز ${esc(dmy(l.start))} إلى ${esc(dmy(bkOut(l)))} · ${nights(l.start, bkOut(l))} ليلة</p>` : dueA(l) > EPS ? `<p style="margin:0">${st('vac', 'مستحق ' + kd(dueA(l)) + '، آخر موعد ' + dmy(lastDay(l, dueNext(l))))}</p>` : total > EPS ? '' : `<p class="mute" style="margin:0">لا يوجد مبلغ مستحق الآن. أي دفعة تُسجَّل مقدّماً للفترات القادمة.</p>`}
-    ${P && shown ? `<div class="qc-list" role="group" aria-label="أشهر الإيجار">${P.it.rent.slice(0, shown).map((x, i) => qcChk('qcM', P.it.rent, P.n, x, i)).join('')}</div>` : ''}
+    ${P && shown ? `<div class="qc-list" role="group" aria-label="أشهر الإيجار">${P.it.rent.slice(0, shown).map((x, i) => qcChk('qcM', P.n, x, i)).join('')}</div>` : ''}
     ${P && P.it.due > 1 && P.n !== P.it.due ? `<button type="button" class="btn alt qc-wide" data-act="qcAll">كل الإيجار المستحق: ${kd(P.rentDue)}</button>` : ''}
     <div class="qc-m" role="group" aria-label="طريقة الدفع">${METH().map(m => `<button type="button" class="fbtn${qc.method === m ? ' on' : ''}" data-act="qcMethod" data-id="${esc(m)}">${esc(m)}</button>`).join('')}</div>
     ${tg ? `<div class="qc-m qc-lift" role="group" aria-label="الخصم"><b>خصم ${esc(monthName(monthKey(tg.due)))}: ${kd(tg.a)}</b>${[['', 'يبقى الخصم'], ['owner', 'يُرفع لصاحب العقار'], ['office', 'يُرفع إكرامية للمكتب']].map(([v, t]) => `<button type="button" class="fbtn${qc.lift === v ? ' on' : ''}" aria-pressed="${qc.lift === v}" data-act="qcLift" data-id="${v}">${t}</button>`).join('')}</div>` : ''}
     ${bk ? '' : chqOpen(l).length ? `<div class="qc-list" role="group" aria-label="شيكات لم تُحصَّل"><b>شيكات لم تُحصَّل</b>${chqOpen(l).sort((a, b) => a.due.localeCompare(b.due)).map(c => chqLine(l, c)).join('')}</div>` : ''}${bk || !chqCan(l) ? '' : `<button type="button" class="btn alt qc-wide" data-act="chqAdd" data-id="${esc(l.id)}">تسجيل شيك مؤجل</button>`}
-    <button type="button" class="btn qc-full" data-act="qcPay" data-id="full" data-ck="${esc(txCk('in', l.id))}">${main}: ${kdc(full)}</button>
-    <div class="qc-part"><input id="qcAmt" type="text" inputmode="decimal" placeholder="أو اكتب مبلغاً آخر" aria-label="مبلغ آخر"><button type="button" class="btn alt" data-act="qcPay" data-id="part" data-ck="${esc(txCk('in', l.id))}">تحصيل المبلغ</button></div>
-    ${nOth ? `<button type="button" class="btn alt qc-wide" aria-expanded="${!!qc.oth}" data-act="qcOth">تحصيلات أخرى (${nOth}): ${kd(P.allOther)}</button>` : ''}
-    ${nOth && qc.oth ? `<div class="qc-list" role="group" aria-label="تحصيلات أخرى">${P.it.dep.map((x, i) => qcChk('qcD', P.it.dep, P.nd, x, i)).join('')}${P.it.other.map((x, i) => qcChk('qcX', P.it.other, P.nx, x, i)).join('')}</div>
-    <button type="button" class="btn qc-wide" data-act="qcOthPay" data-ck="${esc(txCk('in', l.id))}">تحصيل المحدد: ${kdc(num(P.dep + P.ex))}</button>` : ''}
+    ${nOth || canEx ? `<div class="qc-two">${nOth ? `<button type="button" class="btn alt" aria-expanded="${!!qc.oth}" data-act="qcOth">تحصيلات أخرى (${nOth}): ${kd(P.allOther)}</button>` : ''}${canEx ? `<button type="button" class="btn alt" data-act="qcAddEx">إضافة مستحق</button>` : ''}</div>` : ''}
+    ${nOth && qc.oth ? `<div class="qc-list" role="group" aria-label="تحصيلات أخرى">${P.it.dep.map((x, i) => qcChk('qcD', P.nd, x, i) + (i === P.nd - 1 ? qcAmtRow('qcDa', x, qc.da) : '')).join('')}${P.it.other.map((x, i) => qcChk('qcX', P.nx, x, i) + (i === P.nx - 1 ? qcAmtRow('qcXa', x, qc.xa) : '')).join('')}</div>` : ''}
+    <button type="button" class="btn qc-full" id="qcMain" data-act="${bk ? 'qcPay' : 'qcPaySel'}" data-id="full" data-ck="${esc(txCk('in', l.id))}">${main}</button>
+    <div class="qc-part"><input id="qcAmt" type="text" inputmode="decimal" placeholder="${bk ? 'أو اكتب مبلغاً آخر' : 'أو مبلغ إيجار آخر'}" aria-label="مبلغ آخر"><button type="button" class="btn alt" data-act="qcPay" data-id="part" data-ck="${esc(txCk('in', l.id))}">تحصيل المبلغ</button></div>
     <div class="err" id="qcErr"></div></section></div>`;
 }
-// التأمين بسند «تأمين»، والإضافي بسند «مستحقات إضافية»: كلٌّ برقمه
-function qcOthPay(ck) {
+// زر واحد يجمع المحدد: سند للإيجار، وسند لكل قسط تأمين ولكل مستحق إضافي، كلٌّ برقمه
+function qcPaySel(ck) {
   const l = S.leases[qc.sel]; if (!l || isBk(l)) return;
-  const P = qcPick(l), u = unit(l.unitId), t = ten(l.tenantId), parts = [['تأمين', P.dep, P.it.dep.slice(0, P.nd)], ['مستحقات إضافية', P.ex, P.it.other.slice(0, P.nx)]].filter(p => p[1] > EPS);
-  if (!parts.length) return pgErr('qcErr', 'اختر بنداً واحداً على الأقل');
-  const amt = num(P.dep + P.ex);
-  confirmOp({ op: 'in', title: 'تحصيلات أخرى', amount: amt, rows: [['المستأجر', t?.name], ['العقار / الوحدة', unitLabel(u)], ['طريقة الدفع', qc.method], ['التاريخ', dmy(today())], ...parts.map(([cat, a, xs]) => ['سند ' + cat, xs.map(x => x.t).join('، ') + ' · ' + kdc(a)])], okText: 'تأكيد القبض',
-    onOk: () => { let k = ck || txCk('in', l.id); const rs = parts.map(([cat, a, xs]) => { const r = { id: uid(), kind: 'in', cat, amount: a, date: today(), method: qc.method, unitId: l.unitId, propId: u?.propId || '', leaseId: l.id, tenantId: l.tenantId, note: cat === 'تأمين' ? withNo('تأمين العقد', l.no) : xs.map(x => x.t).join('، '), ck: k, ...stamp() }; noAuto(r, nextNo('in')); S.txns[r.id] = r; k = 'in:' + l.id + ':' + r.id; return r; });
-      qc.rcpt = rs[0].id; qc.more = rs[1] ? rs[1].id : ''; qc.fresh = true; qc.sel = ''; saveMany('txns', rs); syKick(10);
+  const P = qcPick(l), u = unit(l.unitId), t = ten(l.tenantId), lf = P.lf, d = qcDue(l);
+  for (const [id, xs] of [['#qcDa', P.dep], ['#qcXa', P.ex]]) { const x = xs[xs.length - 1]; if (!x) continue;
+    if (!(x.pay > 0) || x.pay > x.a + EPS) { if (!qc.oth) qcKeep(() => { qc.oth = true; }); $(id + 'H').innerHTML = ''; return need(id, x.pay > x.a + EPS ? 'لا يزيد عن المستحق ' + kdc(x.a) + '. الزيادة تُسجَّل من «إضافة مستحق»' : 'اكتب مبلغاً أكبر من صفر، أو ألغِ اختيار البند'); } }
+  const partial = x => x.pay < x.a - EPS ? '، جزء من المستحق ' + kdc(x.a) : '';
+  const parts = [...(P.rentPay > EPS ? [{ cat: 'إيجار', amount: P.rentPay, what: P.it.rent.slice(0, P.n).map(x => x.t).join('، ') || 'فرق الخصم' }] : []),
+    ...P.dep.map(x => ({ cat: 'تأمين', amount: x.pay, what: x.t + partial(x), note: withNo('تأمين العقد', l.no) + (x.t.startsWith('قسط') ? '، ' + x.t : '') + partial(x) })),
+    ...P.ex.map(x => ({ cat: 'مستحقات إضافية', amount: x.pay, what: x.t + partial(x), note: x.t + partial(x) }))];
+  if (!parts.length) return pgErr('qcErr', 'اختر شهراً أو بنداً واحداً على الأقل');
+  const amt = num(sum(parts, p => p.amount)), left = num(d.total + (lf && lf.due <= today() ? lf.a : 0) - P.rentPay - sum(P.ex, x => x.pay));
+  const low = [...P.dep, ...P.ex].some(x => x.pay < x.a && (OD.pay(x.pay, x.a, x.a, 0) || {}).d === 'low');
+  confirmOp({ op: 'in', title: parts.length > 1 ? 'تحصيل ' + parts.length + ' سندات' : 'تحصيل ' + parts[0].cat, amount: amt, rows: [['المستأجر', t?.name], ['العقار / الوحدة', unitLabel(u)], ['طريقة الدفع', qc.method], ['التاريخ', dmy(today())],
+    ...parts.map(p => ['سند ' + p.cat, p.what + ' · ' + kdc(p.amount)]), ['تنبيه', low ? 'في البنود دفعة جزئية صغيرة' : ''], ['شيك على العقد', P.rentPay > EPS && chqOpen(l).length ? 'على العقد شيك لم يُحصَّل. إن كان هذا بدله فألغِه من بطاقة المستأجر' : ''],
+    ...(lf ? [['رفع الخصم', kdc(lf.a) + (qc.lift === 'office' ? ' إكرامية للمكتب' : ' لصاحب العقار')]] : []), ['المتبقي بعد الدفع', left > EPS ? kdc(left) : 'لا يوجد']], okText: 'تأكيد القبض',
+    onOk: () => { let k = ck || txCk('in', l.id); const lift = qc.lift, rs = parts.map(p => { const r = { id: uid(), kind: 'in', cat: p.cat, amount: p.amount, date: today(), method: qc.method, unitId: l.unitId, propId: u?.propId || '', leaseId: l.id, tenantId: l.tenantId, ...(p.note ? { note: p.note } : {}), ...(p.cat === 'إيجار' && lf ? { lift: { ...lf, to: lift } } : {}), ck: k, ...stamp() }; noAuto(r, nextNo('in')); S.txns[r.id] = r; k = 'in:' + l.id + ':' + r.id; return r; });
+      qc.rcpt = rs[0].id; qc.more = rs.slice(1).map(r => r.id); qc.fresh = true; qc.sel = ''; saveMany('txns', rs); syKick(10);
       toast(() => 'تم تحصيل ' + kdc(amt) + rs.map(r => { const x = S.txns[r.id] || r; return x.noTmp && !noOff() ? '' : '، سند ' + x.cat + ' ' + noS(x); }).join('')); scrollTo(0, 0); } });
+}
+// مستحق جديد على العقد بمبلغ وبيان (0.94.0): للزيادة على بند قائم دون تعديله. يُلغى من بطاقة المستأجر بسبب
+function qcAddEx() {
+  const l = S.leases[qc.sel]; if (!l || isBk(l) || lMoved(l)) return;
+  openForm({ title: 'إضافة مستحق · ' + (ten(l.tenantId)?.name || ''), saveText: 'متابعة للتأكيد', values: {}, fields: [{ k: 'amount', label: 'المبلغ (' + CUR + ')', type: 'number', req: 1 }, { k: 'desc', label: 'السبب (يظهر في الكشف والإيصال)', req: 1, full: 1 }],
+    onSave: v => { const a = mny(v.amount), desc = String(v.desc || '').trim(); if (!(a > 0)) return bad('amount', 'اكتب مبلغاً أكبر من صفر'); if (!desc) return bad('desc', 'اكتب السبب');
+      confirmOp({ op: 'edit', title: 'إضافة مستحق على المستأجر', amount: a, rows: [['المستأجر', ten(l.tenantId)?.name], ['العقار / الوحدة', unitLabel(unit(l.unitId))], ['السبب', desc], ['المستحق بعدها', kdc(num(arrears(l) + a))]], okText: 'إضافة',
+        onOk: () => { closeForm(); const cur = S.leases[l.id]; qc.oth = true; save('leases', { ...cur, extras: [...(cur.extras || []), { id: uid(), date: today(), amount: a, desc, src: 'common', ...stamp() }] }); toast('أُضيف المستحق: ' + desc + ' · ' + kdc(a)); } });
+      return 'wait'; } });
 }
 function qcRow(l) {
   const u = unit(l.unitId), t = ten(l.tenantId), a = isBk(l) ? bkRem(l) : arrears(l);
@@ -3845,7 +3877,7 @@ function qcRow(l) {
 // يعيد الرسم دون أن يمسح المبلغ المكتوب
 function qcKeep(f) { const v = ($('#qcAmt') || {}).value; f(); render(); if (v && $('#qcAmt')) $('#qcAmt').value = v; }
 // الاختيار بالترتيب: الضغط على غير المختار يختاره وما قبله، وعلى المختار يلغيه وما بعده
-function qcSet(k, i) { const l = S.leases[qc.sel]; if (!l) return; const n = qcPick(l)[k]; qcKeep(() => { qc[k] = i == null ? null : i < n ? i : i + 1; }); }
+function qcSet(k, i) { const l = S.leases[qc.sel]; if (!l) return; const n = qcPick(l)[k]; qcKeep(() => { qc[k] = i == null ? null : i < n ? i : i + 1; if (k === 'nd') qc.da = null; if (k === 'nx') qc.xa = null; }); }
 function qcResults() {
   const q = nz(qc.q), ls = qcLeases();
   let xs;
@@ -3880,7 +3912,7 @@ function qcPay(kind, ck, kept) {
   const om = kind === 'part' ? oddPay(amt, l, lf ? lf.a : 0) : '', oh = oddIn(om); if (oh && kept !== amt) return need('#qcAmt', oh.t, () => qcPay(kind, ck, amt));
   const u = unit(l.unitId), t = ten(l.tenantId), r = { id: uid(), kind: 'in', cat: isBk(l) ? (l.start > today() ? 'عربون حجز' : 'باقي الحجز') : 'إيجار', amount: amt, date: today(), method: qc.method, unitId: l.unitId, propId: u?.propId || '', leaseId: l.id, tenantId: l.tenantId, ck, ...(lf ? { lift: { ...lf, to: qc.lift } } : {}), ...(oh ? { oddOk: [oddE('amount', oh)] } : {}) };
   confirmOp({ op: 'in', title: isBk(l) ? 'تحصيل ' + r.cat : 'تحصيل إيجار', amount: amt, rows: [['المستأجر', t?.name], ['العقار / الوحدة', unitLabel(u)], ['طريقة الدفع', qc.method], ['التاريخ', dmy(r.date)], ['عن', P && kind === 'full' ? P.it.rent.slice(0, P.n).map(x => x.t).join('، ') : ''], ['تنبيه', oddPart(om)], ['شيك على العقد', chqOpen(l).length ? 'على العقد شيك لم يُحصَّل. إن كان هذا بدله فألغِه من بطاقة المستأجر' : ''], ['حُفظ رغم التحذير', oh && oh.t], ...(lf ? [['رفع الخصم', kdc(lf.a) + (qc.lift === 'office' ? ' إكرامية للمكتب' : ' لصاحب العقار')]] : []), ['المتبقي بعد الدفع', num(d.total + (lf && (lf.due <= today()) ? lf.a : 0) - amt) > EPS ? kdc(num(d.total + (lf && lf.due <= today() ? lf.a : 0) - amt)) : 'لا يوجد']], okText: 'تأكيد القبض',
-    onOk: () => { Object.assign(r, stamp()); noAuto(r, nextNo('in')); qc.rcpt = r.id; qc.more = ''; qc.fresh = true; qc.sel = ''; save('txns', r); syKick(10); toast(() => { const x = S.txns[r.id] || r; return 'تم تحصيل ' + kdc(r.amount) + (x.noTmp && !noOff() ? '' : '، السند ' + noS(x)); }); scrollTo(0, 0); } });
+    onOk: () => { Object.assign(r, stamp()); noAuto(r, nextNo('in')); qc.rcpt = r.id; qc.more = []; qc.fresh = true; qc.sel = ''; save('txns', r); syKick(10); toast(() => { const x = S.txns[r.id] || r; return 'تم تحصيل ' + kdc(r.amount) + (x.noTmp && !noOff() ? '' : '، السند ' + noS(x)); }); scrollTo(0, 0); } });
 }
 function rcptText(x) {
   const l = S.leases[x.leaseId], u = unit(x.unitId), t = ten(x.tenantId), rest = l ? (isBk(l) ? bkRem(l) : arrears(l)) : 0;
@@ -4011,7 +4043,7 @@ function qcReceipt(x) {
     ${x.photoPath || safeImg(x.photo) ? `<div class="rphoto"><img ${x.photoPath ? `data-spath="${esc(x.photoPath)}"` : `src="${esc(x.photo)}"`} alt="صورة الإيصال اليدوي">${st('ok', 'حُفظت صورة الإيصال' + (x.manualNo ? ' رقم ' + x.manualNo : ''))}</div>` : ''}</section>
   </div>
   ${voucherDoc(x)}
-  <div class="qc-acts no-print">${qc.more && S.txns[qc.more] ? '<button type="button" class="btn alt" data-act="qcMore">السند الآخر</button>' : ''}<button type="button" class="btn alt" data-act="qcNew">تحصيل جديد</button></div></div>`;
+  <div class="qc-acts no-print">${qc.more.length && S.txns[qc.more[0]] ? `<button type="button" class="btn alt" data-act="qcMore">السند التالي (${qc.more.length + 1} سندات)</button>` : ''}<button type="button" class="btn alt" data-act="qcNew">تحصيل جديد</button></div></div>`;
 }
 // تصغير الصورة قبل حفظها (دالة واحدة لكل الصور: إيصال، ترويسة، شعار). type: 'image/jpeg' أو 'image/png' للشفافية
 function compressImg(file, max = 1100, q = 0.6, type = 'image/jpeg') {
@@ -8164,6 +8196,7 @@ document.addEventListener('input', e => {
   const id = e.target.id || '';
   if (id === 'gSearch') { $('#gResults').innerHTML = searchHtml(e.target.value); return; }
   if (id === 'guideQ') { guideQ = e.target.value; const c = e.target.selectionStart; render(); const n = $('#guideQ'); if (n) { n.focus(); n.setSelectionRange(c, c); } return; }
+  if (id === 'qcDa' || id === 'qcXa') { const l = S.leases[qc.sel]; if (!l) return; qc[id === 'qcDa' ? 'da' : 'xa'] = e.target.value; const P = qcPick(l), x = (id === 'qcDa' ? P.dep : P.ex).at(-1); if (x) { $('#' + id + 'H').innerHTML = qcAmtHint(x, e.target.value); $('#qcMain').innerHTML = qcMainT(P); } return; }
   if (id === 'qcAmt') { const l = S.leases[qc.sel], a = mny(e.target.value.replace(/[٠-٩]/g, x => '٠١٢٣٤٥٦٧٨٩'.indexOf(x)).replace(/[^\d.]/g, '')); partHint(e.target, l && a > 0 ? oddPay(a, l) : ''); }
   if (id === 'qcQ') { qc.q = e.target.value; $('#qcRes').innerHTML = qcResults(); return; }
   if (id.startsWith('add_') && e.target.tagName !== 'SELECT') { const k = id.slice(4); const v = ['floors', 'per', 'mezzN', 'baseN', 'bldN'].includes(k) ? Math.max(0, Math.min(+e.target.max || 80, parseInt(e.target.value, 10) || 0)) : e.target.value; if (setCount(k, v)) { render(); return; } refreshAdd(); }
@@ -8257,7 +8290,7 @@ document.addEventListener('click', e => {
     qcLift: () => { qc.lift = id; const v = ($('#qcAmt') || {}).value; render(); if (v && $('#qcAmt')) $('#qcAmt').value = v; },
     qcSel: () => { qc = { ...QC0, q: qc.q, prop: qc.prop, method: qc.method, sel: id, list: true }; render(); scrollTo(0, 0); },
     qcM: () => qcSet('n', +id), qcD: () => qcSet('nd', +id), qcX: () => qcSet('nx', +id), qcAll: () => qcSet('n', null), qcOth: () => qcKeep(() => { qc.oth = !qc.oth; }),
-    qcOthPay: () => qcOthPay(a.dataset.ck), qcMore: () => { [qc.rcpt, qc.more] = [qc.more, qc.rcpt]; qc.fresh = true; render(); scrollTo(0, 0); }, qcMethod: () => { qc.method = id; const v = ($('#qcAmt') || {}).value; render(); if (v && $('#qcAmt')) $('#qcAmt').value = v; },
+    qcPaySel: () => qcPaySel(a.dataset.ck), qcAddEx: () => qcAddEx(), qcMore: () => { [qc.rcpt, qc.more] = [qc.more[0], [...qc.more.slice(1), qc.rcpt]]; qc.fresh = true; render(); scrollTo(0, 0); }, qcMethod: () => { qc.method = id; const v = ($('#qcAmt') || {}).value; render(); if (v && $('#qcAmt')) $('#qcAmt').value = v; },
     rcptDet: () => { const x = S.txns[id]; if (!x) return; if ((S.docs['t-' + id] || {}).signed) { toast('السند موقّع ومقفل'); return; } save('txns', { ...x, nodet: x.nodet ? 0 : 1 }); },
     qcPay: () => qcPay(id, a.dataset.ck), qcNew: () => { qc = { ...QC0, method: qc.method, prop: qc.prop }; render(); const i = $('#qcQ'); if (i) i.focus(); },
     qcPrint: () => peDocPrint('t-' + id),
@@ -8498,7 +8531,7 @@ function seed() {
   // التحصيل السريع (0.89.0): شهران متأخران وتأمين غير محصّل وصيانة على المستأجر
   { const u = U.find(x => !x.pk && !x.split && !x.parentId && !x.maint && x.rent > 0 && !forceVac.has(x.id) && ![P[2].id, pH.id, pM.id].includes(x.propId) && !LS2.some(l => l.unitId === x.id));
     if (u) { const tt = { id: uid(), name: 'مبارك الشمري (مثال تحصيلات أخرى)', kind: 'فرد', phone: '+965 55500024', civil: '280010100024' }; T.push(tt);
-      const l = { id: uid(), no: 'ع-' + String(LS2.length + ln0).padStart(4, '0'), unitId: u.id, tenantId: tt.id, per: 'm', start: addM(m1, -4), end: addD(addM(m1, 8), -1), rent: u.rent, deposit: u.rent, purpose: 'سكن عائلي', costs: { elec: 'tenant', water: 'tenant' }, extras: [{ id: uid(), date: m1, amount: 35, desc: 'إصلاح مكيف على المستأجر', src: 'maint', by: 'بيانات تجريبية', at: m1 + 'T09:00:00.000Z' }] }; LS2.push(l);
+      const l = { id: uid(), no: 'ع-' + String(LS2.length + ln0).padStart(4, '0'), unitId: u.id, tenantId: tt.id, per: 'm', start: addM(m1, -4), end: addD(addM(m1, 8), -1), rent: u.rent, deposit: u.rent, steps: [{ from: addM(m1, 1), rent: num(u.rent + 25) }], purpose: 'سكن عائلي', costs: { elec: 'tenant', water: 'tenant' }, extras: [{ id: uid(), date: m1, amount: 35, desc: 'إصلاح مكيف على المستأجر', src: 'maint', by: 'بيانات تجريبية', at: m1 + 'T09:00:00.000Z' }] }; LS2.push(l);
       charges(l, t).slice(0, -2).forEach(c => X.push({ id: uid(), no: 'ق-' + String(qi++).padStart(4, '0'), kind: 'in', cat: 'إيجار', amount: c.amount, date: c.date, method: M1(), unitId: u.id, propId: u.propId, leaseId: l.id, tenantId: tt.id })); } }
   // عقد ملغي (0.66.0): يبقى في قسم «الملغاة» برقمه، ولا يأخذه عقد غيره
   { const u = U.find(x => forceVac.has(x.id) && x.type === 'ملحق'), tt = T[0]; if (u && tt) LS2.push({ id: uid(), no: 'ع-' + String(LS2.length + ln0).padStart(4, '0'), unitId: u.id, tenantId: tt.id, start: m1, end: addD(addM(m1, 12), -1), per: 'm', rent: u.rent, deposit: u.rent, purpose: 'سكن', void: { reason: 'سُجّل على الوحدة بالخطأ', by: 'بيانات تجريبية', at: m1 + 'T09:00:00.000Z' } }); }
