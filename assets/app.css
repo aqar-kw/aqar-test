@@ -1214,7 +1214,7 @@ body.pe-on .main{padding:0;gap:0;max-width:none}
 /* ---------- الحجوزات القصيرة والتقويم (0.13.0) ---------- */
 button.lrow{width:100%;background:none;border:0;border-top:1px solid var(--line);color:inherit;font:inherit;font-size:var(--fs-label);text-align:right;cursor:pointer;align-items:center}
 button.lrow:hover{background:var(--paper2)}
-.chq-btn{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;width:100%;min-height:44px;margin-top:6px;padding:6px 10px;border:1.5px solid var(--btn);border-radius:8px;background:var(--card);color:inherit;font:inherit;font-size:var(--fs-label);text-align:right;cursor:pointer}.chq-btn .acts{display:flex;align-items:center;gap:8px;margin-inline-start:auto}.chq-btn i{font-style:normal;font-weight:700;font-size:20px;line-height:1}.chq-btn:hover{background:var(--paper2)}
+.chq-btn{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;width:100%;min-height:44px;margin-top:6px;padding:6px 10px;border:1.5px solid var(--btn);border-radius:8px;background:var(--card);color:inherit;font:inherit;font-size:var(--fs-label);text-align:right;cursor:pointer}.chq-btn .acts{display:flex;align-items:center;gap:8px;margin-inline-start:auto}.chq-btn i{font-style:normal;font-weight:700;font-size:20px;line-height:1}.chq-btn:hover{background:var(--paper2)}.chq-why{display:block;flex-basis:100%;font-size:var(--fs-label);color:var(--text)}
 .cal-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
 .cal-nav>.btn{min-width:40px;width:40px;padding:0}
 .cal-nav>b{font-size:var(--fs-h3);min-width:110px;text-align:center}
