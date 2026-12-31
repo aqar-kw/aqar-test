@@ -4779,7 +4779,7 @@ function enhanceTables(root) {
     Object.keys(stt.f).forEach(k => { const f = filt.find(x => x.k === k); if (!f || !f.vs.includes(stt.f[k])) delete stt.f[k]; });
     const bar = document.createElement('div'); bar.className = 'tt no-print';
     bar.innerHTML = qFloat(`<input type="search" class="tt-q" placeholder="بحث في الجدول" value="${esc(stt.q)}" aria-label="بحث في الجدول">`, stt.q)
-      + (filt.length ? '<button type="button" class="btn sm alt tt-fb" title="فلترة صفوف الجدول"></button>' : '')
+      + (box.closest('.docs-tbl') ? '' : '<button type="button" class="btn sm alt tt-fb" title="فلترة صفوف الجدول"></button>')
       + `<span class="tt-n"></span><button type="button" class="btn sm alt tt-c" title="إظهار أو إخفاء أعمدة الجدول">${svg(TI.cols || TI.print, 16)}الأعمدة</button><button type="button" class="btn sm alt tt-x" title="تصدير Excel">${svg(TI.xls || TI.print, 16)}Excel</button><button type="button" class="btn sm alt tt-p" title="طباعة الجدول">${svg(TI.print, 16)}طباعة</button>`
       + (filt.length ? `<div class="tt-fp" hidden>${filt.map((f, n) => `<select class="tt-f" data-k="${esc(f.k)}" aria-label="${esc(f.k)}"${f.vs.length > 15 ? ` data-pick="1" id="ttf-${i}-${n}"` : ''}><option value="">${esc(f.k)}: الكل</option>${f.vs.map(v => `<option value="${esc(v)}"${stt.f[f.k] === v ? ' selected' : ''}>${esc(f.k)}: ${esc(v)}</option>`).join('')}</select>`).join('')}<button type="button" class="btn sm alt tt-fc">مسح الفلاتر</button></div>` : '');
     // عنوان الجدول (h2/h3 قبله مباشرة) ينتقل إلى سطر البحث نفسه في أقصى اليمين، ويبقى الأصلي للطباعة فقط
@@ -4810,8 +4810,11 @@ function enhanceTables(root) {
     const totName = part => box.querySelectorAll('tfoot td').forEach(td => { if (td.dataset.tot || td.textContent.trim() === 'الإجمالي') { td.dataset.tot = 1; td.textContent = part ? 'إجمالي الكشف كاملاً' : 'الإجمالي'; } });
     let pgb = null, colApply = () => {};
     // «فلترة»: مطوية حتى تُطلب، وتبقى ظاهرة ما دام فيها فلتر مختار
-    const fp = bar.querySelector('.tt-fp'), fb = bar.querySelector('.tt-fb');
-    const fMark = () => { if (!fb) return; const n = Object.values(stt.f).filter(Boolean).length; fp.hidden = !(stt.open || n); fb.innerHTML = svg(TI.filter, 16) + 'فلترة' + (n ? ' (' + n + ')' : ''); fb.classList.toggle('on', n > 0); fb.setAttribute('aria-expanded', !fp.hidden); };
+    // الزر لا يختفي (0.101.3): بلا ما يُفلتر يبهت ويقول السبب
+    let fp = bar.querySelector('.tt-fp'); const fb = bar.querySelector('.tt-fb');
+    if (fp && !fp.querySelector('select')) { fp.remove(); fp = null; }
+    if (fb && !fp) { fb.dataset.why = !total ? 'الجدول فارغ، لا صفوف للفلترة' : total < 3 ? 'الصفوف أقل من ثلاثة، فلا حاجة للفلترة' : 'لا قيم مختلفة في صفوف الجدول للفلترة'; fb.setAttribute('aria-disabled', 'true'); fb.innerHTML = svg(TI.filter, 16) + 'فلترة'; }
+    const fMark = () => { if (!fp) return; const n = Object.values(stt.f).filter(Boolean).length; fp.hidden = !(stt.open || n); fb.innerHTML = svg(TI.filter, 16) + 'فلترة' + (n ? ' (' + n + ')' : ''); fb.classList.toggle('on', n > 0); fb.setAttribute('aria-expanded', !fp.hidden); };
     // في الكشوف: «إجمالي النتائج» لأعمدة المبالغ عند البحث أو الفلترة. الرصيد لا يُجمع، وإجمالي الكشف الكامل يبقى تحته
     const ledFoot = (list, part) => {
       if (!ledger || (pg && pg.sums)) return; const tf = box.querySelector('tfoot'), old = tf.querySelector('tr.sum-r'); if (old) old.remove();
@@ -4867,7 +4870,7 @@ function enhanceTables(root) {
     };
     bar.querySelector('.tt-q').addEventListener('input', e => { stt.q = e.target.value; apply(); });
     bar.querySelectorAll('.tt-f[data-k]').forEach(sel => sel.addEventListener('change', () => { stt.f[sel.dataset.k] = sel.value; apply(); }));
-    if (fb) { fb.addEventListener('click', () => { stt.open = fp.hidden; if (!stt.open && Object.values(stt.f).some(Boolean)) stt.open = false; fp.hidden = !stt.open; fb.setAttribute('aria-expanded', stt.open); });
+    if (fp) { fb.addEventListener('click', () => { stt.open = fp.hidden; if (!stt.open && Object.values(stt.f).some(Boolean)) stt.open = false; fp.hidden = !stt.open; fb.setAttribute('aria-expanded', stt.open); });
       fp.querySelector('.tt-fc').addEventListener('click', () => { stt.f = {}; fp.querySelectorAll('select').forEach(x => { x.value = ''; const t = x.previousElementSibling; if (x.dataset.pk && t) t.firstChild.value = x.options[0].text; }); apply(); }); }
     if (!ledger) ths.forEach((th, k) => { if (!heads[k]) return; th.classList.add('sortable'); th.title = 'ترتيب'; th.addEventListener('click', () => { if (stt.sort === k) stt.dir = -stt.dir; else { stt.sort = k; stt.dir = 1; } apply(); }); });
     // الأعمدة: المخفية بالاسم، والعرض بالبكسل
