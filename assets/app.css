@@ -1714,31 +1714,32 @@ body:not(.r-login):not(.pe-on):not(.acc-on) .main.main.main{padding-top:6px}
 .pstats>div.m-z>b{color:var(--zero)}
 
 /* بطاقة العقار: من لون نوعه المكتوب في رأسها */
-.pcard{background:color-mix(in srgb,var(--hc,var(--res)) var(--tint),var(--card));border-color:color-mix(in srgb,var(--hc,var(--res)) var(--tint-line),var(--line))}
+.pcard{background:color-mix(in srgb,var(--hc,var(--res)) var(--tint-big),var(--card));border-color:color-mix(in srgb,var(--hc,var(--res)) var(--line-big),var(--line))}
 
 /* بطاقات بلا معنى مالي: لون هادئ من هوية النظام */
-.bcard:not(.on),.tl,.urow,.qc-row,.org-box{background:color-mix(in srgb,var(--calm) 7%,var(--card));border-color:color-mix(in srgb,var(--calm) 30%,var(--line))}
+.bcard:not(.on){background:color-mix(in srgb,var(--calm) 7%,var(--card));border-color:color-mix(in srgb,var(--calm) 30%,var(--line))}
+.tl,.urow,.qc-row,.org-box{background:color-mix(in srgb,var(--calm) var(--tint-big),var(--card));border-color:color-mix(in srgb,var(--calm) var(--line-big),var(--line))}
 
 /* لوحات الرئيسية: لون ما فيها */
-section.card:has(>.irow:not(.irow-b) .iv){--m:var(--calm);background:color-mix(in srgb,var(--m) var(--tint),var(--card));border-color:color-mix(in srgb,var(--m) var(--tint-line),var(--line))}
+section.card:has(>.irow:not(.irow-b) .iv){--m:var(--calm);background:color-mix(in srgb,var(--m) var(--tint-big),var(--card));border-color:color-mix(in srgb,var(--m) var(--line-big),var(--line))}
 section.card:has(>.irow:not(.irow-b) .iv.c-info){--m:var(--info)}
 section.card:has(>.irow:not(.irow-b) .iv.c-vac){--m:var(--vac)}
 section.card:has(>.irow:not(.irow-b) .iv.c-held){--m:var(--held)}
 section.card:has(>.irow:not(.irow-b) .iv.c-late){--m:var(--late)}
-section.card:has(>.irow-b){background:color-mix(in srgb,var(--calm) 7%,var(--card));border-color:color-mix(in srgb,var(--calm) 30%,var(--line))}
+section.card:has(>.irow-b){background:color-mix(in srgb,var(--calm) var(--tint-big),var(--card));border-color:color-mix(in srgb,var(--calm) var(--line-big),var(--line))}
 .iv.c-ok,.iv.c-late,.iv.c-vac,.iv.c-info,.iv.c-held{color:var(--c)}
 }
 
 /* صفوف التحصيل والقوائم بطاقات: من لون حالتها المكتوبة */
 @media screen{
-:is(.qc-row,.urow,.tl):has(.st.c-late){background:color-mix(in srgb,var(--late) var(--tint),var(--card));border-color:color-mix(in srgb,var(--late) var(--tint-line),var(--line))}
-:is(.qc-row,.urow):not(:has(.st.c-late)):has(.st.c-ok){background:color-mix(in srgb,var(--ok) var(--tint),var(--card));border-color:color-mix(in srgb,var(--ok) var(--tint-line),var(--line))}
-:is(.qc-row,.urow):not(:has(.st.c-late)):has(.st.c-vac){background:color-mix(in srgb,var(--vac) var(--tint),var(--card));border-color:color-mix(in srgb,var(--vac) var(--tint-line),var(--line))}
+:is(.qc-row,.urow,.tl):has(.st.c-late){background:color-mix(in srgb,var(--late) var(--tint-big),var(--card));border-color:color-mix(in srgb,var(--late) var(--line-big),var(--line))}
+:is(.qc-row,.urow):not(:has(.st.c-late)):has(.st.c-ok){background:color-mix(in srgb,var(--ok) var(--tint-big),var(--card));border-color:color-mix(in srgb,var(--ok) var(--line-big),var(--line))}
+:is(.qc-row,.urow):not(:has(.st.c-late)):has(.st.c-vac){background:color-mix(in srgb,var(--vac) var(--tint-big),var(--card));border-color:color-mix(in srgb,var(--vac) var(--line-big),var(--line))}
 }
 
 /* على الهاتف صف الجدول بطاقة: خلفيتها من حالتها المكتوبة، وإلا اللون الهادئ */
 @media screen and (max-width:600px){
-.tbl tbody tr,.tbl tbody tr{--m:var(--calm);background:color-mix(in srgb,var(--m) 11%,var(--card));border-color:color-mix(in srgb,var(--m) 50%,var(--line))}
+.tbl tbody tr,.tbl tbody tr{--m:var(--calm);background:color-mix(in srgb,var(--m) var(--tint-big),var(--card));border-color:color-mix(in srgb,var(--m) var(--line-big),var(--line))}
 .tbl tbody tr:has(>td .st.c-ok){--m:var(--ok)}
 .tbl tbody tr:has(>td .st.c-info),.tbl tbody tr:has(>td .st.c-mnt){--m:var(--mnt)}
 .tbl tbody tr:has(>td .st.c-held){--m:var(--held)}
@@ -1752,3 +1753,11 @@ section.card:has(>.irow-b){background:color-mix(in srgb,var(--calm) 7%,var(--car
 
 /* كشف الحساب ورقة بيضاء في كل الثيمات، فألوانه ألوان النهاري (وإلا بهتت في الليلي) */
 @media screen{.stmt{--ok:#007A33;--late:#CC0000;--vac:#9A6200;--mnt:#005BB5;--info:#005BB5;--due:#C75300;--dep:#0050D8;--bal:#08196B;--calm:#1B2733;--zero:#878D94;--tint:14%;--tint-line:60%}}
+
+/* البطاقات الكبيرة شبه بيضاء (0.106.0، بطلبه): أثر خفيف من اللون وإطار هادئ. الصغيرة كما هي */
+@media screen{
+:root,.stmt{--tint-big:3%;--line-big:28%}
+[data-theme="dark"]{--tint-big:5%;--line-big:32%}
+.doc-alerts.doc-alerts{background:color-mix(in srgb,var(--al-vac) var(--tint-big),var(--card));border-color:color-mix(in srgb,var(--al-vac) var(--line-big),var(--line));border-inline-start-color:var(--al-vac)}
+.pre-box.pre-box{background:color-mix(in srgb,var(--al-vac) var(--tint-big),var(--card));border-color:color-mix(in srgb,var(--al-vac) var(--line-big),var(--line));border-inline-start-color:var(--al-vac)}
+}
