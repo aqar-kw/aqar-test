@@ -419,6 +419,8 @@ dialog::backdrop{background:rgba(15,23,32,.5)}
   [data-why]:not([data-why="جارٍ الحفظ…"]),.macts .btn[data-why]:not([data-why="جارٍ الحفظ…"]),.f-acts .btn[data-why]:not([data-why="جارٍ الحفظ…"]),.btn.is-off,.macts .btn.is-off,.f-acts .btn.is-off,#ddlg .cf-acts .btn:disabled{display:none!important}
   .dacts:not(:has(>:not([data-why],.is-off))){display:none}
 }
+.wait-ln{display:none;margin:0}
+@media screen and (max-width:900px){.wait-ln{display:block;margin:8px 0}.wait-ln .st{white-space:normal}}
 .qc-full{height:60px;font-size:var(--fs-h2);background:var(--ok)}
 .qc-part{display:flex;flex-wrap:wrap;gap:8px}
 .qc-part input{flex:1 1 200px;min-width:0;height:50px;border:1px solid var(--line);border-radius:6px;padding:0 12px;background:var(--paper2);color:var(--text);font-size:var(--fs-h2)}
