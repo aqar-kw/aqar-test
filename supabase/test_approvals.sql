@@ -57,6 +57,7 @@ select pg_temp.chk('الرفض بلا سبب يُرفض', pg_temp.upd('apr','a1'
 select pg_temp.chk('المدير يعتمد طلب المحاسب', pg_temp.upd('apr','a1','{"status":"approved"}') = '' and pg_temp.d('a1')->'dec'->>'byId' = pg_temp.uid(2));
 select pg_temp.chk('القرار لا يتغير', pg_temp.upd('apr','a1','{"status":"rejected","reason":"x"}') like '%صدر القرار%');
 select pg_temp.chk('سند بمبلغ مختلف يُرفض', pg_temp.tx('t7', 301, 'v1', '{"apr":"a1"}') like '%طلباً معتمداً%');
+select pg_temp.chk('سند باسم مستفيد غير الذي في الطلب يُرفض (063)', pg_temp.tx('t7b', 300, 'v1', '{"apr":"a1","payee":"y"}') like '%طلباً معتمداً%');
 select pg_temp.chk('السند المطابق يُسجَّل', pg_temp.tx('t8', 300, 'v1', '{"apr":"a1"}') = '');
 select pg_temp.chk('سند ثانٍ للطلب نفسه يُرفض', pg_temp.tx('t9', 300, 'v1', '{"apr":"a1"}') <> '');
 select pg_temp.chk('المدير يطلب', pg_temp.ap('a2', 400, 'v2') = '');
