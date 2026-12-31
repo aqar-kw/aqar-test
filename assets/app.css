@@ -419,6 +419,8 @@ dialog::backdrop{background:rgba(15,23,32,.5)}
   [data-why]:not([data-why="جارٍ الحفظ…"]),.macts .btn[data-why]:not([data-why="جارٍ الحفظ…"]),.f-acts .btn[data-why]:not([data-why="جارٍ الحفظ…"]),.btn.is-off,.macts .btn.is-off,.f-acts .btn.is-off,#ddlg .cf-acts .btn:disabled{display:none!important}
   .dacts:not(:has(>:not([data-why],.is-off))){display:none}
 }
+.wait-ln{display:none;margin:0}
+@media screen and (max-width:900px){.wait-ln{display:block;margin:8px 0}.wait-ln .st{white-space:normal}}
 .qc-full{height:60px;font-size:var(--fs-h2);background:var(--ok)}
 .qc-part{display:flex;flex-wrap:wrap;gap:8px}
 .qc-part input{flex:1 1 200px;min-width:0;height:50px;border:1px solid var(--line);border-radius:6px;padding:0 12px;background:var(--paper2);color:var(--text);font-size:var(--fs-h2)}
@@ -1667,7 +1669,81 @@ body:not(.r-login):not(.pe-on):not(.acc-on) .main.main.main{padding-top:6px}
 /* رجوع الهاتف (0.99.1): روابط «رجوع» للكمبيوتر وحده */
 @media (max-width:900px){.desk-only{display:none}}
 #bdlg .cf-acts{grid-template-columns:1fr}
-/* 0.103.0: صور طلب الصيانة */
+/* ===== ألوان المعنى (0.103.0): للشاشة وحدها، والطباعة وPDF كما هي بخلفية بيضاء ===== */
+@media screen{
+:root{--due:#A84B00;--dep:#0A58C2;--bal:#14285F;--calm:var(--ink-text);--zero:#878D94;--tint:9%;--tint-line:34%}
+[data-theme="dark"]{--due:#FFA64D;--dep:#5CB3FF;--bal:#C3D2FF;--calm:#9DB8D6;--zero:#7F8994;--tint:15%;--tint-line:42%}
+
+/* البطاقات: لون الحالة المكتوبة عليها، ثم معنى المبلغ إن كان مالياً */
+.kpi,.qc-k>*,.facts>div,.pstats>div{--m:var(--calm)}
+.kpi:has(>.st.c-ok){--m:var(--ok)}
+.kpi:has(>.st.c-late){--m:var(--late)}
+.kpi:has(>.st.c-vac),.facts>div:has(>dd .c-vac){--m:var(--vac)}
+.kpi:has(>.st.c-mnt),.kpi:has(>.st.c-info){--m:var(--mnt)}
+.kpi:has(>.st.c-dsp){--m:var(--dsp)}
+.kpi:has(>.st.c-held){--m:var(--held)}
+.facts>div:has(>dd .c-ok){--m:var(--ok)}
+.facts>div:has(>dd .c-late){--m:var(--late)}
+:is(.kpi,.qc-k>*,.facts>div,.sum-i,.tbl td).m-ok.m-ok.m-ok{--m:var(--ok)}
+:is(.kpi,.qc-k>*,.facts>div,.sum-i,.tbl td).m-due.m-due.m-due{--m:var(--due)}
+:is(.kpi,.qc-k>*,.facts>div,.sum-i,.tbl td).m-late.m-late.m-late{--m:var(--late)}
+:is(.kpi,.qc-k>*,.facts>div,.sum-i,.tbl td).m-dep.m-dep.m-dep{--m:var(--dep)}
+:is(.kpi,.qc-k>*,.facts>div,.sum-i,.tbl td).m-bal.m-bal.m-bal{--m:var(--bal)}
+:is(.kpi,.qc-k>*,.facts>div,.sum-i).m-calm.m-calm.m-calm{--m:var(--calm)}
+:is(.kpi,.qc-k>*,.facts>div,.sum-i,.pstats>div,.tbl td).m-z.m-z.m-z.m-z{--m:var(--zero)}
+.kpi,.qc-k>*,.facts>div{background:color-mix(in srgb,var(--m) var(--tint),var(--card));border-color:color-mix(in srgb,var(--m) var(--tint-line),var(--line))}
+.kpi>.st.st{color:var(--m)}
+.kpi>b,.kpi>b .drill,.qc-k b.b,.qc-k>*>b,.facts>div:is(.m-ok,.m-due,.m-late,.m-dep,.m-bal,.m-z)>dd{color:var(--m)}
+.kpi small{color:var(--text)}
+.kpi.m-bal>b{font-weight:800}
+/* الأمر: المبلغ أصغر من عنوانه */
+.main .kpi.m-amt.m-amt>.st,.drawer .kpi.m-amt.m-amt>.st{font-size:calc(17px + var(--ae-fz,0px))}
+.main .kpi.kpi.m-amt.m-amt>b,.drawer .kpi.kpi.m-amt.m-amt>b{font-size:calc(16px + var(--ae-fz,0px))!important}
+.kpi[data-act]:hover{border-color:var(--m)}
+
+/* الجداول: الأرقام بلون معناها، والتاريخ والبيان كما هما */
+.tbl td:is(.m-ok,.m-due,.m-late,.m-dep,.m-bal,.m-z),.tbl td:is(.m-ok,.m-due,.m-late,.m-dep,.m-bal,.m-z) :is(b,.drill,.n,span:not(.st)){color:var(--m)}
+.tbl td.m-bal{font-weight:700}
+.sum-i:is(.m-ok,.m-due,.m-late,.m-dep,.m-bal,.m-z),.sum-i:is(.m-ok,.m-due,.m-late,.m-dep,.m-bal,.m-z) b{color:var(--m)}
+.pstats>div>b{color:var(--ink-text)}
+.pstats>div:has(>.c-ok)>b{color:var(--ok)}.pstats>div:has(>.c-late)>b{color:var(--late)}.pstats>div:has(>.c-vac)>b{color:var(--vac)}
+.pstats>div:has(>.c-mnt)>b{color:var(--mnt)}.pstats>div:has(>.c-dsp)>b{color:var(--dsp)}.pstats>div:has(>.c-held)>b{color:var(--held)}
+.pstats>div.m-z>b{color:var(--zero)}
+
+/* بطاقة العقار: من لون نوعه المكتوب في رأسها */
+.pcard{background:color-mix(in srgb,var(--hc,var(--res)) var(--tint),var(--card));border-color:color-mix(in srgb,var(--hc,var(--res)) var(--tint-line),var(--line))}
+
+/* بطاقات بلا معنى مالي: لون هادئ من هوية النظام */
+.bcard:not(.on),.tl,.urow,.qc-row,.org-box{background:color-mix(in srgb,var(--calm) 5%,var(--card));border-color:color-mix(in srgb,var(--calm) 22%,var(--line))}
+
+/* لوحات الرئيسية: لون ما فيها */
+section.card:has(>.irow:not(.irow-b) .iv){--m:var(--calm);background:color-mix(in srgb,var(--m) 7%,var(--card));border-color:color-mix(in srgb,var(--m) var(--tint-line),var(--line))}
+section.card:has(>.irow:not(.irow-b) .iv.c-info){--m:var(--info)}
+section.card:has(>.irow:not(.irow-b) .iv.c-vac){--m:var(--vac)}
+section.card:has(>.irow:not(.irow-b) .iv.c-held){--m:var(--held)}
+section.card:has(>.irow:not(.irow-b) .iv.c-late){--m:var(--late)}
+section.card:has(>.irow-b){background:color-mix(in srgb,var(--calm) 5%,var(--card));border-color:color-mix(in srgb,var(--calm) 22%,var(--line))}
+.iv.c-ok,.iv.c-late,.iv.c-vac,.iv.c-info,.iv.c-held{color:var(--c)}
+}
+
+/* صفوف التحصيل والقوائم بطاقات: من لون حالتها المكتوبة */
+@media screen{
+:is(.qc-row,.urow,.tl):has(.st.c-late){background:color-mix(in srgb,var(--late) 7%,var(--card));border-color:color-mix(in srgb,var(--late) var(--tint-line),var(--line))}
+:is(.qc-row,.urow):not(:has(.st.c-late)):has(.st.c-ok){background:color-mix(in srgb,var(--ok) 7%,var(--card));border-color:color-mix(in srgb,var(--ok) var(--tint-line),var(--line))}
+:is(.qc-row,.urow):not(:has(.st.c-late)):has(.st.c-vac){background:color-mix(in srgb,var(--vac) 7%,var(--card));border-color:color-mix(in srgb,var(--vac) var(--tint-line),var(--line))}
+}
+
+/* على الهاتف صف الجدول بطاقة: خلفيتها من حالتها المكتوبة، وإلا اللون الهادئ */
+@media screen and (max-width:600px){
+.tbl tbody tr,.tbl tbody tr{--m:var(--calm);background:color-mix(in srgb,var(--m) 6%,var(--card));border-color:color-mix(in srgb,var(--m) 26%,var(--line))}
+.tbl tbody tr:has(>td .st.c-ok){--m:var(--ok)}
+.tbl tbody tr:has(>td .st.c-info),.tbl tbody tr:has(>td .st.c-mnt){--m:var(--mnt)}
+.tbl tbody tr:has(>td .st.c-held){--m:var(--held)}
+.tbl tbody tr:has(>td .st.c-dsp){--m:var(--dsp)}
+.tbl tbody tr:has(>td .st.c-vac){--m:var(--vac)}
+.tbl tbody tr:has(>td .st.c-late){--m:var(--late)}
+}
+/* 0.105.0: صور طلب الصيانة */
 .f-photos .ph-g{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .f-photos figure{margin:0;display:flex;flex-direction:column;gap:4px;align-items:center}
 .f-photos figure img{width:96px;height:96px;object-fit:cover;border:1px solid var(--line);border-radius:6px;cursor:zoom-in}
