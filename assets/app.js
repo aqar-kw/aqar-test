@@ -5003,8 +5003,45 @@ function pickSetup() {
     shut();
   });
 }
+/* ---------- ألوان المعنى (0.103.0): اللون للمعنى لا للزينة، ونفس المعنى نفس اللون في البطاقات والجداول ---------- */
+// ok مدفوع ومحصّل، due مستحق لم يُسدد، late متأخر ومصروف، dep تأمين، bal رصيد وصافي، calm بلا معنى مالي. الترتيب مقصود
+const MEAN = [[/تأمين/, 'dep'], [/رصيد أول|الرصيد|^رصيد|الصافي|^صافي/, 'bal'], [/عمولة|العمولة/, 'calm'], [/متأخر|المتأخرات|أكثر من \d|^\d+\s*([-–]|إلى)\s*\d+$/, 'late'],
+  [/لم يستحق|لم يحن|شيك مؤجل|شيكات مؤجلة|المتبقي|الفرق/, 'due'], [/مصروف|المنصرف|خصم|المخصوم/, 'late'], [/مدفوع|المدفوعة|محصّل|المحصل|المقبوض|الوارد|المسدد|تحصيل/, 'ok'], [/مستحق/, 'due']];
+const meanOf = t => (MEAN.find(m => m[0].test(String(t || '').trim())) || [])[1] || '';
+const AMT_RX = /^[\s()+\-−]*\d[\d,]*(\.\d+)?\s*%?[\s()]*([^\d\s]{1,6}(\s[^\d\s]{1,4})?)?[\s()]*$/, ZERO_RX = /^[\s()+\-−]*0(\.0+)?\s*%?[\s()]*([^\d\s]{1,6}(\s[^\d\s]{1,4})?)?[\s()]*$/;
+const MCLS = ['m-ok', 'm-due', 'm-late', 'm-dep', 'm-bal', 'm-calm'];
+function setMean(el, m, zero, money) {
+  MCLS.forEach(c => el.classList.toggle(c, c === 'm-' + m));
+  el.classList.toggle('m-z', !!zero); el.classList.toggle('m-amt', !!money);
+}
+// خانة اسم ثم قيمة (بطاقة مؤشر أو حقيقة): لونها من اسمها، وإلا من نقطة الحالة التي عليها
+function tintBox(el, lab, val) {
+  if (!lab || !val) return;
+  const v = val.textContent.trim(), num = AMT_RX.test(v), k = num ? meanOf(lab.textContent) : '';
+  setMean(el, k, ZERO_RX.test(v), num && /\.\d|[^\d\s%.,()+\-−]/.test(v));
+}
+function tintify(root) {
+  root.querySelectorAll('.kpi, .qc-k > *, .facts > div, .pstats > div').forEach(el => {
+    const lab = el.querySelector(':scope > .st, :scope > dt, :scope > span'), val = el.querySelector(':scope > b, :scope > dd');
+    tintBox(el, lab, val);
+  });
+  root.querySelectorAll('.sum-i').forEach(el => { const t = el.textContent, m = t.match(/^([^\d]*)([\s\S]*)$/); if (m) setMean(el, meanOf(m[1]), ZERO_RX.test(m[2].trim())); });
+  root.querySelectorAll('.tbl > table').forEach(tb => {
+    const heads = [...tb.querySelectorAll(':scope > thead th')].map(h => h.textContent.trim());
+    tb.querySelectorAll(':scope > tbody > tr, :scope > tfoot > tr').forEach(tr => [...tr.cells].forEach((td, i) => {
+      // خانة فيها مبلغ قابل للفتح وتحته تفصيل: المعنى للمبلغ
+      const d = td.querySelector(':scope > .drill'), v = (d || td).textContent.trim(), head = td.dataset.label || heads[i] || '';
+      if (!AMT_RX.test(v)) return setMean(td, '', false);
+      const money = /\.\d/.test(v);
+      let m = meanOf(head);
+      // عمود «المبلغ» العام: معناه من نوع السطر (قبض أو صرف) أو من اسمه في أول خانة
+      if (!m && /المبلغ|^القيمة/.test(head)) m = tr.querySelector('.st.c-ok') ? 'ok' : tr.querySelector('.st.c-late') ? 'late' : head.startsWith('القيمة') && tr.querySelector('.st.c-info') ? 'due' : meanOf(tr.cells[0].textContent);
+      setMean(td, m, ZERO_RX.test(v) && (money || !!m), money);
+    }));
+  });
+}
 let filsQ = false;
-new MutationObserver(() => { if (filsQ) return; filsQ = true; queueMicrotask(() => { filsQ = false; filsify(document.body); bdiDates(document.body); pickSetup(); docThumbs(); }); }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+new MutationObserver(() => { if (filsQ) return; filsQ = true; queueMicrotask(() => { filsQ = false; filsify(document.body); tintify(document.body); bdiDates(document.body); pickSetup(); docThumbs(); }); }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 
 /* ---------- الرئيسية ---------- */
 // أول تحميل على هذا الجهاز (0.78.0): هيكل الصفحة مكان البيانات حتى تصل، في كل صفحة بيانات لا الرئيسية وحدها
