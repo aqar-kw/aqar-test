@@ -136,6 +136,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 ### Maintenance
 
 - Requests for a unit or a whole property, with status, category, contractor and cost.
+- Priority, target date, assigned staff member, before and after photos, overdue alerts, and a mark on requests closed without an after photo.
 - A payment voucher is created on completion. The cost is charged to the tenant, after approval, if the lease says so.
 
 ### Tables and printing
