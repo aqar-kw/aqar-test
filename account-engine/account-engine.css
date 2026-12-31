@@ -204,3 +204,5 @@ tbody tr:nth-child(even){background:var(--paper2)}
   .pager{gap:6px}
 }
 @media (prefers-reduced-motion:reduce){.dlg{animation:none}}
+/* على الهاتف: الزر غير المتاح الآن يختفي، وسببه مكتوب بجانبه حيث يلزم */
+@media (max-width:900px){.btn[data-a=devOut]:disabled,.btn[data-a=others]:disabled,.btn[data-a=pushOn]:disabled{display:none}}

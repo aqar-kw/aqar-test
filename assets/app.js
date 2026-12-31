@@ -2717,11 +2717,11 @@ function opCss() {
     if (!opNav('docs')) h.push('[data-act="tnTab"][data-id="docs"]', '[data-act="udTab"][data-id="docs"]');
     if (!canAddProp()) { d.push('a.btn[href="#add"]'); h.push('a[href="#add"]:not(.btn)'); }
   }
-  const t = (h.length ? h.join(',') + '{display:none!important}' : '') + (d.length ? d.join(',') + '{opacity:.45!important;cursor:default!important}' : ''); if (e.textContent !== t) e.textContent = t;
+  const t = (h.length ? h.join(',') + '{display:none!important}' : '') + (d.length ? d.join(',') + '{opacity:.45!important;cursor:default!important}@media screen and (max-width:900px){' + d.join(',') + '{display:none!important}}' : ''); if (e.textContent !== t) e.textContent = t;
 }
 const NOTX = 'ليست لديك صلاحية تسجيل السندات: احفظ بلا تحصيل الآن';
 const OPDENY = 'ليست لديك صلاحية لهذه العملية. يمنحها المدير من «المستخدمون»';
-// الزر لا يختفي (0.100.0): ما له معنى للسجل وممنوع الآن يظهر باهتاً، وسببه يظهر عند الضغط. للعرض فقط، والمنع الحقيقي في الخادم
+// قاعدة الأزرار (0.102.0): ما له معنى للسجل وممنوع الآن: على الكمبيوتر باهت وسببه بالضغط، وعلى الهاتف (حتى 900px) مخفي. ما لا معنى له مخفي فيهما. للعرض فقط، والمنع الحقيقي في الخادم
 const why = r => r ? ` data-why="${esc(r)}" aria-disabled="true"` : '';
 const PERM_S = { props: 'العقارات والوحدات', people: 'المستأجرين والعقود', txns: 'السندات', maint: 'الصيانة', docs: 'المستندات', settings: 'الإعدادات' };
 const PERM_V = { view: 'عرض', create: 'إضافة', edit: 'تعديل', void: 'إلغاء وأرشفة', export: 'تصدير' };
@@ -3269,7 +3269,7 @@ async function accMount() {
       confirm: v => v.mode === SEC.mode ? '' : v.mode === 'prod' ? 'يطبق على كل المستخدمين فوراً: قفل أسرع، وخروج تلقائي بعد 30 دقيقة بلا نشاط، وكلمة سر قوية لكل كلمة سر جديدة.' : 'يخفف القفل ويلغي الخروج الإجباري عند الخمول وشروط قوة كلمة السر لكل المستخدمين.' }] : [],
     toast: (t, k) => toast(t, k === 'error' ? 'err' : 'ok'),
     onTab: k => { aTab = k; const t = $('.acc-tabs'); if (t && ACC.h) { t.innerHTML = accTabs(); t.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'center' }); } },
-    onDirty: (d, busy) => document.querySelectorAll('[data-act=accSave],[data-act=accUndo]').forEach(b => { if (!d || busy) b.dataset.why = busy ? 'جارٍ الحفظ…' : b.dataset.act === 'accSave' ? 'لا تغيير لحفظه' : 'لا تغيير للتراجع عنه'; else delete b.dataset.why; b.setAttribute('aria-disabled', !d || busy); if (b.dataset.act === 'accSave') b.textContent = busy ? 'جارٍ الحفظ…' : 'حفظ'; }),
+    onDirty: (d, busy) => document.querySelectorAll('[data-act=accSave],[data-act=accUndo]').forEach(b => { if (!d || busy) b.dataset.why = busy ? 'جارٍ الحفظ…' : b.dataset.act === 'accSave' ? 'لا تغيير لحفظه' : 'لا تغيير للتراجع عنه'; else delete b.dataset.why; b.setAttribute('aria-disabled', !d || busy); if (b.dataset.act === 'accSave') b.textContent = busy ? 'جارٍ الحفظ…' : 'حفظ'; }) || mActsFit(),
     onSaved: () => render(), onSignedOut: async () => { await cloudLogout(); authErr('خرجت من كل الأجهزة'); }
   });
   if (ACC.askPass) { ACC.askPass = false; ACC.h.changePassword(); }
@@ -4437,6 +4437,13 @@ async function peSave({ prefs, org }) {
   const im = $('#tbOrg img'); if (im && org.logo) im.src = org.logo;
   return note || (CLOUD ? 'تم الحفظ لكل أجهزة المكتب' : 'تم الحفظ');
 }
+// شريط أزرار الهاتف: يُحسب بالأزرار الظاهرة وحدها (الممنوع مخفي على الهاتف)
+function mActsFit() {
+  const ma = $('#mActs'), vis = ma && !matchMedia('(min-width:901px)').matches && me() && view !== 'login' ? [...ma.children].filter(b => getComputedStyle(b).display !== 'none') : [], n = vis.length;
+  document.body.classList.toggle('m-acts', n > 0);
+  if (n) { const lng = vis.some(b => b.textContent.trim().length > 13), cols = Math.min(lng ? 2 : 3, n); ma.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`; document.body.style.setProperty('--macts-h', (Math.ceil(n / cols) * 48 + 10) + 'px'); }
+}
+
 function setPageTitle() {
   const h = me() && view !== 'login' ? $('#main h1') : null, t = h ? h.textContent.trim() : '';
   if (h) h.classList.add('pg-h');
@@ -4465,8 +4472,7 @@ function setPageTitle() {
       const fi = b.querySelector('input[type=file]'); if (fi && sec) sec._dzIn = fi;
       fa.appendChild(b); if (c !== b) c.remove(); });
     if (!g.children.length) { const pv = g.previousElementSibling, hd = sec?.querySelector('h2'); if (pv && pv.matches('h3') && !g.nextElementSibling) pv.remove(); if (hd && tips.length) hd.appendChild(itip(tips.join(' · '))); g.remove(); } });
-  { const ma = $('#mActs'), n = ma && !wide && me() && view !== 'login' ? ma.children.length : 0; document.body.classList.toggle('m-acts', n > 0);
-    if (n) { const lng = [...ma.children].some(b => b.textContent.trim().length > 13), cols = Math.min(lng ? 2 : 3, n); ma.style.gridTemplateColumns = `repeat(${cols},minmax(0,1fr))`; document.body.style.setProperty('--macts-h', (Math.ceil(n / cols) * 48 + 10) + 'px'); } }
+  mActsFit();
   // الصفّان ثابتان في كل الصفحات: الداكن لأقسام الصفحة (أو اسمها)، والفاتح لسطر التعريف
   $('#sbTabs').innerHTML = '';
   if (tabs) $('#sbTabs').appendChild(tabs); else if (inApp && t) $('#sbTabs').innerHTML = `<div class="tabs"><button class="on" type="button" tabindex="-1">${esc(t)}</button></div>`;
@@ -5724,7 +5730,7 @@ function mvLocked(act, id) {
 function tabAcc(p) {
   const y = today().slice(0, 4), tx = L('txns').filter(t => t.propId === p.id), ty = tx.filter(t => t.date.startsWith(y));
   const F = LED.flow(ty, '', '9999'), D = depOf(L('leases').filter(l => (unit(l.unitId) || {}).propId === p.id), tx), kp = (c, k, v) => `<div class="kpi">${st(c, k)}<b>${kd(v)}</b><small>${CUR}</small></div>`;
-  return `<div class="bar"><div class="acts">${isMv(p.id) ? '' : `<button class="btn" data-act="addIn" data-id="${esc(p.id)}">سند قبض</button>`}<button class="btn alt" data-act="addOutProp" data-id="${esc(p.id)}">سند صرف</button></div><button class="btn alt" data-act="stmtProp" data-id="${esc(p.id)}">كشف حساب العقار</button></div>
+  return `<div class="bar"><div class="acts"><button class="btn"${why(isMv(p.id) ? 'العقار منقول. المتأخرات السابقة تُحصَّل من «تحصيل سريع»' : '')} data-act="addIn" data-id="${esc(p.id)}">سند قبض</button><button class="btn alt" data-act="addOutProp" data-id="${esc(p.id)}">سند صرف</button></div><button class="btn alt" data-act="stmtProp" data-id="${esc(p.id)}">كشف حساب العقار</button></div>
   <div class="kpis">${kp('ok', 'الوارد ' + y, F.plus)}${kp('late', 'المنصرف ' + y, F.minus)}${kp('info', 'صافي ' + y, F.net)}${kp('vac', 'التأمين المحتفظ به', D.held)}</div>
   <h2>الحركات</h2>${txTable(tx.sort((a, b) => b.date.localeCompare(a.date) || String(b.no).localeCompare(String(a.no))), p.id)}`;
 }
@@ -6096,11 +6102,11 @@ function chqVoid(key) {
 const chqMsg = (l, c) => 'تذكير: شيك الإيجار رقم ' + c.no + ' على ' + c.bank + ' بمبلغ ' + kdc(c.amount) + ' يستحق في ' + dmy(c.due) + '.\n' + unitLabel(unit(l.unitId)) + '\n' + orgName();
 function chqDrawer(key) {
   const { l, c } = chqGet(key); if (!c) return; const k = chqK(l, c), t = ten(l.tenantId) || {}, rc = chqRc(c), nx = chqNext(l, c), of = c.of && chqList(l).find(q => q.id === c.of), live = ['wait', 'due'].includes(k), ed = chqCan(l);
-  const b = (act, label, cls = 'btn alt') => `<button class="${cls}"${why(act === 'chqCollect' ? '' : chqNo(l))} data-act="${act}" data-id="${esc(l.id + '|' + c.id)}">${label}</button>`;
+  const b = (act, label, cls = 'btn alt', w = act === 'chqCollect' ? '' : chqNo(l)) => `<button class="${cls}"${why(w)} data-act="${act}" data-id="${esc(l.id + '|' + c.id)}">${label}</button>`;
   openDrawer(`<div class="dh c-${CHQ_ST[k][0]}"><div><div style="font-size:var(--fs-label)">شيك إيجار</div><big>${esc(c.no)} · ${esc(c.bank)}</big><b>${kdc(c.amount)}</b></div></div>
   <div class="db"><p style="margin:0">${chqSt(l, c)}</p><dl class="facts" style="margin:0">${factH('المستأجر', esc(t.name || ''))}${factH('العقار / الوحدة', esc(unitLabel(unit(l.unitId))))}${factH('رقم العقد', esc(noS(l)))}${factH('تاريخ الاستحقاق', esc(dmy(c.due)))}${factH('سند القبض', rc ? esc(noS(rc)) : '')}${factH('تاريخ الارتجاع', c.bd ? esc(dmy(c.bd)) : '')}${factH('سبب الارتجاع', esc(c.why || ''))}${factH('بدل الشيك', of ? esc(of.no) : '')}${factH('استُبدل بالشيك', nx ? esc(nx.no) : '')}${factH('ملاحظة', esc(c.note || ''))}</dl>
   ${c.pic ? `<div class="rphoto"><img data-spath="${esc(c.pic)}" alt="صورة الشيك"></div>` : ''}
-  <div class="dacts">${k === 'due' ? b('chqCollect', 'تحصيل', 'btn') : ''}${live || k === 'paid' ? b('chqBounce', 'مرتجع') : ''}${live || k === 'back' ? b('chqRepl', 'استبدال') : ''}${rc ? `<button class="btn alt" data-act="rcpt" data-id="${esc(rc.id)}">السند</button>` : ''}${live && t.phone ? `<a class="btn alt" href="https://wa.me/${waNum(t.phone)}?text=${encodeURIComponent(chqMsg(l, c))}" target="_blank" rel="noopener">تذكير واتساب</a>` : ''}${ed && SY.on ? `<label class="btn alt" style="cursor:pointer">${c.pic ? 'تغيير الصورة' : 'إضافة صورة'}<input type="file" accept="image/*" class="chqPic" data-id="${esc(l.id + '|' + c.id)}" hidden></label>` : ''}<button class="btn alt" data-act="stmtTen" data-id="${esc(l.tenantId)}">كشف الحساب</button>${!rc ? b('chqVoid', 'إلغاء الشيك', 'btn no') : ''}</div></div>`, () => chqDrawer(key));
+  <div class="dacts">${k === 'due' || k === 'wait' ? b('chqCollect', 'تحصيل', 'btn', k === 'wait' ? 'يتفتح التحصيل يوم الاستحقاق ' + dmy(c.due) : '') : ''}${live || k === 'paid' ? b('chqBounce', 'مرتجع') : ''}${live || k === 'back' ? b('chqRepl', 'استبدال') : ''}${rc ? `<button class="btn alt" data-act="rcpt" data-id="${esc(rc.id)}">السند</button>` : ''}${live && t.phone ? `<a class="btn alt" href="https://wa.me/${waNum(t.phone)}?text=${encodeURIComponent(chqMsg(l, c))}" target="_blank" rel="noopener">تذكير واتساب</a>` : ''}${ed && SY.on ? `<label class="btn alt" style="cursor:pointer">${c.pic ? 'تغيير الصورة' : 'إضافة صورة'}<input type="file" accept="image/*" class="chqPic" data-id="${esc(l.id + '|' + c.id)}" hidden></label>` : ''}<button class="btn alt" data-act="stmtTen" data-id="${esc(l.tenantId)}">كشف الحساب</button>${b('chqVoid', 'إلغاء الشيك', 'btn no', rc ? 'الشيك محصّل، ولا يُلغى' : chqNo(l))}</div></div>`, () => chqDrawer(key));
 }
 function chqPic(key, f) {
   const { l, c } = chqGet(key); if (!f || !c || !SY.on) return;
@@ -6676,9 +6682,9 @@ function vSettings() {
     <p style="margin:0 0 10px;font-weight:700">العقارات ${counts[0]} · الوحدات ${counts[1]} · المستأجرون ${counts[2]} · العقود ${counts[3]} · الحركات ${counts[4]}</p>
     <div class="xl-acts foot-acts">
       <div><button class="btn" data-act="export">حفظ نسخة احتياطية</button><small>ينزّل ملفاً فيه كل بياناتك (العقارات والوحدات والمستأجرين والعقود والحركات والصيانة). احفظه في مكان آمن.</small></div>
-      ${canRest() ? `<div><label class="btn alt" style="cursor:pointer" title="أو اسحب الملف وأفلته هنا">استرجاع نسخة احتياطية<input type="file" id="importFile" accept="application/json" hidden></label><small class="dz-h">أو اسحب الملف وأفلته هنا</small><small>يضيف من الملف ما ليس عندك فقط، ولا يغيّر الموجود.</small></div>` : ''}
-      ${isOwner() && demoOk() && !hasDemo() ? '<div><button class="btn alt" data-act="seed">تعبئة بيانات تجريبية</button><small>للتجربة فقط: مثال لكل نوع عقار (9 عقارات، وعاشر سُلّم لإدارة أخرى) بوحداتها ومستأجرين وعقود وحركات وهمية، كلها معلَّمة كتجريبية فتُحذف وحدها لاحقاً.</small></div>' : ''}
-      ${isOwner() && hasDemo() ? '<div><button class="btn del" data-act="purgeDemo">حذف البيانات التجريبية</button><small>يحذف البيانات التجريبية وحدها، وما سُجل عليها من عقود وسندات وصيانة. بياناتك الحقيقية تبقى كما هي.</small></div>' : ''}
+      <div><label class="btn alt"${why(canRest() ? '' : 'الاسترجاع يحتاج صلاحية الإضافة في كل الأقسام ورؤية كل العقارات')} style="cursor:pointer" title="أو اسحب الملف وأفلته هنا">استرجاع نسخة احتياطية${canRest() ? '<input type="file" id="importFile" accept="application/json" hidden>' : ''}</label>${canRest() ? '<small class="dz-h">أو اسحب الملف وأفلته هنا</small>' : ''}<small>يضيف من الملف ما ليس عندك فقط، ولا يغيّر الموجود.</small></div>
+      ${demoOk() && !hasDemo() ? '<div><button class="btn alt"' + why(isOwner() ? '' : MGR_WHY) + ' data-act="seed">تعبئة بيانات تجريبية</button><small>للتجربة فقط: مثال لكل نوع عقار (9 عقارات، وعاشر سُلّم لإدارة أخرى) بوحداتها ومستأجرين وعقود وحركات وهمية، كلها معلَّمة كتجريبية فتُحذف وحدها لاحقاً.</small></div>' : ''}
+      ${hasDemo() ? '<div><button class="btn del"' + why(isOwner() ? '' : MGR_WHY) + ' data-act="purgeDemo">حذف البيانات التجريبية</button><small>يحذف البيانات التجريبية وحدها، وما سُجل عليها من عقود وسندات وصيانة. بياناتك الحقيقية تبقى كما هي.</small></div>' : ''}
       </div></section>
 `,
     issues: () => tf(issuesSection()),
@@ -7766,7 +7772,7 @@ function pkgDrawer(id) {
   ${PKG.map(([k, tt]) => { const h = pkgRec(l, k), d = pkgDoc(h), off = pkgOff(h), own = k !== 'in' || !h || (l.ho || {}).in, w = !h ? ['late', 'ناقص'] : off ? ['late', 'أُلغي مستنده'] : pkgOk(l, k) ? ['ok', 'مسجّل'] : ['vac', 'عليه مبلغ'];
     return `<div class="tl pk${h && !off ? '' : ' nil'}"><div class="tl-h"><b>${tt}</b>${st(...w)}</div>${h && !off ? `<dl class="facts">${pkgFacts(l, k, h).map(([a, b]) => factH(a, esc(b))).join('')}${d ? factH('المستند', docSt(d) + ' · ' + (d.files.length ? 'مرفقات ' + d.files.length : 'بلا نسخة مرفوعة')) : ''}${own ? '' : factH('المصدر', 'مسجّل على العقد السابق')}</dl>` : ''}
     <div class="acts">${k === 'rel' ? finBtn(l, 'btn' + (h && !off ? ' alt' : '')) : `<button class="btn${h && !off ? ' alt' : ''}"${why(SY.ro ? RO_WHY : d && d.signed && !off ? 'المستند موقّع، فلا يُعدَّل' : !can(PE_) ? permWhy([PE_]) : canDocEdit() ? '' : docWhy())} data-act="pkgForm" data-id="${esc(id)}" data-k="${k}">${h && !off ? 'تعديل' : 'تسجيل'}</button>`}${d ? `<button class="btn alt" data-act="doc" data-id="${esc(d.id)}">المستند والرفع</button>` : ''}</div></div>`; }).join('')}
-  <div class="dacts">${dActs([ids.length ? `<button class="btn" data-act="pkgPrint" data-id="${esc(id)}">طباعة الحزمة (${ids.length})</button>` : '', finBtn(l, 'btn'), evFixBtn(l, 'btn alt'), a > EPS ? `<button class="btn alt" data-act="collect" data-id="${esc(id)}">تحصيل المتبقي</button>` : '', !l.evicted && !l.moved && (leaseOn(l) || heldOn(l)) ? `<button class="btn no" data-act="evict" data-id="${esc(id)}">${heldOn(l) ? 'إنهاء وتسليم' : 'إخلاء الوحدة'}</button>` : '', `<button class="btn alt" data-act="leaseForms" data-id="${esc(id)}">نماذج أخرى</button>`, t ? `<button class="btn alt" data-act="tenant" data-id="${esc(t.id)}">بطاقة المستأجر</button>` : ''].filter(Boolean))}</div></div>`, () => pkgDrawer(id));
+  <div class="dacts">${dActs([`<button class="btn"${why(ids.length ? '' : 'لا توجد أوراق جاهزة للطباعة في الحزمة بعد')} data-act="pkgPrint" data-id="${esc(id)}">طباعة الحزمة (${ids.length})</button>`, finBtn(l, 'btn'), evFixBtn(l, 'btn alt'), a > EPS ? `<button class="btn alt" data-act="collect" data-id="${esc(id)}">تحصيل المتبقي</button>` : '', !l.evicted && !l.moved && (leaseOn(l) || heldOn(l)) ? `<button class="btn no" data-act="evict" data-id="${esc(id)}">${heldOn(l) ? 'إنهاء وتسليم' : 'إخلاء الوحدة'}</button>` : '', `<button class="btn alt" data-act="leaseForms" data-id="${esc(id)}">نماذج أخرى</button>`, t ? `<button class="btn alt" data-act="tenant" data-id="${esc(t.id)}">بطاقة المستأجر</button>` : ''].filter(Boolean))}</div></div>`, () => pkgDrawer(id));
 }
 const pkgPrint = id => { const l = S.leases[id]; if (l) peDocsPrint(PKG.map(([k]) => pkgDoc(pkgRec(l, k))).filter(d => d && d.status !== 'cancelled' && !d.arch).map(d => d.id)); };
 function pkgForm(id, k) {
@@ -8221,8 +8227,8 @@ function vDoc() {
     lsOn ? `<button type="button" class="btn alt" data-act="editLease" data-id="${esc(ls.id)}">تعديل العقد</button>` : '',
     lsOn && !swNew(ls) ? `<button type="button" class="btn alt" data-act="${heldOn(ls) ? 'renewHeld' : 'renew'}" data-id="${esc(ls.id)}">تجديد</button>` : '',
     live ? `<button type="button" class="btn alt"${why(edit ? '' : docWhy())} data-act="docCust" data-id="${esc(d.id)}">مكان الأصل</button>` : '',
-    live && !d.src && !lockedF ? `<button type="button" class="btn alt"${why(edit ? '' : docWhy())} data-act="docData" data-id="${esc(d.id)}">تعديل البيانات</button>` : '',
-    live && d.src && !d.signed ? `<button type="button" class="btn alt"${why(edit ? '' : docWhy())} data-act="docData" data-id="${esc(d.id)}">تاريخ الانتهاء</button>` : '',
+    live && !d.src ? `<button type="button" class="btn alt"${why(!edit ? docWhy() : lockedF ? 'المستند موقّع، فلا تُعدَّل بياناته' : '')} data-act="docData" data-id="${esc(d.id)}">تعديل البيانات</button>` : '',
+    live && d.src ? `<button type="button" class="btn alt"${why(!edit ? docWhy() : d.signed ? 'المستند موقّع، فلا يُعدَّل' : '')} data-act="docData" data-id="${esc(d.id)}">تاريخ الانتهاء</button>` : '',
     live && d.signed ? `<button type="button" class="btn alt" data-act="docReplace" data-id="${esc(d.id)}">استبدال النسخة الموقّعة</button>` : '',
     live && d.signed && d.type === 'contract' ? `<button type="button" class="btn alt" data-act="docVer" data-id="${esc(d.id)}">نسخة محدّثة</button>` : '',
     live && d.signed ? `<button type="button" class="btn alt"${why(!edit ? docWhy() : isMgr() ? '' : MGR_WHY)} data-act="docAdd" data-id="${esc(d.id)}">ملحق</button>` : '',
@@ -9094,7 +9100,7 @@ function aprDrawer(id) {
 /* ---------- الإعدادات وعلامة المالك ---------- */
 function aprSettings() {
   const own = isAccOwner();
-  return `<section class="card pad"><div class="bar to-foot"><h2 style="margin:0">اعتماد المصروفات</h2>${own ? '<button type="button" class="btn" data-act="aprLimit">حفظ الحد</button>' : ''}</div>
+  return `<section class="card pad"><div class="bar to-foot"><h2 style="margin:0">اعتماد المصروفات</h2><button type="button" class="btn"${why(own ? '' : 'يغيّر الحد مالك حساب الإدارة وحده')} data-act="aprLimit">حفظ الحد</button></div>
   <p>المصروف فوق الحد لا يُسجَّل إلا باعتماد. ومجموع المورد في اليوم الواحد يُحسب معاً.</p>
   ${own ? `<div class="let-g due-g"><label class="field"><span class="lt">حد الاعتماد (${esc(CUR)})</span><input id="aprLim" type="text" inputmode="decimal" value="${APR.limit ?? ''}" placeholder="فارغ = متوقف"></label></div>` : `<p>${APR.limit ? st('ok', 'يعمل') + ' <b>' + kdc(APR.limit) + '</b>' : st('info', 'متوقف')}</p><p class="mute">يغيّره مالك حساب الإدارة وحده${APR.ownerName ? ': ' + esc(APR.ownerName) : '. لم يُحدَّد المالك بعد، ويحدده صاحب النظام'}.</p>`}</section>`;
 }
