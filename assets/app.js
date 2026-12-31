@@ -7694,12 +7694,12 @@ function sigReview(list) {
 }
 function alertRows(a) {
   const row = (d, right) => `<button type="button" class="irow i2 irow-b" data-act="doc" data-id="${esc(d.id)}"><span class="who2"><b>${esc(d.title)} <bdi>${esc(d.no || '')}</bdi></b><small>${esc([docParty(d), docWhere(d)].filter(Boolean).join(' · '))}</small></span>${right}</button>`;
-  const sec = (title, ls, right, list) => ls.length ? `<div class="doc-al"><h3>${title} (${ls.length})</h3>${ls.slice(0, 5).map(d => row(d, right(d))).join('')}${list ? `<button type="button" class="btn sm alt" data-act="docWait" data-id="${new Set(ls.map(d => d.type)).size === 1 ? ls[0].type : 'all'}">عرض القائمة</button>` : ''}</div>` : '';
+  const sec = (k, title, ls, right, list) => ls.length ? `<div class="doc-al al-${k}"><div class="al-h"><h3>${title} (${ls.length})</h3>${list ? `<button type="button" class="btn sm alt" data-act="docWait" data-id="${new Set(ls.map(d => d.type)).size === 1 ? ls[0].type : 'all'}">عرض القائمة</button>` : ''}</div>${ls.slice(0, 5).map(d => row(d, right(d))).join('')}</div>` : '';
   const waited = d => st('vac', 'منذ ' + daysFrom(d.printedAt) + ' يوم');
-  return sec('بحاجة لتوقيع جديد', a.resign, () => st('vac', 'بعد تعديل أو استبدال')) + SIG_G.map(([k, t]) => sec(t, a.unsigned.filter(d => sigKind(d) === k), waited, 1)).join('')
-    + sec('مستندات أخرى بلا توقيع', a.unsigned.filter(d => sigKind(d) === 'o'), waited)
-    + sec('انتهت صلاحيتها أو تنتهي خلال 30 يوماً', a.expiry, d => d.exp < today() ? st('late', 'منتهي ' + dmy(d.exp)) : st('vac', 'ينتهي ' + dmy(d.exp)))
-    + sec('لم يُحدَّد مكان أصلها', a.nowhere, () => st('info', 'حدّد المكان'));
+  return sec('r', 'بحاجة لتوقيع جديد', a.resign, () => st('vac', 'بعد تعديل أو استبدال')) + SIG_G.map(([k, t]) => sec(k, t, a.unsigned.filter(d => sigKind(d) === k), waited, 1)).join('')
+    + sec('o', 'مستندات أخرى بلا توقيع', a.unsigned.filter(d => sigKind(d) === 'o'), waited)
+    + sec('exp', 'انتهت صلاحيتها أو تنتهي خلال 30 يوماً', a.expiry, d => d.exp < today() ? st('late', 'منتهي ' + dmy(d.exp)) : st('vac', 'ينتهي ' + dmy(d.exp)))
+    + sec('now', 'لم يُحدَّد مكان أصلها', a.nowhere, () => st('info', 'حدّد المكان'));
 }
 let docPre = ''; // فلتر «بانتظار التوقيع» يُطبَّق بعد الانتقال لصفحة المستندات
 function sigSection() {

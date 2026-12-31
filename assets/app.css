@@ -1771,14 +1771,26 @@ section.card:has(>.irow:not(.irow-b) .iv)>h2,section.card:has(>.irow:not(.irow-b
 section.card:has(>.irow:not(.irow-b) .iv)>h2::before,section.card:has(>.irow:not(.irow-b) .iv)>.ph>h2::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:currentColor;margin-inline-end:8px}
 }
 
-/* تنبيهات المستندات: خلفية بيضاء وعناوين بلون معناها مع نقطة (0.107.0) */
+/* تنبيهات المستندات: مربع أبيض، ولكل قسم لونه، وصفوفه بطاقات ملونة، و«عرض القائمة» بجانب العنوان (0.108.0) */
+.doc-al .al-h{display:flex;align-items:center;gap:12px;margin:0 0 8px}
+.doc-al .al-h h3{margin:0}
 @media screen{
-.card.doc-alerts.doc-alerts{background:var(--card);border:1px solid color-mix(in srgb,var(--al-vac) 30%,var(--line))}
-.doc-alerts.doc-alerts h2{--m:#D45500;color:var(--m)}
+.card.doc-alerts.doc-alerts{background:var(--card);border:1px solid var(--line)}
+.doc-alerts.doc-alerts h2{color:var(--text)}
 .doc-alerts .doc-al{--m:#D45500}
-[data-theme="dark"] .doc-alerts h2,[data-theme="dark"] .doc-alerts .doc-al{--m:#FF9D1F}
-.doc-alerts .doc-al:has(.st.c-info){--m:var(--info)}
-.doc-alerts .doc-al:has(.st.c-late){--m:var(--late)}
+.doc-alerts .doc-al.al-c{--m:#6A2FBF}
+.doc-alerts .doc-al.al-voucher{--m:#00766A}
+.doc-alerts .doc-al.al-receipt{--m:#B0186A}
+.doc-alerts .doc-al.al-exp{--m:#CC0000}
+.doc-alerts .doc-al.al-now{--m:#005BB5}
+[data-theme="dark"] .doc-alerts .doc-al{--m:#FF9D1F}
+[data-theme="dark"] .doc-alerts .doc-al.al-c{--m:#C29BFF}
+[data-theme="dark"] .doc-alerts .doc-al.al-voucher{--m:#2FD6C3}
+[data-theme="dark"] .doc-alerts .doc-al.al-receipt{--m:#FF7DC0}
+[data-theme="dark"] .doc-alerts .doc-al.al-exp{--m:#FF6255}
+[data-theme="dark"] .doc-alerts .doc-al.al-now{--m:#4DB2FF}
 .doc-alerts .doc-al h3{color:var(--m)}
-.doc-alerts h2::before,.doc-alerts .doc-al h3::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:currentColor;margin-inline-end:8px}
+.doc-alerts .doc-al h3::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:currentColor;margin-inline-end:8px}
+.doc-alerts .doc-al .irow.i2{background:color-mix(in srgb,var(--m) 10%,var(--card));border:1px solid color-mix(in srgb,var(--m) 50%,var(--line))}
+[data-theme="dark"] .doc-alerts .doc-al .irow.i2{background:color-mix(in srgb,var(--m) 18%,var(--card))}
 }
