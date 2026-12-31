@@ -1761,3 +1761,24 @@ section.card:has(>.irow-b){background:color-mix(in srgb,var(--calm) var(--tint-b
 .doc-alerts.doc-alerts{background:color-mix(in srgb,var(--al-vac) var(--tint-big),var(--card));border-color:color-mix(in srgb,var(--al-vac) var(--line-big),var(--line));border-inline-start-color:var(--al-vac)}
 .pre-box.pre-box{background:color-mix(in srgb,var(--al-vac) var(--tint-big),var(--card));border-color:color-mix(in srgb,var(--al-vac) var(--line-big),var(--line));border-inline-start-color:var(--al-vac)}
 }
+
+/* عناوين قوائم الرئيسية بلون معناها مع نقطة (0.107.0، بطلبه) */
+@media screen{
+section.card:has(>.irow [data-act="renew"]){--m:#D45500!important;--line-big:55%}
+[data-theme="dark"] section.card:has(>.irow [data-act="renew"]){--m:#FF9D1F!important}
+section.card:has(>.irow [data-act="renew"]) .iv{color:var(--m)}
+section.card:has(>.irow:not(.irow-b) .iv)>h2,section.card:has(>.irow:not(.irow-b) .iv)>.ph>h2{color:var(--m)}
+section.card:has(>.irow:not(.irow-b) .iv)>h2::before,section.card:has(>.irow:not(.irow-b) .iv)>.ph>h2::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:currentColor;margin-inline-end:8px}
+}
+
+/* تنبيهات المستندات: خلفية بيضاء وعناوين بلون معناها مع نقطة (0.107.0) */
+@media screen{
+.card.doc-alerts.doc-alerts{background:var(--card);border:1px solid color-mix(in srgb,var(--al-vac) 30%,var(--line))}
+.doc-alerts.doc-alerts h2{--m:#D45500;color:var(--m)}
+.doc-alerts .doc-al{--m:#D45500}
+[data-theme="dark"] .doc-alerts h2,[data-theme="dark"] .doc-alerts .doc-al{--m:#FF9D1F}
+.doc-alerts .doc-al:has(.st.c-info){--m:var(--info)}
+.doc-alerts .doc-al:has(.st.c-late){--m:var(--late)}
+.doc-alerts .doc-al h3{color:var(--m)}
+.doc-alerts h2::before,.doc-alerts .doc-al h3::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:currentColor;margin-inline-end:8px}
+}
