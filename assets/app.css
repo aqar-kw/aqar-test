@@ -2002,12 +2002,7 @@ h1 .pl{width:34px;height:34px;vertical-align:-8px}h1 .pm{width:7px}
 .pcard.haspc{border-inline-start:6px solid var(--pc)}
 .phead .pm,.topbar .pm,.dh .pm{box-shadow:0 0 0 1.5px #fff}
 .ucard.haspc .no::before{content:"";display:inline-block;width:4px;height:.95em;margin-inline-end:5px;border-radius:2px;background:var(--pc);vertical-align:-.12em}
-.sw-row{display:flex;flex-wrap:wrap;gap:8px}
-.f-sw .sw{display:block;margin:0;width:105px;cursor:pointer}
-.f-sw .sw input{position:absolute;opacity:0;width:1px;height:1px}
-.f-sw .sw>span{display:flex;align-items:center;justify-content:center;height:40px;box-sizing:border-box;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);font-weight:700}
-.f-sw .sw input:checked+span{border:2px solid var(--text);background:var(--sel)}
-.f-sw .sw input:focus-visible+span{outline:2px solid var(--info)}
+.pc-prev.pc-none{display:none}
 .lg-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .lg-prev{display:flex;align-items:center;justify-content:center;width:56px;height:56px;border:1px dashed var(--line);border-radius:6px;font-size:var(--fs-xs);text-align:center;overflow:hidden}
 .lg-prev img{max-width:100%;max-height:100%;background:#fff}

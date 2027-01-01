@@ -5277,7 +5277,7 @@ function ddDraw(q = '') {
     if (o.hidden || n && !nz(o.textContent.replace(/[\u2066-\u2069]/g, '')).includes(n)) return;
     const g = o.parentElement.tagName === 'OPTGROUP' ? o.parentElement.label : '';
     if (g !== grp) { grp = g; if (g) { out.push(`<span class="pk-g">${esc(g)}</span>`); odd = 0; } }
-    out.push(`<span class="pk-o${i === s.selectedIndex ? ' sel' : ''}${o.disabled ? ' off' : ''}${odd++ % 2 ? ' alt' : ''}" role="option" aria-selected="${i === s.selectedIndex}" data-i="${i}">${pkHtml({ v: o.value, t: o.textContent })}</span>`);
+    out.push(`<span class="pk-o${i === s.selectedIndex ? ' sel' : ''}${o.disabled ? ' off' : ''}${odd++ % 2 ? ' alt' : ''}" role="option" aria-selected="${i === s.selectedIndex}" data-i="${i}">${s.dataset.pcol !== undefined && o.value ? `<i class="pm pc-${o.value}" aria-hidden="true"></i>` : ''}${pkHtml({ v: o.value, t: o.textContent })}</span>`);
   });
   ls.innerHTML = out.join('') || '<span class="pk-e">لا توجد نتائج</span>';
 }
@@ -5347,7 +5347,8 @@ function pmarks() {
     const card = box.closest('.pcard'); if (card && c) card.classList.add('haspc', c); });
 }
 // خانتا اللون والشعار في «تعديل العقار»
-const swField = (f, val) => `<div class="field f-sw f-s2"><span>${esc(f.label)}</span><div class="sw-row">${[['', 'بدون'], ...Object.entries(PCOL)].map(([k, t]) => `<label class="sw${k ? ' pc-' + k : ''}"><input type="radio" name="${f.k}" value="${k}"${(val || '') === k ? ' checked' : ''}><span>${k ? '<i class="pm" aria-hidden="true"></i>' : ''}${t}</span></label>`).join('')}</div></div>`;
+const swField = (f, val) => `<label for="f_${f.k}"><span><i class="pm pc-prev pc-${PCOL[val] ? val : 'none'}" aria-hidden="true"></i>${esc(f.label)}</span><select id="f_${f.k}" name="${f.k}" data-pcol><option value="">بدون</option>${Object.entries(PCOL).map(([k, t]) => `<option value="${k}"${val === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
+document.addEventListener('change', e => { const s = e.target; if (s.matches?.('select[data-pcol]')) s.closest('label').querySelector('.pc-prev').className = 'pm pc-prev pc-' + (s.value || 'none'); });
 const lgField = (f, val) => { const v = safeImg(val) ? val : ''; return `<div class="field f-logo f-s2"><span>${esc(f.label)}</span><div class="lg-row"><span class="lg-prev">${v ? `<img src="${v}" alt="الشعار">` : 'بلا شعار'}</span><label class="btn alt lg-up" tabindex="0">رفع صورة<input type="file" accept="image/*" data-logo hidden></label><button type="button" class="btn alt lg-x" data-logo-x${v ? '' : ' disabled'}>إزالة</button><input type="hidden" name="${f.k}" value="${v}"></div></div>`; };
 const lgSet = (box, v) => { box.querySelector('input[type=hidden]').value = v; box.querySelector('.lg-prev').innerHTML = v ? `<img src="${v}" alt="الشعار">` : 'بلا شعار'; box.querySelector('[data-logo-x]').disabled = !v; box.querySelector('input[type=hidden]').dispatchEvent(new Event('change', { bubbles: true })); };
 document.addEventListener('change', async e => { const i = e.target; if (!i.matches?.('input[data-logo]')) return; const f = i.files[0], box = i.closest('.f-logo'); i.value = ''; if (!f) return; try { lgSet(box, await logoImg(f)); } catch (x) { toast('تعذّرت قراءة الصورة، اختر صورة أخرى', 'err'); } });
