@@ -681,6 +681,10 @@ async function syFlush() {
     const lk = o => o.c !== 'leases' ? 0 : o.d.void ? 1 : 2; first.sort((a, b) => lk(a) - lk(b));
     if (!await sendAll(first)) return false;
     ups = ups.filter(o => !first.includes(o));
+    // المورد وطلب الاعتماد قبل سنده: القاعدة ترفض السند المعتمد إن لم تجد طلبه (اعتماد المالك لنفسه)
+    const pre = ups.filter(o => (o.c === 'vendors' || o.c === 'apr') && !solo.includes(o));
+    if (!await sendAll(pre)) return false;
+    ups = ups.filter(o => !pre.includes(o));
     for (const o of solo) for (let k = 0; ; k++) {
       if (isConf(o)) break;
       if (orphan(o)) { rej.push({ ...o, e: null }); break; }
