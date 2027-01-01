@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.108.0 · **Last updated:** 2026-12-31
+> **Covers version:** 0.109.0 · **Last updated:** 2027-01-01
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -136,6 +136,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 ### Maintenance
 
 - Requests for a unit or a whole property, with status, category, contractor and cost.
+- Priority, target date, assigned staff member, before and after photos, overdue alerts, and a mark on requests closed without an after photo.
 - A payment voucher is created on completion. The cost is charged to the tenant, after approval, if the lease says so.
 
 ### Tables and printing

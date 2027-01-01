@@ -1,3 +1,10 @@
+// يحوّل من فتح النطاق بلا تأمين (http) إلى https، لأن GitHub Pages لا يطبّق التحويل عندنا.
+// محصور بنطاق الموقع حتى لا تتأثر التجربة المحلية ولا نسخة على نطاق بلا شهادة.
+(function () {
+  if (location.protocol === 'http:' && /(^|\.)kiraatech\.com$/.test(location.hostname)) {
+    location.replace('https://' + location.host + location.pathname + location.search + location.hash);
+  }
+})();
 // يطبّق الثيم ونوع العرض المحفوظين قبل رسم الصفحة لتفادي وميض لون خاطئ.
 (function () {
   try {

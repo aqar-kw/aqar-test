@@ -1533,6 +1533,7 @@ function opts(list, sel, blank) { return (blank !== undefined ? `<option value="
 function field(f, val) {
   const id = 'f_' + f.k, req = f.req ? ' required' : '';
   let inp;
+  if (f.type === 'mphotos') return (f.stage === 'before' ? '<input type="hidden" name="_ph" value="' + (val || []).filter(p => !p.off).map(p => esc(p.id)).join(',') + '">' : '') + phHtml(f, val || []);
   if (f.type === 'sep') return `<h4 class="fsep"${f.id ? ` id="${f.id}"` : ''}>${esc(f.label)}</h4>`;
   if (f.type === 'info') return `<dl class="cf-rows f-info">${f.rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
   // أسطر غير محدودة (0.10.8): كل سطر أعمدة f.cols {k,t,type,opts}، وزر «+» يضيف سطراً
@@ -1567,7 +1568,7 @@ document.addEventListener('input', e => {
 const isMoney = f => String(f.label || '').includes('(' + CUR + ')');
 // saveOp وdelOp: صلاحية الحفظ وصلاحية زر الأرشفة أو الإلغاء، ومن لا يملكها لا يرى الزر
 // delChk: مانع الأرشفة أو الإلغاء، يُفحص عند أول ضغطة قبل طلب التأكيد (0.68.0). نص = سبب المنع وبديله، و'wait' = فُتحت نافذة أخرى
-const noVal = f => f.type === 'sep' || f.type === 'info';
+const noVal = f => f.type === 'sep' || f.type === 'info' || f.type === 'mphotos';
 // delAsk: () => { title, rows }: نافذة تأكيد باسم السجل قبل الحذف أو الأرشفة (0.77.0). وبلا delAsk يفتح onDelete نافذته هو (سبب الإلغاء)
 function openForm(opt) {
   let { title, fields, values = {}, still, onSave, onDelete, delChk, delAsk, saveText = 'حفظ', deleteText = 'أرشفة', closeText = 'إلغاء', draft, extra, live, typing, saveOp, delOp } = opt;
@@ -1693,19 +1694,19 @@ let formKeep = false;   // نافذة أعيد فتحها بما كتبه الم
 function closeForm() { if ($('#dlg').open) $('#dlg').close(); formState = null; }
 
 /* ---------- نافذة التأكيد: لا يُسجَّل قبض أو صرف أو عقد أو إخلاء إلا بعد «تأكيد» ---------- */
-const OPS = { apr: ['info', 'اعتماد مصروف'], book: ['info', 'حجز قصير'], in: ['ok', 'سند قبض'], out: ['late', 'سند صرف'], lease: ['info', 'تأجير وحدة'], renew: ['info', 'تجديد عقد'], swap: ['info', 'عقد جديد بدل القديم'], edit: ['info', 'تعديل عقد'], evict: ['vac', 'إخلاء وحدة'], void: ['late', 'إلغاء سند'], sec: ['late', 'الأمان'], renum: ['info', 'إعادة ترقيم الوحدات'], split: ['info', 'تقسيم الوحدة'], dist: ['vac', 'مستحقات على المستأجرين'], move: ['vac', 'إنهاء إدارة العقار'], unarch: ['info', 'استرجاع من الأرشيف'], del: ['late', 'تأكيد الحذف'] };
-let cOk = null;
-function confirmOp({ op, title, rows, amount, amountLabel, okText, onOk }) {
+const OPS = { noshot: ['vac', 'تغلق بلا صورة بعد؟'], apr: ['info', 'اعتماد مصروف'], book: ['info', 'حجز قصير'], in: ['ok', 'سند قبض'], out: ['late', 'سند صرف'], lease: ['info', 'تأجير وحدة'], renew: ['info', 'تجديد عقد'], swap: ['info', 'عقد جديد بدل القديم'], edit: ['info', 'تعديل عقد'], evict: ['vac', 'إخلاء وحدة'], void: ['late', 'إلغاء سند'], sec: ['late', 'الأمان'], renum: ['info', 'إعادة ترقيم الوحدات'], split: ['info', 'تقسيم الوحدة'], dist: ['vac', 'مستحقات على المستأجرين'], move: ['vac', 'إنهاء إدارة العقار'], unarch: ['info', 'استرجاع من الأرشيف'], del: ['late', 'تأكيد الحذف'] };
+let cOk = null, cNo = null;
+function confirmOp({ op, title, rows, amount, amountLabel, okText, onOk, noText, onNo }) {
   rows = [...rows, ...(op !== 'del' && (formState || {}).odds || []).map(x => ['حُفظ رغم التحذير', x.e.t + ': ' + kdc(x.e.a) + '. ' + x.e.u])];
-  const [c, t] = OPS[op]; cOk = onOk;
+  const [c, t] = OPS[op]; cOk = onOk; cNo = onNo;
   $('#cbox').innerHTML = `<div class="cf-h c-${c}"><b>${esc(title || t)}</b><span>راجع البيانات. ${op === 'del' ? 'لن يتغير' : 'لن يُسجَّل'} شيء قبل الضغط على «${esc(okText || 'تأكيد')}».</span></div>
   ${amount != null ? `<div class="cf-amt c-${c}"><small>${esc(amountLabel || 'المبلغ')}</small>${kdc(amount)}${tafqHtml(amount)}</div>` : ''}
   <dl class="cf-rows">${rows.filter(r => r[1] !== '' && r[1] != null).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-  <div class="cf-acts"><button type="button" class="btn cf-ok c-${c}" data-cact="ok">${esc(okText || 'تأكيد')}</button><button type="button" class="btn alt" data-cact="no">${op === 'del' && !bkPhone() ? 'رجوع' : 'إلغاء'}</button></div>`;
+  <div class="cf-acts"><button type="button" class="btn cf-ok c-${c}" data-cact="ok">${esc(okText || 'تأكيد')}</button><button type="button" class="btn alt" data-cact="no">${noText ? esc(noText) : op === 'del' && !bkPhone() ? 'رجوع' : 'إلغاء'}</button></div>`;
   $('#cdlg').showModal(); $('#cbox [data-cact=no]').focus();
 }
-$('#cdlg').addEventListener('click', e => { const a = e.target.closest('[data-cact]'); if (!a) return; $('#cdlg').close(); const f = cOk; cOk = null; if (a.dataset.cact === 'ok' && f) f(); });
-$('#cdlg').addEventListener('close', () => { cOk = null; });
+$('#cdlg').addEventListener('click', e => { const a = e.target.closest('[data-cact]'); if (!a) return; const f = a.dataset.cact === 'ok' ? cOk : cNo; cOk = cNo = null; $('#cdlg').close(); if (f) f(); });
+$('#cdlg').addEventListener('close', () => { cOk = cNo = null; });
 ['dlg', 'cdlg'].forEach(k => $('#' + k).addEventListener('close', () => { if (CF.length) setTimeout(cfShow, 500); if (DUQ.length) setTimeout(dupSync, 700); }));
 const stamp = () => ({ by: me()?.name || '', byId: U.cur || '', at: new Date().toISOString() });
 // 0.13.11 منع السند المكرر من جهازين: كل سند مرتبط بعقد (أو بطلب صيانة) يحمل مفتاحاً ck من حالة الشاشة التي رآها المستخدم:
@@ -2572,6 +2573,85 @@ function maintCharge(id) {
     onOk: () => { const ref = uid(); plan.filter(r => r.on).forEach(r => { const l = S.leases[r.l.id]; S.leases[l.id] = { ...l, extras: [...(l.extras || []), { id: uid(), date: today(), amount: r.share, desc, src: m.unitId ? 'maint' : 'common', ref, maintId: m.id, unitId: l.unitId, ...stamp() }] }; });
       save('maint', { ...m, charge: { ok: 1, amount: onT, n: plan.filter(r => r.on).length, ref, ...stamp() } }); toast('تم اعتماد ' + kdc(onT) + ' على المستأجر: ' + m.title); } });
 }
+/* ---------- 0.109.0 (النقطة 27): أولوية وموعد ومسؤول وصور قبل وبعد ---------- */
+const PRI = { urgent: ['late', 'عاجل'], high: ['vac', 'عالية'], normal: ['info', 'عادية'], low: ['ink', 'منخفضة'] };
+const priK = m => PRI[m.pri] ? m.pri : 'normal', priRank = m => Object.keys(PRI).indexOf(priK(m));
+const mOver = m => m.status !== 'done' && !!m.due && m.due < today();
+const overTxt = m => { const n = Math.round((pd(today()) - pd(m.due)) / 864e5); return 'متأخر ' + cntT(n, 'يوماً واحداً', 'يومين', 'أيام', 'يوماً'); };
+const mPhotos = (m, stage) => (Array.isArray(m.photos) ? m.photos : []).filter(p => p && !p.off && (!stage || p.stage === stage));
+// العلامة لما أُغلق بعد هذا التحديث فقط (chkAfter): القديم لم تكن صورة «بعد» متاحة وقت إغلاقه
+const noShot = m => m.status === 'done' && !!m.chkAfter && !mPhotos(m, 'after').length;
+const mine = m => m.status !== 'done' && !!m.asg && m.asg === U.cur;
+const mApr = id => L('apr').filter(a => a.maintId === id).sort((a, b) => String(b.created?.at || b.date).localeCompare(String(a.created?.at || a.date)))[0];
+const mVoucher = m => { const x = m.txnId && S.txns[m.txnId]; return x && !x.void ? x : null; };
+// أُنجز بعد هذا التحديث بتكلفة ولم يدخل المصروفات ولا ينتظر اعتماداً
+const unspent = m => m.status === 'done' && !!m.chkAfter && num(m.cost) > 0 && !mVoucher(m) && mApr(m.id)?.status !== 'pending';
+const canSpend = () => isMaint() || can('txns.create');
+const SPEND_WHY = 'يسجّله من يملك إنشاء السندات';
+const PH_MAX = 5, PH_SRC = 15 * 1048576, PH_N = { before: 'صور قبل التنفيذ', after: 'صور بعد التنفيذ' };
+// من يمكن الإسناد إليه: مع القاعدة من دالتها (غير المدير لا يقرأ قائمة الموظفين)، وبلا قاعدة من مستخدمي الجهاز
+let MS = [];
+async function loadStaff() {
+  if (!CLOUD || !SY.org || isGuard() || isSA()) return;
+  const { data, error } = await SB.rpc('maint_staff', { p_org: SY.org });
+  if (!error) MS = (data || []).map(r => ({ id: r.user_id, name: r.name, all: r.all_props, propIds: r.prop_ids || [] }));
+}
+const staffFor = pid => (CLOUD ? MS : U.list.filter(u => !['guard', 'viewer', 'sa'].includes(u.role)).map(u => ({ id: u.id, name: u.name, all: u.role === 'manager' || u.role === 'owner' || !(u.propIds || []).length, propIds: u.propIds || [] })))
+  .filter(u => u.all || u.propIds.includes(pid));
+const asgOpts = (pid, cur, name) => { const l = staffFor(pid).map(u => ({ v: u.id, t: u.name + (u.id === U.cur ? ' (أنا)' : '') })); if (cur && !l.some(x => x.v === cur)) l.push({ v: cur, t: name || 'موظف' }); return l; };
+const phSrc = p => p.data ? (safeImg(p.data) ? ' src="' + p.data + '"' : '') : ' data-spath="' + esc(p.path) + '"';
+function phInner(stage, list) {
+  const on = list.filter(p => p.stage === stage && !p.off);
+  return `<span>${PH_N[stage]} (${on.length} من ${PH_MAX})</span><div class="ph-g">${on.map(p => `<figure><img${phSrc(p)} alt="${PH_N[stage]}" data-phz="1"><button type="button" class="btn sm del ic" data-phx="${esc(p.id)}" title="إزالة الصورة" aria-label="إزالة الصورة">${svg(ICON.trash)}</button></figure>`).join('')}
+    ${on.length < PH_MAX ? `<label class="btn alt ph-add">إضافة صورة<input type="file" accept="image/*" multiple hidden data-mph="${stage}"></label>` : ''}</div><small class="ph-h">صور فقط، تُضغط تلقائياً. أقصى حجم للأصل 15 ميجا.</small>`;
+}
+const phHtml = (f, list) => `<div class="field f-photos" data-ph="${f.stage}">${phInner(f.stage, list)}</div>`;
+let phList = null;
+const phMark = () => { const h = $('#frm [name=_ph]'); if (h) h.value = phList.filter(p => !p.off).map(p => p.id).join(','); };
+const phDraw = stage => { const e = $('#frm [data-ph="' + stage + '"]'); if (e) e.innerHTML = phInner(stage, phList); phMark(); if (formState) formState.touched = true; };
+async function phAdd(stage, files) {
+  const list = phList, fs = formState;
+  for (const f of files) {
+    if (list.filter(p => p.stage === stage && !p.off).length >= PH_MAX) { toast('أقصى عدد ' + PH_MAX + ' صور', 'err'); break; }
+    if (f.size > PH_SRC) { toast('الصورة ' + f.name + ' أكبر من 15 ميجا', 'err'); continue; }
+    try {
+      // يُقرأ أول المحتوى لا الاسم، ثم يُعاد رسم الصورة فلا يبقى فيها غير البكسلات
+      if (!/^image\//.test(sniff(await f.slice(0, 1024).arrayBuffer()))) { toast('الملف ' + f.name + ' ليس صورة، فلم يُضف', 'err'); continue; }
+      const data = await compressImg(f, 1600, 0.72); if (list !== phList || fs !== formState) return;
+      list.push({ id: uid(), stage, type: 'image/jpeg', data, ...(({ by, at }) => ({ by, at }))(stamp()) }); phDraw(stage);
+    } catch (e) { toast('تعذّرت قراءة الصورة ' + f.name, 'err'); }
+  }
+}
+$('#frm').addEventListener('change', e => { const i = e.target.closest('[data-mph]'); if (!i) return; const fs = [...i.files]; i.value = ''; phAdd(i.dataset.mph, fs); });
+$('#frm').addEventListener('click', e => {
+  const x = e.target.closest('[data-phx]'); if (x && phList) { const k = phList.findIndex(p => p.id === x.dataset.phx); if (k < 0) return; const p = phList[k];
+    // المحفوظة تُخفى ولا تُمسح
+    if (p.saved) p.off = 1; else phList.splice(k, 1); phDraw(p.stage); return; }
+  const z = e.target.closest('[data-phz]'); if (z) z.closest('figure').classList.toggle('big');
+});
+async function phUpload(r) {
+  for (const p of phList.filter(q => q.data && !q.off)) {
+    const path = [SY.org, r.propId, r.id, 'mnt-' + p.id + '.jpg'].join('/');
+    const { error } = await SB.storage.from('docs').upload(path, fetchData(p.data), { contentType: 'image/jpeg', upsert: false });
+    if (error && !/exist|duplicate/i.test(error.message || '')) return false;
+    p.path = path; delete p.data;
+  }
+  return true;
+}
+const phClean = () => phList.map(({ saved, ...p }) => p);
+// سند صرف تكلفة الطلب (مرة واحدة لكل طلب): مفتاح ck يمنع سندين من جهازين، وفوق الحد ينتظر الاعتماد
+function maintSpend(r, vx, prevTxn, after) {
+  confirmOp({ op: 'out', title: 'سند صرف بتكلفة الصيانة', amount: num(r.cost), rows: [['العقار', prop(r.propId)?.name], ['الوحدة', r.unitId ? unit(r.unitId)?.no : 'على العقار كله'], ['المستفيد', r.vendor], ['البيان', r.title], ['على من', isMaint() ? '' : maintWho(r) === 'tenant' ? 'على المستأجر (تعتمده بعد الصرف)' : 'على المالك']], okText: 'تأكيد الصرف',
+    onOk: () => { closeForm(); if (vx && vx.make) vx.make(); const tid = uid(); const x = { id: tid, kind: 'out', cat: 'صيانة', amount: num(r.cost), date: today(), method: 'نقداً', propId: r.propId, unitId: r.unitId || '', leaseId: '', tenantId: '', payee: r.vendor || '', ...(r.vendorId ? { vendorId: r.vendorId } : {}), note: r.title, ck: 'mt:' + r.id + ':' + (prevTxn || '0') };
+      spendGo(x, x => { Object.assign(x, stamp()); x.no = ''; S.txns[x.id] = x; noAuto(x, nextNo('out')); r.txnId = x.id; save('maint', r); toast(() => 'تم حفظ ' + svNm('maint', S.maint[r.id] || r) + '. ' + noW('وسُجّل سند صرف', S.txns[x.id] || { no: '' })); after(); }, { maintId: r.id, onAsk: () => { save('maint', r); after(); } });
+      if (APR.limit) save('maint', { ...r }); } });
+}
+function mSpendBtn(id) {
+  const m = S.maint[id]; if (!m || !unspent(m) || !canSpend()) return;
+  const v = m.vendorId && vGet(m.vendorId), vx = v ? { id: v.id, name: v.name } : null;
+  if (APR.limit && !vx) { toast('مع حد الاعتماد يُختار المنفذ من السجل أولاً: افتح الطلب', 'err'); return; }
+  maintSpend({ ...m }, vx, m.txnId, () => { if (canCharge(S.maint[id])) setTimeout(() => maintCharge(id), 250); });
+}
 // على من في طلب الصيانة: المختار يدوياً، وإلا من العقد (أو افتراضي العقار للمشتركات)
 function maintWho(m) {
   if (m.who) return m.who; const k = mKey(m);
@@ -2589,37 +2669,66 @@ const splitFree = uId => { const u = uId && unit(uId); return u && u.split && !c
 const whoAutoTxt = r => 'تلقائي: ' + (splitFree(r.unitId) ? 'على المالك (الشقة مقسمة)' : (maintWho({ ...r, who: '' }) === 'tenant' ? 'على المستأجر' : 'على المالك') + ' حسب العقد');
 const maintUnitOpts = pid => unitOpts(pid).map(o => splitFree(o.v) ? { ...o, t: unitLabel(unit(o.v)) + ' (مقسمة: المشترك)' } : o);
 function editMaint(id, preset = {}) {
-  const o = { ...(S.maint[id] || { date: today(), status: 'open', block: 'لا', cat: 'تكييف', ...preset }) }; if (o.unitId && !o.propId) o.propId = unit(o.unitId)?.propId || '';
+  const o = { ...(S.maint[id] || { date: today(), status: 'open', block: 'لا', cat: 'تكييف', pri: 'normal', ...preset }) }; if (o.unitId && !o.propId) o.propId = unit(o.unitId)?.propId || '';
   // الاسم القديم الحر يبقى كما كُتب حتى يُختار من السجل
   if (!o.vendorId && o.vendor) { const v = vByName(o.vendor); if (v) o.vendorId = v.id; }
   if (!L('props').length) { toast('أضف عقاراً أولاً'); return; }
-  openForm({ title: id ? 'تعديل طلب صيانة' + (o.no ? ' ' + o.no : '') : 'طلب صيانة جديد', values: o,
+  // المعرّف ثابت قبل الحفظ لأن مجلد الصور باسمه
+  const mid = id || uid(), pid0 = o.propId || propOpts()[0]?.v, ph = (Array.isArray(o.photos) ? o.photos : []).map(p => ({ ...p, saved: 1 }));
+  phList = ph; let warned = false, busy = false;
+  const ap = id && mApr(id), x0 = id && mVoucher(o), info = [];
+  if (ap && ap.status === 'pending') info.push(['المصروف', 'بانتظار الاعتماد: ' + kdc(ap.amount)]);
+  else if (ap && ap.status === 'rejected' && !x0) info.push(['المصروف', 'رُفض الاعتماد: ' + (ap.reason || '')]);
+  else if (id && unspent(o)) info.push(['المصروف', 'لم يُسجَّل سند الصرف']);
+  if (x0) info.push(['سند الصرف', (noS(x0) ? noS(x0) + ' · ' : '') + kdc(x0.amount)]);
+  if (id && noShot(o)) info.push(['تنبيه', 'أُغلق بلا صورة بعد']);
+  openForm({ title: id ? 'تعديل طلب صيانة' + (o.no ? ' ' + o.no : '') : 'طلب صيانة جديد', values: { ...o, propId: pid0, pri: priK(o), photos: ph },
     live: (frm, e) => { const g = k => frm.querySelector('[name=' + k + ']')?.value || '';
       // الوحدات تتبع العقار المختار (0.78.0)، وتبقى الوحدة المختارة إن كانت منه
       if (e && e.target.name === 'propId') { const us = frm.querySelector('[name=unitId]'), l = maintUnitOpts(g('propId')); us.innerHTML = opts(l, l.some(x => x.v === us.value) ? us.value : '', '- عام على العقار -'); }
+      const as = frm.querySelector('[name=asg]');
+      if (as && (!e || e.target.name === 'propId')) { const l = asgOpts(g('propId'), as.value === o.asg && g('propId') === o.propId ? o.asg : '', o.asgName); as.innerHTML = opts(l, l.some(x => x.v === as.value) ? as.value : '', '- بلا -'); }
       const op = frm.querySelector('[name=who] option[value=""]'); if (op) op.textContent = whoAutoTxt({ propId: g('propId'), unitId: g('unitId'), cat: g('cat') }); }, fields: [
-    { k: 'title', label: 'وصف العطل أو العمل', req: 1, full: 1 }, { k: 'propId', label: 'العقار', type: 'select', opts: propOpts(), req: 1 }, { k: 'unitId', label: 'الوحدة', type: 'select', opts: maintUnitOpts(o.propId || propOpts()[0]?.v), blank: '- عام على العقار -' },
+    ...(info.length ? [{ k: '_i', type: 'info', rows: info }] : []),
+    { k: 'title', label: 'وصف العطل أو العمل', req: 1, full: 1 }, { k: 'propId', label: 'العقار', type: 'select', opts: propOpts(), req: 1 }, { k: 'unitId', label: 'الوحدة', type: 'select', opts: maintUnitOpts(pid0), blank: '- عام على العقار -' },
     { k: 'date', label: 'تاريخ الطلب', type: 'date', req: 1 }, { k: 'cat', label: 'البند', type: 'select', opts: MCATS }, { k: 'status', label: 'الحالة', type: 'select', opts: [{ v: 'open', t: 'جديد' }, { v: 'prog', t: 'قيد التنفيذ' }, { v: 'done', t: 'منجز' }] }, { k: 'block', label: 'الوحدة خارج الخدمة؟', type: 'select', opts: ['لا', 'نعم'] },
-    ...vFields(), { k: 'cost', label: 'التكلفة (' + CUR + ')', type: 'number' },
-    { k: 'who', label: 'على من التكلفة', type: 'select', opts: [{ v: '', t: whoAutoTxt(o) }, { v: 'owner', t: 'على المالك' }, { v: 'tenant', t: 'على المستأجر' }] }, { k: 'notes', label: 'ملاحظات', type: 'textarea' }].filter(f => !(isMaint() && f.k === 'who')),
+    { k: 'pri', label: 'الأولوية', type: 'select', opts: Object.entries(PRI).map(([v, x]) => ({ v, t: x[1] })) }, { k: 'due', label: 'الموعد المستهدف', type: 'date' }, { k: 'asg', label: 'الموظف المسؤول', type: 'select', opts: asgOpts(pid0, o.asg, o.asgName), blank: '- بلا -' },
+    ...vFields(), { k: 'cost', label: 'التكلفة الفعلية (' + CUR + ')', type: 'number' },
+    { k: 'who', label: 'على من التكلفة', type: 'select', opts: [{ v: '', t: whoAutoTxt(o) }, { v: 'owner', t: 'على المالك' }, { v: 'tenant', t: 'على المستأجر' }] },
+    { k: 'photos', type: 'mphotos', stage: 'before', full: 1 }, { k: 'photos', type: 'mphotos', stage: 'after', full: 1 }, { k: 'notes', label: 'ملاحظات', type: 'textarea' }].filter(f => !(isMaint() && f.k === 'who')),
     onSave: v => {
-      const r = { ...o, ...v, id: id || uid() }; delete r.vnew; const vx = v.vnew || v.vendorId ? vBy(v) : null; if (vx) { r.vendorId = vx.id; r.vendor = vx.name; } else delete r.vendorId;
+      if (busy) return 'wait';
+      const r = { ...o, ...v, id: mid }; delete r.vnew; const vx = v.vnew || v.vendorId ? vBy(v) : null; if (vx) { r.vendorId = vx.id; r.vendor = vx.name; } else delete r.vendorId;
+      if (r.asg) r.asgName = staffFor(r.propId).find(u => u.id === r.asg)?.name || (r.asg === o.asg ? o.asgName : '') || ''; else { delete r.asg; delete r.asgName; }
+      if (!r.due) delete r.due;
+      if (ph.length) r.photos = phClean(); else delete r.photos;
       if (!r.no) r.no = maintNo(); if (r.unitId && unit(r.unitId)?.propId !== r.propId) return bad('unitId', 'الوحدة المختارة لا تتبع هذا العقار');
+      if (r.asg && !staffFor(r.propId).some(u => u.id === r.asg) && !(r.asg === o.asg && r.propId === o.propId)) return bad('asg', 'المسؤول المختار لا يعمل على هذا العقار');
       const sf = r.who === 'tenant' && num(r.cost) > 0 && splitFree(r.unitId); if (sf) return bad('unitId', 'الشقة ' + sf.no + ' مقسمة ولا عقد عليها. اختر في «الوحدة» الوحدة الفرعية: ' + subUnits(sf).map(x => x.no).sort((a, b) => String(a).localeCompare(String(b), 'ar')).join('، '));
       if (r.charge && r.charge.ok && (num(r.cost) !== num(o.cost) || r.unitId !== o.unitId)) return bad('cost', 'التكلفة حُمّلت على المستأجر، فلا يتغير مبلغها أو وحدتها');
+      const waiting = L('apr').some(a => a.maintId === r.id && a.status === 'pending');
+      if (waiting && num(r.cost) !== num(o.cost)) return bad('cost', 'طلب اعتماد بهذه التكلفة منتظر. ألغِه من «طلبات الاعتماد» ثم غيّر المبلغ');
       if (num(r.cost) > 0 && num(r.cost) !== num(o.cost)) { const od = oddF('cost', oddCat(r.cost, 'out', 'صيانة')); if (od) return od; }
       Object.assign(r, oddRec(o));
-      const after = () => { if (canCharge(r)) setTimeout(() => maintCharge(r.id), 250); };
-      const old = r.txnId && S.txns[r.txnId];
-      const waiting = L('apr').some(a => a.maintId === r.id && a.status === 'pending');
-      if (r.status === 'done' && num(r.cost) > 0 && !(old && !old.void) && !waiting && (isMaint() || can('txns.create'))) {
-        if (APR.limit && !vx) return bad('vendorId', 'مع حد الاعتماد يُختار المنفذ من السجل أو يُكتب مورداً جديداً');
-        confirmOp({ op: 'out', title: 'سند صرف بتكلفة الصيانة', amount: num(r.cost), rows: [['العقار', prop(r.propId)?.name], ['الوحدة', r.unitId ? unit(r.unitId)?.no : 'على العقار كله'], ['المستفيد', r.vendor], ['البيان', r.title], ['على من', isMaint() ? '' : maintWho(r) === 'tenant' ? 'على المستأجر (تعتمده بعد الصرف)' : 'على المالك']], okText: 'تأكيد الصرف',
-          onOk: () => { closeForm(); if (vx && vx.make) vx.make(); const tid = uid(); const x = { id: tid, kind: 'out', cat: 'صيانة', amount: num(r.cost), date: today(), method: 'نقداً', propId: r.propId, unitId: r.unitId || '', leaseId: '', tenantId: '', payee: r.vendor || '', ...(r.vendorId ? { vendorId: r.vendorId } : {}), note: r.title, ck: 'mt:' + r.id + ':' + (o.txnId || '0') };
-            spendGo(x, x => { Object.assign(x, stamp()); x.no = ''; S.txns[x.id] = x; noAuto(x, nextNo('out')); r.txnId = x.id; save('maint', r); toast(() => 'تم حفظ ' + svNm('maint', S.maint[r.id] || r) + '. ' + noW('وسُجّل سند صرف', S.txns[x.id] || { no: '' })); after(); }, { maintId: r.id, onAsk: () => { save('maint', r); after(); } });
-            if (APR.limit) save('maint', { ...r }); } });
+      const closing = r.status === 'done' && (!id || o.status !== 'done');
+      if (closing) r.chkAfter = 1;
+      const old = r.txnId && S.txns[r.txnId], spend = r.status === 'done' && num(r.cost) > 0 && !(old && !old.void) && !waiting && canSpend();
+      if (spend && APR.limit && !vx) return bad('vendorId', 'مع حد الاعتماد يُختار المنفذ من السجل أو يُكتب مورداً جديداً');
+      // تنبيه لا منع: مرة واحدة عند الإغلاق
+      if (closing && !warned && !mPhotos(r, 'after').length) {
+        confirmOp({ op: 'noshot', rows: [['الطلب', r.title], ['ملاحظة', 'يظهر على الطلب «بلا صورة بعد»، وتقدر تضيف الصورة لاحقاً']], okText: 'إغلاق', noText: 'إضافة صورة',
+          // حدث إغلاق هذه النافذة يصل متأخراً، فلا تُفتح التالية قبله
+          onOk: () => { setTimeout(() => { warned = true; if (formState) $('#frm').requestSubmit(); }, 80); }, onNo: () => { const i = $('#frm [data-mph=after]'); if (i) { i.closest('.f-photos').scrollIntoView({ block: 'center' }); i.click(); } } });
         return 'wait';
       }
+      if (CLOUD && ph.some(p => p.data && !p.off)) {
+        if (!SY.on || !navigator.onLine) return bad('status', 'رفع الصور يحتاج اتصالاً بقاعدة البيانات. احذف الصور الجديدة أو احفظ عند عودة الاتصال');
+        busy = true; const fs = formState; toast('جارٍ رفع الصور…', 'info');
+        phUpload(r).then(ok => { busy = false; if (formState !== fs) return; if (!ok) { toast('تعذّر رفع الصور. تأكد من الاتصال وصلاحيتك', 'err'); return; } $('#frm').requestSubmit(); }, () => { busy = false; toast('تعذّر رفع الصور. تأكد من الاتصال', 'err'); });
+        return 'wait';
+      }
+      const after = () => { if (canCharge(r)) setTimeout(() => maintCharge(r.id), 250); };
+      if (spend) { maintSpend(r, vx, o.txnId, after); return 'wait'; }
       if (vx && vx.make) vx.make();
       if (old && !old.void && num(old.amount) !== num(r.cost)) return bad('cost', withNo('سند الصرف', old.no) + ' مسجَّل بمبلغ ' + kd(old.amount) + '. لتغيير المبلغ ألغِ السند من المقبوضات والمصروفات أولاً');
       // وحدة السند تتبع وحدة الطلب إن تغيرت
@@ -2627,14 +2736,20 @@ function editMaint(id, preset = {}) {
       save('maint', r); toast(() => (id ? 'تم حفظ ' : 'تم تسجيل ') + svNm('maint', S.maint[r.id] || r)); after();
     },
     delOp: 'maint.void', delChk: () => maintNoDel(o), onDelete: id && (() => { setTimeout(() => delMaint(id), 0); }), deleteText: 'إلغاء الطلب' });
+  // القائمة قد تكون تغيرت منذ الدخول
+  if (CLOUD) loadStaff().then(() => { const as = formState && $('#frm [name=asg]'), pr = as && $('#frm [name=propId]'); if (!pr) return; const cur = as.value, l = asgOpts(pr.value, cur, o.asgName); as.innerHTML = opts(l, cur, '- بلا -'); });
   const m = id && S.maint[id];
   if (m && !isMaint() && !opAct('mCharge') && m.status === 'done' && num(m.cost) > 0 && !(m.charge && m.charge.ok) && maintWho(m) === 'tenant') $('#frm .f-body').insertAdjacentHTML('beforeend', waitLn('اعتماد المدير أو المحاسب'));
+  if (m && unspent(m) && !canSpend()) $('#frm .f-body').insertAdjacentHTML('beforeend', waitLn('من يملك إنشاء السندات'));
 }
 // حذف طلب الصيانة من القائمة أو من نافذته: بسبب، ويبقى محفوظاً برقمه. وسند الصرف المرتبط لا يُلغى معه
 const maintNoDel = m => m.charge && m.charge.ok ? 'التكلفة حُمّلت على المستأجر، فلا يُلغى الطلب' : '';
 function delMaint(id) {
   const m = S.maint[id]; if (!m || m.void) return; const no = maintNoDel(m), x = m.txnId && S.txns[m.txnId]; if (no) { toast(no, 'err'); return; }
-  cancelRec('maint', id, withNo('إلغاء طلب الصيانة', m.no), null, [['الطلب', m.title], ['العقار / الوحدة', m.unitId ? unitLabel(unit(m.unitId)) : (prop(m.propId)?.name || '') + ' / عام'], ['التاريخ', dmy(m.date)],
+  const ap = mApr(id), pend = ap && ap.status === 'pending';
+  // مع القاعدة يلغيه الخادم مع الطلب (ملف 064)
+  const after = !pend ? null : () => { if (CLOUD) syDrain().then(() => syPull(false, true)).then(render).catch(() => {}); else save('apr', { ...S.apr[ap.id], status: 'cancelled' }); };
+  cancelRec('maint', id, withNo('إلغاء طلب الصيانة', m.no), after, [...(pend ? [['طلب الاعتماد المنتظر', kdc(ap.amount) + ' يُلغى معه']] : []), ['الطلب', m.title], ['العقار / الوحدة', m.unitId ? unitLabel(unit(m.unitId)) : (prop(m.propId)?.name || '') + ' / عام'], ['التاريخ', dmy(m.date)],
     ...(x && !x.void ? [['سند الصرف', (noS(x) ? noS(x) + ' · ' : '') + kdc(x.amount) + ' يبقى مسجلاً. لإلغائه افتحه من المقبوضات والمصروفات']] : []), ['النتيجة', 'يختفي من القائمة والأعداد، ويبقى محفوظاً برقمه']]);
 }
 
@@ -2702,7 +2817,7 @@ const OPACT = { ownComm: [TC], finDmg: ['people.edit'], finUtil: ['people.edit']
   addTenant: [PC], newTenant: [PC], addLease: [PC], leaseUnit: [PC], leaseUnitM: [PC], leaseTen: [PC], newBk: [PC], bookTen: [PC], calDay: [PC], renew: [PC], renewHeld: [PC, PE_], newLease: [PC, PE_],
   editTenant: [PE_], editLease: [PE_], evict: [PE_], chqAdd: [PE_], chqRepl: [PE_], chqBounce: [PE_], chqVoid: [PE_], chqCollect: [TC], editBk: [PE_], bkCancel: [PE_, TC], bkSec: [PE_, TC], mCharge: [PE_, 'maint.edit'],
   addFloor: [UC], addUnit: [UC], addUnitFloor: [UC], bldAdd: [UC, UE], copyFloor: [UC, UE], splitUnit: [UC, UE], unsplitUnit: [UE, UV], mergeUnit: [UE, UV, 'maint.edit'], editProp: [UE], editUnit: [UE], editFloor: [UE], renum: [UE], bldNames: [UE], fEdit: [UE], dspEdit: [UE], dspEnd: [UE], distUtil: [UE, PE_, TC],
-  addMaint: ['maint.create'], maintUnit: ['maint.create'], editMaint: ['maint.edit'], delMaint: ['maint.void'],
+  addMaint: ['maint.create'], maintUnit: ['maint.create'], editMaint: ['maint.edit'], delMaint: ['maint.void'], mSpend: [TC],
   docNew: ['docs.create'], formNew: ['docs.create'], leaseForms: ['docs.create'], pkgForm: [PE_, 'docs.create'], feeAdd: [PE_], docCust: ['docs.edit'], docData: ['docs.edit'], docSign: ['docs.edit'], docArch: [DV_], docVoid: [DV_], docUnarch: [DV_], docReplace: [DV_, 'docs.create'], docVer: [DV_, 'docs.create'],
   docZip: ['docs.export'], expProps: ['props.export', 'people.export'], expProp: ['props.export', 'people.export'], mvXls: ['props.export', 'people.export'], export: ['props.export', 'people.export', 'txns.export', 'maint.export', 'docs.export'] };
 const canRest = () => canAddProp() && ['people', 'txns', 'maint', 'docs'].every(s => can(s + '.create'));
@@ -2951,7 +3066,7 @@ async function pickOrg(id) {
   await loadMembers();
   const started = syStart(o, { ro: trialOver(o) || !OPW.some(k => opOk(o.role, AX.ops, k)), exp: trialOver(o), role: o.role });
   if (trialNote(o)) setTimeout(() => toast(trialNote(o), 'err'), 1200);
-  AU.step = 'in'; qc = { ...QC0 }; closePanels(); MC = {}; route(); dbWatch(); loadContacts(); setTimeout(photoMigrate, 20000);
+  AU.step = 'in'; qc = { ...QC0 }; closePanels(); MC = {}; MS = []; route(); dbWatch(); loadContacts(); loadStaff(); setTimeout(photoMigrate, 20000);
   if (await started && !o.demo && o.role === 'manager' && hasDemo()) { const n = purgeDemo(); if (n) setTimeout(() => toast('حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية'), 800); }
 }
 async function loadMembers() {
@@ -3657,7 +3772,7 @@ function notifs() {
     L('leases').filter(l => inMine(l) && !isBk(l) && !swNew(l) && l.end && l.end >= t && l.end <= addD(t, 60)).sort((a, b) => a.end.localeCompare(b.end)).forEach(l => out.push({ g: 'end', l }));
     L('leases').filter(l => inMine(l) && heldOn(l)).sort((a, b) => a.end.localeCompare(b.end)).forEach(l => out.push({ g: 'held', l }));
     aprWaiting().forEach(a => out.push({ g: 'apr', a }));
-    L('maint').filter(m => m.status !== 'done' && ids.has(m.propId)).forEach(m => out.push({ g: 'mnt', m }));
+    L('maint').filter(m => m.status !== 'done' && ids.has(m.propId)).sort(mSort()).forEach(m => out.push({ g: mine(m) ? 'mine' : mOver(m) ? 'mntl' : 'mnt', m }));
     ACC.close.forEach(c => out.push({ g: 'close', c }));
     L('units').filter(u => inDsp(u) && ids.has(u.propId) && u.dispute.hearing && u.dispute.hearing >= t && u.dispute.hearing <= addD(t, 3)).sort((a, b) => a.dispute.hearing.localeCompare(b.dispute.hearing)).forEach(u => out.push({ g: 'dsp', u }));
     L('units').filter(u => u.landTo && u.land && ids.has(u.propId) && licDue(licOf(u))).sort((a, b) => a.landTo.localeCompare(b.landTo)).forEach(u => out.push({ g: 'lic', u }));
@@ -3665,7 +3780,7 @@ function notifs() {
   return out;
 }
 // المقروء (0.37.0، كنظام الصرف): يُحفظ على هذا الجهاز لكل مستخدم ومنشأة. مفتاح الإشعار فيه تاريخه، والمتأخر يُحفظ بمبلغه، فيعود غير مقروء إذا تغيّر الموعد أو زاد المبلغ
-const ntfKey = n => n.g === 'apr' ? 'apr:' + n.a.id : n.g === 'bad' ? 'bad:' + n.b.x.grp + ':' + n.b.x.id : n.g === 'trial' ? 'trial:' + n.t.id + ':' + n.t.trial_ends_at : n.g === 'close' ? 'close:' + n.c.user_id + ':' + n.c.at : n.g === 'mnt' ? 'mnt:' + n.m.id : n.g === 'dsp' ? 'dsp:' + n.u.id + ':' + n.u.dispute.hearing : n.g === 'lic' ? 'lic:' + n.u.id + ':' + n.u.landTo + (n.u.landTo < today() ? ':x' : '') : n.g === 'end' || n.g === 'held' ? n.g + ':' + n.l.id + ':' + n.l.end : n.g === 'bkin' ? 'bkin:' + n.l.id + ':' + n.l.start : 'late:' + n.l.id;
+const ntfKey = n => n.g === 'apr' ? 'apr:' + n.a.id : n.g === 'bad' ? 'bad:' + n.b.x.grp + ':' + n.b.x.id : n.g === 'trial' ? 'trial:' + n.t.id + ':' + n.t.trial_ends_at : n.g === 'close' ? 'close:' + n.c.user_id + ':' + n.c.at : n.g === 'mnt' ? 'mnt:' + n.m.id : n.g === 'mine' ? 'mine:' + n.m.id + ':' + (mOver(n.m) ? n.m.due : '') : n.g === 'mntl' ? 'mntl:' + n.m.id + ':' + n.m.due : n.g === 'dsp' ? 'dsp:' + n.u.id + ':' + n.u.dispute.hearing : n.g === 'lic' ? 'lic:' + n.u.id + ':' + n.u.landTo + (n.u.landTo < today() ? ':x' : '') : n.g === 'end' || n.g === 'held' ? n.g + ':' + n.l.id + ':' + n.l.end : n.g === 'bkin' ? 'bkin:' + n.l.id + ':' + n.l.start : 'late:' + n.l.id;
 const ntfLs = k => LS0 + '-ntf-' + k + '-' + (CLOUD ? (AU.user?.id || '') + '-' + (AU.org?.id || '') : U.cur || '');
 const ntfRead = () => { try { return JSON.parse(localStorage.getItem(ntfLs('read')) || '{}') || {}; } catch (e) { return {}; } };
 const ntfNew = (n, rd) => { const v = rd[ntfKey(n)]; return v == null || n.g === 'late' && n.a > v + EPS; };
@@ -3697,7 +3812,7 @@ function bellHtml() {
   ${grp('dsp', 'جلسات نزاع خلال 3 أيام', n => row(n, 'unit', n.u.id, `<span>${esc(unitLabel(n.u))}<br><small>${esc(n.u.dispute.stage || '')}${n.u.dispute.court ? ' · ' + esc(n.u.dispute.court) : ''}</small></span>${st('dsp', dmy(n.u.dispute.hearing))}`))}
   ${grp('lic', 'تراخيص شاليهات تحتاج تجديداً', n => row(n, 'unit', n.u.id, `<span>${esc(unitLabel(n.u))}<br><small>اطلب من صاحب الشاليه تجديد الترخيص</small></span>${st(n.u.landTo < today() ? 'late' : 'vac', (n.u.landTo < today() ? 'انتهى ' : 'ينتهي ') + dmy(n.u.landTo))}`))}
   ${grp('apr', 'مصروفات تنتظر اعتمادك', n => row(n, 'apr', n.a.id, `<span>${esc(n.a.payee || '-')}<br><small>${esc((n.a.created?.by || '') + ' · ' + n.a.cat)}</small></span>${st('vac', kd(n.a.amount))}`))}
-  ${grp('mnt', 'صيانة مفتوحة', n => row(n, 'editMaint', n.m.id, `<span>${esc(n.m.title)}<br><small>${esc(n.m.unitId ? unitLabel(unit(n.m.unitId)) : prop(n.m.propId)?.name)}</small></span>${mst(n.m)}`))}
+  ${[['mine', 'مهامي في الصيانة'], ['mntl', 'صيانة تجاوزت موعدها'], ['mnt', 'صيانة مفتوحة']].map(([g, t]) => grp(g, t, n => row(n, 'editMaint', n.m.id, `<span>${esc(n.m.title)}<br><small>${esc(n.m.unitId ? unitLabel(unit(n.m.unitId)) : prop(n.m.propId)?.name)}</small></span>${mOver(n.m) ? st('late', overTxt(n.m)) : mst(n.m)}`))).join('')}
   ${all.length ? `<div class="ntf-f"><button type="button" class="btn alt" data-act="ntfOkAll"${why(un ? '' : 'كل الإشعارات مقروءة')}>تعليم الكل كمقروء</button><button type="button" class="btn alt" data-act="ntfTog">${hide ? 'إظهار المقروء' : 'إخفاء المقروء'}</button></div>` : ''}`;
 }
 function panelHtml(k) {
@@ -5066,7 +5181,7 @@ function vHome() {
     <div class="kpi">${st('ok', 'مؤجرة')}<b>${rented}</b><small>إشغال ${n ? Math.round(rented / n * 100) : 0}%</small></div>
     <div class="kpi">${st('late', 'متأخرة بالإيجار')}<b>${T('late')}</b><small>متأخرات ${kdc(arr)}</small></div>
     <div class="kpi">${st('vac', 'شاغرة')}<b>${T('vac')}</b><small>${vacRent ? 'غير محصل ' + kd0(vacRent) + ' ' + CUR + '/شهر' : 'جاهزة للتأجير'}</small></div>
-    <div class="kpi">${st('mnt', 'صيانة')}<b>${T('mnt')}</b><small>${L('maint').filter(m => m.status !== 'done').length} طلب مفتوح</small></div>
+    <div class="kpi">${st('mnt', 'صيانة')}<b>${T('mnt')}</b><small>${L('maint').filter(m => m.status !== 'done').length} طلب مفتوح${(n => n ? ' · <b class="tx-late">' + n + ' متأخر</b>' : '')(L('maint').filter(mOver).length)}</small></div>
     ${T('dsp') ? `<div class="kpi">${st('dsp', 'نزاع')}<b>${T('dsp')}</b><small>${(() => { const h = L('units').filter(u => inDsp(u) && u.dispute.hearing >= today()).map(u => u.dispute.hearing).sort()[0]; return h ? 'أقرب جلسة ' + dmy(h) : 'وحدات عليها نزاع'; })()}</small></div>` : ''}
     ${T('held') ? `<div class="kpi">${st('held', HELD_S)}<b>${T('held')}</b><small>بانتظار تجديد أو تسليم</small></div>` : ''}
     <div class="kpi">${st('info', 'تحصيل ' + MONTHS[new Date().getMonth()])}<b>${due ? Math.floor(LED.ratio(col, due)) : 0}%</b><small><span class="nw">${kd0(col)}</span> <span class="nw">من ${kd0(due)} ${CUR}</span></small></div></div>`;
@@ -5569,9 +5684,22 @@ function bkTable(ls, some) {
   return ls.length ? pagedBox(['رقم الحجز', 'الضيف', 'العقار / الوحدة', 'الدخول', 'الخروج', 'الليالي', 'المبلغ', 'المتبقي', 'الحالة', ''], ls, l => { const r = bkOff(l) ? 0 : bkRem(l); return `<tr class="click" data-act="bk" data-id="${esc(l.id)}"><td>${esc(l.no || '-')}</td><td><b>${esc(ten(l.tenantId)?.name)}</b></td><td>${esc(unitLabel(unit(l.unitId)))}</td><td class="n">${esc(dmy(l.start))}</td><td class="n">${esc(dmy(bkOut(l)))}</td><td class="n">${nights(l.start, bkOut(l))}</td><td class="n">${kd(l.rent)}</td><td class="n">${r > EPS ? kd(r) : ''}</td><td>${st(...bkState(l))}</td><td><div class="acts">${!bkOff(l) ? `<button class="btn sm"${why(r > EPS ? '' : 'الحجز مسدد بالكامل')} data-act="collect" data-id="${esc(l.id)}">تحصيل</button>` : ''}<button class="btn sm alt" data-act="bkDoc" data-id="${esc(l.id)}">تأكيد</button></div></td></tr>`; }, pSel) : some ? noRes() : emptyBox('لا توجد حجوزات.');
 }
 function tabLeases(p) { const mv = isMv(p.id), ls = L('leases').filter(l => !isBk(l) && unit(l.unitId)?.propId === p.id); return `<div class="bar"><span class="mute">${ls.filter(l => leaseOn(l) && !heldOn(l)).length} عقد ساري من ${ls.length}.${(n => n ? ' ' + n + ' ' + HELD + '.' : '')(ls.filter(l => heldOn(l)).length)}</span>${mv ? '' : '<button class="btn" data-act="addLease">عقد جديد</button>'}</div>${leasesTable(ls, p.id)}`; }
+const mCharged = m => m.charge && m.charge.ok ? 0 : num(m.cost) > 0 ? 1 : 2;
+// المفتوح: بالأولوية ثم الموعد الأقرب. المنجز: بالأحدث. وفلتر «بلا صورة»: ما حُمّل على مستأجر ثم ما له تكلفة
+const mSort = shot => (a, b) => shot ? mCharged(a) - mCharged(b) || b.date.localeCompare(a.date)
+  : (a.status === 'done') - (b.status === 'done') || (a.status !== 'done' && (priRank(a) - priRank(b) || String(a.due || '9').localeCompare(String(b.due || '9')))) || b.date.localeCompare(a.date);
+function mStCell(m) {
+  const ap = mApr(m.id), x = [mst(m)];
+  if (mOver(m)) x.push(st('late', overTxt(m)));
+  if (noShot(m)) x.push(st('vac', 'بلا صورة بعد'));
+  if (ap && ap.status === 'pending') x.push(st('vac', 'بانتظار الاعتماد'));
+  else if (ap && ap.status === 'rejected' && !mVoucher(m)) x.push(st('late', 'رُفض الاعتماد'));
+  else if (unspent(m)) x.push(st('late', 'لم يُسجَّل سند الصرف'));
+  return x.join('<br>');
+}
 function maintTable(ms, showProp, some, sig = '') {
-  ms = ms.slice().sort((a, b) => (a.status === 'done') - (b.status === 'done') || b.date.localeCompare(a.date));
-  return ms.length ? pagedBox(['الرقم', 'التاريخ', 'العقار / الوحدة', 'الطلب', 'البند', 'المنفذ', 'التكلفة', ...(isMaint() ? [] : ['على من']), 'الحالة', ''], ms.map(m => `<tr${opAct('editMaint') ? ` class="click" data-act="editMaint" data-id="${esc(m.id)}"` : ''}><td><bdi>${esc(m.no || '-')}</bdi></td><td class="n">${esc(dmy(m.date))}</td><td>${m.unitId ? esc(unitLabel(unit(m.unitId))) : esc((prop(m.propId)?.name || '') + ' / عام')}${isMaint() ? mContact(m.unitId) : ''}</td><td>${esc(m.title)}</td><td>${esc(m.cat)}</td><td>${esc(m.vendor)}</td><td class="n">${m.cost ? kd(m.cost) : ''}</td>${isMaint() ? '' : '<td>' + maintWhoSt(m) + '</td>'}<td>${mst(m)}</td><td><div class="acts">${!isMaint() && maintWho(m) === 'tenant' && !(m.charge && m.charge.ok) ? `<button class="btn sm"${why(m.status === 'done' && num(m.cost) > 0 ? '' : 'يتفتح بعد إنجاز الطلب وتسجيل التكلفة')} data-act="mCharge" data-id="${esc(m.id)}">اعتماد على المستأجر</button>` : ''}<button class="btn sm alt" data-act="editMaint" data-id="${esc(m.id)}">تعديل</button><button class="btn sm del ic" data-act="delMaint" data-id="${esc(m.id)}" title="إلغاء طلب الصيانة ${esc(m.no || '')}" aria-label="إلغاء طلب الصيانة ${esc(m.no || '')}">${svg(ICON.trash)}</button></div></td></tr>`), x => x, sig, null, null) : some ? noRes() : emptyBox('لا توجد طلبات صيانة.');
+  ms = ms.slice().sort(mSort(sig === 'noshot'));
+  return ms.length ? pagedBox(['الرقم', 'الأولوية', 'التاريخ', 'العقار / الوحدة', 'الطلب', 'البند', 'المنفذ', 'التكلفة', ...(isMaint() ? [] : ['على من']), 'الحالة', ''], ms.map(m => `<tr${opAct('editMaint') ? ` class="click" data-act="editMaint" data-id="${esc(m.id)}"` : ''}><td><bdi>${esc(m.no || '-')}</bdi></td><td>${st(...PRI[priK(m)])}</td><td class="n">${esc(dmy(m.date))}</td><td>${m.unitId ? esc(unitLabel(unit(m.unitId))) : esc((prop(m.propId)?.name || '') + ' / عام')}${isMaint() ? mContact(m.unitId) : ''}</td><td class="mt-t"><b>${esc(m.title)}</b>${m.asg ? '<br><small class="mt-s">المسؤول: ' + esc(m.asgName || 'موظف') + '</small>' : ''}${m.due ? '<br><small class="mt-s">الموعد: <bdi>' + esc(dmy(m.due)) + '</bdi></small>' : ''}${mPhotos(m).length ? '<br><small class="mt-s">صور: ' + mPhotos(m).length + '</small>' : ''}</td><td>${esc(m.cat)}</td><td>${esc(m.vendor)}</td><td class="n">${m.cost ? kd(m.cost) : ''}</td>${isMaint() ? '' : '<td>' + maintWhoSt(m) + '</td>'}<td>${mStCell(m)}</td><td><div class="acts">${unspent(m) ? `<button class="btn sm"${why(canSpend() ? '' : SPEND_WHY)} data-act="mSpend" data-id="${esc(m.id)}">تسجيل سند الصرف</button>` : ''}${!isMaint() && maintWho(m) === 'tenant' && !(m.charge && m.charge.ok) ? `<button class="btn sm"${why(m.status === 'done' && num(m.cost) > 0 ? '' : 'يتفتح بعد إنجاز الطلب وتسجيل التكلفة')} data-act="mCharge" data-id="${esc(m.id)}">اعتماد على المستأجر</button>` : ''}<button class="btn sm alt" data-act="editMaint" data-id="${esc(m.id)}">تعديل</button><button class="btn sm del ic" data-act="delMaint" data-id="${esc(m.id)}" title="إلغاء طلب الصيانة ${esc(m.no || '')}" aria-label="إلغاء طلب الصيانة ${esc(m.no || '')}">${svg(ICON.trash)}</button></div></td></tr>`), x => x, sig, null, null) : some ? noRes() : emptyBox('لا توجد طلبات صيانة.');
 }
 function tabMaint(p) { const ms = L('maint').filter(m => m.propId === p.id); return `<div class="bar"><span class="mute">${ms.filter(m => m.status !== 'done').length} طلب مفتوح. عند إنجاز الطلب بتكلفة يُسجَّل سند صرف تلقائياً، وإن كانت على المستأجر تعتمدها فتُضاف لكشفه.</span><button class="btn" data-act="addMaint" data-id="${esc(p.id)}">طلب صيانة</button></div>${maintTable(ms, false)}`; }
 // sig: يُمرَّر من صفحة الحركات فتُعرض صفحات حتى أقدم حركة
@@ -6086,9 +6214,9 @@ function vMoney() {
 }
 let fMs = 'openish';
 function vMaint() {
-  let ms = L('maint'); if (fMs) ms = ms.filter(m => fMs === 'openish' ? m.status !== 'done' : m.status === fMs);
-  return `<div class="bar"><div><h1>الصيانة</h1><span class="mute">${L('maint').filter(m => m.status !== 'done').length} طلب مفتوح في كل العقارات</span></div><button class="btn" data-act="addMaint">طلب صيانة</button></div>
-  <div class="fsel"><label>الحالة<select id="fMs">${opts([{ v: 'openish', t: 'المفتوحة فقط' }, { v: 'open', t: 'جديد' }, { v: 'prog', t: 'قيد التنفيذ' }, { v: 'done', t: 'منجز' }], fMs, 'الكل')}</select></label></div>${maintTable(ms, true, L('maint').length, fMs)}`;
+  const MF = { openish: m => m.status !== 'done', mine, late: mOver, noshot: noShot }; let ms = L('maint'); if (fMs) ms = ms.filter(MF[fMs] || (m => m.status === fMs));
+  return `<div class="bar"><div><h1>الصيانة</h1><span class="mute">${L('maint').filter(m => m.status !== 'done').length} طلب مفتوح في كل العقارات${(n => n ? ' · منها ' + n + ' متأخر' : '')(L('maint').filter(mOver).length)}${(n => n ? ' · ' + n + ' مسند إليك' : '')(L('maint').filter(mine).length)}</span></div><button class="btn" data-act="addMaint">طلب صيانة</button></div>
+  <div class="fsel"><label>الحالة<select id="fMs">${opts([{ v: 'openish', t: 'المفتوحة فقط' }, { v: 'open', t: 'جديد' }, { v: 'prog', t: 'قيد التنفيذ' }, { v: 'done', t: 'منجز' }, { v: 'mine', t: 'طلباتي المفتوحة' }, { v: 'late', t: 'تجاوز الموعد' }, { v: 'noshot', t: 'منجز بلا صورة بعد' }], fMs, 'الكل')}</select></label></div>${maintTable(ms, true, L('maint').length, fMs)}`;
 }
 /* ---- شاشات الشيكات (0.91.0): تسجيل وتحصيل وارتجاع واستبدال وإلغاء. الكتابة على العقد، والتحصيل سند قبض وحده ---- */
 const chqGet = key => { const [lid, cid] = String(key).split('|'), l = S.leases[lid]; return { l, c: l && chqList(l).find(q => q.id === cid) }; };
@@ -7208,6 +7336,7 @@ const GUIDE = [
   ['المال', [
     ['التحصيل السريع', 'الزر الذهبي في الشريط العلوي: ابحث عن المستأجر أو الوحدة، اكتب المبلغ، أكّد. يصدر سند قبض وإيصال يُطبع أو يُرسل واتساب، أو صوّر الإيصال اليدوي.'],
     ['ما الذي ينقصه توقيع؟', '«الكشوف ← المراجعة» تعدّ العقود وسندات الصرف التي طُبعت ومضت مهلتها بلا نسخة موقّعة، وما يحتاج توقيعاً جديداً، ولكل العقارات أو لعقار واحد. اضغط أي سطر لفتح مستنده ورفع نسخته، و«طباعة» تطبع التقرير. المهلة من «الإعدادات ← العقارات ← العقد والتوقيع».'],
+    ['طلبات الصيانة', 'لكل طلب أولوية وموعد مستهدف وموظف مسؤول وصور قبل وبعد. المتأخر يظهر في القائمة والإشعارات، وطلباتك في «مهامي في الصيانة». عند «منجز» بتكلفة يُسجَّل سند صرف مرة واحدة، وفوق الحد ينتظر الاعتماد. صورة «بعد» اختيارية، وما أُغلق بلا صورة تجده في فلتر «منجز بلا صورة بعد».'],
     ['المستندات والأرشفة', 'صفحة «المستندات» فيها كل عقد وسند وحجز. اطبع، وقّع، ثم ارفع النسخة الموقّعة بالكاميرا أو PDF واضغط «اعتماد النسخة الموقّعة» فيُقفل المستند. سجّل مكان الأصل من «مكان الأصل». لا يُحذف شيء: يُلغى بسبب أو يُؤرشف.'],
     ['المستأجر أو العقار مسجَّل من قبل', 'إن شابه ما تكتبه سجلاً موجوداً تظهر نافذة فيها الموجود وسبب التشابه. «استخدام الموجود» يكمل العقد باسمه، ومنه المستأجر نفسه الذي يأخذ وحدة ثانية. و«إنشاء رغم التشابه» يحتاج سبباً مكتوباً. وإن كان السجل مكرراً فعلاً فالمدير يدمجه بزر «دمج مكرر» في بطاقة المستأجر أو في «بيانات العقار»: يرى ما سينتقل قبل التأكيد، ويتراجع من الإعدادات ← العقارات ← المؤرشفات.'],
     ['كيف أعرف أن الحفظ تم؟', 'تظهر رسالة خضراء باسم ما حُفظ بعد وصوله إلى قاعدة البيانات. بلا إنترنت تظهر «محفوظ على جهازك» ويُرسل تلقائياً عند عودة الاتصال. وإن رُفض الحفظ تظهر رسالة حمراء بالسبب، ومعها «فتح ما كتبته» لتصحيحه.'],
@@ -8561,7 +8690,7 @@ document.addEventListener('click', e => {
     collect: () => { closeDrawer(); qc = { ...QC0, sel: id, keep: true }; if (location.hash === '#collect') render(); else location.hash = 'collect'; }, evict: () => evictLease(id), editAdj: () => editAdj(id),
     copyTxn: () => { const x = S.txns[id]; if (!x) return; const { kind, cat, amount, method, propId, unitId, payee, note } = x; editTxn(null, { _copy: 1, kind, cat, amount, method, propId, unitId, payee, note }); },
     addIn: () => editTxn(null, { kind: 'in', cat: 'إيجار' }), addOut: () => editTxn(null, { kind: 'out', cat: 'صيانة' }), addOutProp: () => editTxn(null, { kind: 'out', cat: 'صيانة', propId: id }), editTxn: () => editTxn(id),
-    addMaint: () => editMaint(null, { propId: id || propSel || '' }), maintUnit: () => editMaint(null, { unitId: id }), editMaint: () => editMaint(id), delMaint: () => delMaint(id),
+    addMaint: () => editMaint(null, { propId: id || propSel || '' }), maintUnit: () => editMaint(null, { unitId: id }), editMaint: () => editMaint(id), delMaint: () => delMaint(id), mSpend: () => mSpendBtn(id),
     addTenant: () => newTenant(), newTenant: () => newTenant(id ? { unitId: id } : {}), editTenant: () => editTenant(id), tenant: () => tenantDrawer(id),
     leaseTen: () => { closeDrawer(); editLease(null, { tenantId: id }); }, rcpt: () => { closeDrawer(); showReceipt(id); }, ...spendActs(id),
     stmtUnit: () => { stK = 'unit'; stId = id; go('statements'); }, stmtProp: () => { stK = 'prop'; stId = id; go('statements'); }, stmtTen: () => { stK = 'tenant'; stId = id; go('statements'); },
@@ -8820,6 +8949,16 @@ function seed() {
   [['صيانة', 140, 'إصلاح المصعد', 'شركة المصاعد'], ['نظافة', 60, 'نظافة المداخل', 'شركة النظافة']].forEach(([cat, amount, note, payee]) => X.push({ id: uid(), no: 'ص-' + String(si++).padStart(4, '0'), kind: 'out', cat, amount, date: t, method: M1(), propId: P[0].id, payee, note }));
   // عمولة المكتب بسند يدوي على عقار واحد (كشف المالك)، وباقي العقارات «يُحدد لاحقاً» حتى تُضبط النسبة
   X.push({ id: uid(), no: 'ص-' + String(si++).padStart(4, '0'), kind: 'out', cat: 'عمولة', amount: 250, date: t, method: M1(), propId: P[0].id, payee: orgName() || 'المكتب', note: 'عمولة إدارة (سند يدوي)' });
+  // 0.109.0: أولوية وموعد (ومنه متجاوز) ومسؤول وصور، وطلب أُنجز بصورة وآخر أُنجز بلا صورة «بعد» بتكلفة على المستأجر
+  { const asg = !AU.sup && ['manager', 'owner'].includes(me()?.role) ? { asg: me().id, asgName: me().name } : {};
+    const shot = (m, stage, title) => { m.photos = [...(m.photos || []), { id: uid(), stage, ...demoFile(title, stage, m), at: new Date().toISOString(), by: 'بيانات تجريبية' }]; };
+    const leak = M.find(m => m.title === 'تسريب مياه في المطبخ'); Object.assign(leak, { pri: 'urgent', due: addD(t, -1), date: addD(t, -3), ...asg }); shot(leak, 'before', 'قبل الإصلاح');
+    Object.assign(M.find(m => m.title === 'صيانة دورية للمصاعد'), { pri: 'low', due: addD(t, 10) });
+    Object.assign(M.find(m => m.title === 'عطل في المكيف المركزي'), { pri: 'high', due: addD(t, 2), ...asg });
+    [['تبديل قفل الباب', 'نجارة', 18, true], ['إصلاح سخان الماء', 'سباكة', 35, false]].forEach(([title, cat, cost, pic], i) => {
+      const xid = uid(), m = { id: uid(), propId: P[1].id, unitId: lkU.id, title, cat, status: 'done', block: 'لا', date: addD(t, -6 - i), pri: 'normal', cost, txnId: xid, chkAfter: 1, vendor: 'مؤسسة مقاولات', ...(i ? { who: 'tenant' } : {}), ...asg };
+      if (pic) { shot(m, 'before', 'قبل الإصلاح'); shot(m, 'after', 'بعد الإصلاح'); }
+      M.push(m); X.push({ id: xid, no: 'ص-' + String(si++).padStart(4, '0'), kind: 'out', cat: 'صيانة', amount: cost, date: addD(t, -4 - i), method: M1(), propId: P[1].id, unitId: lkU.id, payee: 'مؤسسة مقاولات', note: title }); }); }
   M.forEach((m, i) => m.no = letter('maint') + ' ' + (i + mt0) + '/' + t.slice(0, 4));
   // عقار أُدخل مرتين وأُرشف قسراً مع عقده وسنداته (0.68.0): يظهر في المؤرشفات وحدها ويُسترجع منها
   { const p = addP({ name: 'عمارة الفحيحيل (مكررة)', ptype: 'mix', gov: 'الأحمدي', area: 'الفحيحيل', block: '9', street: 'مكة', plot: '41' }), [u, u2] = ['101', '102'].map(no => uAdd(p, '1', no, 'شقة', 260)), tt = T[0];
@@ -8893,9 +9032,10 @@ function demoImg(title) {
   return c.toDataURL('image/jpeg', 0.6);
 }
 // 0.62.0: مع قاعدة البيانات تُرفع صور الأمثلة إلى المخزن باسم ثابت، فلا تتكرر مع كل تحميل للبيانات التجريبية
-function demoFile(title, key) {
+function demoFile(title, key, mnt) {
   const data = demoImg(title), o = { type: 'image/jpeg', size: Math.round(data.length * 0.75) }; if (!CLOUD) return { ...o, data };
-  const path = [SY.org || AU.org.id, '_', 'demo', key + '.jpg'].join('/');
+  // صور طلب الصيانة في مجلده (ملف 064)
+  const path = mnt ? [SY.org || AU.org.id, mnt.propId, mnt.id, 'mnt-' + uid() + '.jpg'].join('/') : [SY.org || AU.org.id, '_', 'demo', key + '.jpg'].join('/');
   SB.storage.from('docs').upload(path, fetchData(data), { contentType: 'image/jpeg', upsert: false }).catch(() => {});
   return { ...o, path };
 }

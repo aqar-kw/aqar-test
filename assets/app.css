@@ -1669,7 +1669,6 @@ body:not(.r-login):not(.pe-on):not(.acc-on) .main.main.main{padding-top:6px}
 /* رجوع الهاتف (0.99.1): روابط «رجوع» للكمبيوتر وحده */
 @media (max-width:900px){.desk-only{display:none}}
 #bdlg .cf-acts{grid-template-columns:1fr}
-
 /* ===== ألوان المعنى (0.103.0): للشاشة وحدها، والطباعة وPDF كما هي بخلفية بيضاء ===== */
 @media screen{
 /* ألوان حادة للشاشة (0.105.0، بطلبه) */
@@ -1794,3 +1793,17 @@ section.card:has(>.irow:not(.irow-b) .iv)>h2::before,section.card:has(>.irow:not
 .doc-alerts .doc-al .irow.i2{background:color-mix(in srgb,var(--m) 10%,var(--card));border:1px solid color-mix(in srgb,var(--m) 50%,var(--line))}
 [data-theme="dark"] .doc-alerts .doc-al .irow.i2{background:color-mix(in srgb,var(--m) 18%,var(--card))}
 }
+
+/* 0.109.0: صور طلب الصيانة */
+.f-photos .ph-g{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.f-photos figure{margin:0;display:flex;flex-direction:column;gap:4px;align-items:center}
+.f-photos figure img{width:96px;height:96px;object-fit:cover;border:1px solid var(--line);border-radius:6px;cursor:zoom-in}
+.f-photos figure.big{flex-basis:100%}
+.f-photos figure.big img{width:100%;height:auto;max-height:60vh;object-fit:contain;cursor:zoom-out}
+.f-photos .ph-add{cursor:pointer;width:150px}
+.f-photos .ph-h{font-size:var(--fs-hint)}
+.mt-s{font-size:var(--fs-hint)}
+.tx-late{color:var(--late)}
+td .mt-s{white-space:nowrap}
+td.mt-t{min-width:170px}
+.f-photos figure .btn{width:40px;min-width:40px}
