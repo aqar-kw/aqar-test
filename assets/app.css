@@ -2021,3 +2021,16 @@ h1 .pl{width:48px;height:48px;vertical-align:-14px}h1 .pm{width:7px}
 #dlg .f-s2 textarea[name=notes]{height:42px;min-height:42px}
 @media (min-width:701px){#dlg:not(.f-vch) #frm .f-grid>.f-s2{grid-column:span 2}}
 .pcards .phead{min-height:100px;box-sizing:border-box}
+/* حجم النوافذ (0.119.0) */
+.rs-h,#drawerRs{display:none}
+@media (min-width:701px) and (pointer:fine){
+  .rs-h{display:block;position:absolute;left:0;bottom:0;width:18px;height:18px;cursor:nesw-resize;touch-action:none;z-index:5;background:linear-gradient(45deg,transparent 20%,var(--text) 20% 28%,transparent 28% 42%,var(--text) 42% 50%,transparent 50%);opacity:.55;border-radius:0 0 0 8px}
+  #drawerRs:not([hidden]){display:block;position:fixed;top:0;bottom:0;width:10px;cursor:ew-resize;touch-action:none;z-index:42}
+  #drawerRs:hover{background:color-mix(in srgb,var(--info) 45%,transparent)}
+  #drawer.rs-on{width:var(--rw)}
+  dialog.rs-on,#dlg.f-wide.rs-on,.cdlg.rs-on{width:var(--rw);height:var(--rh);max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto}
+  #dlg.rs-on{overflow:hidden}
+  #dlg.rs-on #frm{height:100%;max-height:none}
+  #dlg.rs-on #frm>.f-body.f-grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+  #dlg.f-vch.rs-on #frm>.f-body.f-grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+}

@@ -5390,6 +5390,38 @@ const lgField = (f, val) => { const v = safeImg(val) ? val : ''; return `<div cl
 const lgSet = (box, v) => { box.querySelector('input[type=hidden]').value = v; box.querySelector('.lg-prev').innerHTML = v ? `<img src="${v}" alt="الشعار">` : '—'; box.querySelector('[data-logo-x]').disabled = !v; box.querySelector('input[type=hidden]').dispatchEvent(new Event('change', { bubbles: true })); };
 document.addEventListener('change', async e => { const i = e.target; if (!i.matches?.('input[data-logo]')) return; const f = i.files[0], box = i.closest('.f-logo'); i.value = ''; if (!f) return; try { lgSet(box, await logoImg(f)); } catch (x) { toast('تعذّرت قراءة الصورة، اختر صورة أخرى', 'err'); } });
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-logo-x]'); if (b) lgSet(b.closest('.f-logo'), ''); });
+/* ---------- حجم النوافذ (0.119.0): على الكمبيوتر تُسحب النافذة من زاويتها اليسرى السفلى، والبطاقة الجانبية من حافتها. يُحفظ المقاس على هذا الجهاز، ونقرتان تعيدانه ---------- */
+const RSK = () => LS + '-winsize', rsRead = () => { try { return JSON.parse(localStorage.getItem(RSK())) || {}; } catch (e) { return {}; } };
+const rsSave = (k, v) => { const all = rsRead(); if (v) all[k] = v; else delete all[k]; try { localStorage.setItem(RSK(), JSON.stringify(all)); } catch (e) {} };
+const rsOn = () => matchMedia('(min-width:701px) and (pointer:fine)').matches;
+const rsKey = d => d.id + (d.classList.contains('f-wide') || d.classList.contains('wide') ? '-w' : '') + (d.classList.contains('f-vch') ? '-v' : '');
+const rsClamp = (v, lo, hi) => Math.round(Math.max(Math.min(lo, hi), Math.min(hi, v)));
+function rsApply(d) {
+  const v = rsOn() && rsRead()[rsKey(d)], drawer = d.id === 'drawer';
+  d.classList.toggle('rs-on', !!v); if (!v) { d.style.removeProperty('--rw'); d.style.removeProperty('--rh'); }
+  else { d.style.setProperty('--rw', rsClamp(v.w, 320, innerWidth - 16) + 'px'); if (v.h) d.style.setProperty('--rh', rsClamp(v.h, 240, innerHeight - 16) + 'px'); }
+  if (drawer) { const h = $('#drawerRs'); h.hidden = d.hidden || !rsOn(); h.style.left = (d.getBoundingClientRect().width - 5) + 'px'; }
+}
+function rsDrag(h, d) {
+  h.title = 'اسحب لتغيير الحجم، ونقرتان لإعادته';
+  h.addEventListener('pointerdown', e => {
+    if (e.button) return; e.preventDefault(); e.stopPropagation(); h.setPointerCapture(e.pointerId);
+    const drawer = d.id === 'drawer', key = rsKey(d), r = d.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, dx = e.clientX - r.left, dy = r.bottom - e.clientY, dr = r.right - e.clientX; let moved = false;
+    // النافذة في الوسط فتكبر من الجهتين معاً
+    const move = m => { moved = true; const v = drawer ? { w: rsClamp(m.clientX + dr, 360, innerWidth - 60) } : { w: rsClamp(2 * (cx - (m.clientX - dx)), Math.min(360, r.width), innerWidth - 16), h: rsClamp(2 * (m.clientY + dy - cy), Math.min(280, r.height), innerHeight - 16) }; rsSave(key, v); rsApply(d); };
+    const up = () => { h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up); };
+    h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+  });
+  h.addEventListener('dblclick', e => { e.preventDefault(); e.stopPropagation(); rsSave(rsKey(d), null); rsApply(d); });
+  h.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
+}
+document.querySelectorAll('dialog').forEach(d => {
+  const h = document.createElement('i'); h.className = 'rs-h'; h.setAttribute('aria-hidden', 'true'); d.append(h); rsDrag(h, d);
+  new MutationObserver(() => { if (d.open) rsApply(d); }).observe(d, { attributes: true, attributeFilter: ['open', 'class'] });
+});
+{ const d = $('#drawer'), h = document.createElement('i'); h.id = 'drawerRs'; h.hidden = true; h.setAttribute('aria-hidden', 'true'); d.after(h); rsDrag(h, d);
+  new MutationObserver(() => rsApply(d)).observe(d, { attributes: true, attributeFilter: ['hidden', 'class'] }); }
+addEventListener('resize', () => { document.querySelectorAll('dialog[open]').forEach(rsApply); if (!$('#drawer').hidden) rsApply($('#drawer')); });
 /* ---------- ألوان المعنى (0.103.0): اللون للمعنى لا للزينة، ونفس المعنى نفس اللون في البطاقات والجداول ---------- */
 // ok مدفوع ومحصّل، due مستحق لم يُسدد، late متأخر ومصروف، dep تأمين، bal رصيد وصافي، calm بلا معنى مالي. الترتيب مقصود
 const MEAN = [[/تأمين/, 'dep'], [/رصيد أول/, 'bal0'], [/الرصيد|^رصيد|الصافي|^صافي/, 'bal'], [/عمولة|العمولة/, 'calm'],
