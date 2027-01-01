@@ -1549,11 +1549,16 @@ function field(f, val) {
   else if (f.type === 'checks') return `<div class="field"><span>${esc(f.label)}</span><div class="checks">${f.all && f.opts.length > 1 ? `<label class="chk chk-all"><input type="checkbox" data-chkall="${f.k}">تحديد الكل</label>` : ''}${f.opts.length ? f.opts.map(o => `<label class="chk"><input type="checkbox" name="${f.k}" value="${esc(o.v)}"${(val || []).includes(o.v) ? ' checked' : ''}>${esc(o.t)}</label>`).join('') : '<span class="mute">' + esc(f.empty || 'لا توجد عقارات بعد.') + '</span>'}</div></div>`;
   else if (f.type === 'tel') { const x = telSplit(val); inp = `<span class="ph-row" dir="ltr">${ccSel(`name="${f.k}__cc"`, x.cc)}<input id="${id}" name="${f.k}" type="tel" inputmode="tel" dir="ltr" value="${esc(x.loc)}"${req}></span>`; }
   else if (f.type === 'textarea') inp = `<textarea id="${id}" name="${f.k}" rows="2">${esc(val)}</textarea>`;
+  // قائمة ثابتة آخرها «أخرى» تفتح خانة كتابة (0.114.4): تفتح بكل ضغطة بلا مسح المختار
+  else if (f.type === 'other') { const x = String(val || ''), own = x && !f.opts.includes(x);
+    inp = `<select id="${id}" name="${f.k}" data-other="${f.k}__o">${opts(f.opts, own ? '__other' : x, '- اختر -')}<option value="__other"${own ? ' selected' : ''}>أخرى (اكتبها)</option></select><input name="${f.k}__o" autocomplete="off" aria-label="${esc(f.label)}: أخرى" placeholder="اكتب ${esc(f.label)}" value="${own ? esc(x) : ''}"${own ? '' : ' hidden'}>`; }
   // خانة نص لها مقترحات f.list ويُكتب فيها غيرها
   else if (f.list) inp = `<input id="${id}" name="${f.k}" list="${id}_l" autocomplete="off" value="${esc(val)}"${req}><datalist id="${id}_l">${f.list.map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>`;
   else inp = `<input id="${id}" name="${f.k}" autocomplete="off"${f.num ? ' inputmode="numeric" dir="ltr"' : ''} type="${f.type || 'text'}"${f.ph ? ` placeholder="${esc(f.ph)}"` : ''}${f.type === 'number' ? (f.dec || isMoney(f) || /م²|مساحة|مبلغ|الإيجار|التكلفة|التأمين/.test(f.label || '') ? ` inputmode="decimal" step="${isMoney(f) ? STEP() : '0.001'}" min="0"${isMoney(f) ? bigStep(f.k) : ''}` : ' inputmode="numeric" step="1" min="0"') : ''} value="${esc(val)}"${f.ltr ? ' dir="ltr"' : ''}${req}>`;
   return `<label for="${id}">${f.type === 'date' && HJ() ? `<span>${lab(esc(f.label), f.req ? ' *' : '')}<small class="hj" data-hj>${esc(hj(val))}</small></span>` : lab(esc(f.label), f.req ? ' *' : '')}${inp}</label>`;
 }
+const otherVal = (fd, k) => fd.get(k) === '__other' ? fd.get(k + '__o') : fd.get(k);
+document.addEventListener('change', e => { const t = e.target; if (!t.dataset || !t.dataset.other) return; const i = t.form.elements[t.dataset.other]; i.hidden = t.value !== '__other'; if (!i.hidden) i.focus(); });
 // draft: مفتاح المسودة؛ ما يُكتب ولم يُحفظ يعود عند فتح النموذج نفسه (كالصرف)
 const DRK = k => LS + '-draft-' + k;
 // live(frm, e): يُستدعى مع كل تغيير في الخانات (تغيير عنوان خانة الإيجار حسب نظام الدفع، وحساب مبلغ الحجز)
@@ -1669,7 +1674,7 @@ const rowsVal = (fd, f) => { const cs = f.cols.map(c => fd.getAll(f.k + '__' + c
 $('#frm').addEventListener('submit', e => {
   e.preventDefault(); if (!formState) return; $('#ferr').textContent = ''; needClear();
   const fd = new FormData($('#frm')), v = {};
-  for (const f of formState.fields) { if (noVal(f)) continue; if (f.type === 'checks' || f.type === 'ops') { v[f.k] = fd.getAll(f.k).map(String); continue; } if (f.type === 'rows') { v[f.k] = rowsVal(fd, f); continue; } let x = (fd.get(f.k) ?? '').toString().trim(); if (f.type === 'number') x = x === '' ? '' : isMoney(f) ? mny(x) : num(x);
+  for (const f of formState.fields) { if (noVal(f)) continue; if (f.type === 'checks' || f.type === 'ops') { v[f.k] = fd.getAll(f.k).map(String); continue; } if (f.type === 'rows') { v[f.k] = rowsVal(fd, f); continue; } let x = (f.type === 'other' ? otherVal(fd, f.k) : fd.get(f.k) ?? '').toString().trim(); if (f.type === 'number') x = x === '' ? '' : isMoney(f) ? mny(x) : num(x);
     if (f.type === 'tel' && x !== '') { const cc = String(fd.get(f.k + '__cc') || orgCC()), ph = parsePhone(cc, x); if (!ph) { fieldErr(f.k, 'الرقم غير صحيح: ' + ccLen(cc) + ' بعد مفتاح الدولة'); return; } x = telStore(ph); try { localStorage.setItem(LS0 + '-cc', ph.cc); } catch (e) {} }
     v[f.k] = x; if (f.req && (x === '' || x === null)) { fieldErr(f.k, needTxt(f)); return; } }
   formState.odds = []; { const opt = formState.opt, v0 = structuredClone(v); SV.form = { open: () => openForm({ ...opt, dirty: true, values: { ...opt.values, ...v0 } }) }; } const msg = formState.onSave(v); if (msg === 'wait') return; if (msg && msg.bad) { const fs = formState; fieldErr(msg.bad, msg.m, msg.i, msg.odd && (() => { if (formState !== fs) return; fs.kept = [...(fs.kept || []), msg.odd]; $('#frm').requestSubmit($('#frm [type=submit]')); })); return; } if (typeof msg === 'string') { $('#ferr').textContent = msg; return; }
@@ -1677,7 +1682,7 @@ $('#frm').addEventListener('submit', e => {
   $('#dlg').close(); formState = null;
 });
 $('#frm').addEventListener('input', () => { if (!formState || !formState.draft) return; const fd = new FormData($('#frm')), v = {};
-  formState.fields.forEach(f => { if (noVal(f) || f.k[0] === '_') return; v[f.k] = f.type === 'checks' ? fd.getAll(f.k) : f.type === 'rows' ? rowsVal(fd, f) : fd.get(f.k); });
+  formState.fields.forEach(f => { if (noVal(f) || f.k[0] === '_') return; v[f.k] = f.type === 'checks' ? fd.getAll(f.k) : f.type === 'rows' ? rowsVal(fd, f) : f.type === 'other' ? otherVal(fd, f.k) : fd.get(f.k); });
   try { localStorage.setItem(DRK(formState.draft), JSON.stringify(v)); } catch (x) {} });
 $('#frm').addEventListener('click', e => {
   const a = e.target.closest('[data-fact]'); if (!a) return;
@@ -9188,6 +9193,9 @@ function vGet(id) { let v = S.vendors[id], n = 0; while (v && v.void && v.void.i
 const vKey = s => AqarMatch.nameKey(s || '');
 const vList = () => L('vendors').sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 const vByName = name => { const k = vKey(name); return k ? vList().find(v => vKey(v.name) === k || (v.aliases || []).some(a => vKey(a) === k)) || null : null; };
+const TRADES = ['سباكة', 'كهرباء', 'تكييف', 'مصاعد', 'نجارة', 'صبغ', 'نظافة', 'حراسة', 'خزانات', 'مكافحة حشرات', 'مقاولات عامة'];
+// الحِرف الشائعة ثم ما كُتب في «أخرى» لموردي هذا الحساب
+const vActs = () => [...new Set([...TRADES, ...vList().map(v => String(v.activity || '').trim()).filter(Boolean)])];
 const vOpts = () => vList().map(v => ({ v: v.id, t: v.name + (v.activity ? ' · ' + v.activity : '') }));
 const canVnd = () => isMaint() ? can('maint.edit') || can('maint.create') : can('txns.create') || can('txns.edit');
 const vFields = () => [{ k: 'vendorId', label: 'المورد أو المنفذ', type: 'select', opts: vOpts(), blank: '- اختر من السجل -', full: 1 }, ...(canVnd() ? [{ k: 'vnew', label: 'أو مورد جديد: اكتب اسمه', full: 1 }] : [])];
@@ -9229,7 +9237,7 @@ function vndDrawer(id) {
 function editVendor(id) {
   const o = id ? vGet(id) : {}; if (id && !o) return;
   openForm({ title: id ? 'تعديل المورد' : 'مورد جديد', values: o, fields: [
-    { k: 'name', label: 'اسم المورد أو المنفذ', req: 1, full: 1 }, { k: 'activity', label: 'النشاط أو الحرفة', list: [...new Set(vList().map(v => v.activity).filter(Boolean))] }, { k: 'phone', label: 'الجوال', type: 'tel' },
+    { k: 'name', label: 'اسم المورد أو المنفذ', req: 1, full: 1 }, { k: 'activity', label: 'النشاط أو الحرفة', type: 'other', opts: vActs() }, { k: 'phone', label: 'الجوال', type: 'tel' },
     ...(isMaint() ? [] : [{ k: 'pay', label: 'بيانات الدفع (اختيارية)', full: 1 }]), { k: 'notes', label: 'ملاحظات', type: 'textarea' }],
     onSave: v => {
       const same = vByName(v.name); if (same && same.id !== o.id) return bad('name', 'يوجد مورد مسجل بهذا الاسم: ' + same.name);
@@ -9261,7 +9269,7 @@ function vndOld() {
   const like = o => { const v = vList().find(q => vLike(q.name, o.name)); if (v) return v.name; const t = old.find(q => q !== o && vLike(q.name, o.name)); return t ? t.name : ''; };
   openForm({ title: 'الأسماء القديمة', values: { names: [] }, saveText: 'ربط المحدد', fields: [
     { k: 'names', label: 'اختر الأسماء التي هي لمورد واحد', type: 'checks', full: 1, opts: old.map(o => { const l = like(o); return { v: o.k, t: o.name + ' (' + o.n + ')' + (l ? ' · يشبه: ' + l : '') }; }) },
-    { k: 'to', label: 'تُربط بـ', type: 'select', opts: vOpts(), blank: '- مورد جديد -', full: 1 }, { k: 'name', label: 'اسم المورد الجديد (فارغ = أول اسم محدد)', full: 1 }, { k: 'activity', label: 'النشاط أو الحرفة' }],
+    { k: 'to', label: 'تُربط بـ', type: 'select', opts: vOpts(), blank: '- مورد جديد -', full: 1 }, { k: 'name', label: 'اسم المورد الجديد (فارغ = أول اسم محدد)', full: 1 }, { k: 'activity', label: 'النشاط أو الحرفة', type: 'other', opts: vActs() }],
     onSave: v => {
       const sel = old.filter(o => v.names.includes(o.k)); if (!sel.length) return 'حدد اسماً واحداً على الأقل';
       const names = sel.flatMap(o => [...o.names]); let t = v.to ? vGet(v.to) : vByName(v.name || sel[0].name);
