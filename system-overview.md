@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.115.2 · **Last updated:** 2027-01-01
+> **Covers version:** 0.116.0 · **Last updated:** 2027-01-01
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -77,6 +77,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 
 ### Properties and units
 
+- Unit status shown in color in every unit picker, with search, and an audited confirmation when saving against an unsuitable unit.
 - Nine property types: residential house, apartment building, commercial, mixed use, chalet, farm, industrial or warehouse, workshops, and a compound of several buildings.
 - A property and all its units are created in one step from the number of floors and units per floor, with a preview before saving.
 - Basements, mezzanines, ground floor and roof; shared, assigned or separately rented parking.
