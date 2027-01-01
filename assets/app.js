@@ -2573,7 +2573,7 @@ function maintCharge(id) {
     onOk: () => { const ref = uid(); plan.filter(r => r.on).forEach(r => { const l = S.leases[r.l.id]; S.leases[l.id] = { ...l, extras: [...(l.extras || []), { id: uid(), date: today(), amount: r.share, desc, src: m.unitId ? 'maint' : 'common', ref, maintId: m.id, unitId: l.unitId, ...stamp() }] }; });
       save('maint', { ...m, charge: { ok: 1, amount: onT, n: plan.filter(r => r.on).length, ref, ...stamp() } }); toast('تم اعتماد ' + kdc(onT) + ' على المستأجر: ' + m.title); } });
 }
-/* ---------- 0.105.0 (النقطة 27): أولوية وموعد ومسؤول وصور قبل وبعد ---------- */
+/* ---------- 0.109.0 (النقطة 27): أولوية وموعد ومسؤول وصور قبل وبعد ---------- */
 const PRI = { urgent: ['late', 'عاجل'], high: ['vac', 'عالية'], normal: ['info', 'عادية'], low: ['ink', 'منخفضة'] };
 const priK = m => PRI[m.pri] ? m.pri : 'normal', priRank = m => Object.keys(PRI).indexOf(priK(m));
 const mOver = m => m.status !== 'done' && !!m.due && m.due < today();
@@ -6756,16 +6756,17 @@ function statement() {
     const dK = D.rows.length || D.open ? [['التأمين المحتفظ به', D.held]] : [];
     const cq = ls.filter(l => !l.void).flatMap(l => chqList(l).filter(c => ['wait', 'due'].includes(chqK(l, c))).map(c => ({ l, c }))).sort((a, b) => a.c.due.localeCompare(b.c.due)), cqT = num(sum(cq, r => r.c.amount));
     const cqN = 'شيكات لم تُحصَّل (لا تدخل في المدفوع)', cqSec = cq.length ? `<div class="st-sec"><h2>${cqN}</h2>${tableBox(['الاستحقاق', 'رقم الشيك', 'البنك', 'القيمة', 'الحالة'], cq.map(({ l, c }) => `<tr><td class="n">${esc(dmy(c.due))}</td><td><bdi>${esc(c.no)}</bdi></td><td>${esc(c.bank)}</td><td class="n">${kd(c.amount)}</td><td>${chqSt(l, c)}${chqWhyH(c)}</td></tr>`).join(''), `<tfoot><tr><td></td><td></td><td>الإجمالي</td><td class="n">${kd(cqT)}</td><td></td></tr></tfoot>`, 'stmtchq')}</div>` : '';
+    const late = tenantLate(stId); // ما لم يُدفع وانتهت مهلة سداده، حتى اليوم لا حتى نهاية الفترة
     stDoc = { title: 'كشف حساب مستأجر', total: num(bal), blocks: [
       { type: 'fields', cols: 2, items: peF([['المستأجر', t?.name], [idL(t?.civil), idT(t?.civil), 'ref'], ['العقار / الوحدة', [...new Set(ls.filter(l => leaseOn(l)).map(l => unitLabel(unit(l.unitId))))].join('، ')]]) },
-      { type: 'fields', cols: peCols(), items: peF([['رصيد أول المدة', num(open), 'money'], [shown.some(r => r.ex) ? 'المستحق (إيجار وإضافي)' : 'إيجارات مستحقة', num(dr), 'money'], ['المدفوع', num(cr), 'money'], ['الرصيد المستحق', num(bal), 'money'], ...dK.map(([k, v]) => [k, v, 'money'])]) },
+      { type: 'fields', cols: peCols(), items: peF([['رصيد أول المدة', num(open), 'money'], [shown.some(r => r.ex) ? 'المستحق (إيجار وإضافي)' : 'إيجارات مستحقة', num(dr), 'money'], ['المدفوع', num(cr), 'money'], ['الرصيد المستحق', num(bal), 'money'], ['المتأخر حتى اليوم', late, 'money'], ...dK.map(([k, v]) => [k, v, 'money'])]) },
       { type: 'table', columns: [{ key: 'd', label: 'التاريخ', kind: 'date' }, { key: 't', label: 'البيان' }, { key: 'a', label: 'مستحق', kind: 'money' }, { key: 'b', label: 'مدفوع', kind: 'money' }, { key: 'c', label: 'الرصيد', kind: 'money' }],
         rows: [{ t: 'رصيد أول المدة', c: num(open) }, ...shown.map(r => ({ d: r.date, t: bidiD(r.desc), a: r.plus || '', b: r.minus || '', c: r.bal }))], totals: { t: 'الإجمالي', a: num(dr), b: num(cr), c: num(bal) } },
       { type: 'note', text: 'الرصيد: ' + tafq(bal) + (bal < 0 ? ' (لصالح المستأجر)' : '') + '. الموجب مستحق على المستأجر.' },
       ...(cq.length ? [{ type: 'heading', text: cqN }, { type: 'table', columns: [{ key: 'd', label: 'الاستحقاق', kind: 'date' }, { key: 'n', label: 'رقم الشيك', kind: 'ref' }, { key: 'b', label: 'البنك', main: 1 }, { key: 'a', label: 'القيمة', kind: 'money' }, { key: 's', label: 'الحالة' }], rows: cq.map(({ l, c }) => ({ d: c.due, n: c.no, b: c.bank, a: num(c.amount), s: [CHQ_ST[chqK(l, c)][1], chqWhy(c)].filter(Boolean).join(' · ') })), totals: { b: 'الإجمالي', a: cqT } }] : []), ...dp.blocks, ...ds.blocks,
       ...(O.rows.length ? [{ type: 'heading', text: 'مبالغ خارج الرصيد' }, { type: 'table', columns: [{ key: 'd', label: 'التاريخ', kind: 'date' }, { key: 'n', label: 'السند', kind: 'ref' }, { key: 't', label: 'البيان', main: 1 }, { key: 'a', label: 'المبلغ', kind: 'money' }], rows: O.rows.map(r => ({ d: r.date, n: r.x.no || '', t: bidiD(oDesc(r.x)), a: r.plus })), totals: { t: 'الإجمالي', a: O.plus } }] : [])] };
     return `<div class="stmt st-t"><div class="head"><div><h2>كشف حساب مستأجر: ${esc(t?.name)}</h2><div class="mute">${t?.civil ? idL(t.civil) + ' ' + esc(idT(t.civil)) + ' · ' : ''}الفترة من ${esc(dmy(stFrom))} إلى ${esc(dmy(stTo))}</div></div>${brand}</div>
-    <div class="kpis k${kN(4 + dK.length)}">${kp('رصيد أول المدة', open)}${kp(shown.some(r => r.ex) ? 'المستحق (إيجار وإضافي)' : 'إيجارات مستحقة', dr)}${kp('المدفوع', cr)}${kp('الرصيد المستحق', bal)}${dK.map(([k, v]) => kp(k, v)).join('')}</div><br>
+    <div class="kpis k${kN(5 + dK.length)}">${kp('رصيد أول المدة', open)}${kp(shown.some(r => r.ex) ? 'المستحق (إيجار وإضافي)' : 'إيجارات مستحقة', dr)}${kp('المدفوع', cr)}${kp('الرصيد المستحق', bal)}${kp('المتأخر حتى اليوم', late)}${dK.map(([k, v]) => kp(k, v)).join('')}</div><br>
     <div class="st-sec">${pagedBox(['التاريخ', 'البيان', 'مستحق', 'مدفوع', 'الرصيد'], [`<tr><td></td><td>رصيد أول المدة</td><td></td><td></td><td class="n">${kd(open)}</td></tr>`, ...body], x => x, [stK, stId, stFrom, stTo].join('|'), null, 'stmt', `<tfoot><tr><td></td><td>الإجمالي</td><td class="n">${kd(dr)}</td><td class="n">${kd(cr)}</td><td class="n">${kd(bal)}</td></tr></tfoot>`)}<p class="tafq-l">الرصيد: ${esc(tafq(bal))}${bal < 0 ? ' (لصالح المستأجر)' : ''}</p></div>
     ${cqSec}${dp.html}${ds.html}${oth}</div>`;
   }
@@ -7822,12 +7823,12 @@ function sigReview(list) {
 }
 function alertRows(a) {
   const row = (d, right) => `<button type="button" class="irow i2 irow-b" data-act="doc" data-id="${esc(d.id)}"><span class="who2"><b>${esc(d.title)} <bdi>${esc(d.no || '')}</bdi></b><small>${esc([docParty(d), docWhere(d)].filter(Boolean).join(' · '))}</small></span>${right}</button>`;
-  const sec = (title, ls, right, list) => ls.length ? `<div class="doc-al"><h3>${title} (${ls.length})</h3>${ls.slice(0, 5).map(d => row(d, right(d))).join('')}${list ? `<button type="button" class="btn sm alt" data-act="docWait" data-id="${new Set(ls.map(d => d.type)).size === 1 ? ls[0].type : 'all'}">عرض القائمة</button>` : ''}</div>` : '';
+  const sec = (k, title, ls, right, list) => ls.length ? `<div class="doc-al al-${k}"><div class="al-h"><h3>${title} (${ls.length})</h3>${list ? `<button type="button" class="btn sm alt" data-act="docWait" data-id="${new Set(ls.map(d => d.type)).size === 1 ? ls[0].type : 'all'}">عرض القائمة</button>` : ''}</div>${ls.slice(0, 5).map(d => row(d, right(d))).join('')}</div>` : '';
   const waited = d => st('vac', 'منذ ' + daysFrom(d.printedAt) + ' يوم');
-  return sec('بحاجة لتوقيع جديد', a.resign, () => st('vac', 'بعد تعديل أو استبدال')) + SIG_G.map(([k, t]) => sec(t, a.unsigned.filter(d => sigKind(d) === k), waited, 1)).join('')
-    + sec('مستندات أخرى بلا توقيع', a.unsigned.filter(d => sigKind(d) === 'o'), waited)
-    + sec('انتهت صلاحيتها أو تنتهي خلال 30 يوماً', a.expiry, d => d.exp < today() ? st('late', 'منتهي ' + dmy(d.exp)) : st('vac', 'ينتهي ' + dmy(d.exp)))
-    + sec('لم يُحدَّد مكان أصلها', a.nowhere, () => st('info', 'حدّد المكان'));
+  return sec('r', 'بحاجة لتوقيع جديد', a.resign, () => st('vac', 'بعد تعديل أو استبدال')) + SIG_G.map(([k, t]) => sec(k, t, a.unsigned.filter(d => sigKind(d) === k), waited, 1)).join('')
+    + sec('o', 'مستندات أخرى بلا توقيع', a.unsigned.filter(d => sigKind(d) === 'o'), waited)
+    + sec('exp', 'انتهت صلاحيتها أو تنتهي خلال 30 يوماً', a.expiry, d => d.exp < today() ? st('late', 'منتهي ' + dmy(d.exp)) : st('vac', 'ينتهي ' + dmy(d.exp)))
+    + sec('now', 'لم يُحدَّد مكان أصلها', a.nowhere, () => st('info', 'حدّد المكان'));
 }
 let docPre = ''; // فلتر «بانتظار التوقيع» يُطبَّق بعد الانتقال لصفحة المستندات
 function sigSection() {
@@ -8948,7 +8949,7 @@ function seed() {
   [['صيانة', 140, 'إصلاح المصعد', 'شركة المصاعد'], ['نظافة', 60, 'نظافة المداخل', 'شركة النظافة']].forEach(([cat, amount, note, payee]) => X.push({ id: uid(), no: 'ص-' + String(si++).padStart(4, '0'), kind: 'out', cat, amount, date: t, method: M1(), propId: P[0].id, payee, note }));
   // عمولة المكتب بسند يدوي على عقار واحد (كشف المالك)، وباقي العقارات «يُحدد لاحقاً» حتى تُضبط النسبة
   X.push({ id: uid(), no: 'ص-' + String(si++).padStart(4, '0'), kind: 'out', cat: 'عمولة', amount: 250, date: t, method: M1(), propId: P[0].id, payee: orgName() || 'المكتب', note: 'عمولة إدارة (سند يدوي)' });
-  // 0.105.0: أولوية وموعد (ومنه متجاوز) ومسؤول وصور، وطلب أُنجز بصورة وآخر أُنجز بلا صورة «بعد» بتكلفة على المستأجر
+  // 0.109.0: أولوية وموعد (ومنه متجاوز) ومسؤول وصور، وطلب أُنجز بصورة وآخر أُنجز بلا صورة «بعد» بتكلفة على المستأجر
   { const asg = !AU.sup && ['manager', 'owner'].includes(me()?.role) ? { asg: me().id, asgName: me().name } : {};
     const shot = (m, stage, title) => { m.photos = [...(m.photos || []), { id: uid(), stage, ...demoFile(title, stage, m), at: new Date().toISOString(), by: 'بيانات تجريبية' }]; };
     const leak = M.find(m => m.title === 'تسريب مياه في المطبخ'); Object.assign(leak, { pri: 'urgent', due: addD(t, -1), date: addD(t, -3), ...asg }); shot(leak, 'before', 'قبل الإصلاح');
