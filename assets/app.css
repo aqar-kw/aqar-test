@@ -2007,6 +2007,9 @@ h1 .pl{width:34px;height:34px;vertical-align:-8px}h1 .pm{width:7px}
 .lg-prev{display:flex;align-items:center;justify-content:center;width:56px;height:56px;border:1px dashed var(--line);border-radius:6px;font-size:var(--fs-xs);text-align:center;overflow:hidden}
 .lg-prev img{max-width:100%;max-height:100%;background:#fff}
 .lg-row .btn{width:105px;margin:0;justify-content:center;display:inline-flex;align-items:center;cursor:pointer}
-@media print{.pm,.pl{display:none!important}.pcard.haspc{border-inline-start:0}}
+.pn[class*="pc-"]{color:var(--pc);font-weight:700}
+.phead .pn,.topbar .pn,.dh .pn,.sb-info .pn{color:inherit}
+.pl.pl-card{width:38px;height:38px;margin:0;vertical-align:middle}
+@media print{.pm,.pl{display:none!important}.pcard.haspc{border-inline-start:0}.pn[class*="pc-"]{color:inherit}}
 .pk-o.sel,.dd .pk-o.sel{box-shadow:inset 0 0 0 2px var(--info)}
 .lg-row .btn{min-width:0;flex:none}

@@ -5344,7 +5344,9 @@ function pmarks() {
   list.forEach(n => { const m = at(n.nodeValue); if (!m) return; const { p } = m, t = n.nodeValue, box = document.createElement('span'), c = pcCls(p), lg = pLogo(p);
     box.className = 'pn ' + c; box.innerHTML = (c ? '<i class="pm" aria-hidden="true"></i>' : '') + (lg ? `<img class="pl" src="${lg}" alt="">` : ''); box.append(t.slice(m.i));
     if (m.i) n.before(document.createTextNode(t.slice(0, m.i))); n.replaceWith(box);
-    const card = box.closest('.pcard'); if (card && c) card.classList.add('haspc', c); });
+    const card = box.closest('.pcard'); if (card && c) card.classList.add('haspc', c);
+    // في بطاقة العقار يحل الشعار مكان رسمة المبنى
+    const icon = card && lg && box.closest('.phead')?.querySelector('svg'); if (icon) { const im = box.querySelector('.pl'); im.className = 'pl pl-card'; icon.replaceWith(im); } });
 }
 // خانتا اللون والشعار في «تعديل العقار»
 const swField = (f, val) => `<label for="f_${f.k}"><span><i class="pm pc-prev pc-${PCOL[val] ? val : 'none'}" aria-hidden="true"></i>${esc(f.label)}</span><select id="f_${f.k}" name="${f.k}" data-pcol><option value="">بدون</option>${Object.entries(PCOL).map(([k, t]) => `<option value="${k}"${val === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
