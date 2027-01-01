@@ -1,5 +1,5 @@
 -- ============================================================================
--- نظام إدارة العقارات: إنشاء قاعدة البيانات من الصفر (الإصدار 0.116.1)
+-- نظام إدارة العقارات: إنشاء قاعدة البيانات من الصفر (الإصدار 0.117.0)
 -- ملف مولَّد تلقائياً بالأمر: bash tools/build-setup-sql.sh  (لا تعدّله يدوياً)
 -- المصدر: ملفات التغييرات المرقمة في مجلد supabase بترتيبها.
 --
@@ -11490,6 +11490,23 @@ create trigger zzz_rec_unit before insert or update on public.records for each r
 
 select 'تم تطبيق ملف 069 بنجاح' as "النتيجة", (select count(*) from pg_trigger where tgname = 'zzz_rec_unit') = 1 as "سجل التأكيد",
   (select count(*) from private.rec_fields where path like 'unitOk%') = 14 as "الخانات";
+
+
+-- ############################################################################
+-- من الملف: 070_prop_color_logo.sql
+-- ############################################################################
+
+-- 070: لون العقار وشعاره. خانتان جديدتان للعقار، والشعار صورة مضمّنة صغيرة فقط. يمكن تشغيله أكثر من مرة
+insert into private.rec_fields(col, path, title, kind, req, vals, len) values
+  ('props', 'color', 'لون العقار', 'text', false, '{navy,brown,olive,pink,indigo,coal}', 10),
+  ('props', 'logo', 'شعار العقار', 'text', false, null, 12000)
+on conflict (col, path) do update set title = excluded.title, kind = excluded.kind, vals = excluded.vals, len = excluded.len;
+update private.rec_sizes set max_bytes = 32768 where col = 'props';
+
+alter table public.records drop constraint if exists records_prop_logo_check;
+alter table public.records add constraint records_prop_logo_check check (
+  col <> 'props' or coalesce(data ->> 'logo', '') = '' or data ->> 'logo' ~ '^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$'
+);
 
 
 -- ############################################################################

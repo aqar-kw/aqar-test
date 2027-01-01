@@ -1548,6 +1548,8 @@ function field(f, val) {
     const rw = r => `<div class="rw">${f.cols.map(c => f.lab && c.type !== 'hidden' ? `<label class="rw-c">${esc(c.t)}${cell(c, r)}</label>` : cell(c, r)).join('')}<button type="button" class="btn alt sm rw-x" data-fact="delrow" title="حذف السطر" aria-label="حذف السطر">×</button></div>`;
     const rs = Array.isArray(val) && val.length ? val : f.lab ? [] : [{}];
     return `<div class="field f-rows${f.lab ? ' f-lab' : ''}" data-rows="${f.k}"><span>${esc(f.label)}</span>${f.lab ? '' : `<div class="rw rw-h">${f.cols.map(c => `<b>${esc(c.t)}</b>`).join('')}<i></i></div>`}<div class="rws">${rs.map(rw).join('')}</div><template>${rw({})}</template><button type="button" class="btn alt rw-add" data-fact="addrow">${esc(f.add || '+ سطر آخر')}</button></div>`; }
+  if (f.type === 'swatch') return swField(f, val);
+  if (f.type === 'logo') return lgField(f, val);
   if (f.type === 'select') inp = `<select id="${id}" name="${f.k}"${req}>${opts(f.opts, val, f.blank)}</select>`;
   else if (f.type === 'ops') return `<div class="field" data-ops="1"><span>${esc(f.label)}</span><div class="opx"></div></div>`;
   else if (f.type === 'checks') return `<div class="field"><span>${esc(f.label)}</span><div class="checks">${f.all && f.opts.length > 1 ? `<label class="chk chk-all"><input type="checkbox" data-chkall="${f.k}">تحديد الكل</label>` : ''}${f.opts.length ? f.opts.map(o => `<label class="chk"><input type="checkbox" name="${f.k}" value="${esc(o.v)}"${(val || []).includes(o.v) ? ' checked' : ''}>${esc(o.t)}</label>`).join('') : '<span class="mute">' + esc(f.empty || 'لا توجد عقارات بعد.') + '</span>'}</div></div>`;
@@ -2413,12 +2415,13 @@ function editProp(id) {
   openForm({ title: 'تعديل بيانات العقار', values: { ...o, ptype: ptypeKey(o), ...costVals(o.costs, 'p_'), b_we: bc.we.map(String), b_in: bc.inT, b_out: bc.outT }, fields: [
     { k: 'name', label: 'اسم العقار', req: 1 }, { k: 'ptype', label: 'نوع العقار', type: 'select', opts: Object.entries(PTYPES).filter(([k]) => isCmp(o) ? k === 'cmp' : k !== 'cmp').map(([k, v]) => ({ v: k, t: v.t + ' (' + v.sub + ')' })), req: 1 },
     ...addrFields(o),
-    { k: 'owner', label: 'المالك' }, { k: 'notes', label: 'ملاحظات', type: 'textarea' }, ...costFields('p_'),
+    { k: 'owner', label: 'المالك' }, { k: 'notes', label: 'ملاحظات', type: 'textarea' },
+    { k: 'color', label: 'لون العقار', type: 'swatch' }, { k: 'logo', label: 'شعار العقار (اختياري)', type: 'logo' }, ...costFields('p_'),
     { k: '_bk', type: 'sep', label: 'الإيجار اليومي والأسبوعي (حجوزات قصيرة)' }, { k: 'b_we', label: 'أيام نهاية الأسبوع (سعرها سعر نهاية الأسبوع)', type: 'checks', opts: DAYN.map((d, i) => ({ v: String(i), t: d })) },
     { k: 'b_in', label: 'ساعة الدخول المعتادة', type: 'time' }, { k: 'b_out', label: 'ساعة الخروج المعتادة', type: 'time' }],
     onSave: v => { const G = ctry().gov; if (LOC.c === 'KW' && G[v.gov] && v.area && !G[v.gov].includes(v.area) && allAreas(ctry()).includes(v.area)) return bad('area', 'المنطقة لا تتبع المحافظة المختارة'); const costs = costPick(v, 'p_');
       const bkc = { we: (v.b_we || []).map(Number), inT: v.b_in || BK0.inT, outT: v.b_out || BK0.outT }; delete v.b_we; delete v.b_in; delete v.b_out;
-      const n = { ...o, ...v, costs, bkc, cat: PTYPES[v.ptype].t };
+      const n = { ...o, ...v, costs, bkc, cat: PTYPES[v.ptype].t }; if (!n.color) delete n.color; if (!n.logo) delete n.logo;
       dupGate('props', n, id).then(r => { if (!r) return; closeForm(); if (r.use) { go('p-' + r.use); toast('لم يُحفظ تعديلك. هذا العقار الموجود', 'info'); return; } save('props', { ...n, ...r }); toast('تم حفظ ' + svNm('props', n)); });
       return 'wait'; },
     // خارج الكويت: تتبدل مقترحات المدن مع المحافظة
@@ -5244,6 +5247,111 @@ function pkHtml(o) {
   const x = uState(u), t = o.t.replace(/[\u2066-\u2069]/g, ''), i = t.lastIndexOf(x.t);
   return i < 0 ? esc(t) + ' ' + st(x.k, x.t) : esc(t.slice(0, i).replace(/^● /, '')) + st(x.k, x.t) + esc(t.slice(i + x.t.length));
 }
+/* ---------- قوائم الاختيار (0.117.0): كل select يفتح قائمة النظام العائمة بخلفيات متناوبة بدل قائمة الجهاز.
+   الـselect يبقى ظاهراً كما هو ويحمل القيمة، فلا يتغير شكل الخانة ولا مستمعات change. القائمة القصيرة بلا خانة بحث */
+const DD_SEARCH = 8;
+let DD = null;   // { s: الـselect, box: الغلاف, ls: القائمة, at: المؤشَّر عليه }
+const ddOk = s => s instanceof HTMLSelectElement && !s.multiple && s.size < 2 && !s.disabled && !!HTMLElement.prototype.showPopover;
+function ddClose(focus) {
+  if (!DD) return; const { s, box, mo } = DD; DD = null; mo.disconnect(); box.remove();
+  s.removeAttribute('aria-expanded'); if (focus && s.isConnected) s.focus({ preventScroll: true });
+}
+function ddPlace() {
+  if (!DD) return; const { s, card, ls } = DD; if (!s.isConnected) return ddClose();
+  const a = (s.closest('.ph-ccw') || s).getBoundingClientRect(), vv = window.visualViewport, top = vv ? vv.offsetTop : 0, vh = vv ? top + vv.height : innerHeight, vw = document.documentElement.clientWidth;
+  card.style.width = 'max-content'; card.style.maxHeight = 'none'; ls.style.maxHeight = 'none';
+  const w = Math.min(Math.max(a.width, card.offsetWidth + 20, 150), vw - 16), below = vh - a.bottom - 10, above = a.top - top - 10;
+  card.style.width = w + 'px';
+  const full = card.offsetHeight, up = below < Math.min(full, 240) && above > below, h = Math.min(full, 380, Math.max(160, up ? above : below));
+  card.style.maxHeight = h + 'px'; ls.style.maxHeight = '';
+  card.style.left = Math.max(8, Math.min(a.right - w, vw - w - 8)) + 'px';
+  card.style.top = Math.max(top + 6, up ? a.top - 4 - h : Math.min(a.bottom + 4, vh - h - 6)) + 'px';
+}
+function ddMark(i) {
+  const b = DD.ls.querySelectorAll('.pk-o:not(.off)'); DD.at = Math.max(0, Math.min(b.length - 1, i));
+  DD.ls.querySelectorAll('.pk-o.on').forEach(x => x.classList.remove('on')); if (b[DD.at]) { b[DD.at].classList.add('on'); b[DD.at].scrollIntoView({ block: 'nearest' }); }
+}
+function ddDraw(q = '') {
+  const { s, ls } = DD, n = nz(q), out = []; let grp = null, odd = 0;
+  [...s.options].forEach((o, i) => {
+    if (o.hidden || n && !nz(o.textContent.replace(/[\u2066-\u2069]/g, '')).includes(n)) return;
+    const g = o.parentElement.tagName === 'OPTGROUP' ? o.parentElement.label : '';
+    if (g !== grp) { grp = g; if (g) { out.push(`<span class="pk-g">${esc(g)}</span>`); odd = 0; } }
+    out.push(`<span class="pk-o${i === s.selectedIndex ? ' sel' : ''}${o.disabled ? ' off' : ''}${odd++ % 2 ? ' alt' : ''}" role="option" aria-selected="${i === s.selectedIndex}" data-i="${i}">${pkHtml({ v: o.value, t: o.textContent })}</span>`);
+  });
+  ls.innerHTML = out.join('') || '<span class="pk-e">لا توجد نتائج</span>';
+}
+function ddPick(i) {
+  const s = DD.s, ch = i !== s.selectedIndex; ddClose(true);
+  if (!ch) return; s.selectedIndex = i; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true }));
+}
+function ddOpen(s) {
+  if (DD) { const same = DD.s === s; ddClose(); if (same) return; }
+  const box = document.createElement('div'), search = s.options.length > DD_SEARCH, nm = s.getAttribute('aria-label') || s.closest('label')?.firstChild?.textContent?.trim() || 'القائمة';
+  box.className = 'dd'; box.popover = 'manual';
+  box.innerHTML = `<div class="dd-c">${search ? '<input type="search" class="dd-q" placeholder="ابحث" aria-label="ابحث في القائمة" autocomplete="off">' : ''}<div class="dd-l" role="listbox" aria-label="${esc(nm)}"></div></div>`;
+  (s.closest('dialog') || document.body).append(box);   // داخل النافذة المنبثقة وإلا كانت القائمة خاملة
+  const card = box.firstChild, ls = card.lastChild, q = search ? card.firstChild : null, mo = new MutationObserver(() => { if (!s.isConnected) ddClose(); else { ddDraw(q ? q.value : ''); ddPlace(); } });
+  DD = { s, box, card, ls, q, mo, at: 0, t: Date.now() };
+  mo.observe(s, { childList: true, subtree: true, characterData: true });
+  box.showPopover(); s.setAttribute('aria-expanded', 'true'); ddDraw(); ddPlace();
+  const sel = ls.querySelector('.pk-o.sel'); if (sel) { ls.scrollTop = sel.offsetTop - ls.clientHeight / 2 + sel.offsetHeight / 2; }
+  if (q) { q.addEventListener('input', e => { e.stopPropagation(); ddDraw(q.value); ddMark(0); ddPlace(); }); q.addEventListener('change', e => e.stopPropagation()); if (matchMedia('(pointer:fine)').matches) q.focus(); }
+  box.addEventListener('mousedown', e => { if (e.target !== q) e.preventDefault(); });
+  box.addEventListener('click', e => {
+    e.preventDefault(); e.stopPropagation(); const o = e.target.closest('.pk-o');
+    if (o) { if (!o.classList.contains('off')) ddPick(+o.dataset.i); } else if (e.target === box && Date.now() - DD.t > 350) ddClose(true);   // لمسة الفتح نفسها لا تغلقها
+  });
+}
+// الماوس ولوحة المفاتيح واللمس: نمنع قائمة الجهاز ونفتح قائمتنا
+document.addEventListener('mousedown', e => { const s = e.target.closest?.('select'); if (e.button || !s || !ddOk(s)) return; e.preventDefault(); s.focus({ preventScroll: true }); ddOpen(s); }, true);
+let ddT = null;
+document.addEventListener('touchstart', e => { const s = e.target.closest?.('select'); ddT = s ? { s, x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { capture: true, passive: true });
+document.addEventListener('touchend', e => {
+  const t = ddT; ddT = null; if (!t || !ddOk(t.s) || !e.cancelable) return; const p = e.changedTouches[0];
+  if (Math.hypot(p.clientX - t.x, p.clientY - t.y) > 10) return;   // تمرير لا ضغط
+  e.preventDefault(); ddOpen(t.s);
+}, { capture: true, passive: false });
+document.addEventListener('keydown', e => {
+  if (!DD) { const s = e.target; if (ddOk(s) && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); e.stopPropagation(); ddOpen(s); ddMark([...DD.ls.querySelectorAll('.pk-o:not(.off)')].findIndex(x => x.classList.contains('sel'))); } return; }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); ddClose(true); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); ddMark(DD.at + (e.key === 'ArrowDown' ? 1 : -1)); }
+  else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); const o = DD.ls.querySelector('.pk-o.on'); if (o) ddPick(+o.dataset.i); }
+  else if (e.key === 'Tab') ddClose(true);
+}, true);
+addEventListener('resize', ddPlace); window.visualViewport?.addEventListener('resize', ddPlace);
+addEventListener('hashchange', () => ddClose());
+document.addEventListener('close', () => ddClose(), true);
+/* ---------- لون العقار وشعاره (0.117.0): شريط جانبي بلون العقار (لا يمس لون الحالة) وشعار صغير بجانب اسمه ---------- */
+const PCOL = { navy: 'كحلي', brown: 'بني', olive: 'زيتوني', pink: 'وردي', indigo: 'نيلي', coal: 'فحمي' };
+const pcCls = p => p && PCOL[p.color] ? 'pc-' + p.color : '';
+const pLogo = p => p && safeImg(p.logo) ? p.logo : '';
+// الصورة تصغر حتى لا يزيد الشعار المحفوظ على 12 ألف حرف (نحو 9 كيلوبايت)
+async function logoImg(file) {
+  for (const px of [112, 96, 72, 56]) { const png = await compressImg(file, px, undefined, 'image/png'); if (png.length <= 12000) return png;
+    const im = new Image(); await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = png; });
+    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = im.width; c.height = im.height; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0);
+    const jpg = c.toDataURL('image/jpeg', .82); if (jpg.length <= 12000) return jpg; }
+  throw new Error('big');
+}
+function pmarks() {
+  document.querySelectorAll('.ucard[data-id]:not([data-pc])').forEach(el => { el.dataset.pc = '1'; const c = pcCls(prop(unit(el.dataset.id)?.propId)); if (c) el.classList.add('haspc', c); });
+  const ps = Object.values(S.props).filter(p => p.name && (pcCls(p) || pLogo(p))); if (!ps.length) return;
+  ps.sort((a, b) => b.name.length - a.name.length);
+  const at = t => { for (const p of ps) { let i = t.indexOf(p.name); while (i >= 0) { if (/(^|·\s|^\s)[\s\u2066-\u2069]*$/.test(t.slice(0, i)) && /^[\s\u2066-\u2069]*($|[\/·(—:])/.test(t.slice(i + p.name.length))) return { p, i }; i = t.indexOf(p.name, i + 1); } } return null; };
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: n => { const e = n.parentElement; return e && n.nodeValue.trim() && !e.closest('.pn,input,textarea,select,option,script,style,title,.stmt,.rcpt,.toast,#aqarAssistant,[contenteditable]') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT; } });
+  const list = []; while (w.nextNode()) list.push(w.currentNode);
+  list.forEach(n => { const m = at(n.nodeValue); if (!m) return; const { p } = m, t = n.nodeValue, box = document.createElement('span'), c = pcCls(p), lg = pLogo(p);
+    box.className = 'pn ' + c; box.innerHTML = (c ? '<i class="pm" aria-hidden="true"></i>' : '') + (lg ? `<img class="pl" src="${lg}" alt="">` : ''); box.append(t.slice(m.i));
+    if (m.i) n.before(document.createTextNode(t.slice(0, m.i))); n.replaceWith(box);
+    const card = box.closest('.pcard'); if (card && c) card.classList.add('haspc', c); });
+}
+// خانتا اللون والشعار في «تعديل العقار»
+const swField = (f, val) => `<div class="field f-sw f-s2"><span>${esc(f.label)}</span><div class="sw-row">${[['', 'بدون'], ...Object.entries(PCOL)].map(([k, t]) => `<label class="sw${k ? ' pc-' + k : ''}"><input type="radio" name="${f.k}" value="${k}"${(val || '') === k ? ' checked' : ''}><span>${k ? '<i class="pm" aria-hidden="true"></i>' : ''}${t}</span></label>`).join('')}</div></div>`;
+const lgField = (f, val) => { const v = safeImg(val) ? val : ''; return `<div class="field f-logo f-s2"><span>${esc(f.label)}</span><div class="lg-row"><span class="lg-prev">${v ? `<img src="${v}" alt="الشعار">` : 'بلا شعار'}</span><label class="btn alt lg-up" tabindex="0">رفع صورة<input type="file" accept="image/*" data-logo hidden></label><button type="button" class="btn alt lg-x" data-logo-x${v ? '' : ' disabled'}>إزالة</button><input type="hidden" name="${f.k}" value="${v}"></div></div>`; };
+const lgSet = (box, v) => { box.querySelector('input[type=hidden]').value = v; box.querySelector('.lg-prev').innerHTML = v ? `<img src="${v}" alt="الشعار">` : 'بلا شعار'; box.querySelector('[data-logo-x]').disabled = !v; box.querySelector('input[type=hidden]').dispatchEvent(new Event('change', { bubbles: true })); };
+document.addEventListener('change', async e => { const i = e.target; if (!i.matches?.('input[data-logo]')) return; const f = i.files[0], box = i.closest('.f-logo'); i.value = ''; if (!f) return; try { lgSet(box, await logoImg(f)); } catch (x) { toast('تعذّرت قراءة الصورة، اختر صورة أخرى', 'err'); } });
+document.addEventListener('click', e => { const b = e.target.closest?.('[data-logo-x]'); if (b) lgSet(b.closest('.f-logo'), ''); });
 /* ---------- ألوان المعنى (0.103.0): اللون للمعنى لا للزينة، ونفس المعنى نفس اللون في البطاقات والجداول ---------- */
 // ok مدفوع ومحصّل، due مستحق لم يُسدد، late متأخر ومصروف، dep تأمين، bal رصيد وصافي، calm بلا معنى مالي. الترتيب مقصود
 const MEAN = [[/تأمين/, 'dep'], [/رصيد أول/, 'bal0'], [/الرصيد|^رصيد|الصافي|^صافي/, 'bal'], [/عمولة|العمولة/, 'calm'],
@@ -5285,7 +5393,7 @@ function tintify(root) {
   });
 }
 let filsQ = false;
-new MutationObserver(() => { if (filsQ) return; filsQ = true; queueMicrotask(() => { filsQ = false; filsify(document.body); tintify(document.body); bdiDates(document.body); pickSetup(); docThumbs(); }); }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+new MutationObserver(() => { if (filsQ) return; filsQ = true; queueMicrotask(() => { filsQ = false; filsify(document.body); tintify(document.body); bdiDates(document.body); pmarks(); pickSetup(); docThumbs(); }); }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 
 /* ---------- الرئيسية ---------- */
 // أول تحميل على هذا الجهاز (0.78.0): هيكل الصفحة مكان البيانات حتى تصل، في كل صفحة بيانات لا الرئيسية وحدها
