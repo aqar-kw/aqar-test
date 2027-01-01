@@ -1908,15 +1908,8 @@ td .btn.alt,.lrow .btn.alt,.irow .btn.alt,.qc-row .btn.alt{border:2px solid colo
 }
 /* الهاتف: تسميات الشريط السفلي 14 أيضاً */
 @media (max-width:900px){.mtab{font-size:14px}}
-/* المساعد أيقونة في الشريط العلوي، فلا يغطي زراً ولا محتوى */
-body:not(.r-login):has(#aqarAssistant [class*="chat-window-toggle"]) .topbar{padding-left:60px}
-#aqarAssistant [class*="chat-window-toggle"][class*="chat-window-toggle"]{position:fixed!important;top:calc(var(--sat) + 10px)!important;left:12px!important;bottom:auto!important;margin:0!important;box-shadow:none!important;background:rgba(255,255,255,.14)!important}
-#aqarAssistant,body.fab-s #aqarAssistant{--chat--toggle--size:40px!important;--chat--toggle--width:40px!important;--chat--toggle--height:40px!important}
-#aqarAssistant [class*="chat-window-toggle"] svg{width:24px;height:24px}
 body:has(#drawer:not([hidden])) #aqarAssistant [class*="chat-window-toggle"],body:has(dialog[open]) #aqarAssistant [class*="chat-window-toggle"],body:has(#tbPanel:not([hidden])) #aqarAssistant [class*="chat-window-toggle"]{display:none!important}
-body:has(#aqarAssistant [class*="chat-window-toggle"]) .main.main.main{padding-bottom:14px}
 @media (min-width:901px){body.no-foot{--foot-h:0px}body.no-foot .foot{display:none}}
-@media (max-width:420px){body:not(.r-login):has(#aqarAssistant [class*="chat-window-toggle"]) .topbar{padding-left:52px;padding-right:10px}#aqarAssistant [class*="chat-window-toggle"][class*="chat-window-toggle"]{left:8px!important}}
 .dlink{min-height:40px}
 @media (max-width:600px){.tt .qf,.tt.tt-pgd .qf{flex:1 1 0;min-width:150px;order:0}.tt .btn.tt-fb,.tt.tt-pgd .btn.tt-fb{flex:0 0 105px;min-width:105px;order:0;margin-top:0}.kpis.k4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media screen and (min-width:901px){.tbl th,.tbl tbody td,.tbl tfoot td{padding-inline:8px}}
@@ -2075,3 +2068,18 @@ h1 .pl{width:48px;height:48px;vertical-align:-14px}h1 .pm{width:7px}
   #drawerRs:not([hidden]){width:12px}
   #drawerRs::after{content:"";position:absolute;top:50%;left:3px;width:6px;height:64px;margin-top:-32px;border-radius:3px;background:var(--text);box-shadow:0 0 0 1.5px var(--card);opacity:.7}
 }
+/* طيّ القائمة الجانبية (0.122.0) */
+.nav-fold{display:none}
+@media (min-width:901px){
+  .side .nav-fold{display:flex;align-items:center;gap:10px;height:40px;flex:0 0 40px;padding:0 12px;border:0;border-radius:6px;background:transparent;color:#E8ECF1;font:inherit;font-weight:600;cursor:pointer}
+  .side .nav-fold:hover{background:rgba(255,255,255,.07)}
+  body.nav-min{--side-w:64px}
+  body.nav-min .side a,body.nav-min .side .nav-ast,body.nav-min .side .nav-fold{justify-content:center;padding:0;gap:0}
+  body.nav-min .side .nav-list{padding-inline:6px}
+  body.nav-min .side .nav-list span,body.nav-min .nav-uinfo{display:none}
+  body.nav-min .side svg{width:22px;height:22px;flex-basis:22px}
+  body.nav-min .nav-foot{flex-direction:column;padding-inline:4px}
+  body.nav-min .nav-foot .nav-user{flex:none;justify-content:center}
+  body.nav-min .f-ver{flex-basis:auto;padding:0 10px}
+}
+body.nav-open #aqarAssistant [class*="chat-window-toggle"]{display:none!important}

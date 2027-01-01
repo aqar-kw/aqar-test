@@ -2866,6 +2866,7 @@ let view = 'home', finSel = null, propSel = null, tenSel = null, pTab = 'floors'
 let VIEW = document.documentElement.getAttribute('data-view') || 'info';
 const isInfo = () => VIEW === 'info';
 const ICON = {
+  navMissing: 'M12 4l9 16H3zM12 10v4M12 17h.01', navVendor: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4', navApprove: 'M5 4h14v16H5zM8.5 12l2.5 2.5 4.5-5', navDocs: 'M3 7h6l2 2h10v10H3z',
   home: 'M3 11l9-8 9 8M5 10v10h14V10', help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01', bld: 'M4 21V3h11v18M15 8h5v13M8 7h3M8 11h3M8 15h3M3 21h18', house: 'M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10',
   users: 'M16 20v-2a4 4 0 0 0-8 0v2M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M20 20v-2a3 3 0 0 0-2-3M4 20v-2a3 3 0 0 1 2-3', file: 'M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6', wallet: 'M3 7h18v12H3zM3 7l3-3h12M16 13h2', tool: 'M14 7a4 4 0 0 0 5 5l-8 8-3-3 8-8a4 4 0 0 0-2-2zM4 20l3-3', chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
@@ -3995,7 +3996,7 @@ function renderTools() {
     + `<button type="button" class="tb-ico${on('theme')}" data-act="panel" data-id="theme" title="الثيم: ${themeName()}" aria-label="الثيم">${svg(isDark() ? TI.moon : TI.sun, 22)}${ml('الثيم: ' + themeName())}</button></div>`;
 }
 let tbMore = false, ntfSeen = { org: '', n: 0 };
-const NAV = [['home', 'الرئيسية', 'home'], ['tenants', 'المستأجرون', 'users'], ['leases', 'العقود', 'file'], ['missing', 'بيانات ناقصة', 'users'], ['money', 'المقبوضات والمصروفات', 'wallet'], ['maint', 'الصيانة', 'tool'], ['vendors', 'الموردون', 'users'], ['approvals', 'طلبات الاعتماد', 'wallet'], ['docs', 'المستندات', 'file'], ['statements', 'الكشوف', 'chart'], ['settings', 'الإعدادات', 'gear'], ['guide', 'دليل الاستخدام', 'help']];
+const NAV = [['home', 'الرئيسية', 'home'], ['tenants', 'المستأجرون', 'users'], ['leases', 'العقود', 'file'], ['missing', 'بيانات ناقصة', 'navMissing'], ['money', 'المقبوضات والمصروفات', 'wallet'], ['maint', 'الصيانة', 'tool'], ['vendors', 'الموردون', 'navVendor'], ['approvals', 'طلبات الاعتماد', 'navApprove'], ['docs', 'المستندات', 'navDocs'], ['statements', 'الكشوف', 'chart'], ['settings', 'الإعدادات', 'gear'], ['guide', 'دليل الاستخدام', 'help']];
 function verHtml() { const vd = dmy(CFG.versionDate); return `<span>الإصدار ${esc(CFG.version)}${vd ? ' · ' + esc(vd) : ''}</span>${showHours() ? `<span>≈ ${workTotal()} ساعة عمل</span>` : ''}`; }
 // عناصر القائمة حسب الدور: صاحب النظام لوحته وعملاؤه، والحارس التحصيل فقط
 const navItems = () => isSA() ? [['admin', 'لوحة صاحب النظام', ICON.chart], ['clients', 'العملاء', ICON.users]] : isGuard() ? [['collect', 'تحصيل سريع', TI.cash]] : isMaint() ? [['maint', 'الصيانة', ICON.tool], ['guide', 'دليل الاستخدام', ICON.help]] : NAV.map(([k, t, ic]) => [k, t, ICON[ic]]);
@@ -4014,7 +4015,8 @@ function renderBars() {
   renderTools();
   syncAssistant();
   const sup = CFG.support || {}, nums = sup.numbers || [];
-  $('#nav').innerHTML = u ? `<div class="nav-list">${navItems().map(([k, t, ic]) => `<a href="#${k}" class="${navKey === k ? 'on' : ''}">${svg(ic)}${t}</a>`).join('')}${AST.webhook ? `<button type="button" class="nav-ast" data-act="assistant" title="اسأل المساعد عن أي خطوة في النظام">${svg(TI.chat)}المساعد الذكي</button>` : ''}</div>
+  document.body.classList.toggle('nav-min', !!u && navMin());
+  $('#nav').innerHTML = u ? `<div class="nav-list"><button type="button" class="nav-fold" data-act="navFold" title="${navMin() ? 'توسيع القائمة' : 'طيّ القائمة إلى أيقونات'}" aria-expanded="${!navMin()}">${svg('M4 6h16M4 12h16M4 18h16')}<span>طيّ القائمة</span></button>${navItems().map(([k, t, ic]) => `<a href="#${k}" class="${navKey === k ? 'on' : ''}" title="${esc(t)}">${svg(ic)}<span>${t}</span></a>`).join('')}${AST.webhook ? `<button type="button" class="nav-ast" data-act="assistant" title="اسأل المساعد عن أي خطوة في النظام">${svg(TI.chat)}<span>المساعد الذكي</span></button>` : ''}</div>
     <div class="nav-foot"><a href="#security" class="nav-user${navKey === 'security' ? ' on' : ''}" title="${esc('حسابي: ' + u.name)}">${avatar(u.id, u.name)}<span class="nav-uinfo"><span class="nav-uname">${esc(u.name)}</span><span class="nav-urole">${esc(ROLES[u.role] || '')}</span></span></a>
     <button type="button" class="nav-out" data-act="logout" title="خروج">${svg(TI.out)}خروج</button></div>
     <div class="nav-ver" title="${esc(showHours() ? workTip() : '')}">${verHtml()}${nums.length ? `<div class="nav-sup">${esc(sup.label || 'للدعم الفني')}: ${nums.map(n => `<a href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' ')}</div>` : ''}</div>` : '';
@@ -5423,6 +5425,8 @@ document.querySelectorAll('dialog').forEach(d => {
 { const d = $('#drawer'), h = document.createElement('i'); h.id = 'drawerRs'; h.hidden = true; h.setAttribute('aria-hidden', 'true'); d.after(h); rsDrag(h, d);
   new MutationObserver(() => rsApply(d)).observe(d, { attributes: true, attributeFilter: ['hidden', 'class'] }); }
 addEventListener('resize', () => { document.querySelectorAll('dialog[open]').forEach(rsApply); if (!$('#drawer').hidden) rsApply($('#drawer')); });
+// القائمة الجانبية مطوية إلى أيقونات (كمبيوتر)، والاختيار محفوظ على الجهاز
+function navMin() { try { return localStorage.getItem(LS + '-navmin') === '1'; } catch (e) { return false; } }
 /* ---------- ألوان المعنى (0.103.0): اللون للمعنى لا للزينة، ونفس المعنى نفس اللون في البطاقات والجداول ---------- */
 // ok مدفوع ومحصّل، due مستحق لم يُسدد، late متأخر ومصروف، dep تأمين، bal رصيد وصافي، calm بلا معنى مالي. الترتيب مقصود
 const MEAN = [[/تأمين/, 'dep'], [/رصيد أول/, 'bal0'], [/الرصيد|^رصيد|الصافي|^صافي/, 'bal'], [/عمولة|العمولة/, 'calm'],
@@ -8958,6 +8962,7 @@ document.addEventListener('click', e => {
     go: () => { closePanels(); if (id === 'collect') qc = { ...QC0 }; go(id); },
     logout: async () => { if (!await accLeave()) return; if (CLOUD) { cloudLogout(); return; } U.cur = ''; saveUsers(); closePanels(); route(); },
     assistant: () => { closeNav(); openAssistant(); },
+    navFold: () => { try { localStorage.setItem(LS + '-navmin', navMin() ? '' : '1'); } catch (e) {} const on = document.body.classList.toggle('nav-min'); const b = $('.nav-fold'); if (b) { b.title = on ? 'توسيع القائمة' : 'طيّ القائمة إلى أيقونات'; b.setAttribute('aria-expanded', String(!on)); } dispatchEvent(new Event('resize')); },
     pickOrg: () => pickOrg(id), copyRef: () => { const r = dbRef(), done = () => toast('نُسخ معرّف المشروع: ' + r); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(r).then(done).catch(done); else done(); }, switchOrg: async () => { if (!await accLeave()) return; closePanels(); U = { list: [], cur: '' }; AU.step = 'orgs'; route(); },
     addMember: () => addMember(), editMember: () => editMember(id), addClient: () => addClient(), editClient: () => editClient(id),
     forgotPw: () => { if (!CLOUD) { toast('اطلب من مالك النظام تغيير كلمة السر'); return; } AU.fEmail = AU.lt === 'email' && $('#a_email') ? $('#a_email').value.trim() : AU.fEmail || ''; AU.step = 'forgot'; AU.err = ''; route(); },
