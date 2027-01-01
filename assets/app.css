@@ -1531,8 +1531,12 @@ select[hidden]{display:none!important}
 .tb-ico.tb-bell{width:auto;min-width:40px;padding:0 5px;gap:1px;flex:0 0 auto}
 .tb-bell svg{flex:0 0 auto}
 .tb-bell .tb-badge{position:static;align-self:flex-start;margin-top:3px;margin-inline-start:-5px;min-width:18px;border-radius:5px}
-/* اسم المستخدم كاملاً على سطرين */
-.nav-uname{white-space:normal;overflow-wrap:anywhere;line-height:1.35;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3}
+/* 0.115.1: اسم المستخدم سطر واحد ويُقتطع إن طال، ورأس بطاقة العقار لا يلتف فلا تتزحزح الدائرة والشريط */
+.nav-foot .nav-user{padding-inline:4px;gap:8px}
+.nav-uinfo{flex:1}
+.nav-uname{white-space:nowrap;line-height:1.35}
+.phead>div:first-child,.phead>div:first-child>div{min-width:0}
+.phead .pt,.phead .ps{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* قائمة ببحث داخلها */
 .pk{position:relative;display:block;min-width:0}
 .pk-i{width:100%;text-overflow:ellipsis;cursor:pointer;padding-inline-end:28px!important;background-image:linear-gradient(45deg,transparent 50%,var(--text) 50%),linear-gradient(-45deg,transparent 50%,var(--text) 50%)!important;background-size:6px 6px!important;background-position:12px 50%,17px 50%!important;background-repeat:no-repeat!important}

@@ -5236,7 +5236,7 @@ function vHome() {
   const C2 = 2 * Math.PI * 46;
   const cards = isInfo()
     ? `<div class="pcards">${stats.map(({ p, s }) => { const occ = s.n ? Math.round(s.rt / s.n * 100) : 0, cp = s.due ? Math.floor(LED.ratio(s.col, s.due)) : 0, pt = ptype(p);
-        const segs = [['ok', s.ok], ['late', s.late], ['vac', s.vac], ['mnt', s.mnt], ['dsp', s.dsp], ['held', s.held]].filter(([k, v]) => (k !== 'dsp' && k !== 'held') || v);
+        const segs = [['ok', s.ok], ['late', s.late], ['vac', s.vac], ['mnt', s.mnt], ['dsp', s.dsp], ['held', s.held]].filter(([k, v]) => k !== 'dsp' || v);
         return `<a class="pcard" href="#p-${esc(p.id)}" style="--hc:${pt.color}"><div class="phead"><div style="display:flex;align-items:center;gap:10px">${svg(PI[pt.icon], 30)}<div><span class="pt">${esc(p.name)}</span><span class="ps">${esc([pt.t, p.area, flTxt(p, s)].filter(Boolean).join(' · '))}</span></div></div><div class="pn"><b>${s.n}</b><small>${pt.units}</small></div></div>
         <div class="pbody"><div class="ring"><svg width="110" height="110" viewBox="0 0 110 110" role="img" aria-label="نسبة الإشغال ${occ}%"><circle cx="55" cy="55" r="46" fill="none" stroke="var(--line)" stroke-width="12"/><circle cx="55" cy="55" r="46" fill="none" stroke="var(--ok)" stroke-width="12" stroke-dasharray="${(C2 * occ / 100).toFixed(1)} ${C2.toFixed(1)}" transform="rotate(-90 55 55)"/></svg><div class="rt"><b>${occ}%</b><small>إشغال</small></div></div>
         <div class="pstats">${segs.map(([k, v]) => `<div>${st(k, { ok: 'مؤجرة', late: 'متأخرة', vac: 'شاغرة', mnt: 'صيانة', dsp: 'نزاع', held: 'منتهٍ وباقٍ' }[k])}<b>${v}</b></div>`).join('')}</div></div>
