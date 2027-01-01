@@ -2356,7 +2356,7 @@ function editTxn(id, preset = {}) {
   if (o.unitId) o.propId = unit(o.unitId)?.propId || o.propId;
   if (!L('props').length) { toast('أضف عقاراً أولاً'); return; }
   // السند وما يرتبط به من خانات النموذج
-  const txnOf = v => { const r = { ...o, ...v, kind, id: uid() }; ['vact', 'vphone', 'vpay'].forEach(k => delete r[k]); if (r.unitId) { const u = unit(r.unitId); r.propId = u?.propId || ''; const l = kind === 'in' ? unitLease(r.unitId, r.date) || L('leases').filter(x => x.unitId === r.unitId && x.start <= r.date).sort((a, b) => b.start.localeCompare(a.start))[0] : r.cat === LED.DEP.out ? depLease(r.unitId, r.date, r.payee) : null; r.leaseId = l?.id || ''; r.tenantId = l?.tenantId || ''; if (l && kind === 'out' && !r.payee) r.payee = ten(l.tenantId)?.name || ''; } return r; };
+  const txnOf = v => { const r = { ...o, ...v, kind, id: uid() }; ['vact', 'vphone', 'vpay'].forEach(k => delete r[k]); if (r.unitId) { const u = unit(r.unitId); r.propId = u?.propId || ''; const l = kind === 'in' ? unitLease(r.unitId, r.date) || L('leases').filter(x => x.unitId === r.unitId && x.start <= r.date).sort((a, b) => b.start.localeCompare(a.start))[0] : r.cat === LED.DEP.out ? depLease(r.unitId, r.date, r.payee) : r.cat === 'رد عربون' ? arbLease(r.unitId, r.payee) : null; r.leaseId = l?.id || ''; r.tenantId = l?.tenantId || ''; if (l && kind === 'out' && !r.payee) r.payee = ten(l.tenantId)?.name || ''; } return r; };
   // العقار قبل الوحدة: اختيار العقار يحصر وحداته، واختيار الوحدة يختار عقارها. وبيانات المورد تظهر مع الاسم الجديد
   const link = (frm, e) => { const ps = frm.elements.propId, us = frm.elements.unitId, from = e?.target.name;
     if (!e || from === 'propId' || from === 'unitId') { let pid = ps.value, uidv = us.value; if (uidv && from !== 'propId') pid = unit(uidv)?.propId || pid; ps.value = pid;
@@ -2380,9 +2380,10 @@ function editTxn(id, preset = {}) {
       if (r.leaseId) r.ck = txCk(kind, r.leaseId); else delete r.ck;
       const om = oddTxn(r); { const od = oddF('amount', kind === 'in' ? oddIn(om) : om); if (od) return od; }
       Object.assign(r, oddRec());
-      const ask = () => confirmOp({ op: kind, rows: [['التصنيف', r.cat], ['العقار', prop(r.propId)?.name], ['الوحدة', r.unitId ? unit(r.unitId)?.no : 'على العقار كله'], ...(kind === 'out' && r.leaseId ? depRows(r) : []), [kind === 'in' ? 'المستأجر' : 'المستفيد', kind === 'in' ? (ten(r.tenantId)?.name || 'بلا عقد') : r.payee], ['التاريخ', dmy(r.date)], ['طريقة الدفع', r.method], ['البيان', r.note], ['تنبيه', kind === 'in' ? oddPart(om) : '']],
+      const ask = async () => { const rf = kind === 'out' && vIsRef(r) ? await rfCheck(r) : null, ov = rf ? rf.over : 0;
+        confirmOp({ op: kind, ...(ov > 0 ? { title: 'تنبيه: الرد أكبر من المحصّل' } : {}), rows: [...(ov > 0 ? [['الزيادة على المحصّل', kdc(ov)], ['المحصّل المتاح للرد', kdc(Math.max(0, rf.avail))], ['تنبيه', APR.limit && ov + rf.day > APR.limit + 0.0001 ? 'الزيادة فوق حد الاعتماد: لا يُسجَّل السند إلا باعتماد' : 'تُسجَّل الزيادة في سجل التدقيق']] : []), ['التصنيف', r.cat], ['العقار', prop(r.propId)?.name], ['الوحدة', r.unitId ? unit(r.unitId)?.no : 'على العقار كله'], ...(rf ? [['المستأجر', ten(r.tenantId)?.name]] : []), [kind === 'in' ? 'المستأجر' : 'المستفيد', kind === 'in' ? (ten(r.tenantId)?.name || 'بلا عقد') : r.payee], ['التاريخ', dmy(r.date)], ['طريقة الدفع', r.method], ['البيان', r.note], ['تنبيه', kind === 'in' ? oddPart(om) : '']],
         amount: r.amount, okText: kind === 'in' ? 'تأكيد القبض' : 'تأكيد الصرف',
-        onOk: () => { closeForm(); if (vx && vx.make) vx.make(); const record = r => { Object.assign(r, stamp()); noAuto(r, nextNo(kind)); save('txns', r); syKick(10); toast(() => noW(kind === 'in' ? 'تم تسجيل سند القبض' : 'تم تسجيل سند الصرف', S.txns[r.id] || r) + ' · ' + kdc(r.amount)); showReceipt(r.id, true); }; if (kind === 'out') spendGo(r, record); else record(r); } });
+        onOk: () => { closeForm(); if (vx && vx.make) vx.make(); const record = r => { Object.assign(r, stamp()); noAuto(r, nextNo(kind)); save('txns', r); syKick(10); toast(() => noW(kind === 'in' ? 'تم تسجيل سند القبض' : 'تم تسجيل سند الصرف', S.txns[r.id] || r) + ' · ' + kdc(r.amount)); showReceipt(r.id, true); }; if (kind === 'out') spendGo(r, record); else record(r); } }); };
       const why = kind === 'in' ? rentWhy(r) : ''; if (why) unitGate(r.unitId, why).then(uk => { if (uk) { Object.assign(r, uk); ask(); } }); else ask();
       return 'wait';
     } });
@@ -7024,9 +7025,10 @@ function depLease(uId, d, payee) {
   const ls = L('leases').filter(l => l.unitId === uId && l.start <= d).sort((a, b) => b.start.localeCompare(a.start)), n = String(payee || '').trim(), h = l => depOf([l], L('txns').filter(x => x.leaseId === l.id)).held > 0;
   return (n && ls.find(l => (ten(l.tenantId) || {}).name === n)) || ls.find(l => !leaseOn(l, d) && h(l)) || ls.find(h) || ls[0] || null;
 }
-function depRows(r) {
-  const ids = L('leases').filter(l => l.tenantId === r.tenantId && l.unitId === r.unitId), h = depOf(ids, L('txns').filter(x => ids.some(l => l.id === x.leaseId))).held;
-  return [['المستأجر', ten(r.tenantId)?.name], ['التأمين المحتفظ به', kdc(h)], ['تنبيه', num(r.amount) > h + EPS ? 'المبلغ أكبر من التأمين المحتفظ به' : '']];
+// عقد سند «رد عربون»: أحدث عقد أو حجز في الوحدة عليه عربون، وصاحب الاسم المكتوب أولاً
+function arbLease(uId, payee) {
+  const n = String(payee || '').trim(), ls = L('leases').filter(l => l.unitId === uId && L('txns').some(x => x.leaseId === l.id && x.kind === 'in' && ['عربون حجز', 'باقي الحجز'].includes(x.cat))).sort((a, b) => b.start.localeCompare(a.start));
+  return (n && ls.find(l => (ten(l.tenantId) || {}).name === n)) || ls[0] || null;
 }
 // قسم التأمين: للشاشة (html) وللطباعة (blocks). party للوحدة والعقار، وagreed سطر التأمين المكتوب في العقود السارية
 function depPart(D, sig, party, agreed) {
@@ -8620,7 +8622,7 @@ let FLOG = null, FLOG_P = 0;
 const FL_T = { force_archive: ['late', 'أرشفة'], force_restore: ['ok', 'استرجاع'], merge: ['info', 'دمج'], unmerge: ['ok', 'تراجع عن الدمج'], dup_ok: ['vac', 'إنشاء رغم التشابه'] };
 async function loadFlog() {
   if (FLOG_P) return; FLOG_P = 1; const org = AU.org.id;
-  try { const { data, error } = await SB.from('audit_log').select('at,action,after').eq('org_id', org).in('action', ['force_archive', 'force_restore', 'merge', 'unmerge', 'dup_ok']).order('at', { ascending: false }).limit(300); const mg = new Set((data || []).filter(x => /merge/.test(x.action)).map(x => x.at)); const od = await SB.from('audit_log').select('at,after').eq('org_id', org).eq('action', 'odd_ok').order('at', { ascending: false }).limit(300); const rt = await SB.from('audit_log').select('at,row_key,before,after').eq('org_id', org).eq('action', 'rent_terms').order('at', { ascending: false }).limit(300); FLOG = { org, rent: rt.data || [], odd: od.data || [], list: (data || []).filter(x => !(/^force_/.test(x.action) && mg.has(x.at))), err: !!(error || od.error || rt.error) }; /* أرشفة الدمج واسترجاعه يُكتبان في سطر الدمج نفسه */ } catch (e) { FLOG = { org, rent: [], odd: [], list: [], err: true }; }
+  try { const { data, error } = await SB.from('audit_log').select('at,action,after').eq('org_id', org).in('action', ['force_archive', 'force_restore', 'merge', 'unmerge', 'dup_ok']).order('at', { ascending: false }).limit(300); const mg = new Set((data || []).filter(x => /merge/.test(x.action)).map(x => x.at)); const od = await SB.from('audit_log').select('at,after').eq('org_id', org).in('action', ['odd_ok', 'refund_over']).order('at', { ascending: false }).limit(300); const rt = await SB.from('audit_log').select('at,row_key,before,after').eq('org_id', org).eq('action', 'rent_terms').order('at', { ascending: false }).limit(300); FLOG = { org, rent: rt.data || [], odd: od.data || [], list: (data || []).filter(x => !(/^force_/.test(x.action) && mg.has(x.at))), err: !!(error || od.error || rt.error) }; /* أرشفة الدمج واسترجاعه يُكتبان في سطر الدمج نفسه */ } catch (e) { FLOG = { org, rent: [], odd: [], list: [], err: true }; }
   FLOG_P = 0; if (view === 'settings' && sTab === 'arch' && !formOpen()) render();
 }
 const archN = n => archRows(n || {}).map(r => r[0] + ' ' + ({ 'الوحدات': n.units, 'العقود': n.leases, 'الحجوزات القصيرة': n.books, 'المقبوضات': n.ins, 'المصروفات': n.outs, 'طلبات الصيانة': n.maint })[r[0]]).join('، ');
@@ -9234,6 +9236,7 @@ function seed() {
   { const b = bkAdd(0, 0, addD(t, -12), 2, 'd', [['عربون حجز', 40, addD(t, -20)], ['باقي الحجز', 'rest', addD(t, -12)], ['تأمين', 100, addD(t, -12)]], { sec: 100 }); b.bk.secCut = { amount: 20, note: 'كسر طاولة' };
     X.push({ id: uid(), no: 'ص-' + String(si++).padStart(4, '0'), kind: 'out', cat: 'رد تأمين', amount: 80, date: addD(t, -10), method: M1(), unitId: b.unitId, propId: P[2].id, leaseId: b.id, tenantId: b.tenantId, payee: GN[0], note: 'رد تأمين الحجز ' + b.no + ' بعد خصم 20: كسر طاولة' }); }
   bkAdd(0, 1, addD(t, -1), 3, 'd', [['عربون حجز', 60, addD(t, -7)], ['تأمين', 100, addD(t, -1)]], { sec: 100, notes: 'عائلة 6 أشخاص' });
+  const rfx = LS2[LS2.length - 1];
   bkAdd(1, 2, t, 1, 'd', [['عربون حجز', 30, addD(t, -3)]]);
   bkAdd(2, 3, addD(t, 1), 2, 'd', []);
   bkAdd(3, 4, addD(t, 3), 2, 'd', [['عربون حجز', 50, addD(t, -2)]], { notes: 'حفلة تخرج' });
@@ -9316,7 +9319,7 @@ function seed() {
   // 0.23.0: الأمثلة مكتوبة بالدينار الكويتي، فتُضرب بمعامل تقريبي حتى تبدو الإيجارات واقعية بعملة المنشأة
   demoLoc(P, T);
   const fx = DEMO_X[LOC.cur] || 1; if (fx !== 1) { const up = (o, ks) => ks.forEach(k => { if (num(o[k]) > 0) o[k] = Math.round(o[k] * fx); });
-    U.forEach(u => up(u, ['rent', 'pwd', 'pwe', 'pwk'])); VN.apr.forEach(a => up(a, ['amount'])); VN.mctr.forEach(a => up(a, ['amount'])); LS2.forEach(l => { up(l, ['rent', 'deposit', 'prevDue']); (l.chqs || []).forEach(c => up(c, ['amount'])); if (l.ho && l.ho.fin) { up(l.ho.fin, ['util']); l.ho.fin.damages.forEach(d => up(d, ['amount'])); } if (l.bk && l.bk.cancel) up(l.bk.cancel, ['keep']); if (l.bk && l.bk.secCut) up(l.bk.secCut, ['amount']); }); X.forEach(x => up(x, ['amount'])); }
+    U.forEach(u => up(u, ['rent', 'pwd', 'pwe', 'pwk'])); VN.apr.forEach(a => up(a, ['amount', 'over'])); VN.mctr.forEach(a => up(a, ['amount'])); LS2.forEach(l => { up(l, ['rent', 'deposit', 'prevDue']); (l.chqs || []).forEach(c => up(c, ['amount'])); if (l.ho && l.ho.fin) { up(l.ho.fin, ['util']); l.ho.fin.damages.forEach(d => up(d, ['amount'])); } if (l.bk && l.bk.cancel) up(l.bk.cancel, ['keep']); if (l.bk && l.bk.secCut) up(l.bk.secCut, ['amount']); }); X.forEach(x => up(x, ['amount'])); }
   // الموردون وطلبات الاعتماد (النقطة 26): سجل من أسماء المستفيدين التجريبية، واسم قديم حر يبقى للربط، وطلبان
   const VN = [];
   VN.assets = []; VN.mctr = [];
@@ -9341,6 +9344,8 @@ function seed() {
     const vis = (c, a, title, cat, d, n) => M.push({ id: uid(), no: 'ط-90' + n, propId: c.propId, unitId: '', title, cat, status: 'done', block: 'لا', date: addD(t, -d), mcId: c.id, assetId: a.id, vendorId: c.vendorId, vendor: c.vendor });
     vis(cl1, lf1, 'زيارة دورية: فحص المصعد', 'مصاعد', 35, '01'); vis(cl1, lf2, 'زيارة دورية: تشحيم مصعد الخدمة', 'مصاعد', 6, '02'); vis(ca1, ch, 'زيارة دورية: تنظيف الفلاتر', 'تكييف', 12, '03');
     VN.apr = [ask(el, 'صيانة', 450, P[0], 'تغيير محرك المصعد'), ask(cl, 'نظافة', 320, P[1], 'غسيل الواجهات', CLOUD ? {} : { status: 'rejected', reason: 'السعر أعلى من العرض المتفق عليه', dec: by })];
+    // رد تأمين أكبر من المحصّل (ملف 072): المحصّل 100 والمطلوب 130
+    VN.apr.push({ id: uid(), status: 'pending', date: t, amount: 130, over: 30, method: 'نقداً', cat: 'رد تأمين', propId: P[2].id, unitId: rfx.unitId, leaseId: rfx.id, tenantId: rfx.tenantId, payee: GN[1], note: 'رد تأمين الحجز ' + rfx.no + ' مع تعويض', reqRole: 'accountant', created: by });
   }
   // البيانات الناقصة (النقطة 29): مالك شركة، ومالك بوكيل تقترب نهاية وكالته، وضامن لعقد. وبقية الملاك بلا ملف فيظهرون في «بيانات ناقصة»
   const OW = [], GR = [];
@@ -9548,6 +9553,27 @@ function vndOld() {
 
 /* ---------- اعتماد المصروفات ---------- */
 const aprCounted = r => r.kind === 'out' && !vIsRef(r);
+/* الرد فوق المحصّل (ملف 072): الرد في حدود المحصّل لا يحتاج اعتماداً، وزيادته كالمصروف.
+ * المحصّل من كل عقود المستأجر نفسه في الوحدة نفسها كما في المخالصة، والحجز وحده بسنداته. والخادم هو الحاكم */
+const rfDepC = c => c === LED.DEP.out;
+function rfAvail(r) {
+  const l = S.leases[r.leaseId]; if (!l) return null;
+  const ls = isBk(l) ? [l] : [l, ...L('leases').filter(x => x.id !== l.id && !isBk(x) && x.tenantId === l.tenantId && x.unitId === l.unitId)];
+  const ids = new Set(ls.map(x => x.id)), tx = L('txns').filter(x => ids.has(x.leaseId) && x.id !== r.id);
+  const v = rfDepC(r.cat) ? depOf(ls, tx).held : sum(tx, x => x.kind === 'in' && (['عربون حجز', 'باقي الحجز'].includes(x.cat) || ['إيجار', 'مستحقات إضافية'].includes(x.cat) && (r.cat === 'رد مدفوع مقدماً' || isBk(S.leases[x.leaseId]))) ? x.amount : LED.isBack(x) ? -x.amount : 0);
+  const wait = L('apr').filter(a => a.id !== r.apr && ids.has(a.leaseId) && REFC.includes(a.cat) && rfDepC(a.cat) === rfDepC(r.cat) && (a.status === 'pending' || a.status === 'approved' && !aprTx(a)));
+  return { ids, avail: num(v - sum(wait, a => a.amount)) };
+}
+const rfOver = (amount, avail) => num(Math.max(0, amount - Math.max(0, avail)));
+// ما يحتاجه القرار: المتاح والزيادة، وزيادات اليوم الأخرى (منع التجزئة)
+async function rfCheck(r) {
+  const local = rfAvail(r); if (!local) return null;
+  if (CLOUD && SY.on && !SY.ro && navigator.onLine) {
+    try { await syDrain(); const { data, error } = await SB.rpc('refund_check', { p_org: SY.org, p_lease: r.leaseId, p_cat: r.cat, p_date: r.date }); if (!error && data && data.avail != null) return { avail: num(data.avail), over: rfOver(r.amount, num(data.avail)), day: num(data.day) }; } catch (e) {}
+  }
+  const day = x => x.date === r.date || aprToday(x.created?.at || x.at);
+  return { avail: local.avail, over: rfOver(r.amount, local.avail), day: num(sum(L('txns').filter(x => !x.apr && local.ids.has(x.leaseId) && day(x)), x => x.over || 0) + sum(L('apr').filter(a => a.status === 'pending' && local.ids.has(a.leaseId) && day(a)), a => a.over || 0)) };
+}
 const aprToday = at => at && ds(new Date(at)) === today();
 function aprDayLocal(r) {
   const same = x => r.vendorId ? x.vendorId === r.vendorId : !x.vendorId && !!r.payee && String(x.payee || '').trim() === String(r.payee).trim();
@@ -9562,20 +9588,23 @@ async function aprDayTotal(r) {
   return aprDayLocal(r);
 }
 const aprRows = r => [['المبلغ', kdc(r.amount)], ['التصنيف', r.cat], ['المستفيد', r.payee], ['العقار', prop(r.propId)?.name], ['الوحدة', r.unitId ? unit(r.unitId)?.no : 'على العقار كله'], ['البيان', r.note], ['حد الاعتماد', kdc(APR.limit)]];
-const APRK_F = ['date', 'amount', 'cat', 'method', 'propId', 'unitId', 'leaseId', 'tenantId', 'vendorId', 'payee', 'note', 'ref', 'bank', 'ck', 'oddOk', 'mcId', 'mcInst'];
+const APRK_F = ['over', 'date', 'amount', 'cat', 'method', 'propId', 'unitId', 'leaseId', 'tenantId', 'vendorId', 'payee', 'note', 'ref', 'bank', 'ck', 'oddOk', 'mcId', 'mcInst'];
 // طلب اعتماد العقد كله: لا سند له، وأقساطه تُصرف بعده
 const aprWhole = a => !!a.mcId && !a.mcInst;
 const aprMake = (r, status, maintId) => ({ id: uid(), status, ...Object.fromEntries(APRK_F.filter(k => r[k] !== undefined && r[k] !== '').map(k => [k, r[k]])), ...(maintId ? { maintId } : {}), reqRole: me()?.role || '', ...(status === 'approved' ? { self: 1, dec: stamp() } : {}), created: stamp() });
 /* بوابة كل سند صرف: record(r) يسجّله كما كان. فوق الحد: المالك يعتمد طلبه بنفسه، وغيره يرسل طلباً بلا سند.
  * r لا يُختم ولا يأخذ رقماً قبل record */
 async function spendGo(r, record, { maintId, onAsk } = {}) {
-  if (!APR.limit || !aprCounted(r)) { record(r); return; }
+  const ref = vIsRef(r);
+  // بلا قاعدة تُكتب الزيادة هنا، ومعها يكتبها الخادم وحده
+  if (ref && !CLOUD) { const c = await rfCheck(r); if (c && c.over > 0) r.over = c.over; else delete r.over; }
+  if (!APR.limit || !(ref || aprCounted(r))) { record(r); return; }
   if (aprQueued) return; aprQueued = true;
-  let before = 0; try { before = await aprDayTotal(r); } finally { aprQueued = false; }
-  if (before + r.amount <= APR.limit + 0.0001) { record(r); return; }
+  let before = 0, amt = r.amount; try { if (ref) { const c = await rfCheck(r); amt = c ? c.over : 0; before = c ? c.day : 0; } else before = await aprDayTotal(r); } finally { aprQueued = false; }
+  if (ref && !(amt > 0) || before + amt <= APR.limit + 0.0001) { record(r); return; }
   // حدث إغلاق نافذة التأكيد السابقة يصل متأخراً، فلا تُفتح الثانية قبله
   await new Promise(done => setTimeout(done, 60));
-  const rows = [...aprRows(r), ...(before > 0 ? [['سُجّل لهذا المورد اليوم', kdc(before)], ['المجموع', kdc(num(before + r.amount))]] : [])];
+  const rows = [...aprRows(r), ...(ref ? [['الزيادة على المحصّل', kdc(amt)], ...(before > 0 ? [['زيادات أخرى اليوم', kdc(before)]] : [])] : before > 0 ? [['سُجّل لهذا المورد اليوم', kdc(before)], ['المجموع', kdc(num(before + r.amount))]] : [])];
   if (isAccOwner()) {
     confirmOp({ op: 'apr', title: 'فوق حد الاعتماد: اعتماد ذاتي', rows: [...rows, ['تنبيه', 'أنت المالك: يُسجَّل معتمداً باسمك، ويظهر في سجل التدقيق «اعتماد ذاتي»']], okText: 'اعتماد وتسجيل',
       onOk: () => { const a = aprMake(r, 'approved', maintId); save('apr', a); record({ ...r, apr: a.id }); } });
@@ -9612,7 +9641,7 @@ async function aprDecide(id, status, reason) {
 }
 function aprOk(id) {
   const a = S.apr[id]; if (!a) return;
-  confirmOp({ op: 'apr', title: 'اعتماد المصروف', rows: [...aprRows(a).slice(0, 6), ['طلبه', a.created?.by || ''], ['النتيجة', aprWhole(a) ? 'يُعتمد العقد كله، ولا يُسجَّل سند الآن' : 'يُسجَّل سند الصرف فوراً ويدخل الكشوف']], amount: a.amount, okText: 'اعتماد', onOk: () => aprDecide(id, 'approved') });
+  confirmOp({ op: 'apr', title: 'اعتماد المصروف', rows: [...aprRows(a).slice(0, 6), ...(a.over ? [['الزيادة على المحصّل', kdc(a.over)]] : []), ['طلبه', a.created?.by || ''], ['النتيجة', aprWhole(a) ? 'يُعتمد العقد كله، ولا يُسجَّل سند الآن' : 'يُسجَّل سند الصرف فوراً ويدخل الكشوف']], amount: a.amount, okText: 'اعتماد', onOk: () => aprDecide(id, 'approved') });
 }
 function aprNo(id) {
   const a = S.apr[id]; if (!a) return;
@@ -9648,7 +9677,7 @@ const aprRowActs = a => `<div class="acts">${a.status === 'pending' ? [['aprOk',
 function aprDrawer(id) {
   const a = S.apr[id]; if (!a) return; const x = aprTx(a), m = a.maintId && S.maint[a.maintId];
   openDrawer(`<div class="dh c-${(APR_ST[aprK(a)] || APR_ST.pending)[0]}"><div><div style="font-size:var(--fs-label)">طلب اعتماد مصروف</div><big>${esc(a.payee || '-')}</big><b>${kdc(a.amount)}</b></div><button class="x" data-act="closeD" aria-label="إغلاق">×</button></div>
-  <div class="db"><p style="margin:0">${aprSt(a)}</p><dl class="facts" style="margin:0">${factH('التاريخ', esc(dmy(a.date)))}${factH('التصنيف', esc(a.cat))}${factH('العقار', esc(prop(a.propId)?.name || ''))}${factH('الوحدة', a.unitId ? esc(unit(a.unitId)?.no || '') : '')}${factH('طريقة الدفع', esc(a.method || ''))}${factH('البيان', esc(a.note || ''))}${m ? factH('طلب الصيانة', esc((m.no ? m.no + ' · ' : '') + m.title)) : ''}${cGet(a.mcId) ? factH('عقد الصيانة', `<button type="button" class="btn sm alt" data-act="mc" data-id="${esc(a.mcId)}">${esc(mcTitle(cGet(a.mcId)))}</button>`) : ''}${factH('طلبه', esc((a.created?.by || '') + (a.created?.at ? ' · ' + whenTxt(a.created.at) : '')))}${a.dec ? factH(a.status === 'rejected' ? 'رفضه' : 'اعتمده', esc(a.dec.by + ' · ' + whenTxt(a.dec.at) + (a.self ? ' · اعتماد ذاتي' : ''))) : ''}${factH('سبب الرفض', esc(a.reason || ''))}${x ? factH('سند الصرف', `<bdi>${esc(x.no || '')}</bdi>`) : ''}</dl>
+  <div class="db"><p style="margin:0">${aprSt(a)}</p><dl class="facts" style="margin:0">${factH('التاريخ', esc(dmy(a.date)))}${factH('التصنيف', esc(a.cat))}${a.over ? factH('الزيادة على المحصّل', st('late', kdc(a.over))) : ''}${factH('العقار', esc(prop(a.propId)?.name || ''))}${factH('الوحدة', a.unitId ? esc(unit(a.unitId)?.no || '') : '')}${factH('طريقة الدفع', esc(a.method || ''))}${factH('البيان', esc(a.note || ''))}${m ? factH('طلب الصيانة', esc((m.no ? m.no + ' · ' : '') + m.title)) : ''}${cGet(a.mcId) ? factH('عقد الصيانة', `<button type="button" class="btn sm alt" data-act="mc" data-id="${esc(a.mcId)}">${esc(mcTitle(cGet(a.mcId)))}</button>`) : ''}${factH('طلبه', esc((a.created?.by || '') + (a.created?.at ? ' · ' + whenTxt(a.created.at) : '')))}${a.dec ? factH(a.status === 'rejected' ? 'رفضه' : 'اعتمده', esc(a.dec.by + ' · ' + whenTxt(a.dec.at) + (a.self ? ' · اعتماد ذاتي' : ''))) : ''}${factH('سبب الرفض', esc(a.reason || ''))}${x ? factH('سند الصرف', `<bdi>${esc(x.no || '')}</bdi>`) : ''}</dl>
   ${aprWait(a)}<div class="dacts">${a.status === 'pending' ? [['aprOk', 'btn', 'اعتماد'], ['aprNo', 'btn alt', 'رفض']].map(([k, c, t]) => `<button type="button" class="${c}"${why(aprNoWhy(a))} data-act="${k}" data-id="${esc(a.id)}">${t}</button>`).join('') : ''}${a.status === 'approved' && !x ? `<button type="button" class="btn"${why(SY.ro ? RO_WHY : can(TC) ? '' : permWhy([TC]))} data-act="aprRec" data-id="${esc(a.id)}">تسجيل سند الصرف</button>` : ''}${x ? `<button type="button" class="btn alt" data-act="rcpt" data-id="${esc(x.id)}">فتح السند</button>` : ''}${a.status === 'pending' && !SY.ro && (a.created?.byId === U.cur || isOwner()) ? `<button type="button" class="btn alt" data-act="aprCancel" data-id="${esc(a.id)}">إلغاء الطلب</button>` : ''}</div></div>`, () => aprDrawer(id));
 }
 

@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.119.0 · **Last updated:** 2027-01-01
+> **Covers version:** 0.120.0 · **Last updated:** 2027-01-02
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -188,6 +188,7 @@ A button blocked by permission or record state is dimmed on desktop (clicking it
 
 - One vendors/contractors registry used by expenses and maintenance requests, with duplicate merge and linking of old free-text names without rewriting records.
 - An approval limit set by the management account owner (one manager; only the owner can transfer ownership). Expenses above it become separate requests that enter no statement until approved; nobody approves their own request; same-vendor same-day splitting is counted; every decision is audit-logged. Enforced in the database.
+- A deposit or down-payment refund within what was actually collected needs no approval. Any excess over it is warned about before saving, written to the audit log, and above the approval limit needs an approval request.
 
 ## 5. What is not built yet
 

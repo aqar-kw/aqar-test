@@ -74,8 +74,9 @@ select pg_temp.chk('الصيانة تطلب', pg_temp.ap('a5', 250, 'v4') = '');
 select pg_temp.chk('الصيانة ترى طلبها وحده', (select count(*) from public.records where col = 'apr') = 1);
 select pg_temp.me(2);
 select pg_temp.chk('طلب الصيانة يعتمده المدير', pg_temp.upd('apr','a5','{"status":"approved"}') = '');
-select pg_temp.chk('رد التأمين على عقد خارج الاعتماد', pg_temp.ins('units','u1','{"propId":"p1","no":"1"}') = '' and pg_temp.ins('tenants','n1','{"name":"س"}') = ''
+select pg_temp.chk('رد التأمين المحصّل خارج الاعتماد', pg_temp.ins('units','u1','{"propId":"p1","no":"1"}') = '' and pg_temp.ins('tenants','n1','{"name":"س"}') = ''
   and pg_temp.ins('leases','l1',jsonb_build_object('unitId','u1','tenantId','n1','start',pg_temp.today(),'rent',100)) = ''
+  and pg_temp.ins('txns','d12',jsonb_build_object('kind','in','cat','تأمين','amount',500,'date',pg_temp.today(),'propId','p1','unitId','u1','leaseId','l1','tenantId','n1','no','')) = ''
   and pg_temp.ins('txns','t12',jsonb_build_object('kind','out','cat','رد تأمين','amount',500,'date',pg_temp.today(),'propId','p1','unitId','u1','leaseId','l1','tenantId','n1','no','')) = '');
 reset role;
 select pg_temp.chk('سجل التدقيق: ذاتي', (select count(*) from public.audit_log where org_id = :o and action = 'apr_self_approve') = 1);
