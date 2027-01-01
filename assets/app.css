@@ -1974,3 +1974,7 @@ label.btn input[type=file][data-pup]{display:none}
 #frm .pk-l{position:static;display:block;width:100%;max-width:100%;max-height:260px;margin-top:4px}
 #frm .pk-l[hidden]{display:none}
 #dlg.f-vch .f-s2{align-self:start}
+/* فتح قائمة الوحدات لا يُنزل جيرانها في السطر (0.116.1) */
+#frm>.f-body.f-grid:has(.pk-l:not([hidden])),#frm .two:has(.pk-l:not([hidden])){align-items:start}
+#dlg:not(.f-vch) #frm>.f-body.f-grid>.f-s2{grid-column:span 2;min-width:0}
+@media (max-width:700px){#dlg:not(.f-vch) #frm>.f-body.f-grid>.f-s2{grid-column:1/-1}}
