@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.25.1';
+const VERSION = '1.25.2';
 const D = W.document;
 
 /* ===== العملات والتفقيط =====
