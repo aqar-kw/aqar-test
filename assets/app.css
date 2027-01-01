@@ -1969,3 +1969,8 @@ label.btn input[type=file][data-pup]{display:none}
 #lbox label.land-t{display:flex;align-items:center;gap:10px;font-weight:700}
 #lbox label.land-t input{width:20px;height:20px;flex:0 0 20px}
 #lbox label.land-t{margin:8px 14px;padding:12px;border:1px solid var(--line);border-radius:8px}
+
+.pk-o .st{white-space:normal;margin-inline-start:2px}
+#frm .pk-l{position:static;display:block;width:100%;max-width:100%;max-height:260px;margin-top:4px}
+#frm .pk-l[hidden]{display:none}
+#dlg.f-vch .f-s2{align-self:start}

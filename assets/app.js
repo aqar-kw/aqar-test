@@ -1663,7 +1663,7 @@ document.addEventListener('change', e => { if (e.target.closest && e.target.clos
 // حقل في صفحة بلا نموذج: إن لم يكن ظاهراً تظهر الرسالة وحدها
 const need = (sel, msg, keep) => { if (!needAt($(sel), msg, keep)) toast(msg, 'err'); };
 // حقل في نافذة الإدخال باسمه (أو أول ظاهر من عدة أسماء)، و i رقم السطر في الحقول ذات الأسطر. وما لا حقل له رسالته فوق الأزرار
-function fieldErr(k, msg, i = 0, keep) { const el = [].concat(k).map(n => $('#frm').querySelectorAll(`[name="${n}"]`)[i]).find(needVis); $('#ferr').textContent = needAt(el, msg, keep) ? '' : msg; }
+function fieldErr(k, msg, i = 0, keep) { const el = [].concat(k).map(n => $('#frm').querySelectorAll(`[name="${n}"]`)[i]).map(n => n?.dataset.pk ? n.previousElementSibling.querySelector('.pk-i') : n).find(needVis); $('#ferr').textContent = needAt(el, msg, keep) ? '' : msg; }
 // رد onSave حين يخص الخطأ حقلاً: return bad('rent', 'اكتب الإيجار'). بلا رسالة يرجع فارغاً
 const bad = (k, m, i) => m ? { bad: k, m, i } : '';
 // رد الخادم على حقل بعينه يظهر عنده أيضاً
@@ -2164,7 +2164,8 @@ function uState(u) {
 const uOpt = (u, extra = '') => unitLabel(u) + extra + ' · ' + uState(u).t;
 function unitLines(root = document) {
   root.querySelectorAll('select').forEach(sel => {
-    const v = sel.value, h = v.startsWith(HELD_V) ? S.leases[v.slice(HELD_V.length)] : null, u = unit(h ? h.unitId : v);
+    if (!sel.dataset.pick && [...sel.options].some(o => optUnit(o.value))) { sel.dataset.pick = 'الوحدة'; pickSetup(); }
+    const u = optUnit(sel.value);
     let el = sel.nextElementSibling?.classList.contains('u-st') ? sel.nextElementSibling : null;
     if (!u) { el?.remove(); return; }
     const x = uState(u), html = st(x.k, x.t);
@@ -5208,21 +5209,30 @@ function pickSetup() {
     s.dataset.pk = '1'; const box = document.createElement('span'), id = 'pk-' + (s.id || s.dataset.df || ''), nm = s.getAttribute('aria-label') || s.dataset.pick; box.className = 'pk';
     box.innerHTML = `<input type="text" class="pk-i" id="${id}" role="combobox" autocomplete="off" aria-expanded="false" aria-controls="${id}-l" aria-label="${esc(nm)}" title="اكتب للبحث في القائمة"><span class="pk-l" id="${id}-l" role="listbox" hidden></span>`;
     s.before(box); s.hidden = true; s.tabIndex = -1; s.setAttribute('aria-hidden', 'true');
-    const inp = box.firstChild, ls = box.lastChild, all = [...s.options].map(o => ({ v: o.value, t: o.textContent, z: nz(o.textContent.replace(/[\u2066-\u2069]/g, '')) })); let at = -1;
+    const inp = box.firstChild, ls = box.lastChild, read = () => [...s.options].map(o => ({ v: o.value, t: o.textContent, z: nz(o.textContent.replace(/[\u2066-\u2069]/g, '')) })); let all = read(), at = -1;
     const cur = () => (all.find(o => o.v === s.value) || all[0] || { t: '' }).t;
     const mark = i => { const b = ls.querySelectorAll('.pk-o'); at = Math.max(-1, Math.min(b.length - 1, i)); b.forEach((x, k) => x.classList.toggle('on', k === at)); if (b[at]) { b[at].scrollIntoView({ block: 'nearest' }); inp.setAttribute('aria-activedescendant', b[at].id); } else inp.removeAttribute('aria-activedescendant'); };
     const draw = () => { const q = nz(inp.value), qn = q.replace(/\s/g, ''), xs = all.filter(o => !q || o.z.includes(q) || /^\+?\d+$/.test(qn) && o.z.replace(/\s/g, '').includes(qn));
-      ls.innerHTML = xs.map((o, i) => `<span class="pk-o${o.v === s.value ? ' sel' : ''}" id="${id}-${i}" role="option" aria-selected="${o.v === s.value}" data-v="${esc(o.v)}">${esc(o.t)}</span>`).join('') || '<span class="pk-e">لا توجد نتائج</span>'; mark(q && xs.length ? 0 : -1); };
-    const open = () => { if (!ls.hidden) return; inp.placeholder = cur().replace(/[\u2066-\u2069]/g, ''); inp.value = ''; ls.hidden = false; inp.setAttribute('aria-expanded', 'true'); draw(); const on = ls.querySelector('.sel'); if (on) on.scrollIntoView({ block: 'nearest' }); };
-    const shut = () => { ls.hidden = true; inp.setAttribute('aria-expanded', 'false'); inp.placeholder = ''; inp.value = cur(); };
+      ls.innerHTML = xs.map((o, i) => `<span class="pk-o${o.v === s.value ? ' sel' : ''}" id="${id}-${i}" role="option" aria-selected="${o.v === s.value}" data-v="${esc(o.v)}">${pkHtml(o)}</span>`).join('') || '<span class="pk-e">لا توجد نتائج</span>'; mark(q && xs.length ? 0 : -1); };
+    const open = () => { if (!ls.hidden) return; all = read(); inp.placeholder = cur().replace(/[\u2066-\u2069]/g, ''); inp.value = ''; ls.hidden = false; inp.setAttribute('aria-expanded', 'true'); draw(); if (box.closest('#frm')) requestAnimationFrame(() => ls.scrollIntoView({ block: 'nearest' })); const on = ls.querySelector('.sel'); if (on) on.scrollIntoView({ block: 'nearest' }); };
+    const shut = () => { all = read(); ls.hidden = true; inp.setAttribute('aria-expanded', 'false'); inp.placeholder = ''; inp.value = cur(); };
     const pick = o => { const v = o.dataset.v, ch = v !== s.value; s.value = v; shut(); if (ch) s.dispatchEvent(new Event('change', { bubbles: true })); };
     inp.addEventListener('focus', open); inp.addEventListener('click', open); inp.addEventListener('blur', shut);
     inp.addEventListener('input', e => { e.stopPropagation(); if (ls.hidden) { const v = inp.value; open(); inp.value = v; } draw(); }); inp.addEventListener('change', e => e.stopPropagation());
     inp.addEventListener('keydown', e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); mark(at + (e.key === 'ArrowDown' ? 1 : -1)); } else if (e.key === 'Enter') { e.preventDefault(); const b = ls.querySelectorAll('.pk-o')[at]; if (b && !ls.hidden) pick(b); } else if (e.key === 'Escape' && !ls.hidden) { e.stopPropagation(); shut(); } });
+    new MutationObserver(() => { if (ls.hidden) shut(); }).observe(s, { childList: true });
     ls.addEventListener('mousedown', e => e.preventDefault());   // تبقى الخانة مفتوحة أثناء التمرير والاختيار
     ls.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); const o = e.target.closest('.pk-o'); if (o) pick(o); });
     shut();
   });
+}
+// قيمة خيار وحدة (أو «منتهٍ والمستأجر باقٍ») ثم وحدتها
+const optUnit = v => unit(v.startsWith(HELD_V) ? S.leases[v.slice(HELD_V.length)]?.unitId : v);
+// سطر الوحدة في القائمة: حالته بنقطة ملوّنة ونص عريض بلونها
+function pkHtml(o) {
+  const u = optUnit(o.v); if (!u) return esc(o.t);
+  const x = uState(u), t = o.t.replace(/[\u2066-\u2069]/g, ''), i = t.lastIndexOf(x.t);
+  return i < 0 ? esc(t) + ' ' + st(x.k, x.t) : esc(t.slice(0, i).replace(/^● /, '')) + st(x.k, x.t) + esc(t.slice(i + x.t.length));
 }
 /* ---------- ألوان المعنى (0.103.0): اللون للمعنى لا للزينة، ونفس المعنى نفس اللون في البطاقات والجداول ---------- */
 // ok مدفوع ومحصّل، due مستحق لم يُسدد، late متأخر ومصروف، dep تأمين، bal رصيد وصافي، calm بلا معنى مالي. الترتيب مقصود
