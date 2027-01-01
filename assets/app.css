@@ -1971,10 +1971,10 @@ label.btn input[type=file][data-pup]{display:none}
 #lbox label.land-t{margin:8px 14px;padding:12px;border:1px solid var(--line);border-radius:8px}
 
 .pk-o .st{white-space:normal;margin-inline-start:2px}
-#frm .pk-l{position:static;display:block;width:100%;max-width:100%;max-height:260px;margin-top:4px}
-#frm .pk-l[hidden]{display:none}
+#frm .pk-l:popover-open{position:fixed;inset:auto;margin:0;max-width:none;color:var(--text)}
 #dlg.f-vch .f-s2{align-self:start}
-/* فتح قائمة الوحدات لا يُنزل جيرانها في السطر (0.116.1) */
-#frm>.f-body.f-grid:has(.pk-l:not([hidden])),#frm .two:has(.pk-l:not([hidden])){align-items:start}
-#dlg:not(.f-vch) #frm>.f-body.f-grid>.f-s2{grid-column:span 2;min-width:0}
-@media (max-width:700px){#dlg:not(.f-vch) #frm>.f-body.f-grid>.f-s2{grid-column:1/-1}}
+/* كل وحدة في سطر واحد، وما زاد عن عرض الشاشة يُختصر بنقاط */
+#frm .pk-l:popover-open .pk-o{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#frm .pk-l:popover-open .pk-o .st{display:inline;white-space:nowrap}
+#frm .pk-l:popover-open .pk-o .st i{display:inline-block;margin-inline-end:6px}
+@media (max-width:700px){#frm .pk-l:popover-open{padding:4px}#frm .pk-l:popover-open .pk-o{font-size:14px;padding:10px 6px}}
