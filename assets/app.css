@@ -1949,3 +1949,12 @@ label.btn input[type=file][data-pup]{display:none}
 #mbox .cf-acts{flex-wrap:wrap}
 .mg-log{margin-top:12px}
 .mg-set .cl-t{width:100%;box-sizing:border-box}
+
+/* سند القبض والصرف (0.115.0): خانات أصغر وأربع في السطر */
+#dlg.f-vch #frm>.f-body.f-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 12px}
+#dlg.f-vch .f-s2{grid-column:span 2;min-width:0}
+#dlg.f-vch #frm>.f-body>[hidden]{display:none}
+#dlg.f-vch #frm input,#dlg.f-vch #frm select{height:38px;min-height:38px;padding-block:4px}
+#dlg.f-vch #frm textarea{min-height:44px;height:44px}
+@media (max-width:700px){#dlg.f-vch #frm>.f-body.f-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
+@media (max-width:700px){#dlg.f-vch #frm>.f-body>label:has(.ph-row),#dlg.f-vch #frm>.f-body>label:has([data-other]){grid-column:1/-1}}

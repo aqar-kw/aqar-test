@@ -1585,13 +1585,13 @@ function openForm(opt) {
   for (let i = 0; i < fields.length; i++) {
     const f = fields[i];
     // النافذة العريضة (0.10.7): أكثر من 6 خانات تُعرض على ثلاثة أعمدة، والخانة الكاملة تأخذ السطر
-    if (wide) { g.push(f.full || f.type === 'textarea' || noVal(f) || f.type === 'checks' || f.type === 'ops' || f.type === 'rows' ? `<div class="f-full">${field(f, values[f.k])}</div>` : field(f, values[f.k])); continue; }
+    if (wide) { g.push(f.span === 2 ? `<div class="f-s2">${field(f, values[f.k])}</div>` : f.full || f.type === 'textarea' || noVal(f) || f.type === 'checks' || f.type === 'ops' || f.type === 'rows' ? `<div class="f-full">${field(f, values[f.k])}</div>` : field(f, values[f.k])); continue; }
     if (f.full || f.type === 'textarea' || noVal(f)) g.push(field(f, values[f.k]));
     else { const nx = fields[i + 1]; if (nx && !nx.full && nx.type !== 'textarea' && !noVal(nx)) { g.push(`<div class="two">${field(f, values[f.k])}${field(nx, values[nx.k])}</div>`); i++; } else g.push(field(f, values[f.k])); }
   }
   // العنوان ثابت أعلى النافذة والأزرار ثابتة أسفلها وظاهرة دائماً، والخانات وحدها تتحرك بينهما. ورسالة الخطأ ثابتة فوق الأزرار (0.65.2)
   $('#frm').innerHTML = `<h3>${esc(title)}<button type="button" class="dlg-x" data-fact="close" aria-label="إغلاق" title="إغلاق">×</button></h3><div class="f-body${wide ? ' f-grid' : ''}">${dr ? '<div class="drft f-full">استُرجع ما كتبته سابقاً ولم تحفظه. <button type="button" class="btn sm alt" data-fact="nodraft">مسح المسودة</button></div>' : ''}${CN && (CN.id === values.id || CN.open) ? cnHtml() : ''}${g.join('')}</div><div class="err f-err" id="ferr" role="alert"></div><div class="ffoot"><div class="acts">${noSave ? `<button type="button" class="btn"${why(permWhy([saveOp]))}>${esc(saveText)}</button>` : `<button type="submit" class="btn">${esc(saveText)}</button>`}<button type="button" class="btn alt" data-fact="close">${noSave ? 'إغلاق' : closeText}</button>${extra ? `<button type="button" class="btn alt" data-fact="extra">${esc(extra.text)}</button>` : ''}</div>${onDelete ? `<button type="button" class="btn del" data-fact="del" data-t0="${esc(deleteText)}">${esc(deleteText)}</button>` : noDel ? `<button type="button" class="btn del"${why(noDel)}>${esc(deleteText)}</button>` : ''}</div>`;
-  $('#dlg').classList.toggle('f-wide', wide); $('#dlg').showModal(); kbFit();
+  $('#dlg').classList.toggle('f-wide', wide); $('#dlg').classList.toggle('f-vch', opt.cls === 'f-vch'); $('#dlg').showModal(); kbFit();
   if (live) live($('#frm'), null);
   formState.snap = bkSnap(); formState.keep = formKeep || !!opt.dirty; formKeep = false;
   const first = $('#frm').querySelector('input,select,textarea'); if (still) { const h = $('#frm h3'); h.tabIndex = -1; h.style.outline = 'none'; h.focus(); } else if (first) first.focus(); // still: نافذة للقراءة أولاً، فلا تغطيها لوحة المفاتيح
@@ -2279,18 +2279,27 @@ const dActs = B => B.join('');
 function editTxn(id, preset = {}) {
   if (id) return txnInfo(id);
   const o = { date: today(), method: M1(), ...preset }; const kind = o.kind || 'in';
+  if (o.unitId) o.propId = unit(o.unitId)?.propId || o.propId;
   if (!L('props').length) { toast('أضف عقاراً أولاً'); return; }
   // السند وما يرتبط به من خانات النموذج
-  const txnOf = v => { const r = { ...o, ...v, kind, id: uid() }; if (r.unitId) { const u = unit(r.unitId); r.propId = u?.propId || ''; const l = kind === 'in' ? unitLease(r.unitId, r.date) || L('leases').filter(x => x.unitId === r.unitId && x.start <= r.date).sort((a, b) => b.start.localeCompare(a.start))[0] : r.cat === LED.DEP.out ? depLease(r.unitId, r.date, r.payee) : null; r.leaseId = l?.id || ''; r.tenantId = l?.tenantId || ''; if (l && kind === 'out' && !r.payee) r.payee = ten(l.tenantId)?.name || ''; } return r; };
-  openForm({ title: kind === 'in' ? 'سند قبض جديد' : 'سند صرف جديد', values: o, typing: frm => { if (kind !== 'in') return; const g = k => frm.querySelector(`[name=${k}]`).value, a = num(g('amount')); partHint(frm.querySelector('[name=amount]'), a > 0 && g('unitId') && g('date') ? oddTxn(txnOf({ amount: a, unitId: g('unitId'), date: g('date'), cat: g('cat') })) : ''); }, draft: preset._copy || preset.unitId || preset.propId ? null : 'txn-' + kind, saveText: 'متابعة للتأكيد', fields: [
+  const txnOf = v => { const r = { ...o, ...v, kind, id: uid() }; ['vact', 'vphone', 'vpay'].forEach(k => delete r[k]); if (r.unitId) { const u = unit(r.unitId); r.propId = u?.propId || ''; const l = kind === 'in' ? unitLease(r.unitId, r.date) || L('leases').filter(x => x.unitId === r.unitId && x.start <= r.date).sort((a, b) => b.start.localeCompare(a.start))[0] : r.cat === LED.DEP.out ? depLease(r.unitId, r.date, r.payee) : null; r.leaseId = l?.id || ''; r.tenantId = l?.tenantId || ''; if (l && kind === 'out' && !r.payee) r.payee = ten(l.tenantId)?.name || ''; } return r; };
+  // العقار قبل الوحدة: اختيار العقار يحصر وحداته، واختيار الوحدة يختار عقارها. وبيانات المورد تظهر مع الاسم الجديد
+  const link = (frm, e) => { const ps = frm.elements.propId, us = frm.elements.unitId, from = e?.target.name;
+    if (!e || from === 'propId' || from === 'unitId') { let pid = ps.value, uidv = us.value; if (uidv && from !== 'propId') pid = unit(uidv)?.propId || pid; ps.value = pid;
+      const list = !pid ? unitOpts() : isMv(pid) ? propUnits(pid).filter(rentable).map(u => ({ v: u.id, t: unitLabel(u) + ' (منقول)' })) : unitOpts(pid);
+      us.innerHTML = opts(list, list.some(x => x.v === uidv) ? uidv : '', kind === 'in' ? '- اختر الوحدة -' : '- على العقار كله -'); }
+    const nm = frm.elements.vnew?.value.trim(); if (frm.elements.vnew) ['vact', 'vphone', 'vpay'].forEach(k => { frm.elements[k].closest('.f-body>*').hidden = !nm || !!vByName(nm); }); };
+  openForm({ title: kind === 'in' ? 'سند قبض جديد' : 'سند صرف جديد', cls: 'f-vch', live: link, values: o, typing: (frm, e) => { if (e.target.name === 'vnew') link(frm, e); if (kind !== 'in') return; const g = k => frm.querySelector(`[name=${k}]`).value, a = num(g('amount')); partHint(frm.querySelector('[name=amount]'), a > 0 && g('unitId') && g('date') ? oddTxn(txnOf({ amount: a, unitId: g('unitId'), date: g('date'), cat: g('cat') })) : ''); }, draft: preset._copy || preset.unitId || preset.propId ? null : 'txn-' + kind, saveText: 'متابعة للتأكيد', fields: [
     { k: 'date', label: 'التاريخ', type: 'date', req: 1 }, { k: 'amount', label: 'المبلغ (' + CUR + ')', type: 'number', req: 1 },
     { k: 'cat', label: 'التصنيف', type: 'select', opts: kind === 'in' ? INCATS : OUTCATS, req: 1 }, { k: 'method', label: 'طريقة الدفع', type: 'select', opts: METH() },
-    { k: 'unitId', label: 'الوحدة', type: 'select', opts: unitOpts(), blank: kind === 'in' ? '- اختر الوحدة -' : '- على العقار كله -', full: 1 },
-    ...(kind === 'out' ? [{ k: 'propId', label: 'العقار (إن لم تحدد وحدة)', type: 'select', opts: isMv(o.propId) ? propOptsA() : propOpts(), blank: '- اختر -', full: 1 }, ...vFields(), { k: 'payee', label: 'أو مستفيد آخر' }] : []),
-    { k: 'ref', label: 'رقم مرجعي / شيك' }, { k: 'bank', label: 'اسم البنك (للشيك)' }, { k: 'note', label: 'البيان', type: 'textarea' }],
+    { k: 'propId', label: 'العقار', type: 'select', opts: isMv(o.propId) ? propOptsA() : propOpts(), blank: kind === 'in' ? '- كل العقارات -' : '- اختر -', span: 2 },
+    { k: 'unitId', label: 'الوحدة', type: 'select', opts: unitOptsA(), blank: kind === 'in' ? '- اختر الوحدة -' : '- على العقار كله -', span: 2 },
+    ...(kind === 'out' ? [...vFields().map(f => ({ ...f, full: 0, span: 2 })), ...(canVnd() ? [{ k: 'vact', label: 'نشاط المورد الجديد', type: 'other', opts: vActs() }, { k: 'vphone', label: 'جوال المورد', type: 'tel' }, { k: 'vpay', label: 'بيانات الدفع (اختيارية)', span: 2 }] : []), { k: 'payee', label: 'أو مستفيد آخر' }] : []),
+    { k: 'ref', label: 'رقم مرجعي / شيك', span: kind === 'in' ? 2 : 1 }, { k: 'bank', label: 'اسم البنك (للشيك)', span: 2 }, { k: 'note', label: 'البيان', type: 'textarea' }],
     onSave: v => {
       if (!(v.amount > 0)) return bad('amount', 'المبلغ يجب أن يكون أكبر من صفر');
-      const r = txnOf(v); delete r._copy; delete r.oddOk; delete r.vnew;
+      if (kind === 'out' && v.vnew) { v.vmore = { activity: v.vact, phone: v.vphone, pay: v.vpay }; }
+      const r = txnOf(v); delete r.vmore; delete r._copy; delete r.oddOk; delete r.vnew;
       const vx = kind === 'out' && (v.vnew || v.vendorId) ? vBy(v) : null; if (vx) { r.vendorId = vx.id; r.payee = vx.name; } else delete r.vendorId;
       if (!r.unitId) { if (kind === 'in') return bad('unitId', 'اختر الوحدة لسند القبض'); if (!r.propId) return bad(['propId', 'unitId'], 'اختر الوحدة أو العقار'); r.leaseId = ''; r.tenantId = ''; }
       if (kind === 'out' && APR.limit && aprCounted(r) && !vx && !String(v.vnew || '').trim() && r.cat !== LED.COMM) return bad('vendorId', 'مع حد الاعتماد يُختار المورد من السجل أو يُكتب مورداً جديداً');
@@ -9202,7 +9211,7 @@ const vFields = () => [{ k: 'vendorId', label: 'المورد أو المنفذ',
 // من خانتي النموذج: اسم جديد يطابق مسجلاً يستعمل المسجل. والجديد لا يُنشأ إلا عند make() بعد تأكيد المستخدم
 function vBy(v) {
   const nm = String(v.vnew || '').trim();
-  if (nm) { const x = vByName(nm); if (x) return { id: x.id, name: x.name }; const id = uid(); return { id, name: nm, make: () => { S.vendors[id] = { id, name: nm, created: stamp() }; C = null; persist(); } }; }
+  if (nm) { const x = vByName(nm); if (x) return { id: x.id, name: x.name }; const id = uid(); return { id, name: nm, make: () => { S.vendors[id] = { id, name: nm, ...Object.fromEntries(Object.entries(v.vmore || {}).filter(([, x]) => x)), created: stamp() }; C = null; persist(); } }; }
   const x = v.vendorId ? vGet(v.vendorId) : null; return x ? { id: x.id, name: x.name } : null;
 }
 // سجلات المورد: المرتبطة به، والقديمة باسم من أسمائه دون تعديلها
