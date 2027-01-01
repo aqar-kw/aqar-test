@@ -261,6 +261,7 @@ tfoot td{font-weight:700;background:var(--paper2)}
 .ldoc p{margin:4px 0;line-height:1.8}
 .ldoc .sig{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:28px}
 .ldoc .sig div{border-top:1px solid #999;padding-top:6px;text-align:center}
+.ldoc .sig:has(>div:nth-child(3)){grid-template-columns:repeat(3,1fr);gap:16px}
 
 
 /* ===== لوحة التفاصيل الجانبية (تفتح من اليسار) ===== */
@@ -1920,3 +1921,21 @@ body:has(#aqarAssistant [class*="chat-window-toggle"]) .main.main.main{padding-b
 [data-theme="dark"] .btn[data-act="addIn"]{border-color:#2FE07A!important}
 [data-theme="dark"] .btn[data-act^="addOut"]{border-color:#EC7BA0!important}
 @media screen{.stmt{--exp:#7A0F35}}
+
+/* ---------- البيانات الناقصة (0.112.0، النقطة 29) ---------- */
+.mp-h,.mp-rate{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-bottom:6px}
+.mp-why{display:block;font-size:var(--fs-hint)}
+.mp-sub{font-size:var(--fs-hint)}
+.mp-rate{margin:0}
+.ag-rate{font-size:var(--fs-hint)}
+.own-l{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:4px}
+.gt-list{display:flex;flex-direction:column;padding:4px 14px;max-height:45vh;overflow:auto}
+.gt-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.gt-row:first-child{border-top:0}
+.gt-row>span{display:flex;flex-direction:column;gap:2px;min-width:0}
+.gt-why{padding:0 14px 6px}
+label.btn input[type=file][data-pup]{display:none}
+.pp-row{grid-template-columns:minmax(0,1fr) auto;margin-bottom:6px}
+.pp-row .pp-t{height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:inherit;font:inherit;width:100%}
+.ag-rate .rate{display:block;white-space:nowrap}
+.tbl[data-key=papers] .acts{flex-wrap:wrap}

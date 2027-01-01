@@ -1,0 +1,25 @@
+// اختبار أوراق المستأجر والتقييم ووكالة المالك: node tools/test-papers.mjs
+import '../assets/papers.js';
+const P = globalThis.AqarPapers; let n = 0, bad = 0;
+const t = (name, got, want) => { n++; if (JSON.stringify(got) !== JSON.stringify(want)) { bad++; console.log('✗', name, '| المتوقع', want, '| الناتج', got); } };
+const T = '2027-01-01', req = P.required(undefined, false), f = [{ id: 'f' }];
+const d = (paper, more = {}) => ({ paper, files: f, ...more });
+const st = docs => P.items(req, docs, T).map(x => x.st);
+t('الافتراضي للفرد', req.map(r => r.k), ['id', 'pay']); t('وللشركة', P.required({}, true).map(r => r.k), ['cr', 'sig']); t('قائمة المكتب', P.required({ p: [{ k: 'a', t: 'أ' }] }, false).length, 1);
+t('بلا مستندات', st([]), ['none', 'none']); t('مستند بلا ملف ناقص', st([d('id', { files: [] })]), ['none', 'none']);
+t('مرفوعة وقيد المراجعة', st([d('id'), d('pay', { rv: { st: 'review' } })]), ['up', 'review']);
+t('مرفوضة ومنتهية', st([d('id', { rv: { st: 'rej' } }), d('pay', { exp: '2026-12-31', rv: { st: 'ok' } })]), ['rej', 'exp']);
+t('جديدة بعد المرفوضة تغلب', st([d('id', { rv: { st: 'rej' } }), d('id')])[0], 'up'); t('المؤرشفة لا تُحسب', st([d('id', { arch: 1 })])[0], 'none');
+t('المانع: لا المرفوعة ولا قيد المراجعة', P.blocking(P.items(req, [d('id'), d('pay', { rv: { st: 'review' } })], T)).length, 0);
+t('قيد المراجعة تبقى في الناقص', P.open(P.items(req, [d('id', { rv: { st: 'ok' } }), d('pay', { rv: { st: 'review' } })], T)).map(x => x.k), ['pay']);
+t('تنتهي خلال 30 يوماً', P.items(req, [d('id', { exp: '2027-01-31', rv: { st: 'ok' } })], T)[0].soon, true); t('بعد 31 يوماً لا', P.items(req, [d('id', { exp: '2027-02-01' })], T)[0].soon, false);
+const r = (last, paid) => ({ last, paid });
+t('أقل من 3 دفعات', P.score([r('2026-11-01', '2026-11-01'), r('2026-12-01', '')], T), { n: 2 });
+t('ملتزم', P.score([r('2026-10-01', '2026-10-01'), r('2026-11-01', '2026-10-28'), r('2026-12-01', '2026-12-01')], T), { n: 3, pct: 100, avg: 0, word: 'ملتزم' });
+t('متوسط', P.score([r('2026-09-01', '2026-09-01'), r('2026-10-01', '2026-10-01'), r('2026-11-01', '2026-11-01'), r('2026-12-01', '2026-12-05')], T), { n: 4, pct: 75, avg: 1, word: 'متوسط' });
+t('متعثر وغير المسدد حتى اليوم', P.score([r('2026-10-01', ''), r('2026-11-01', ''), r('2026-12-01', '2026-12-01')], T), { n: 3, pct: 33, avg: 51, word: 'متعثر' });
+const dues = [{ a: 100, date: '2026-10-01' }, { a: 100, date: '2026-11-01' }, { a: 100, date: '2026-12-01' }];
+t('تاريخ السداد كاملاً', P.paidDates(dues, [{ date: '2026-10-02' }, { date: '2026-11-09' }], { rem: [0, 0, 100], by: [{ got: [{ i: 0, got: 60 }] }, { got: [{ i: 0, got: 40 }, { i: 1, got: 100 }] }] }), ['2026-11-09', '2026-11-09', '']);
+t('ما غطاه رصيد في موعده', P.paidDates([dues[0]], [], { rem: [0], by: [] }), ['2026-10-01']);
+t('الوكالة', [P.poa({ kind: 'agent', poaTo: '2026-12-31' }, T), P.poa({ kind: 'agent', poaTo: '2027-01-31' }, T), P.poa({ kind: 'agent', poaTo: '2027-03-01' }, T), P.poa({ kind: 'company', poaTo: '2026-01-01' }, T)], ['exp', 'soon', '', '']);
+console.log(bad ? bad + ' فشل من ' + n : 'نجحت ' + n + ' حالة'); process.exit(bad ? 1 : 0);
