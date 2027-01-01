@@ -5326,12 +5326,17 @@ document.addEventListener('close', () => ddClose(), true);
 const PCOL = { navy: 'كحلي', brown: 'بني', olive: 'زيتوني', pink: 'وردي', indigo: 'نيلي', coal: 'فحمي' };
 const pcCls = p => p && PCOL[p.color] ? 'pc-' + p.color : '';
 const pLogo = p => p && safeImg(p.logo) ? p.logo : '';
-// الصورة تصغر حتى لا يزيد الشعار المحفوظ على 12 ألف حرف (نحو 9 كيلوبايت)
+// الصورة تصغر حتى لا يزيد الشعار المحفوظ على 12 ألف حرف (نحو 9 كيلوبايت). المفرَّغ يبقى مفرَّغاً (PNG أو WebP)، وJPEG للمعتم فقط
 async function logoImg(file) {
-  for (const px of [112, 96, 72, 56]) { const png = await compressImg(file, px, undefined, 'image/png'); if (png.length <= 12000) return png;
+  let clear = null;
+  for (const px of [128, 112, 96, 80, 64, 52, 40]) {
+    const png = await compressImg(file, px, undefined, 'image/png'); if (png.length <= 12000) return png;
+    const web = await compressImg(file, px, .85, 'image/webp'); if (web.startsWith('data:image/webp') && web.length <= 12000) return web;
     const im = new Image(); await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = png; });
-    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = im.width; c.height = im.height; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0);
-    const jpg = c.toDataURL('image/jpeg', .82); if (jpg.length <= 12000) return jpg; }
+    const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = im.width; c.height = im.height; g.drawImage(im, 0, 0);
+    if (clear === null) clear = g.getImageData(0, 0, c.width, c.height).data.some((v, i) => i % 4 === 3 && v < 250);
+    if (!clear) { const jpg = await compressImg(file, px, .82); if (jpg.length <= 12000) return jpg; }
+  }
   throw new Error('big');
 }
 function pmarks() {
