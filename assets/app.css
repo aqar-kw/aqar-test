@@ -1962,3 +1962,10 @@ label.btn input[type=file][data-pup]{display:none}
 #dlg.f-vch #frm textarea{min-height:44px;height:44px}
 @media (max-width:700px){#dlg.f-vch #frm>.f-body.f-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}}
 @media (max-width:700px){#dlg.f-vch #frm>.f-body>label:has(.ph-row),#dlg.f-vch #frm>.f-body>label:has([data-other]){grid-column:1/-1}}
+
+/* حالة الوحدة تحت قائمة اختيارها (0.116.0) */
+.u-st{display:block;margin-top:2px;font-size:14px;line-height:1.5;text-align:start}
+.u-st .st{white-space:normal}
+#lbox label.land-t{display:flex;align-items:center;gap:10px;font-weight:700}
+#lbox label.land-t input{width:20px;height:20px;flex:0 0 20px}
+#lbox label.land-t{margin:8px 14px;padding:12px;border:1px solid var(--line);border-radius:8px}
