@@ -2010,6 +2010,10 @@ h1 .pl{width:34px;height:34px;vertical-align:-8px}h1 .pm{width:7px}
 .pn[class*="pc-"]{color:var(--pc);font-weight:700}
 .phead .pn,.topbar .pn,.dh .pn,.sb-info .pn{color:inherit}
 .pl.pl-card{width:38px;height:38px;margin:0;vertical-align:middle}
+/* أعلى بطاقة العقار بلونه، بدرجة داكنة ثابتة في الثيمين حتى يبقى الأبيض مقروءاً. بلا لون: لون النوع */
+.pc-navy{--pch:#1B2A6B}.pc-brown{--pch:#7A4426}.pc-olive{--pch:#5F5B00}.pc-pink{--pch:#A8145C}.pc-indigo{--pch:#5B279E}.pc-coal{--pch:#33383D}
+.pcard.haspc .phead{background:var(--pch)}
+.pcard.haspc .phead .pm{display:none}
 @media print{.pm,.pl{display:none!important}.pcard.haspc{border-inline-start:0}.pn[class*="pc-"]{color:inherit}}
 .pk-o.sel,.dd .pk-o.sel{box-shadow:inset 0 0 0 2px var(--info)}
 .lg-row .btn{min-width:0;flex:none}
