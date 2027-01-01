@@ -24,7 +24,7 @@ insert into public.records(org_id,col,id,data) values
  (:'org','txns','t1','{"id":"t1","kind":"in","cat":"إيجار","amount":250.5,"date":"2026-01-02","propId":"p1","unitId":"u1","leaseId":"l1","tenantId":"n1","at":"2026-01-02T10:00:00.000Z"}'),
  (:'org','maint','m1','{"id":"m1","title":"تكييف","propId":"p1","unitId":"","status":"open","cat":"تكييف","block":"لا","date":"2026-01-05","cost":0}'),
  (:'org','docs','l-l1','{"id":"l-l1","src":"l","ref":"l1","ver":1,"type":"contract","files":[],"log":[{"t":"طباعة","n":"","by":"م","at":"2026-01-02"}],"printed":{"n":1,"first":"2026-01-02T10:00:00.000Z"}}');
-insert into want select 'سليم', count(*) = 0 from public.record_issues;
+insert into want select 'سليم', count(*) = 0 from public.record_issues where col <> 'gate'; -- بوابة الأوراق (066) لها اختبارها
 
 \echo === 2) كل قاعدة تُسجَّل والحفظ ينجح
 insert into public.records(org_id,col,id,data) values
@@ -35,9 +35,9 @@ insert into public.records(org_id,col,id,data) values
  (:'org','maint','x5','[1,2]');
 insert into public.records(org_id,col,id,data) select :'org','tenants','x6', jsonb_build_object('id','x6','name',repeat('ا',200),'notes',repeat('ن',400000));
 insert into want select 'حُفظت كلها', count(*) = 6 from public.records where id like 'x%';
-select rec_id, field, rule, title, detail, link_to from public.record_issues order by 1, 2, 3;
+select rec_id, field, rule, title, detail, link_to from public.record_issues where col <> 'gate' order by 1, 2, 3;
 insert into want select 'المخالفات كما هو متوقع', string_agg(rec_id || '.' || field || '=' || rule, ' ' order by rec_id collate "C", field collate "C", rule) =
- 'x1.area=empty x1.foo=unknown x1.rent=type x1.type=value x1.util.mode=value x1.util.new=unknown x2.end=order x2.extras.amount=range x2.extras.date=date x2.rent=range x2.unitId=link x3.cat=match x3.unitId=match x4.id=match x4.name=missing x4.phone=type x5.-=type x6.-=size' from public.record_issues;
+ 'x1.area=empty x1.foo=unknown x1.rent=type x1.type=value x1.util.mode=value x1.util.new=unknown x2.end=order x2.extras.amount=range x2.extras.date=date x2.rent=range x2.unitId=link x3.cat=match x3.unitId=match x4.id=match x4.name=missing x4.phone=type x5.-=type x6.-=size' from public.record_issues where col <> 'gate';
 
 \echo === 3) رابط ناقص يزول حين يصل السجل، والتصحيح يُختم ولا يُمحى، والعودة للمخالفة تفتحها
 insert into public.records(org_id,col,id,data) values (:'org','units','none','{"id":"none","propId":"p1","no":"77"}');
@@ -49,7 +49,7 @@ insert into want select 'فُتحت من جديد', count(*) = 1 from public.rec
 
 \echo === 4) الفحص الشامل يعطي العدد نفسه، ولا يكتب المستخدم في السجل
 select public.check_records(:'org') as n \gset
-insert into want select 'الفحص الشامل', :n = count(*) from public.record_issues where fixed_at is null;
+insert into want select 'الفحص الشامل', :n = count(*) from public.record_issues where fixed_at is null and col <> 'gate';
 do $$ begin insert into public.record_issues(org_id,col,rec_id,field,rule) select org_id,'x','x','x','type' from public.records limit 1; raise exception 'BAD'; exception when insufficient_privilege then null; end $$;
 do $$ begin delete from public.record_issues where true; raise exception 'BAD'; exception when insufficient_privilege then null; end $$;
 
