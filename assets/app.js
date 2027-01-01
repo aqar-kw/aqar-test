@@ -5401,7 +5401,7 @@ function rsApply(d) {
   const v = rsOn() && rsRead()[rsKey(d)], drawer = d.id === 'drawer';
   d.classList.toggle('rs-on', !!v); if (!v) { d.style.removeProperty('--rw'); d.style.removeProperty('--rh'); }
   else { d.style.setProperty('--rw', rsClamp(v.w, 320, innerWidth - 16) + 'px'); if (v.h) d.style.setProperty('--rh', rsClamp(v.h, 240, innerHeight - 16) + 'px'); }
-  if (drawer) { const h = $('#drawerRs'); h.hidden = d.hidden || !rsOn(); h.style.left = (d.getBoundingClientRect().width - 5) + 'px'; }
+  if (drawer) { const h = $('#drawerRs'); h.hidden = d.hidden || !rsOn(); h.style.left = (d.offsetWidth - 6) + 'px'; }
 }
 function rsDrag(h, d) {
   h.title = 'اسحب لتغيير الحجم، ونقرتان لإعادته';
