@@ -1695,7 +1695,7 @@ let formKeep = false;   // نافذة أعيد فتحها بما كتبه الم
 function closeForm() { if ($('#dlg').open) $('#dlg').close(); formState = null; }
 
 /* ---------- نافذة التأكيد: لا يُسجَّل قبض أو صرف أو عقد أو إخلاء إلا بعد «تأكيد» ---------- */
-const OPS = { noshot: ['vac', 'تغلق بلا صورة بعد؟'], apr: ['info', 'اعتماد مصروف'], book: ['info', 'حجز قصير'], in: ['ok', 'سند قبض'], out: ['late', 'سند صرف'], lease: ['info', 'تأجير وحدة'], renew: ['info', 'تجديد عقد'], swap: ['info', 'عقد جديد بدل القديم'], edit: ['info', 'تعديل عقد'], evict: ['vac', 'إخلاء وحدة'], void: ['late', 'إلغاء سند'], sec: ['late', 'الأمان'], renum: ['info', 'إعادة ترقيم الوحدات'], split: ['info', 'تقسيم الوحدة'], dist: ['vac', 'مستحقات على المستأجرين'], move: ['vac', 'إنهاء إدارة العقار'], unarch: ['info', 'استرجاع من الأرشيف'], del: ['late', 'تأكيد الحذف'] };
+const OPS = { noshot: ['vac', 'تغلق بلا صورة بعد؟'], apr: ['info', 'اعتماد مصروف'], book: ['info', 'حجز قصير'], in: ['ok', 'سند قبض'], out: ['exp', 'سند صرف'], lease: ['info', 'تأجير وحدة'], renew: ['info', 'تجديد عقد'], swap: ['info', 'عقد جديد بدل القديم'], edit: ['info', 'تعديل عقد'], evict: ['vac', 'إخلاء وحدة'], void: ['late', 'إلغاء سند'], sec: ['late', 'الأمان'], renum: ['info', 'إعادة ترقيم الوحدات'], split: ['info', 'تقسيم الوحدة'], dist: ['vac', 'مستحقات على المستأجرين'], move: ['vac', 'إنهاء إدارة العقار'], unarch: ['info', 'استرجاع من الأرشيف'], del: ['late', 'تأكيد الحذف'] };
 let cOk = null, cNo = null;
 function confirmOp({ op, title, rows, amount, amountLabel, okText, onOk, noText, onNo }) {
   rows = [...rows, ...(op !== 'del' && (formState || {}).odds || []).map(x => ['حُفظ رغم التحذير', x.e.t + ': ' + kdc(x.e.a) + '. ' + x.e.u])];

@@ -1914,3 +1914,9 @@ body:has(#aqarAssistant [class*="chat-window-toggle"]) .main.main.main{padding-b
 @media (max-width:600px){.tt .qf,.tt.tt-pgd .qf{flex:1 1 0;min-width:150px;order:0}.tt .btn.tt-fb,.tt.tt-pgd .btn.tt-fb{flex:0 0 105px;min-width:105px;order:0;margin-top:0}.kpis.k4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media screen and (min-width:901px){.tbl th,.tbl tbody td,.tbl tfoot td{padding-inline:8px}}
 @media screen and (min-width:901px){.tbl td.mt-t{min-width:130px;max-width:170px;white-space:normal}.tbl:has(td.mt-t) :is(th,td){padding-inline:5px}.tbl:has(td.mt-t) td .btn.sm:not(.ic){min-width:64px;padding:0 6px}}
+/* سند القبض أخضر وسند الصرف عنّابي، في أزراره أيضاً */
+.btn[data-act="addIn"],.btn[data-act="addIn"].btn.btn{background:#00702E!important;border-color:#00702E!important;color:#fff!important}
+.btn[data-act="addOut"],.btn[data-act="addOutProp"],.btn[data-act="addOut"].btn.btn{background:#7A0F35!important;border-color:#7A0F35!important;color:#fff!important}
+[data-theme="dark"] .btn[data-act="addIn"]{border-color:#2FE07A!important}
+[data-theme="dark"] .btn[data-act^="addOut"]{border-color:#EC7BA0!important}
+@media screen{.stmt{--exp:#7A0F35}}
