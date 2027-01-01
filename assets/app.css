@@ -1939,3 +1939,11 @@ label.btn input[type=file][data-pup]{display:none}
 .pp-row .pp-t{height:40px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:inherit;font:inherit;width:100%}
 .ag-rate .rate{display:block;white-space:nowrap}
 .tbl[data-key=papers] .acts{flex-wrap:wrap}
+
+/* سلّم المطالبات (0.113.0) */
+.mgdlg{width:min(620px,calc(100vw - 20px))}
+#mbox>.mg-top,#mbox>.tabs,#mbox>p{margin:10px 14px}
+#mbox>textarea{display:block;width:calc(100% - 28px);margin:10px 14px;box-sizing:border-box;line-height:1.7}
+#mbox .cf-acts{flex-wrap:wrap}
+.mg-log{margin-top:12px}
+.mg-set .cl-t{width:100%;box-sizing:border-box}
