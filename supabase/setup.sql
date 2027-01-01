@@ -1,5 +1,5 @@
 -- ============================================================================
--- نظام إدارة العقارات: إنشاء قاعدة البيانات من الصفر (الإصدار 0.117.5)
+-- نظام إدارة العقارات: إنشاء قاعدة البيانات من الصفر (الإصدار 0.118.0)
 -- ملف مولَّد تلقائياً بالأمر: bash tools/build-setup-sql.sh  (لا تعدّله يدوياً)
 -- المصدر: ملفات التغييرات المرقمة في مجلد supabase بترتيبها.
 --
@@ -11507,6 +11507,16 @@ alter table public.records drop constraint if exists records_prop_logo_check;
 alter table public.records add constraint records_prop_logo_check check (
   col <> 'props' or coalesce(data ->> 'logo', '') = '' or data ->> 'logo' ~ '^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$'
 );
+
+
+-- ############################################################################
+-- من الملف: 071_prop_icon.sql
+-- ############################################################################
+
+-- 071: رمز العقار من قائمة ثابتة (يظهر مكان رسمة المبنى حين لا شعار). يمكن تشغيله أكثر من مرة
+insert into private.rec_fields(col, path, title, kind, req, vals, len) values
+  ('props', 'icon', 'رمز العقار', 'text', false, '{house,villa,flats,tower,cmp,shop,mall,store,ind,craft,farm,chalet,palm,park}', 10)
+on conflict (col, path) do update set title = excluded.title, kind = excluded.kind, vals = excluded.vals, len = excluded.len;
 
 
 -- ############################################################################

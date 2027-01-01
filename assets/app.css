@@ -2003,17 +2003,21 @@ h1 .pl{width:48px;height:48px;vertical-align:-14px}h1 .pm{width:7px}
 .phead .pm,.topbar .pm,.dh .pm{box-shadow:0 0 0 1.5px #fff}
 .ucard.haspc .no::before{content:"";display:inline-block;width:4px;height:.95em;margin-inline-end:5px;border-radius:2px;background:var(--pc);vertical-align:-.12em}
 .pc-prev.pc-none{display:none}
-.lg-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.lg-prev{display:flex;align-items:center;justify-content:center;width:72px;height:72px;background:repeating-conic-gradient(color-mix(in srgb,var(--text) 12%,var(--card)) 0 25%,var(--card) 0 50%) 0 0/14px 14px;border:1px dashed var(--line);border-radius:6px;font-size:var(--fs-xs);text-align:center;overflow:hidden}
+.lg-row{display:flex;align-items:center;gap:8px;min-height:42px}
+.ic-prev{display:inline-block;vertical-align:-4px;margin-inline-end:6px}.dd-ic{display:inline-block;vertical-align:-5px;margin-inline-end:8px}
+.lg-prev{display:flex;align-items:center;justify-content:center;width:42px;height:42px;flex:none;background:repeating-conic-gradient(color-mix(in srgb,var(--text) 12%,var(--card)) 0 25%,var(--card) 0 50%) 0 0/14px 14px;border:1px dashed var(--line);border-radius:6px;font-size:var(--fs-xs);text-align:center;overflow:hidden}
 .lg-prev img{width:100%;height:100%;object-fit:contain}
 .lg-row .btn{width:105px;margin:0;justify-content:center;display:inline-flex;align-items:center;cursor:pointer}
 .pn[class*="pc-"]{color:var(--pc);font-weight:700}
 .phead .pn,.topbar .pn,.dh .pn,.sb-info .pn{color:inherit}
-.pl.pl-card{width:56px;height:56px;margin:0;vertical-align:middle}
+.pl.pl-card{width:72px;height:72px;margin:0;vertical-align:middle}
 /* أعلى بطاقة العقار بلونه، بدرجة داكنة ثابتة في الثيمين حتى يبقى الأبيض مقروءاً. بلا لون: لون النوع */
 .pc-navy{--pch:#1B2A6B}.pc-brown{--pch:#7A4426}.pc-olive{--pch:#5F5B00}.pc-pink{--pch:#A8145C}.pc-indigo{--pch:#5B279E}.pc-coal{--pch:#33383D}
 .pcard.haspc .phead{background:var(--pch)}
 .pcard.haspc .phead .pm{display:none}
 @media print{.pm,.pl{display:none!important}.pcard.haspc{border-inline-start:0}.pn[class*="pc-"]{color:inherit}}
 .pk-o.sel,.dd .pk-o.sel{box-shadow:inset 0 0 0 2px var(--info)}
-.lg-row .btn{min-width:0;flex:none}
+.lg-row .btn{min-width:0;flex:none;height:42px}
+#dlg .f-s2 textarea[name=notes]{height:42px;min-height:42px}
+@media (min-width:701px){#dlg:not(.f-vch) #frm .f-grid>.f-s2{grid-column:span 2}}
+.pcards .phead{min-height:100px;box-sizing:border-box}

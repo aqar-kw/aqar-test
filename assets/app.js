@@ -135,8 +135,17 @@ const PI = {
   farm: 'M12 21v-6M12 15c-4 0-6-3-6-6a6 6 0 0 1 12 0c0 3-2 6-6 6M3 21h18',
   ind: 'M3 21V10l6 3V10l6 3V6h6v15zM7 17h2M12 17h2M17 17h2',
   craft: 'M14 7a4 4 0 0 0 5 5l-8 8-3-3 8-8a4 4 0 0 0-2-2zM4 20l3-3M3 21h8',
-  cmp: 'M2 21V10h6v11M8 21V4h8v17M16 21V12h6v9M4 13h2M4 16h2M10 7h4M10 10h4M10 13h4M10 16h4M18 15h2M18 18h2M1 21h22'
+  cmp: 'M2 21V10h6v11M8 21V4h8v17M16 21V12h6v9M4 13h2M4 16h2M10 7h4M10 10h4M10 13h4M10 16h4M18 15h2M18 18h2M1 21h22',
+  // رموز يختارها المستخدم للعقار (0.118.0)
+  villa: 'M2 21h20M4 21v-9h9v9M2 12l6.5-6 6.5 6M13 21v-7h7v7M12 9l4.5-3 5.5 5M7 21v-4h3v4',
+  shop: 'M4 10v11h16V10M3 4h18l1 5a3 3 0 0 1-5 1 3 3 0 0 1-5 0 3 3 0 0 1-5 0 3 3 0 0 1-5-1zM10 21v-6h4v6',
+  mall: 'M3 21h18M5 21V9h14v12M8 9V7a4 4 0 0 1 8 0v2M9 21v-5h6v5M8 12h2M14 12h2',
+  store: 'M3 21V8l9-5 9 5v13M7 21v-9h10v9M7 15h10M7 18h10',
+  palm: 'M12 21V9M12 9c-1-4-5-5-8-3M12 9c1-4 5-5 8-3M12 9c-3-1-6 1-7 4M12 9c3-1 6 1 7 4M7 21h10',
+  park: 'M5 3h14v18H5zM10 17V7h3a3 3 0 0 1 0 6h-3'
 };
+// رموز قائمة «رمز العقار» وأسماؤها
+const PICON = { house: 'بيت', villa: 'فيلا', flats: 'عمارة', tower: 'برج', cmp: 'مجمع', shop: 'محل', mall: 'مركز تجاري', store: 'مخزن', ind: 'مصنع', craft: 'ورشة', farm: 'مزرعة', chalet: 'شاليه', palm: 'استراحة', park: 'مواقف' };
 const PTYPES = {
   res: { t: 'سكني', sub: 'بيت', unit: 'دور', units: 'أدوار', color: '#1F5C3F', icon: 'house' },
   inv: { t: 'استثماري', sub: 'عمارة شقق', unit: 'شقة', units: 'شقق', color: '#2E5F8A', icon: 'flats' },
@@ -1550,6 +1559,7 @@ function field(f, val) {
     return `<div class="field f-rows${f.lab ? ' f-lab' : ''}" data-rows="${f.k}"><span>${esc(f.label)}</span>${f.lab ? '' : `<div class="rw rw-h">${f.cols.map(c => `<b>${esc(c.t)}</b>`).join('')}<i></i></div>`}<div class="rws">${rs.map(rw).join('')}</div><template>${rw({})}</template><button type="button" class="btn alt rw-add" data-fact="addrow">${esc(f.add || '+ سطر آخر')}</button></div>`; }
   if (f.type === 'swatch') return swField(f, val);
   if (f.type === 'logo') return lgField(f, val);
+  if (f.type === 'icon') return icField(f, val, f.ptype);
   if (f.type === 'select') inp = `<select id="${id}" name="${f.k}"${req}>${opts(f.opts, val, f.blank)}</select>`;
   else if (f.type === 'ops') return `<div class="field" data-ops="1"><span>${esc(f.label)}</span><div class="opx"></div></div>`;
   else if (f.type === 'checks') return `<div class="field"><span>${esc(f.label)}</span><div class="checks">${f.all && f.opts.length > 1 ? `<label class="chk chk-all"><input type="checkbox" data-chkall="${f.k}">تحديد الكل</label>` : ''}${f.opts.length ? f.opts.map(o => `<label class="chk"><input type="checkbox" name="${f.k}" value="${esc(o.v)}"${(val || []).includes(o.v) ? ' checked' : ''}>${esc(o.t)}</label>`).join('') : '<span class="mute">' + esc(f.empty || 'لا توجد عقارات بعد.') + '</span>'}</div></div>`;
@@ -2415,13 +2425,13 @@ function editProp(id) {
   openForm({ title: 'تعديل بيانات العقار', values: { ...o, ptype: ptypeKey(o), ...costVals(o.costs, 'p_'), b_we: bc.we.map(String), b_in: bc.inT, b_out: bc.outT }, fields: [
     { k: 'name', label: 'اسم العقار', req: 1 }, { k: 'ptype', label: 'نوع العقار', type: 'select', opts: Object.entries(PTYPES).filter(([k]) => isCmp(o) ? k === 'cmp' : k !== 'cmp').map(([k, v]) => ({ v: k, t: v.t + ' (' + v.sub + ')' })), req: 1 },
     ...addrFields(o),
-    { k: 'owner', label: 'المالك' }, { k: 'notes', label: 'ملاحظات', type: 'textarea' },
-    { k: 'color', label: 'لون العقار', type: 'swatch' }, { k: 'logo', label: 'شعار العقار (اختياري)', type: 'logo' }, ...costFields('p_'),
+    { k: 'owner', label: 'المالك' }, { k: 'notes', label: 'ملاحظات', type: 'textarea', span: 2 },
+    { k: 'color', label: 'لون العقار', type: 'swatch' }, { k: 'icon', label: 'رمز العقار', type: 'icon', ptype: ptypeKey(o) }, { k: 'logo', label: 'شعار العقار (اختياري)', type: 'logo' }, ...costFields('p_'),
     { k: '_bk', type: 'sep', label: 'الإيجار اليومي والأسبوعي (حجوزات قصيرة)' }, { k: 'b_we', label: 'أيام نهاية الأسبوع (سعرها سعر نهاية الأسبوع)', type: 'checks', opts: DAYN.map((d, i) => ({ v: String(i), t: d })) },
     { k: 'b_in', label: 'ساعة الدخول المعتادة', type: 'time' }, { k: 'b_out', label: 'ساعة الخروج المعتادة', type: 'time' }],
     onSave: v => { const G = ctry().gov; if (LOC.c === 'KW' && G[v.gov] && v.area && !G[v.gov].includes(v.area) && allAreas(ctry()).includes(v.area)) return bad('area', 'المنطقة لا تتبع المحافظة المختارة'); const costs = costPick(v, 'p_');
       const bkc = { we: (v.b_we || []).map(Number), inT: v.b_in || BK0.inT, outT: v.b_out || BK0.outT }; delete v.b_we; delete v.b_in; delete v.b_out;
-      const n = { ...o, ...v, costs, bkc, cat: PTYPES[v.ptype].t }; if (!n.color) delete n.color; if (!n.logo) delete n.logo;
+      const n = { ...o, ...v, costs, bkc, cat: PTYPES[v.ptype].t }; if (!n.color) delete n.color; if (!n.icon) delete n.icon; if (!n.logo) delete n.logo;
       dupGate('props', n, id).then(r => { if (!r) return; closeForm(); if (r.use) { go('p-' + r.use); toast('لم يُحفظ تعديلك. هذا العقار الموجود', 'info'); return; } save('props', { ...n, ...r }); toast('تم حفظ ' + svNm('props', n)); });
       return 'wait'; },
     // خارج الكويت: تتبدل مقترحات المدن مع المحافظة
@@ -5277,7 +5287,7 @@ function ddDraw(q = '') {
     if (o.hidden || n && !nz(o.textContent.replace(/[\u2066-\u2069]/g, '')).includes(n)) return;
     const g = o.parentElement.tagName === 'OPTGROUP' ? o.parentElement.label : '';
     if (g !== grp) { grp = g; if (g) { out.push(`<span class="pk-g">${esc(g)}</span>`); odd = 0; } }
-    out.push(`<span class="pk-o${i === s.selectedIndex ? ' sel' : ''}${o.disabled ? ' off' : ''}${odd++ % 2 ? ' alt' : ''}" role="option" aria-selected="${i === s.selectedIndex}" data-i="${i}">${s.dataset.pcol !== undefined && o.value ? `<i class="pm pc-${o.value}" aria-hidden="true"></i>` : ''}${pkHtml({ v: o.value, t: o.textContent })}</span>`);
+    out.push(`<span class="pk-o${i === s.selectedIndex ? ' sel' : ''}${o.disabled ? ' off' : ''}${odd++ % 2 ? ' alt' : ''}" role="option" aria-selected="${i === s.selectedIndex}" data-i="${i}">${s.dataset.pcol !== undefined && o.value ? `<i class="pm pc-${o.value}" aria-hidden="true"></i>` : ''}${s.dataset.picon !== undefined ? `<span class="dd-ic">${svg(PI[o.value || typeIcon(s.form?.querySelector('[name=ptype]')?.value)], 20)}</span>` : ''}${pkHtml({ v: o.value, t: o.textContent })}</span>`);
   });
   ls.innerHTML = out.join('') || '<span class="pk-e">لا توجد نتائج</span>';
 }
@@ -5356,8 +5366,12 @@ function pmarks() {
 // خانتا اللون والشعار في «تعديل العقار»
 const swField = (f, val) => `<label for="f_${f.k}"><span><i class="pm pc-prev pc-${PCOL[val] ? val : 'none'}" aria-hidden="true"></i>${esc(f.label)}</span><select id="f_${f.k}" name="${f.k}" data-pcol><option value="">بدون</option>${Object.entries(PCOL).map(([k, t]) => `<option value="${k}"${val === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
 document.addEventListener('change', e => { const s = e.target; if (s.matches?.('select[data-pcol]')) s.closest('label').querySelector('.pc-prev').className = 'pm pc-prev pc-' + (s.value || 'none'); });
-const lgField = (f, val) => { const v = safeImg(val) ? val : ''; return `<div class="field f-logo f-s2"><span>${esc(f.label)}</span><div class="lg-row"><span class="lg-prev">${v ? `<img src="${v}" alt="الشعار">` : 'بلا شعار'}</span><label class="btn alt lg-up" tabindex="0">رفع صورة<input type="file" accept="image/*" data-logo hidden></label><button type="button" class="btn alt lg-x" data-logo-x${v ? '' : ' disabled'}>إزالة</button><input type="hidden" name="${f.k}" value="${v}"></div></div>`; };
-const lgSet = (box, v) => { box.querySelector('input[type=hidden]').value = v; box.querySelector('.lg-prev').innerHTML = v ? `<img src="${v}" alt="الشعار">` : 'بلا شعار'; box.querySelector('[data-logo-x]').disabled = !v; box.querySelector('input[type=hidden]').dispatchEvent(new Event('change', { bubbles: true })); };
+const typeIcon = k => (PTYPES[k] || PTYPES.res).icon;
+const icField = (f, val, ptype) => `<label for="f_${f.k}"><span><span class="ic-prev" aria-hidden="true">${svg(PI[PICON[val] ? val : typeIcon(ptype)], 18)}</span>${esc(f.label)}</span><select id="f_${f.k}" name="${f.k}" data-picon><option value="">حسب نوع العقار</option>${Object.entries(PICON).map(([k, t]) => `<option value="${k}"${val === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
+const icPrev = frm => { const s = frm?.querySelector('select[data-picon]'); if (s) s.closest('label').querySelector('.ic-prev').innerHTML = svg(PI[s.value || typeIcon(frm.querySelector('[name=ptype]')?.value)], 18); };
+document.addEventListener('change', e => { if (e.target.matches?.('select[data-picon], [name=ptype]')) icPrev(e.target.closest('form')); });
+const lgField = (f, val) => { const v = safeImg(val) ? val : ''; return `<div class="field f-logo"><span>${esc(f.label)}</span><div class="lg-row"><span class="lg-prev">${v ? `<img src="${v}" alt="الشعار">` : '—'}</span><label class="btn alt lg-up" tabindex="0">رفع صورة<input type="file" accept="image/*" data-logo hidden></label><button type="button" class="btn alt lg-x" data-logo-x${v ? '' : ' disabled'}>إزالة</button><input type="hidden" name="${f.k}" value="${v}"></div></div>`; };
+const lgSet = (box, v) => { box.querySelector('input[type=hidden]').value = v; box.querySelector('.lg-prev').innerHTML = v ? `<img src="${v}" alt="الشعار">` : '—'; box.querySelector('[data-logo-x]').disabled = !v; box.querySelector('input[type=hidden]').dispatchEvent(new Event('change', { bubbles: true })); };
 document.addEventListener('change', async e => { const i = e.target; if (!i.matches?.('input[data-logo]')) return; const f = i.files[0], box = i.closest('.f-logo'); i.value = ''; if (!f) return; try { lgSet(box, await logoImg(f)); } catch (x) { toast('تعذّرت قراءة الصورة، اختر صورة أخرى', 'err'); } });
 document.addEventListener('click', e => { const b = e.target.closest?.('[data-logo-x]'); if (b) lgSet(b.closest('.f-logo'), ''); });
 /* ---------- ألوان المعنى (0.103.0): اللون للمعنى لا للزينة، ونفس المعنى نفس اللون في البطاقات والجداول ---------- */
@@ -5432,7 +5446,7 @@ function vHome() {
   const cards = isInfo()
     ? `<div class="pcards">${stats.map(({ p, s }) => { const occ = s.n ? Math.round(s.rt / s.n * 100) : 0, cp = s.due ? Math.floor(LED.ratio(s.col, s.due)) : 0, pt = ptype(p);
         const segs = [['ok', s.ok], ['late', s.late], ['vac', s.vac], ['mnt', s.mnt], ['dsp', s.dsp], ['held', s.held]].filter(([k, v]) => k !== 'dsp' || v);
-        return `<a class="pcard" href="#p-${esc(p.id)}" style="--hc:${pt.color}"><div class="phead"><div style="display:flex;align-items:center;gap:10px">${svg(PI[pt.icon], 30)}<div><span class="pt">${esc(p.name)}</span><span class="ps">${esc([pt.t, p.area, flTxt(p, s)].filter(Boolean).join(' · '))}</span></div></div><div class="pn"><b>${s.n}</b><small>${pt.units}</small></div></div>
+        return `<a class="pcard" href="#p-${esc(p.id)}" style="--hc:${pt.color}"><div class="phead"><div style="display:flex;align-items:center;gap:10px">${svg(PI[PICON[p.icon] ? p.icon : pt.icon], 30)}<div><span class="pt">${esc(p.name)}</span><span class="ps">${esc([pt.t, p.area, flTxt(p, s)].filter(Boolean).join(' · '))}</span></div></div><div class="pn"><b>${s.n}</b><small>${pt.units}</small></div></div>
         <div class="pbody"><div class="ring"><svg width="110" height="110" viewBox="0 0 110 110" role="img" aria-label="نسبة الإشغال ${occ}%"><circle cx="55" cy="55" r="46" fill="none" stroke="var(--line)" stroke-width="12"/><circle cx="55" cy="55" r="46" fill="none" stroke="var(--ok)" stroke-width="12" stroke-dasharray="${(C2 * occ / 100).toFixed(1)} ${C2.toFixed(1)}" transform="rotate(-90 55 55)"/></svg><div class="rt"><b>${occ}%</b><small>إشغال</small></div></div>
         <div class="pstats">${segs.map(([k, v]) => `<div>${st(k, { ok: 'مؤجرة', late: 'متأخرة', vac: 'شاغرة', mnt: 'صيانة', dsp: 'نزاع', held: 'منتهٍ وباقٍ' }[k])}<b>${v}</b></div>`).join('')}</div></div>
         <div class="sbar">${segs.map(([k, v]) => `<span style="width:${s.n ? v / s.n * 100 : 0}%;background:var(--${ek(k)})"></span>`).join('')}</div>
