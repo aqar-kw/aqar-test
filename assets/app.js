@@ -3199,16 +3199,32 @@ async function doBoot() {
     await afterLogin(data.user);
   } catch (e) { authBusy(false); AU.step = 'login'; route(); authErr(e.message); }
 }
+// الخروج لأي سبب (خمول، جهاز آخر، زر الخروج) لا يترك فوق صفحة الدخول نافذة ولا لوحة ولا ما فيها من بيانات (0.117.6)
+function shutAll() {
+  if (GT) gateEnd(null); if (IQ) impEnd(null);
+  formState = null; SV.form = null; cOk = cNo = null; BK.ask = null; dunS = null; qc = { ...QC0 }; needClear();
+  // إغلاق فوري بلا حركة تصغير
+  document.querySelectorAll('dialog[open]').forEach(d => HTMLDialogElement.prototype.close.call(d));
+  ['#drawer', '#drawerBg'].forEach(s => { $(s).hidden = true; }); dRe = null;
+  ['#frm', '#cbox', '#xbox', '#dbox', '#pbox', '#mbox', '#lbox', '#ibox', '#drawer', '#gResults'].forEach(s => { $(s).innerHTML = ''; });
+  $('#gSearch').value = '';
+  // نوافذ محركي «حسابي» والطباعة (داخل Shadow DOM)
+  bkRoots().forEach(r => { r.querySelectorAll('.ov, .ui-pick').forEach(e => e.remove()); if (r.querySelector('.pe-dlg')) r.host.remove(); });
+  document.querySelectorAll('.tt-pop, #tipBox, .zm-ghost').forEach(e => e.remove());
+  const t = $('#toast'); t.style.display = 'none'; t.textContent = ''; document.body.appendChild(t);
+  if (document.activeElement) document.activeElement.blur();
+}
 // ended: أُخرج الجهاز من مكان آخر، فلا إرسال (القاعدة ترفضه) ويبقى ما لم يُرسل محفوظاً
 async function cloudLogout(ended) {
   endT = true; const uid = AU.user && AU.user.id; if (!ended) await syDrain();
   accStop(); try { await SB.auth.signOut(OUT1); } catch (e) {}
   clearInterval(dbTimer); DB_OK = true; supForget(); syStop();
-  if (uid && locWipe(uid)) toast('بقيت تعديلات لم تصل إلى القاعدة، محفوظة في هذا الجهاز وتُرسل عند دخولك التالي', 'info');
+  const left = uid && locWipe(uid);
   AU = { ...AU0, step: 'login', lt: AU.lt }; endT = false; U = { list: [], cur: '' }; LS = LS0; UK = LS + '-users';
-  COLS.forEach(c => S[c] = {}); C = null; closePanels();
+  COLS.forEach(c => S[c] = {}); C = null; closePanels(); shutAll();
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   route();
+  if (left) toast('بقيت تعديلات لم تصل إلى القاعدة، محفوظة في هذا الجهاز وتُرسل عند دخولك التالي', 'info');
 }
 const PW_EYE = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>', PW_EYE_OFF = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 const pwField = (id, label, ac) => `<label for="${id}">${label}<span class="pw"><input id="${id}" type="password" autocomplete="${ac}" dir="ltr" placeholder="••••••••" required><button type="button" class="pw-eye" data-act="pwEye" data-id="${id}" title="إظهار كلمة السر" aria-label="إظهار كلمة السر">${PW_EYE}</button></span></label>`;
