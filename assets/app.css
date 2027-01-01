@@ -1,5 +1,5 @@
 /* سلّم أحجام الخط من نظام الصرف (0.8.0): كل مقاس في النظام واحد من هذه */
-:root{--fs-xs:calc(13px + var(--ae-fz,0px));--fs-hint:calc(14px + var(--ae-fz,0px));--fs-label:calc(14px + var(--ae-fz,0px));--fs-body:calc(14px + var(--ae-fz,0px));--fs-h3:calc(15px + var(--ae-fz,0px));--fs-h2:calc(18px + var(--ae-fz,0px));--fs-h1:calc(22px + var(--ae-fz,0px));--fs-display:calc(26px + var(--ae-fz,0px));--fs-hero:calc(32px + var(--ae-fz,0px))}
+:root{--fs-xs:calc(14px + var(--ae-fz,0px));--fs-hint:calc(14px + var(--ae-fz,0px));--fs-label:calc(14px + var(--ae-fz,0px));--fs-body:calc(14px + var(--ae-fz,0px));--fs-h3:calc(15px + var(--ae-fz,0px));--fs-h2:calc(18px + var(--ae-fz,0px));--fs-h1:calc(22px + var(--ae-fz,0px));--fs-display:calc(26px + var(--ae-fz,0px));--fs-hero:calc(32px + var(--ae-fz,0px))}
 @media (max-width:760px){:root{--fs-h2:calc(17px + var(--ae-fz,0px));--fs-h1:calc(20px + var(--ae-fz,0px));--fs-display:calc(24px + var(--ae-fz,0px));--fs-hero:calc(26px + var(--ae-fz,0px))}}
 /* ===== الألوان: نفس أسماء المتغيرات في الثيمين ===== */
 :root{
@@ -1695,7 +1695,7 @@ body:not(.r-login):not(.pe-on):not(.acc-on) .main.main.main{padding-top:6px}
 :is(.kpi,.qc-k>*,.facts>div,.sum-i,.pstats>div,.tbl td).m-z.m-z.m-z.m-z{--m:var(--zero)}
 .kpi,.qc-k>*,.facts>div{background:color-mix(in srgb,var(--m) var(--tint),var(--card));border-color:color-mix(in srgb,var(--m) var(--tint-line),var(--line))}
 .kpi>.st.st{color:var(--m)}
-.kpi>b,.kpi>b .drill,.qc-k b.b,.qc-k>*>b,.facts>div:is(.m-ok,.m-due,.m-late,.m-dep,.m-bal,.m-z)>dd{color:var(--m)}
+.kpi>b,.kpi>b .drill,.qc-k b.b,.qc-k>*>b,.facts>div:is(.m-ok,.m-due,.m-late,.m-dep,.m-bal,.m-z,.m-bal0,.m-exp,.m-nyd,.m-chq,.m-col,.m-vac,.m-a1,.m-a2,.m-a3,.m-a4)>dd{color:var(--m)}
 .kpi small{color:var(--text)}
 .kpi.m-bal>b{font-weight:800}
 /* الأمر: المبلغ أصغر من عنوانه */
@@ -1704,9 +1704,9 @@ body:not(.r-login):not(.pe-on):not(.acc-on) .main.main.main{padding-top:6px}
 .kpi[data-act]:hover{border-color:var(--m)}
 
 /* الجداول: الأرقام بلون معناها، والتاريخ والبيان كما هما */
-.tbl td:is(.m-ok,.m-due,.m-late,.m-dep,.m-bal,.m-z),.tbl td:is(.m-ok,.m-due,.m-late,.m-dep,.m-bal,.m-z) :is(b,.drill,.n,span:not(.st)){color:var(--m)}
+.tbl td:is(.m-ok,.m-due,.m-late,.m-dep,.m-bal,.m-z,.m-bal0,.m-exp,.m-nyd,.m-chq,.m-col,.m-vac,.m-a1,.m-a2,.m-a3,.m-a4),.tbl td:is(.m-ok,.m-due,.m-late,.m-dep,.m-bal,.m-z,.m-bal0,.m-exp,.m-nyd,.m-chq,.m-col,.m-vac,.m-a1,.m-a2,.m-a3,.m-a4) :is(b,.drill,.n,span:not(.st)){color:var(--m)}
 .tbl td.m-bal{font-weight:700}
-.sum-i:is(.m-ok,.m-due,.m-late,.m-dep,.m-bal,.m-z),.sum-i:is(.m-ok,.m-due,.m-late,.m-dep,.m-bal,.m-z) b{color:var(--m)}
+.sum-i:is(.m-ok,.m-due,.m-late,.m-dep,.m-bal,.m-z,.m-bal0,.m-exp,.m-nyd,.m-chq,.m-col,.m-vac,.m-a1,.m-a2,.m-a3,.m-a4),.sum-i:is(.m-ok,.m-due,.m-late,.m-dep,.m-bal,.m-z,.m-bal0,.m-exp,.m-nyd,.m-chq,.m-col,.m-vac,.m-a1,.m-a2,.m-a3,.m-a4) b{color:var(--m)}
 .pstats>div>b{color:var(--ink-text)}
 .pstats>div:has(>.c-ok)>b{color:var(--ok)}.pstats>div:has(>.c-late)>b{color:var(--late)}.pstats>div:has(>.c-vac)>b{color:var(--vac)}
 .pstats>div:has(>.c-mnt)>b{color:var(--mnt)}.pstats>div:has(>.c-dsp)>b{color:var(--dsp)}.pstats>div:has(>.c-held)>b{color:var(--held)}
@@ -1807,3 +1807,110 @@ section.card:has(>.irow:not(.irow-b) .iv)>h2::before,section.card:has(>.irow:not
 td .mt-s{white-space:nowrap}
 td.mt-t{min-width:170px}
 .f-photos figure .btn{width:40px;min-width:40px}
+
+/* ===== الإصلاح الشامل (0.110.0): لون لكل معنى، ثم الأزرار والمسافات والخط ===== */
+@media screen{
+:root,.stmt{--exp:#7A0F35;--nyd:#3D6A8F;--chq:#8B22C7;--col:#007A82;--empty:#55677F;--new:#4338CA;--neu:#5F6368;--mute:#6F767D;--mnt:#0077B6;--bal0:#46558C;--a1:#C06A00;--a2:#B84A00;--a3:#B02A00;--a4:#7A0000}
+:root:not([data-theme="dark"]),.stmt{--mnt:#0077B6}
+:root:not([data-theme="dark"]){--held:#4C1D95;--dsp:#7A4A21}
+[data-theme="dark"]{--exp:#EC7BA0;--nyd:#93BBDA;--chq:#D291FF;--col:#2FD6D0;--empty:#A9B9D0;--new:#A5A3FF;--neu:#C2C8CF;--mute:#9AA2AA;--mnt:#38C6F4;--bal0:#A9B4E0;--held:#BFA4FF;--dsp:#D9A06B;--a1:#FFB95C;--a2:#FF9433;--a3:#FF6F43;--a4:#FF4848}
+.c-exp{--c:var(--exp)}.st.c-exp,.iv.c-exp{color:var(--exp)}.dh.c-exp{background:var(--exp)}
+.kpi:has(>.st.c-exp){--m:var(--exp)}.pstats>div:has(>.c-exp)>b{color:var(--exp)}
+.c-col{--c:var(--col)}.st.c-col,.iv.c-col{color:var(--col)}.dh.c-col{background:var(--col)}
+.kpi:has(>.st.c-col){--m:var(--col)}.pstats>div:has(>.c-col)>b{color:var(--col)}
+.c-nyd{--c:var(--nyd)}.st.c-nyd,.iv.c-nyd{color:var(--nyd)}.dh.c-nyd{background:var(--nyd)}
+.kpi:has(>.st.c-nyd){--m:var(--nyd)}.pstats>div:has(>.c-nyd)>b{color:var(--nyd)}
+.c-chq{--c:var(--chq)}.st.c-chq,.iv.c-chq{color:var(--chq)}.dh.c-chq{background:var(--chq)}
+.kpi:has(>.st.c-chq){--m:var(--chq)}.pstats>div:has(>.c-chq)>b{color:var(--chq)}
+.c-empty{--c:var(--empty)}.st.c-empty,.iv.c-empty{color:var(--empty)}.dh.c-empty{background:var(--empty)}
+.kpi:has(>.st.c-empty){--m:var(--empty)}.pstats>div:has(>.c-empty)>b{color:var(--empty)}
+.c-new{--c:var(--new)}.st.c-new,.iv.c-new{color:var(--new)}.dh.c-new{background:var(--new)}
+.kpi:has(>.st.c-new){--m:var(--new)}.pstats>div:has(>.c-new)>b{color:var(--new)}
+.c-neu{--c:var(--neu)}.st.c-neu,.iv.c-neu{color:var(--neu)}.dh.c-neu{background:var(--neu)}
+.kpi:has(>.st.c-neu){--m:var(--neu)}.pstats>div:has(>.c-neu)>b{color:var(--neu)}
+.c-mute{--c:var(--mute)}.st.c-mute,.iv.c-mute{color:var(--mute)}.dh.c-mute{background:var(--mute)}
+.kpi:has(>.st.c-mute){--m:var(--mute)}.pstats>div:has(>.c-mute)>b{color:var(--mute)}
+.c-a4{--c:var(--a4)}.st.c-a4,.iv.c-a4{color:var(--a4)}.dh.c-a4{background:var(--a4)}
+.kpi:has(>.st.c-a4){--m:var(--a4)}.pstats>div:has(>.c-a4)>b{color:var(--a4)}
+:is(.kpi,.qc-k>*,.facts>div,.sum-i,.tbl td).m-bal0.m-bal0.m-bal0{--m:var(--bal0)}
+:is(.kpi,.qc-k>*,.facts>div,.sum-i,.tbl td).m-exp.m-exp.m-exp{--m:var(--exp)}
+:is(.kpi,.qc-k>*,.facts>div,.sum-i,.tbl td).m-nyd.m-nyd.m-nyd{--m:var(--nyd)}
+:is(.kpi,.qc-k>*,.facts>div,.sum-i,.tbl td).m-chq.m-chq.m-chq{--m:var(--chq)}
+:is(.kpi,.qc-k>*,.facts>div,.sum-i,.tbl td).m-col.m-col.m-col{--m:var(--col)}
+:is(.kpi,.qc-k>*,.facts>div,.sum-i,.tbl td).m-vac.m-vac.m-vac{--m:var(--vac)}
+:is(.kpi,.qc-k>*,.facts>div,.sum-i,.tbl td).m-a1.m-a1.m-a1{--m:var(--a1)}
+:is(.kpi,.qc-k>*,.facts>div,.sum-i,.tbl td).m-a2.m-a2.m-a2{--m:var(--a2)}
+:is(.kpi,.qc-k>*,.facts>div,.sum-i,.tbl td).m-a3.m-a3.m-a3{--m:var(--a3)}
+:is(.kpi,.qc-k>*,.facts>div,.sum-i,.tbl td).m-a4.m-a4.m-a4{--m:var(--a4)}
+.tx-col{color:var(--col)}.tx-due{color:var(--due)}
+.pcoll .track span{background:var(--col)}
+section.card:has(>.irow:not(.irow-b) .iv.c-chq){--m:var(--chq)}
+@media (max-width:600px){
+.tbl tbody tr:has(>td .st.c-new){--m:var(--new)}
+.tbl tbody tr:has(>td .st.c-exp){--m:var(--exp)}
+.tbl tbody tr:has(>td .st.c-empty){--m:var(--empty)}
+.tbl tbody tr:has(>td .st.c-mute){--m:var(--mute)}
+.tbl tbody tr:has(>td .st.c-col){--m:var(--col)}
+.tbl tbody tr:has(>td .st.c-chq){--m:var(--chq)}
+.tbl tbody tr:has(>td .st.c-late){--m:var(--late)}
+}
+}
+
+/* الأزرار: الحذف هادئ، والإجراءات اليومية أوضح، ولا شيء أقصر من 40 */
+td .btn.del,.lrow .btn.del,.ph-g .btn.del{border-color:var(--line);box-shadow:none}
+td .btn.alt,.lrow .btn.alt,.irow .btn.alt,.qc-row .btn.alt{border:2px solid color-mix(in srgb,var(--ink-text) 45%,var(--line));font-weight:700}
+.btn,.fbtn,.ppk,.seg button,.sb-tabs .tabs button,.sb-sub .tabs button,.sb-note .btn,.sb-note .btn.sm,.tb-ico,.tb-collect,.tb-av,.pgb select,.tabs button{min-height:40px}
+.tb-av{width:40px;height:40px}
+@media (max-width:420px){.tb-ico{width:40px}}
+.subbar .sb-sub{height:41px}
+#frm>h3{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dlg-x{flex:0 0 40px;width:40px;height:40px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);font-size:24px;line-height:1}
+/* صفوف الجداول أقصر ليظهر عدد أكبر */
+@media screen and (min-width:601px){.tbl tbody td{padding-top:4px;padding-bottom:4px}.tbl td .btn{margin-block:0}}
+/* البحث خانة ظاهرة في القوائم */
+.tt .qf:not(:has(.df-al)){flex:1 1 200px;max-width:340px}
+.tt .qf .btn.qf-b,.tt .qf .btn.qf-x{display:none}
+.tt .qf .qf-p,.tt .qf:focus-within:has(.qf-p :focus) .qf-p{position:static;z-index:auto;opacity:1;pointer-events:auto;clip-path:none;width:100%;max-width:none;box-shadow:none;background:transparent}
+.tt .qf input::-webkit-search-cancel-button{display:block}
+@media (max-width:600px){.tt .qf,.tt.tt-pgd .qf{order:0;flex:1 1 170px;max-width:none;margin-top:0}}
+.dfx .tt .qf,.docs-tbl .tt .qf{display:none}
+/* التبويبات المقصوصة: تلاشٍ عند الحافة التي وراءها بقية */
+.sb-tabs.fade-l,.sb-sub.fade-l{-webkit-mask-image:linear-gradient(to left,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(to left,#000 calc(100% - 44px),transparent)}
+.sb-tabs.fade-r,.sb-sub.fade-r{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 44px),transparent)}
+.sb-tabs.fade-l.fade-r,.sb-sub.fade-l.fade-r{-webkit-mask-image:linear-gradient(to right,transparent,#000 44px,#000 calc(100% - 44px),transparent);mask-image:linear-gradient(to right,transparent,#000 44px,#000 calc(100% - 44px),transparent)}
+/* عرض الكمبيوتر */
+@media screen and (min-width:1100px){
+.pcards{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.pcards .pbody{gap:8px;padding-inline:10px}
+.qc{max-width:none}
+.qc-res{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start}
+.qc-res>:not(.qc-row){grid-column:1/-1}
+.stmt,.stmt.st-t{max-width:none}
+#fmKpis.kpis,.tx-r .kpis{grid-template-columns:repeat(3,minmax(0,260px))}
+#fmKpis .kpi{padding:6px 14px}
+}
+/* الهاتف: حقول بطاقة الصف متجاورة نصفين، لا سطر لكل حقل نصفه فارغ */
+@media screen and (max-width:600px){
+.tbl tbody tr,.tbl tfoot tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px;align-content:start}
+.tbl tbody tr[hidden],.tbl tfoot tr[hidden]{display:none}
+.tbl tbody td,.tbl tfoot td{width:auto;min-width:0;text-align:right;padding:2px 0;overflow-wrap:anywhere}
+.tbl tbody td[data-label]:before,.tbl tfoot td[data-label]:before{float:none;display:block;margin:0;font-size:14px}
+.tbl td.td-act,.tbl td[colspan],.tbl td.mt-t{grid-column:1/-1}
+.tbl tbody td:empty,.tbl tfoot td:empty{display:none}
+.kpis.home-k>.kpi:last-child:nth-child(odd){display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;column-gap:10px}
+}
+/* الهاتف: تسميات الشريط السفلي 14 أيضاً */
+@media (max-width:900px){.mtab{font-size:14px}}
+/* المساعد أيقونة في الشريط العلوي، فلا يغطي زراً ولا محتوى */
+body:not(.r-login):has(#aqarAssistant [class*="chat-window-toggle"]) .topbar{padding-left:60px}
+#aqarAssistant [class*="chat-window-toggle"][class*="chat-window-toggle"]{position:fixed!important;top:calc(var(--sat) + 10px)!important;left:12px!important;bottom:auto!important;margin:0!important;box-shadow:none!important;background:rgba(255,255,255,.14)!important}
+#aqarAssistant,body.fab-s #aqarAssistant{--chat--toggle--size:40px!important;--chat--toggle--width:40px!important;--chat--toggle--height:40px!important}
+#aqarAssistant [class*="chat-window-toggle"] svg{width:24px;height:24px}
+body:has(#drawer:not([hidden])) #aqarAssistant [class*="chat-window-toggle"],body:has(dialog[open]) #aqarAssistant [class*="chat-window-toggle"],body:has(#tbPanel:not([hidden])) #aqarAssistant [class*="chat-window-toggle"]{display:none!important}
+body:has(#aqarAssistant [class*="chat-window-toggle"]) .main.main.main{padding-bottom:14px}
+@media (min-width:901px){body.no-foot{--foot-h:0px}body.no-foot .foot{display:none}}
+@media (max-width:420px){body:not(.r-login):has(#aqarAssistant [class*="chat-window-toggle"]) .topbar{padding-left:52px;padding-right:10px}#aqarAssistant [class*="chat-window-toggle"][class*="chat-window-toggle"]{left:8px!important}}
+.dlink{min-height:40px}
+@media (max-width:600px){.tt .qf,.tt.tt-pgd .qf{flex:1 1 0;min-width:150px;order:0}.tt .btn.tt-fb,.tt.tt-pgd .btn.tt-fb{flex:0 0 105px;min-width:105px;order:0;margin-top:0}.kpis.k4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media screen and (min-width:901px){.tbl th,.tbl tbody td,.tbl tfoot td{padding-inline:8px}}
+@media screen and (min-width:901px){.tbl td.mt-t{min-width:130px;max-width:170px;white-space:normal}.tbl:has(td.mt-t) :is(th,td){padding-inline:5px}.tbl:has(td.mt-t) td .btn.sm:not(.ic){min-width:64px;padding:0 6px}}
