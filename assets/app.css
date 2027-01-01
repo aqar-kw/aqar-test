@@ -2034,3 +2034,39 @@ h1 .pl{width:48px;height:48px;vertical-align:-14px}h1 .pm{width:7px}
   #dlg.rs-on #frm>.f-body.f-grid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
   #dlg.f-vch.rs-on #frm>.f-body.f-grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
 }
+
+/* ===== 0.120.0: البطاقة بلون يخالف الصفحة بلا ظلال، وصفوف الجدول متناوبة ورأسه أغمق ===== */
+@media screen{
+:root{--cd:#E9EFF6;--cd-line:#AFC0D3;--th:#D2DEEB;--zb:#EDF2F8;--tint-big:8%;--line-big:48%}
+[data-theme="dark"]{--cd:#212E3D;--cd-line:#415873;--th:#33475E;--zb:#233040;--tint-big:11%;--line-big:50%}
+.card.card,.floor.floor{background:var(--cd);border:2px solid var(--cd-line);box-shadow:none}
+.card.doc-alerts.doc-alerts{background:var(--cd);border:2px solid var(--cd-line)}
+.tl,.urow,.qc-row,.org-box{border-width:2px}
+.kpi,.pcard,.qc-row,.ucard,.lrow,.urow,.facts>div{box-shadow:none}
+:root:not([data-theme="dark"]) .stmt{background:var(--cd);border:2px solid var(--cd-line)}
+.stmt{--th:#D2DEEB;--zb:#EDF2F8}
+.tbl thead th,.tbl thead th,.stmt table thead th{background:var(--th);color:var(--ink-text)}
+.tbl tfoot td,.tbl tfoot th{background:var(--th)}
+}
+@media screen and (min-width:601px){
+.tbl tbody tr>td,.stmt table tbody tr>td{background-color:var(--card)}
+.tbl tbody tr:nth-child(even of :not([hidden]))>td,.stmt table tbody tr:nth-child(even of :not([hidden]))>td{background-color:var(--zb)}
+.tbl tbody tr.click:hover>td{background-color:var(--sel)}
+}
+/* الكمبيوتر حتى 1440: الأعمدة كلها ظاهرة بلا تمرير جانبي (العقود والصيانة وأعمار المتأخرات) */
+@media screen and (min-width:901px) and (max-width:1440px){
+.tbl th,.tbl tbody td,.tbl tfoot td{padding-inline:4px}
+.tbl thead th{white-space:normal}
+.tbl td .btn.sm:not(.ic),.tbl td .btn.alt:not(.ic){min-width:0;padding:0 8px}
+.tbl td .acts{gap:4px}
+.tbl td.mt-t{min-width:110px;max-width:150px}
+}
+.tt select.tt-f{min-height:40px}
+.pgb.pgb select:not(.pg-p){flex:0 0 62px;min-width:62px;padding-inline:6px}
+@media screen and (min-width:901px) and (max-width:1340px){
+.tbl th,.tbl tbody td,.tbl tfoot td{padding-inline:3px}
+.main.main.main{padding-inline:10px}
+}
+@media screen and (min-width:901px) and (max-width:1340px){.tbl td.mt-t{min-width:100px;max-width:140px}}
+@media screen and (min-width:901px) and (max-width:1340px){:root{--side-w:206px}.tbl:has(td.mt-t) td:nth-child(4){min-width:108px}.tbl:has(td.mt-t) td.mt-t{min-width:90px;max-width:130px}.tbl:has(td.mt-t) td .btn.btn:not(.ic){min-width:56px;padding:0 6px}}
+@media screen and (max-width:600px){.ag-rate .rate{white-space:normal}}
