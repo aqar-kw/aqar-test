@@ -122,6 +122,8 @@ window.BKUI = d => {
     const db = await PGlite.create();
     try {
       await db.exec("set timezone to 'UTC'; create schema if not exists private; create schema if not exists auth; create schema if not exists storage;");
+      // كل مخطط في النسخة يُنشأ قبل جداوله (مثل supabase_migrations)
+      for (const s of new Set(manifest.tables.map(t => t.s))) await db.exec('create schema if not exists ' + q(s));
       const bad = []; let rows = 0, i = 0;
       for (const t of manifest.tables) {
         say('تحميل الجداول ' + (++i) + ' من ' + manifest.tables.length);
