@@ -3562,10 +3562,11 @@ const kindT = c => c.kind === 'office' ? 'مكتب إدارة عقارات' : '�
 function clientsReady() { if (AU.clients === null) loadClients(); return !!AU.clientsAt; }
 function vAdmin() {
   if (LA.id !== ACC.id) { LA = { id: ACC.id, d: null, s: '', f: null, n: -1 }; laLoad().catch(() => {}); }
-  const tabs = `<h1>لوحة صاحب النظام</h1><div class="tabs pg-tabs" role="tablist">${[['over', 'نظرة عامة'], ['sec', 'الأمان والدخول'], ['rec', 'فرض المخطط'], ['work', 'ساعات العمل']].map(([k, t]) => `<button role="tab" aria-selected="${aTb === k}" class="${aTb === k ? 'on' : ''}" data-act="admTab" data-id="${k}">${t}</button>`).join('')}</div>`;
+  const tabs = `<h1>لوحة صاحب النظام</h1><div class="tabs pg-tabs" role="tablist">${[['over', 'نظرة عامة'], ['sec', 'الأمان والدخول'], ['rec', 'فرض المخطط'], ['bk', 'النسخ الاحتياطي'], ['work', 'ساعات العمل']].map(([k, t]) => `<button role="tab" aria-selected="${aTb === k}" class="${aTb === k ? 'on' : ''}" data-act="admTab" data-id="${k}">${t}</button>`).join('')}</div>`;
   if (aTb === 'sec') return `${tabs}<div class="bar">${laBtns()}${SEC.mode === 'prod' ? '<button type="button" class="btn alt" data-act="secMode" data-id="dev" title="يخفف القفل ويلغي الخروج عند الخمول">وضع التجربة</button>' : '<button type="button" class="btn warn" data-act="secMode" data-id="prod" title="يشدد القفل ويفعّل الخروج عند الخمول لكل المستخدمين">تشغيل فعلي</button>'}</div>
     <div class="sa-two">${laHtml()}${secModeSection()}</div>${laLog()}`;
   if (aTb === 'rec') return tabs + rmSection();
+  if (aTb === 'bk') return tabs + BKUP.html();
   if (aTb === 'work') return `${tabs}<div class="bar"><button type="button" class="btn" data-act="saveWork">حفظ</button></div><section class="card pad"><h2>ساعات العمل على النظام</h2><p style="margin:0 0 8px">تظهر لك وحدك بجانب رقم الإصدار. ${esc(workTip()).replace(/\d\d-\d\d-\d{4}/g, '<span class="nw">$&</span>')}</p>
     <div class="acts"><label class="field" style="flex-direction:row;align-items:center;gap:8px">تعديل يدوي (ساعات)<input id="workBase" type="text" inputmode="numeric" value="${workAdj() || ''}" style="width:100px"></label></div></section>`;
   const ready = clientsReady(), cs = AU.clients || [], soon = saSoon(), cnt = k => cs.filter(c => CL_F[k][1](c)).length;
@@ -10141,6 +10142,9 @@ async function msgSave(mode) {
   try { await officePut({ pr }); } catch (e) { toast('تعذّر الحفظ: ' + e.message, 'err'); return; }
   toast(mode === 'ok' ? 'تم اعتماد نص الإنذار' : mode === 'reset' ? 'تم الرجوع إلى النصوص الأصلية' : 'تم حفظ إعدادات المطالبات'); render();
 }
+
+// النقطة 30: تبويب النسخ الاحتياطي (assets/backup.js)
+const BKUP = window.BKUI({ get SB() { return SB; }, CFG, esc, st, toast, render, confirmOp, openForm, closeForm, pagedBox, whenTxt, zipBlob, here: () => view === 'admin' && aTb === 'bk' && isSA() });
 
 applyConfig();
 if (CLOUD) cloudBoot(); else { loadLocal(); aprLoad(); loadUsers(); route(); }

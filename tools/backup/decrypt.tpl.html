@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>فك النسخة الاحتياطية</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob:">
+<style>
+body{font-family:"Segoe UI",Tahoma,sans-serif;max-width:640px;margin:0 auto;padding:16px;font-size:16px;line-height:1.7;text-align:right;color:#111}
+label{display:block;font-weight:700;margin:14px 0 4px}
+button{height:40px;min-width:150px;border:0;border-radius:6px;background:#0b5cad;color:#fff;font-weight:700;font-size:15px;margin-top:16px;cursor:pointer}
+button:disabled{opacity:.45}
+p.s{margin:12px 0 0;font-weight:700}
+p.s::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:currentColor;margin-left:8px}
+.ok{color:#0a7a2f}.bad{color:#c01818}.info{color:#0b5cad}
+</style>
+</head>
+<body>
+<h1>فك النسخة الاحتياطية</h1>
+<p>تعمل على جهازك بلا إنترنت. لا يُرسل المفتاح ولا البيانات إلى أي مكان.</p>
+<label for="z">ملف النسخة (backup-….zip)</label><input id="z" type="file" accept=".zip">
+<label for="k">ملف المفتاح (backup-key-….txt)</label><input id="k" type="file">
+<button id="go">فك النسخة</button>
+<div id="out"></div>
+<script>/*AGE*/</script>
+<script>
+const $ = s => document.querySelector(s);
+const say = (cls, t) => { const p = document.createElement('p'); p.className = 's ' + cls; p.textContent = t; $('#out').appendChild(p); };
+// النظام يكتب الملف بلا ضغط (store)، فتكفي قراءة رؤوسه بالترتيب
+function unzip(b) {
+  const v = new DataView(b.buffer, b.byteOffset), T = new TextDecoder(), out = new Map();
+  for (let p = 0; p + 30 <= b.length && v.getUint32(p, true) === 0x04034b50;) {
+    const n = v.getUint32(p + 18, true), l = v.getUint16(p + 26, true), x = v.getUint16(p + 28, true), s = p + 30 + l + x;
+    out.set(T.decode(b.subarray(p + 30, p + 30 + l)), b.subarray(s, s + n)); p = s + n;
+  }
+  return out;
+}
+const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
+function zip(list) {
+  const enc = new TextEncoder(), parts = [], dir = []; let off = 0;
+  const rec = (sig, f) => { const b = new DataView(new ArrayBuffer(f.reduce((a, x) => a + x[0], 4))); b.setUint32(0, sig, true); let p = 4; for (const [n, val] of f) { b[n === 2 ? 'setUint16' : 'setUint32'](p, val, true); p += n; } return new Uint8Array(b.buffer); };
+  for (const f of list) {
+    const name = enc.encode(f.name); let c = 0xFFFFFFFF; for (const x of f.data) c = CRC[(c ^ x) & 255] ^ (c >>> 8); c = (c ^ 0xFFFFFFFF) >>> 0;
+    const common = [[2, 20], [2, 0x800], [2, 0], [2, 0], [2, 33], [4, c], [4, f.data.length], [4, f.data.length], [2, name.length], [2, 0]];
+    const h = rec(0x04034b50, common); parts.push(h, name, f.data);
+    dir.push(rec(0x02014b50, [[2, 20], ...common, [2, 0], [2, 0], [2, 0], [4, 0], [4, off]]), name); off += h.length + name.length + f.data.length;
+  }
+  const size = dir.reduce((a, x) => a + x.length, 0);
+  return new Blob([...parts, ...dir, rec(0x06054b50, [[2, 0], [2, 0], [2, list.length], [2, list.length], [4, size], [4, off], [2, 0]])], { type: 'application/zip' });
+}
+function untar(b) {
+  const T = new TextDecoder(), out = new Map(), str = (p, n) => T.decode(b.subarray(p, p + n)).replace(/\0[\s\S]*$/, '');
+  for (let p = 0; p + 512 <= b.length;) {
+    const name = str(p, 100); if (!name) break;
+    const len = parseInt(str(p + 124, 12).trim() || '0', 8), type = str(p + 156, 1);
+    if (!type || type === '0') out.set(name.replace(/^\.\//, ''), b.subarray(p + 512, p + 512 + len));
+    p += 512 + Math.ceil(len / 512) * 512;
+  }
+  return out;
+}
+$('#go').onclick = async () => {
+  const zf = $('#z').files[0], kf = $('#k').files[0]; $('#out').textContent = '';
+  if (!zf || !kf) { say('bad', 'اختر ملف النسخة وملف المفتاح'); return; }
+  $('#go').disabled = true;
+  try {
+    const id = (await kf.text()).split(/\s+/).find(x => x.startsWith('AGE-SECRET-KEY-1'));
+    if (!id) throw new Error('هذا ليس ملف المفتاح');
+    const dec = async b => { const d = new AGE.Decrypter(); d.addIdentity(id); return d.decrypt(b); };
+    const files = unzip(new Uint8Array(await zf.arrayBuffer()));
+    const dbName = [...files.keys()].find(k => k.startsWith('d/'));
+    if (!dbName) throw new Error('هذا ليس ملف نسخة من النظام');
+    say('info', 'جارٍ الفك…');
+    const gz = await dec(files.get(dbName));
+    const tar = untar(new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
+    const m = JSON.parse(new TextDecoder().decode(tar.get('manifest.json')));
+    const out = [...tar].map(([name, data]) => ({ name, data }));
+    for (const f of m.files) out.push({ name: 'files/' + f.bucket + '/' + f.name, data: await dec(files.get(f.obj)) });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(zip(out)); a.download = zf.name.replace(/\.zip$/, '') + '-decrypted.zip'; a.textContent = 'تنزيل الملف المفكوك'; a.click();
+    say('ok', 'فُكّت النسخة: ' + m.tables.length + ' جدولاً و' + m.files.length + ' مرفقاً');
+    const p = document.createElement('p'); p.appendChild(a); $('#out').appendChild(p);
+    say('bad', 'الملف المفكوك غير مشفر. احذفه بعد انتهاء الاسترجاع');
+  } catch (e) { say('bad', /no identity matched/.test(e.message) ? 'هذا المفتاح لا يفتح هذه النسخة' : e.message); }
+  $('#go').disabled = false;
+};
+</script>
+</body>
+</html>
