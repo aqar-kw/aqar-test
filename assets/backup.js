@@ -121,24 +121,33 @@ window.BKUI = d => {
     const { PGlite } = await import(new URL('assets/vendor/pglite/pglite.js', document.baseURI).href);
     const db = await PGlite.create();
     try {
-      await db.exec("set timezone to 'UTC'; create schema if not exists private; create schema if not exists auth; create schema if not exists storage;");
+      await db.exec("set timezone to 'UTC'; set synchronize_seqscans to off; create schema if not exists private; create schema if not exists auth; create schema if not exists storage;");
       // كل مخطط في النسخة يُنشأ قبل جداوله (مثل supabase_migrations)
       for (const s of new Set(manifest.tables.map(t => t.s))) await db.exec('create schema if not exists ' + q(s));
       const bad = []; let rows = 0, i = 0;
       for (const t of manifest.tables) {
         say('تحميل الجداول ' + (++i) + ' من ' + manifest.tables.length);
-        const name = q(t.s) + '.' + q(t.t), text = new TextDecoder().decode(tar.get(t.file));
-        if (await sha(tar.get(t.file)) !== t.sha256) { bad.push(t.s + '.' + t.t + ': الملف تالف'); continue; }
+        // سطر بسطر ودفعة بدفعة: الجدول الكبير (سجل العمليات) لا يُحمَّل نصاً واحداً في ذاكرة المتصفح
+        const name = q(t.s) + '.' + q(t.t), data = tar.get(t.file), T = new TextDecoder();
+        if (await sha(data) !== t.sha256) { bad.push(t.s + '.' + t.t + ': الملف تالف'); continue; }
+        let pos = 0;
+        const next = max => { const out = []; while (pos < data.length && out.length < max) { let e = data.indexOf(10, pos); if (e < 0) e = data.length; out.push(T.decode(data.subarray(pos, e))); pos = e + 1; } return out; };
         try {
-          await db.exec('create table ' + name + ' (' + (t.cols || []).map(c => q(c[0]) + ' ' + c[1]).join(', ') + ')');
-          const lines = text ? text.split('\n') : [];
-          for (let p = 0; p < lines.length; p += 500) await db.query('insert into ' + name + ' select * from json_populate_recordset(null::' + name + ', $1::text::json)', ['[' + lines.slice(p, p + 500).join(',') + ']']);
-          // ما في القاعدة المؤقتة يجب أن يطابق ما كان في الأصل حرفاً بحرف
-          const r = (await db.query('select count(*)::int n, coalesce(string_agg(j, E\'\\n\' order by j collate "C"), \'\') d from (select to_jsonb(x)::text j from ' + name + ' x) z')).rows[0];
-          if (r.n !== t.rows) bad.push(t.s + '.' + t.t + ': الصفوف ' + r.n + ' من ' + t.rows);
-          else if (await sha(new TextEncoder().encode(r.d)) !== t.sha256) bad.push(t.s + '.' + t.t + ': المحتوى مختلف');
-          rows += r.n;
-        } catch (e) { bad.push(t.s + '.' + t.t + ': ' + errTxt(e).slice(0, 120)); }
+          await db.exec('create unlogged table ' + name + ' (' + (t.cols || []).map(c => q(c[0]) + ' ' + c[1]).join(', ') + ')');
+          for (let a = next(500); a.length; a = next(500)) await db.query('insert into ' + name + ' select * from json_populate_recordset(null::' + name + ', $1::text::json)', ['[' + a.join(',') + ']']);
+          // ما في القاعدة المؤقتة يجب أن يطابق ما كان في الأصل حرفاً بحرف وبنفس الترتيب
+          let n = 0, same = true; pos = 0;
+          await db.exec('begin; declare bkc no scroll cursor for select to_jsonb(x)::text j from ' + name + ' x');
+          for (;;) {
+            const got = (await db.query('fetch 500 from bkc')).rows; if (!got.length) break;
+            const want = next(got.length);
+            got.forEach((r, k) => { if (r.j !== want[k]) same = false; }); n += got.length;
+          }
+          await db.exec('commit; drop table ' + name);
+          if (n !== t.rows) bad.push(t.s + '.' + t.t + ': الصفوف ' + n + ' من ' + t.rows);
+          else if (!same) bad.push(t.s + '.' + t.t + ': المحتوى مختلف');
+          rows += n;
+        } catch (e) { bad.push(t.s + '.' + t.t + ': ' + errTxt(e).slice(0, 120)); await db.exec('rollback').catch(() => {}); }
       }
       return { bad, rows };
     } finally { await db.close(); }
