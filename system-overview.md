@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.110.0 · **Last updated:** 2027-01-01
+> **Covers version:** 0.111.0 · **Last updated:** 2027-01-01
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -138,6 +138,8 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 - Requests for a unit or a whole property, with status, category, contractor and cost.
 - Priority, target date, assigned staff member, before and after photos, overdue alerts, and a mark on requests closed without an after photo.
 - A payment voucher is created on completion. The cost is charged to the tenant, after approval, if the lease says so.
+- Assets per property (lifts, AC units and so on) and maintenance contracts with office-defined types: vendor, value, term, included visits, pre-expiry alert, and renewals that keep earlier periods.
+- Contract expense is a payment voucher on the day it is paid (once or in instalments that cannot repeat). A contract over the approval limit is approved once as a whole. Maintenance staff see contracts without their value.
 
 ### Tables and printing
 
