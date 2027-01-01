@@ -605,9 +605,9 @@ a.tel{color:var(--text);font-weight:700;text-decoration:none}
 @keyframes netmove{0%{right:-45%}100%{right:100%}}
 /* ---------- الصفّان تحت الشريط العلوي (كنظام الصرف): داكن للتبويبات، وفاتح لسطر الملاحظة ---------- */
 :root{--sbt-h:0px;--sbs-h:0px;--sbn-h:0px}
-body.sb-t{--sbt-h:40px}
+body.sb-t{--sbt-h:45px}
 body.sb-n{--sbn-h:38px}
-body.sb-s{--sbs-h:40px}
+body.sb-s{--sbs-h:41px}
 body{padding-top:calc(var(--top-h) + var(--sbt-h) + var(--sbs-h) + var(--sbn-h))}
 .subbar{position:fixed;top:var(--top-h);right:var(--side-w);left:0;z-index:24;box-shadow:0 1px 5px rgba(0,0,0,.13)}
 .subbar[hidden]{display:none}
@@ -1412,6 +1412,8 @@ html:has(body.r-login){scrollbar-gutter:auto}
 /* صفحة «حسابي» بمحرك account-engine (0.33.0): الألوان من ثيم النظام */
 img.tb-av{object-fit:cover;flex:none}
 body.acc-on .main{padding:0;gap:0}
+@media (min-width:901px){body.acc-on .main{padding-top:6px}}
+@media (max-width:900px){body.acc-on .main.main{padding-top:0}}
 .acc-host{--ae-ink:var(--ink);--ae-btn:var(--btn);--ae-accent:var(--accent);--ae-paper:var(--paper);--ae-paper2:var(--paper2);--ae-card:var(--card);--ae-line:var(--line);--ae-text:var(--text);--ae-sel:var(--sel)}
 .acc-host>p{padding:14px;margin:0}
 
@@ -1615,9 +1617,9 @@ body:has(#aqarAssistant [class*="chat-window-toggle"]) .main:not(:has(.pgb:not([
 /* كشف المالك (0.93.0): ست بطاقات في صفين */
 @media (min-width:701px){.own .kpis.k4{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
-/* أقل مسافة بين الشريط العلوي وأول المحتوى في كل الصفحات (0.97.0، بطلبه) */
-body:not(.r-login):not(.pe-on):not(.acc-on) .main.main.main{padding-top:6px}
-@media (max-width:900px){body:not(.r-login):not(.pe-on):not(.acc-on) .main.main.main{padding-top:4px}}
+/* المسافة بين الشريط العلوي وأول المحتوى في كل الصفحات (0.114.2، اختاره المستخدم): 16 كمبيوتر و8 هاتف، ولا تقل عن ذلك */
+body:not(.r-login):not(.pe-on):not(.acc-on) .main.main.main{padding-top:16px}
+@media (max-width:900px){body:not(.r-login):not(.pe-on):not(.acc-on) .main.main.main{padding-top:8px}}
 .main .qc>.bar:has(h1.pg-h){display:none}
 
 /* زر «فلترة» ولوحته (0.98.0) */
