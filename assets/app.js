@@ -8971,7 +8971,7 @@ const vFields = () => [{ k: 'vendorId', label: 'المورد أو المنفذ',
 // من خانتي النموذج: اسم جديد يطابق مسجلاً يستعمل المسجل. والجديد لا يُنشأ إلا عند make() بعد تأكيد المستخدم
 function vBy(v) {
   const nm = String(v.vnew || '').trim();
-  if (nm) { const x = vByName(nm); if (x) return { id: x.id, name: x.name }; const id = uid(); return { id, name: nm, make: () => { S.vendors[id] = { id, name: nm, ...stamp() }; C = null; persist(); } }; }
+  if (nm) { const x = vByName(nm); if (x) return { id: x.id, name: x.name }; const id = uid(); return { id, name: nm, make: () => { S.vendors[id] = { id, name: nm, created: stamp() }; C = null; persist(); } }; }
   const x = v.vendorId ? vGet(v.vendorId) : null; return x ? { id: x.id, name: x.name } : null;
 }
 // سجلات المورد: المرتبطة به، والقديمة باسم من أسمائه دون تعديلها
@@ -9010,7 +9010,7 @@ function editVendor(id) {
     ...(isMaint() ? [] : [{ k: 'pay', label: 'بيانات الدفع (اختيارية)', full: 1 }]), { k: 'notes', label: 'ملاحظات', type: 'textarea' }],
     onSave: v => {
       const same = vByName(v.name); if (same && same.id !== o.id) return bad('name', 'يوجد مورد مسجل بهذا الاسم: ' + same.name);
-      const r = { ...o, ...v, id: id || uid(), ...(id ? {} : stamp()) }, ph = String(r.phone || '').replace(/\D/g, '');
+      const { by: _b, byId: _i, at: _a, ...r } = { ...o, ...v, id: id || uid(), ...(id ? {} : { created: stamp() }) }, ph = String(r.phone || '').replace(/\D/g, '');
       const tw = ph && vList().find(q => q.id !== r.id && String(q.phone || '').replace(/\D/g, '') === ph);
       const go2 = () => { save('vendors', r); toast('تم حفظ المورد: ' + r.name); closeDrawer(); };
       if (tw && ph !== String(o.phone || '').replace(/\D/g, '')) { confirmOp({ op: 'edit', title: 'رقم الجوال مسجل لمورد آخر', rows: [['المورد المسجل', tw.name], ['المورد الذي تحفظه', r.name]], okText: 'حفظ رغم ذلك', onOk: () => { closeForm(); go2(); } }); return 'wait'; }
@@ -9042,7 +9042,7 @@ function vndOld() {
     onSave: v => {
       const sel = old.filter(o => v.names.includes(o.k)); if (!sel.length) return 'حدد اسماً واحداً على الأقل';
       const names = sel.flatMap(o => [...o.names]); let t = v.to ? vGet(v.to) : vByName(v.name || sel[0].name);
-      if (!t) t = { id: uid(), name: String(v.name || '').trim() || sel[0].name, activity: v.activity || '', ...stamp() };
+      if (!t) t = { id: uid(), name: String(v.name || '').trim() || sel[0].name, activity: v.activity || '', created: stamp() };
       save('vendors', { ...t, aliases: [...new Set([...(t.aliases || []), ...names.filter(n => n !== t.name)])] });
       toast('رُبطت ' + cntT(sel.length, 'بسجل واحد', 'بسجلين', 'سجلات', 'سجلاً') + ' من الأسماء بالمورد ' + t.name); closeForm(); setTimeout(() => { if (vIndex().old.length) vndOld(); }, 300); return 'wait';
     } });
