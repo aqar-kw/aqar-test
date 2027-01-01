@@ -8,7 +8,7 @@ const m = JSON.parse(await readFile(join(dir, 'manifest.json'), 'utf8'));
 let bad = 0;
 for (const f of m.files) {
   const path = [f.bucket, ...f.name.split('/')].map(encodeURIComponent).join('/');
-  const r = await fetch(url.replace(/\/+$/, '') + '/storage/v1/object/' + path, { method: 'POST', headers: { Authorization: 'Bearer ' + key, apikey: key, 'Content-Type': f.type || 'application/octet-stream', 'x-upsert': 'true' }, body: await readFile(join(dir, 'files', f.bucket, f.name)) });
+  const r = await fetch(url.replace(/\/+$/, '') + '/storage/v1/object/' + path, { method: 'POST', headers: { ...(key.startsWith('sb_') ? { apikey: key } : { Authorization: 'Bearer ' + key, apikey: key }), 'Content-Type': f.type || 'application/octet-stream', 'x-upsert': 'true' }, body: await readFile(join(dir, 'files', f.bucket, f.name)) });
   if (!r.ok) { bad++; console.error('تعذّر', f.name, r.status, await r.text()); }
 }
 console.log('رُفع', m.files.length - bad, 'من', m.files.length);
