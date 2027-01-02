@@ -6829,7 +6829,8 @@ function ownDoc(D, ver) {
   const vrows = a => a.map(q => ({ d: q.date, n: q.no, t: bidiD(q.t), p: q.who, w: q.w, x: q.doc, a: q.a }));
   const blocks = [
     { type: 'fields', cols: cn, items: peF([['المالك', D.owner], ['الشهر', monthName(D.month)], ['تاريخ الإعداد', D.on, 'date'], ['النسخة', ver ? 'مؤرشفة رقم ' + ver.ver + (ver.reason ? ' (إعادة إصدار: ' + ver.reason + ')' : '') : 'غير مؤرشفة']]) },
-    { type: 'fields', cols: cn, items: peF([['المستحق', T.due, 'money'], ['المقبوض', T.got, 'money'], ['المصروفات', T.exp, 'money'], ['العمولة', commAll(T)], [netLbl(T), T.net, 'money'], ['المتأخر حتى ' + dmy(D.on), T.late, 'money']]) },
+    // عمود الحساب على اليمين: المقبوض ثم المصروفات ثم العمولة ثم الصافي. والمستحق والمتأخر في عمود ثانٍ لأنهما خارج الحساب
+    { type: 'fields', cols: 3, items: (([got, exp, comm, net, due, late], gap, c) => [c(got, '#007A33'), c(due, '#C75300'), gap, c(exp, '#7A0F35'), c(late, '#CC0000'), gap, c(comm, '#7A0F35'), gap, gap, net, gap, gap])(peF([['المقبوض', T.got, 'money'], ['المصروفات', T.exp, 'money'], ['العمولة', commAll(T)], [netLbl(T), T.net, 'money'], ['المستحق', T.due, 'money'], ['المتأخر حتى ' + dmy(D.on), T.late, 'money']]), { blank: 1 }, (f, color) => ({ ...f, color })) },
     ...(ownZero(T) ? [{ type: 'note', text: 'لا توجد حركة على عقارات المالك في هذا الشهر.' }] : []),
     { type: 'heading', text: 'ملخص العقارات' }, { type: 'table', columns: [{ key: 'k', label: 'العقار', main: 1 }, M('due', 'المستحق'), M('got', 'المقبوض'), M('exp', 'المصروفات'), { key: 'comm', label: 'العمولة' }, M('net', 'الصافي'), M('late', 'المتأخر')],
       rows: ps.map(p => ({ k: p.name, ...prow(p) })), totals: { k: 'الإجمالي', due: T.due, got: T.got, exp: T.exp, comm: T.nocomm && !T.known ? 'يُحدد لاحقاً' : kdTxt(T.comm), net: T.net, late: T.late } }];

@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.25.3';
+const VERSION = '1.25.4';
 const D = W.document;
 
 /* ===== العملات والتفقيط =====
@@ -603,14 +603,17 @@ const el = h => { const t = D.createElement('template'); t.innerHTML = h.trim();
 /* الختم والتوقيع: «النسخة الرقمية فقط» يخفيهما في الطباعة الورقية */
 const stampOn = c => c.s.show.stamp && (c.g.stampMode === 'always' || c.target === 'digital');
 function taxLabel(c) { const o = c.org; return `${o.taxName || 'الضريبة'}${o.taxRate != null ? ` ${o.taxRate}%` : ''}`; }
+// لون المعنى للخانة: color = #RRGGBB فقط
+const tone = v => /^#[0-9a-f]{6}$/i.test(v || '') ? ` style="color:${v}"` : '';
 function fieldHtml(c, f) {
+  if (f.blank) return '<div></div>'; // خانة فارغة تثبّت ما بعدها في عموده
   const v = f.text ? rich(c, f.text) : `<span class="pe-v">${val(c, f.value, f.kind)}</span>`;
   // التاريخ داخل العنوان («المتأخر حتى 02-01-2027») لا ينقسم على سطرين
   const k = text(c, f.label).replace(/[0-9٠-٩]{2}([-\/])[0-9٠-٩]{2}\1[0-9٠-٩]{4}/g, '<span class="pe-nw">$&</span>');
-  return `<div class="pe-f${f.wide ? ' wide' : ''}"><span class="k">${k}</span><span class="x">${v}</span></div>`;
+  return `<div class="pe-f${f.wide ? ' wide' : ''}"${tone(f.color)}><span class="k">${k}</span><span class="x">${v}</span></div>`;
 }
 /* العقود: تاريخ البداية ثم المدة، ولا يُعرض تاريخ الانتهاء */
-const expandFields = (c, items) => (items || []).flatMap(f => f.kind === 'term' ? [{ label: c.L.start, value: f.start, kind: 'date' }, { label: c.L.term, value: f.months, kind: 'months' }] : [f]).filter(f => f.text || f.value !== '' && f.value != null);
+const expandFields = (c, items) => (items || []).flatMap(f => f.kind === 'term' ? [{ label: c.L.start, value: f.start, kind: 'date' }, { label: c.L.term, value: f.months, kind: 'months' }] : [f]).filter(f => f.blank || f.text || f.value !== '' && f.value != null);
 const cell = (c, col, r) => { const v = r[col.key]; return v === '' || v == null ? '' : col.kind === 'money' ? money(c, v) : val(c, v, col.kind); };
 function rowHtml(c, cols, r, cls) { return `<tr class="${cls}">${cols.map(k => `<td${k.align === 'center' ? ' class="c"' : ''}>${cell(c, k, r)}</td>`).join('')}</tr>`; }
 function totalsHtml(c, b) {
