@@ -2098,3 +2098,39 @@ h1 .pl{width:48px;height:48px;vertical-align:-14px}h1 .pm{width:7px}
   body.nav-min .f-ver{flex-basis:auto;padding:0 10px}
 }
 body.nav-open #aqarAssistant [class*="chat-window-toggle"]{display:none!important}
+
+/* ===== 0.128.0: اللون حيث يفرق فقط وبدرجة أخف (اختيارات المستخدم 2-1-2027) ===== */
+@media screen{
+:root,.stmt{--tint:9%;--tint-line:48%;--tint-big:5%;--line-big:40%}
+[data-theme="dark"]{--tint:15%;--tint-line:55%;--tint-big:8%;--line-big:44%}
+/* صندوق القسم والدخول وورقة الكشف: أبيض بإطار رفيع */
+.card.card,.card.doc-alerts.doc-alerts{background:var(--card);border:1px solid var(--cd-line)}
+:root:not([data-theme="dark"]) .stmt{background:#fff;border:1px solid var(--cd-line)}
+.pcard.pcard{background:var(--card)}
+/* الأدوار بالتناوب: أبيض ثم أزرق رمادي (الأدوار الخاصة بلونها كما هي) */
+.floors>.floor.floor{background:var(--card);border:1px solid var(--cd-line)}
+.floors>.floor.floor:nth-of-type(even){background:#DFE8F2}
+[data-theme="dark"] .floors>.floor.floor:nth-of-type(even){background:#26374B}
+/* رقم الوحدة واسم العقار بلون العقار */
+.upc{--u:var(--hc)}
+[data-theme="dark"] .upc{--u:color-mix(in srgb,var(--hc) 45%,#fff)}
+.qc-row.upc .qn{color:var(--pc,var(--u))}
+.qc-row.qc-row.qc-row{background:var(--card);border:1px solid var(--cd-line)}
+/* قائمة العقارات في الإعدادات: صفوف بالتناوب */
+.slist.pr-g .lrow{padding:6px 10px;border-radius:6px}
+.slist.pr-g .lrow a b,.slist.pr-g .lrow a .pn{color:var(--pc,var(--u))}
+.slist.pr-g .lrow:nth-child(even){background:var(--zb)}
+}
+@media screen and (min-width:901px){
+/* عمودان ظاهران: التناوب بالسطر لا بالخانة */
+.slist.pr-g{grid-template-columns:repeat(2,minmax(0,1fr))}
+.slist.pr-g .lrow:nth-child(even){background:transparent}
+.slist.pr-g .lrow:nth-child(4n+3),.slist.pr-g .lrow:nth-child(4n+4){background:var(--zb)}
+}
+@media screen and (min-width:1101px){
+.qc-res.qc-res{grid-template-columns:repeat(3,minmax(0,1fr))}
+.qc-row .qn{min-width:48px}
+.qc-row .qt{min-width:0}
+}
+@media screen and (min-width:1101px){.qc-row .qt b,.qc-row .qt small{white-space:normal;overflow:visible;text-overflow:clip}}
+@media screen{.slist.pr-g .lrow{border-radius:0}}

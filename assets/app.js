@@ -4231,7 +4231,8 @@ function qcAddEx() {
 }
 function qcRow(l) {
   const u = unit(l.unitId), t = ten(l.tenantId), a = isBk(l) ? bkRem(l) : arrears(l);
-  return `<button type="button" class="qc-row" data-act="qcSel" data-id="${esc(l.id)}"><span class="qn">${esc(u?.no)}</span><span class="qt"><b>${esc(t?.name)}</b><small>${esc(unitLabel(u))}${lMoved(l) ? ' (منقول)' : ''}${t?.civil ? ' · ' + esc(idT(t.civil)) : ''}</small></span><span class="qa">${a > EPS ? isBk(l) ? st(lateA(l) > EPS ? 'late' : 'vac', kd(a)) : arrState(a, lateA(l), 0, 0, 0, chqA(l)) : lateA(l) > EPS ? arrState(a, lateA(l)) : st('ok', 'مسدد')}</span></button>`;
+  const pr = prop(u?.propId);
+  return `<button type="button" class="qc-row upc ${pcCls(pr)}" style="--hc:${ptype(pr).color}" data-act="qcSel" data-id="${esc(l.id)}"><span class="qn">${esc(u?.no)}</span><span class="qt"><b>${esc(t?.name)}</b><small>${esc(unitLabel(u))}${lMoved(l) ? ' (منقول)' : ''}${t?.civil ? ' · ' + esc(idT(t.civil)) : ''}</small></span><span class="qa">${a > EPS ? isBk(l) ? st(lateA(l) > EPS ? 'late' : 'vac', kd(a)) : arrState(a, lateA(l), 0, 0, 0, chqA(l)) : lateA(l) > EPS ? arrState(a, lateA(l)) : st('ok', 'مسدد')}</span></button>`;
 }
 // يعيد الرسم دون أن يمسح المبلغ المكتوب
 function qcKeep(f) { f(); render(); }
@@ -7227,7 +7228,7 @@ function vSettings() {
     arch: () => archSection(),
     props: () => tf(`
   <section class="card pad"><div class="bar"><h2 style="margin:0">العقارات</h2><a class="btn gold" href="#add">+ إضافة عقار</a></div>
-    ${ps.length ? `<div class="slist pr-g">${ps.map(p => `<div class="lrow"><a href="#p-${esc(p.id)}"><b>${esc(p.name)}</b> <span>· ${esc(ptype(p).t)} · ${propUnits(p.id).filter(indep).length} وحدة</span></a><button class="btn sm alt" data-act="editProp" data-id="${esc(p.id)}">بيانات العقار</button></div>`).join('')}</div>` : '<p style="margin:8px 0 0">لا توجد عقارات بعد.</p>'}
+    ${ps.length ? `<div class="slist pr-g">${ps.map(p => `<div class="lrow upc ${pcCls(p)}" style="--hc:${ptype(p).color}"><a href="#p-${esc(p.id)}"><b>${esc(p.name)}</b> <span>· ${esc(ptype(p).t)} · ${propUnits(p.id).filter(indep).length} وحدة</span></a><button class="btn sm alt" data-act="editProp" data-id="${esc(p.id)}">بيانات العقار</button></div>`).join('')}</div>` : '<p style="margin:8px 0 0">لا توجد عقارات بعد.</p>'}
     ${isOwner() || opAct('expProps') ? `<h3 class="fsep">ملفات Excel</h3><div class="xl-acts foot-acts">${isOwner() ? `
       <div><button class="btn alt" data-act="impTpl">تنزيل نموذج الاستيراد</button><small>ملف Excel فارغ بأوراق العقارات والوحدات والمستأجرين والعقود، وفيه التعليمات.</small></div>
       <div><label class="btn alt" style="cursor:pointer" title="اختر ملف Excel المعبأ، ثم راجع كل صف قبل الحفظ">استيراد من Excel<input type="file" class="impPick" accept=".xlsx" hidden></label><small>نزّل النموذج واقرأ ورقة «تعليمات» فيه، وعبّئ أوراقه الثلاث (العقارات، الوحدات، المستأجرون والعقود)، ثم اختره هنا. تظهر مراجعة لكل صف قبل الحفظ، ولا يُحفظ شيء قبل التأكيد.</small></div>
