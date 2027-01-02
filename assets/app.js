@@ -4439,6 +4439,14 @@ const orgName = () => (office() || {}).name || CFG.brandName || '';
    الإعدادات في print_cfg.pe: { prefs: الفرق عن الافتراضي، org: بيانات الرأس والتذييل، files: مسارات الختم والتوقيع والخطوط في المخزن } */
 const PE_TYPES = ['lease', 'receipt', 'payment', 'booking', 'statement', 'table'];
 const peF = arr => arr.filter(a => a && a[1] !== '' && a[1] != null).map(([label, value, kind, wide]) => ({ label, value, kind, wide: !!wide }));
+/* ملخص الكشوف المطبوعة: ثلاثة أعمدة تُقرأ من أعلى لأسفل (بيانات، ثم عمود الحساب، ثم ما خارجه).
+ * مبالغ العمود تبدأ من مكان واحد (end) وبلون معناها، والخانة الفارغة تثبّت ما بعدها في عموده */
+const SC = { open: '#46558C', due: '#C75300', got: '#007A33', exp: '#7A0F35', late: '#CC0000', held: '#005BB5' };
+const sf = (label, value, color, kind = 'money') => ({ label, value, kind, color, end: kind === 'money' ? 1 : 0 });
+const sumGrid = (...cols) => {
+  const c = cols.map(a => a.filter(f => f && f.value !== '' && f.value != null)), n = Math.max(...c.map(a => a.length));
+  return { type: 'fields', cols: 3, items: Array.from({ length: n * c.length }, (_, i) => c[i % c.length][Math.floor(i / c.length)] || { blank: 1 }) };
+};
 // التاريخ المكتوب داخل نص عربي يُعزل اتجاهه حتى لا ينقلب
 const bidiD = s => String(s == null ? '' : s).replace(/\d{1,4}[-/]\d{1,2}[-/]\d{1,4}|\+\d[\d ]{6,}\d/g, '\u2066$&\u2069');
 // نص خلية جدول الشاشة إلى قيمة بنوعها، فتأخذ المبالغ والتواريخ تنسيق الطباعة
@@ -6708,8 +6716,9 @@ function colReport() {
   const sumTxt = 'العقود النشطة ' + T.n + '، وإيجارها الشهري ' + kdc(T.val) + '. متأخر من أشهر سابقة ' + kdc(T.prev) + '.';
   const M = (key, label) => ({ key, label, kind: 'money' }), mr = r => ({ n: String(r.n), due: r.due, got: r.got, late: r.late, wait: r.wait, chq: r.chq, diff: diff(r), p: pct(r.got, r.due) });
   stDoc = { title: 'كشف التحصيل لشهر ' + monthName(colM), blocks: [
-    { type: 'fields', cols: peCols(), items: peF([['المستحق', T.due, 'money'], ['المحصّل', T.got, 'money'], ['المتأخر', T.late, 'money'], ['الفرق', diff(T), 'money'], ['نسبة التحصيل', pct(T.got, T.due)], ['العقود النشطة', String(T.n)], ['متأخر من أشهر سابقة', T.prev, 'money'], ['المقبوض في الشهر', T.cash, 'money'],
-      ...(V ? [['مستحق ' + monthName(prevK), V.T.due, 'money'], ['محصّل ' + monthName(prevK), V.T.got, 'money'], ['نسبة ' + monthName(prevK), pct(V.T.got, V.T.due)]] : [])]) },
+    sumGrid([sf('المستحق', T.due, SC.due), sf('المحصّل', T.got, SC.got), sf('الفرق', diff(T), SC.exp), sf('المتأخر', T.late, SC.late)],
+      [sf('متأخر من أشهر سابقة', T.prev, SC.late), sf('المقبوض في الشهر', T.cash, SC.got), sf('نسبة التحصيل', pct(T.got, T.due), undefined, ''), sf('العقود النشطة', String(T.n), undefined, '')],
+      V ? [sf('مستحق ' + monthName(prevK), V.T.due, SC.due), sf('محصّل ' + monthName(prevK), V.T.got, SC.got), sf('نسبة ' + monthName(prevK), pct(V.T.got, V.T.due), undefined, '')] : []),
     { type: 'table', columns: [{ key: 'k', label: 'العقار', main: 1 }, { key: 'n', label: 'العقود' }, M('due', 'المستحق'), M('got', 'المحصّل'), M('late', 'المتأخر'), M('wait', 'لم يحن'), M('chq', 'شيك مؤجل'), M('diff', 'الفرق'), { key: 'p', label: 'النسبة' }],
       rows: D.rows.map(r => ({ k: r.name, ...mr(r) })), totals: { k: 'الإجمالي', ...mr(T) } },
     { type: 'note', text: note }] };
@@ -6757,7 +6766,8 @@ function monReport() {
   const note = 'المحصّل: سندات القبض المؤرخة في الفترة عدا التأمين، ناقص ما رُدّ للمستأجرين. الصافي = المحصّل − المصروفات. المتأخر بحسب اليوم ' + dmy(today()) + '، والإشغال بحسب ' + dmy(day) + '.' + (dep > EPS ? ' تأمين قُبض في الفترة ' + kdc(dep) + ' أمانة لا يدخل في الإيراد.' : '');
   const M = (key, label) => ({ key, label, kind: 'money' });
   stDoc = { title: 'تقرير العقار: ' + p.name, period: { from: prFrom, to: prTo }, blocks: [
-    { type: 'fields', cols: peCols(), items: peF([['المحصّل', I.got, 'money'], ['المصروفات', I.spent, 'money'], ['الصافي', I.net, 'money'], ['نسبة الإشغال', occP + '% (' + occ + ' من ' + main.length + ')'], ['المتأخر على وحداته', lateT, 'money']]) },
+    sumGrid([sf('المحصّل', I.got, SC.got), sf('المصروفات', I.spent, SC.exp), sf('الصافي', I.net)],
+      [sf('المتأخر على وحداته', lateT, SC.late), sf('نسبة الإشغال', occP + '% (' + occ + ' من ' + main.length + ')', undefined, '')], []),
     { type: 'heading', text: 'المحصّل حسب النوع' }, { type: 'table', columns: [{ key: 'k', label: 'البند', main: 1 }, M('v', 'المبلغ')], rows: incRows.map(([k, v]) => ({ k, v })), totals: { k: 'الإجمالي', v: I.got } },
     { type: 'heading', text: 'المصروفات حسب التصنيف' }, { type: 'table', columns: [{ key: 'k', label: 'التصنيف', main: 1 }, { key: 'm', label: 'التفصيل' }, M('v', 'المبلغ')], rows: expRows.map(([k, v, , m]) => ({ k, m, v })), totals: { k: 'الإجمالي', v: I.spent } },
     { type: 'heading', text: 'الوحدات' }, { type: 'table', columns: [{ key: 'u', label: 'الوحدة' }, { key: 't', label: 'المستأجر', main: 1 }, { key: 's', label: 'الحالة' }, M('r', 'الإيجار'), M('a', 'المحصّل'), M('b', 'المصروفات'), M('c', 'المتأخر')],
@@ -6997,8 +7007,7 @@ function taxReport() {
   const note = 'المحصّلة: نصيب الضريبة من سندات القبض المؤرخة في الفترة. المستحقة: ضريبة الإيجارات التي حلّ موعدها فيها، دُفعت أو لم تُدفع.', gh = txBy === 'm' ? 'الشهر' : 'العقار';
   const mc = [{ key: 'n', label: 'قبل الضريبة', kind: 'money' }, { key: 't', label: 'الضريبة', kind: 'money' }, { key: 'g', label: 'المحصّل', kind: 'money' }];
   stDoc = { title: 'تقرير ضريبة الإيجار المحصّلة', period: { from: txFrom, to: txTo }, blocks: [
-    { type: 'fields', cols: 2, items: peF([['العقار', txProp ? prop(txProp)?.name : 'كل العقارات', '', 1]]) },
-    { type: 'fields', cols: peCols(), items: cards.map(([label, value]) => ({ label, value, kind: 'money' })) },
+    sumGrid(peF([['العقار', txProp ? prop(txProp)?.name : 'كل العقارات']]), cards.slice(0, 3).map(([label, value]) => sf(label, value)), cards.slice(3).map(([label, value]) => sf(label, value))),
     ...(!rows.length ? [] : [txBy === 'v'
       ? { type: 'table', columns: [{ key: 'd', label: 'التاريخ', kind: 'date' }, { key: 'no', label: 'السند' }, { key: 'p', label: 'المستأجر', main: 1 }, { key: 'w', label: 'العقار / الوحدة' }, { key: 'r', label: 'النسبة' }, ...mc],
         rows: rows.map(({ x, v }) => ({ d: x.date, no: x.no || '', p: ten(x.tenantId)?.name || '', w: unitLabel(unit(x.unitId)), r: v.r + '%', n: num(x.amount - v.a), t: v.a, g: num(x.amount) })), totals: { w: 'الإجمالي', n: T.n, t: T.t, g: T.g } }
@@ -7076,9 +7085,13 @@ function statement() {
     const cq = ls.filter(l => !l.void).flatMap(l => chqList(l).filter(c => ['wait', 'due'].includes(chqK(l, c))).map(c => ({ l, c }))).sort((a, b) => a.c.due.localeCompare(b.c.due)), cqT = num(sum(cq, r => r.c.amount));
     const cqN = 'شيكات لم تُحصَّل (لا تدخل في المدفوع)', cqSec = cq.length ? `<div class="st-sec"><h2>${cqN}</h2>${tableBox(['الاستحقاق', 'رقم الشيك', 'البنك', 'القيمة', 'الحالة'], cq.map(({ l, c }) => `<tr><td class="n">${esc(dmy(c.due))}</td><td><bdi>${esc(c.no)}</bdi></td><td>${esc(c.bank)}</td><td class="n">${kd(c.amount)}</td><td>${chqSt(l, c)}${chqWhyH(c)}</td></tr>`).join(''), `<tfoot><tr><td></td><td></td><td>الإجمالي</td><td class="n">${kd(cqT)}</td><td></td></tr></tfoot>`, 'stmtchq')}</div>` : '';
     const late = tenantLate(stId); // ما لم يُدفع وانتهت مهلة سداده، حتى اليوم لا حتى نهاية الفترة
+    const us = [...new Set(ls.filter(l => leaseOn(l)).map(l => unitLabel(unit(l.unitId))))].join('، ');
     stDoc = { title: 'كشف حساب مستأجر', total: num(bal), blocks: [
-      { type: 'fields', cols: 2, items: peF([['المستأجر', t?.name], [idL(t?.civil), idT(t?.civil), 'ref'], ['العقار / الوحدة', [...new Set(ls.filter(l => leaseOn(l)).map(l => unitLabel(unit(l.unitId))))].join('، ')]]) },
-      { type: 'fields', cols: peCols(), items: peF([['رصيد أول المدة', num(open), 'money'], [shown.some(r => r.ex) ? 'المستحق (إيجار وإضافي)' : 'إيجارات مستحقة', num(dr), 'money'], ['المدفوع', num(cr), 'money'], ['الرصيد المستحق', num(bal), 'money'], ['المتأخر حتى اليوم', late, 'money'], ...dK.map(([k, v]) => [k, v, 'money'])]) },
+      // عدة وحدات: اسمها طويل فيأخذ سطراً كاملاً فوق الأعمدة حتى لا يمط صفوفها
+      ...(us.length > 30 ? [{ type: 'fields', cols: 1, items: [{ label: 'العقار / الوحدة', value: us, wide: true }] }] : []),
+      sumGrid(peF([['المستأجر', t?.name], [idL(t?.civil), idT(t?.civil), 'ref'], ['العقار / الوحدة', us.length > 30 ? '' : us]]),
+        [sf('رصيد أول المدة', num(open), SC.open), sf(shown.some(r => r.ex) ? 'المستحق (إيجار وإضافي)' : 'إيجارات مستحقة', num(dr), SC.due), sf('المدفوع', num(cr), SC.got), sf('الرصيد المستحق', num(bal))],
+        [sf('المتأخر حتى اليوم', late, SC.late), ...dK.map(([k, v]) => sf(k, v, SC.held))]),
       { type: 'table', columns: [{ key: 'd', label: 'التاريخ', kind: 'date' }, { key: 't', label: 'البيان' }, { key: 'a', label: 'مستحق', kind: 'money' }, { key: 'b', label: 'مدفوع', kind: 'money' }, { key: 'c', label: 'الرصيد', kind: 'money' }],
         rows: [{ t: 'رصيد أول المدة', c: num(open) }, ...shown.map(r => ({ d: r.date, t: bidiD(r.desc), a: r.plus || '', b: r.minus || '', c: r.bal }))], totals: { t: 'الإجمالي', a: num(dr), b: num(cr), c: num(bal) } },
       { type: 'note', text: 'الرصيد: ' + tafq(bal) + (bal < 0 ? ' (لصالح المستأجر)' : '') + '. الموجب مستحق على المستأجر.' },
@@ -7105,11 +7118,12 @@ function statement() {
   const dp = depPart(D, [stK, stId, stFrom, stTo].join('|'), party);
   const M = (key, label) => ({ key, label, kind: 'money' });
   stDoc = { title: grp ? 'كشف مجمّع للشقة المقسمة' : 'كشف حساب ' + (isU ? 'وحدة' : 'عقار'), total: num(bal), blocks: [
-    { type: 'fields', cols: 2, items: peF([[isU ? 'العقار / الوحدة' : 'العقار', name, '', 1]]) },
-    { type: 'fields', cols: peCols(), items: peF([['رصيد أول المدة', num(open), 'money'], ['الوارد', num(inT), 'money'], ['المنصرف', num(outT), 'money'], ['صافي الفترة', num(inT - outT), 'money'], ...spK.map(([k, v]) => [k, v, 'money'])]) },
+    sumGrid(peF([[isU ? 'العقار / الوحدة' : 'العقار', name]]),
+      [sf('رصيد أول المدة', num(open), SC.open), sf('الوارد', num(inT), SC.got), sf('المنصرف', num(outT), SC.exp), sf('صافي الفترة', num(inT - outT))],
+      spK.map(([k, v]) => sf(k, v, k === 'التأمين المحتفظ به' ? SC.held : undefined))),
     ...(grp ? [{ type: 'heading', text: 'الوحدات الفرعية' }, { type: 'table', columns: [{ key: 'u', label: 'الوحدة' }, { key: 't', label: 'المستأجر' }, { key: 's', label: 'الحالة' }, M('r', 'الإيجار'), M('a', 'المتأخر'), M('i', 'وارد الفترة')],
       rows: [U0, ...subs].map(x => { const l = unitLease(x.id), a = l ? lateA(l) : 0; return { u: x === U0 ? x.no + ' (كاملة)' : x.no, t: l ? ten(l.tenantId)?.name : '', s: x.retired ? 'أُلغيت' : uStatus(x).t, r: l ? rentNow(l) : '', a: a > EPS ? a : '', i: num(inOf(x.id)) }; }) }] : []),
-    ...(Object.keys(cats).length ? [{ type: 'heading', text: 'المصروفات حسب البند' }, { type: 'fields', cols: peCols(), items: Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ label: k, value: num(v), kind: 'money' })) }] : []),
+    ...(Object.keys(cats).length ? [{ type: 'heading', text: 'المصروفات حسب البند' }, { type: 'fields', cols: peCols(), items: Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([k, v]) => sf(k, num(v), SC.exp)) }] : []),
     { type: 'table', columns: [{ key: 'd', label: 'التاريخ', kind: 'date' }, { key: 'n', label: 'السند', kind: 'ref' }, { key: 't', label: 'البيان', main: 1 }, { key: 'p', label: 'الطرف' }, M('a', 'وارد'), M('b', 'منصرف'), M('c', 'الرصيد')],
       rows: [{ t: 'رصيد أول المدة', c: num(open) }, ...F.rows.map(r => { const x = r.x, v = num(x.amount), i = x.kind === 'in'; return { d: x.date, n: x.no, t: bidiD((x.cat || '') + (x.note ? ' - ' + x.note : '') + spTxt(x)), p: party(x), a: i ? v : '', b: i ? '' : v, c: r.bal }; })], totals: { t: 'الإجمالي', a: num(inT), b: num(outT), c: num(bal) } },
     { type: 'note', text: 'الرصيد: ' + (bal < 0 ? 'سالب ' : '') + tafq(bal) }, ...dp.blocks] };
