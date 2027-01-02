@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.25.5';
+const VERSION = '1.25.6';
 const D = W.document;
 
 /* ===== العملات والتفقيط =====
@@ -615,7 +615,8 @@ function fieldHtml(c, f) {
 /* العقود: تاريخ البداية ثم المدة، ولا يُعرض تاريخ الانتهاء */
 const expandFields = (c, items) => (items || []).flatMap(f => f.kind === 'term' ? [{ label: c.L.start, value: f.start, kind: 'date' }, { label: c.L.term, value: f.months, kind: 'months' }] : [f]).filter(f => f.blank || f.text || f.value !== '' && f.value != null);
 const cell = (c, col, r) => { const v = r[col.key]; return v === '' || v == null ? '' : col.kind === 'money' ? money(c, v) : val(c, v, col.kind); };
-function rowHtml(c, cols, r, cls) { return `<tr class="${cls}">${cols.map(k => `<td${k.align === 'center' ? ' class="c"' : ''}>${cell(c, k, r)}</td>`).join('')}</tr>`; }
+// لون العمود (color) بمعناه، والصفر رمادي حتى لا يزاحم المبالغ
+function rowHtml(c, cols, r, cls) { return `<tr class="${cls}">${cols.map(k => `<td${k.align === 'center' ? ' class="c"' : ''}${tone(r[k.key] !== '' && Number(r[k.key]) === 0 && k.color ? '#6F767D' : k.color)}>${cell(c, k, r)}</td>`).join('')}</tr>`; }
 function totalsHtml(c, b) {
   return `<div class="pe-tot">${b.items.map(i => `<div class="${i.grand ? 'grand' : ''}"><span>${text(c, i.tax ? taxLabel(c) : i.label)}</span><span>${val(c, i.value, i.kind || 'money')}</span></div>`).join('')}</div>`;
 }

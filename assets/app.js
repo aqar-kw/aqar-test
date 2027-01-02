@@ -4442,6 +4442,21 @@ const peF = arr => arr.filter(a => a && a[1] !== '' && a[1] != null).map(([label
 /* ملخص الكشوف المطبوعة: ثلاثة أعمدة تُقرأ من أعلى لأسفل (بيانات، ثم عمود الحساب، ثم ما خارجه).
  * مبالغ العمود تبدأ من مكان واحد (end) وبلون معناها، والخانة الفارغة تثبّت ما بعدها في عموده */
 const SC = { open: '#46558C', due: '#C75300', got: '#007A33', exp: '#7A0F35', late: '#CC0000', held: '#005BB5' };
+/* ألوان أعمدة المبالغ في جداول الكشوف المطبوعة: المعنى من اسم العمود كما في الشاشة (meanOf)، والصافي والرصيد بلا لون.
+ * «المبلغ» و«القيمة» يأخذان معناهما من العنوان الذي فوق الجدول */
+const colorCols = doc => {
+  const C = { ok: SC.got, due: SC.due, late: SC.late, exp: SC.exp, dep: SC.held, bal0: SC.open, nyd: '#3D6A8F', chq: '#8B22C7', col: '#007A82', a1: '#C06A00', a2: '#B84A00', a3: '#B02A00', a4: '#8B0000' };
+  let head = doc.title || '';
+  return { ...doc, blocks: (doc.blocks || []).map(b => {
+    if (b.type === 'heading') head = b.text;
+    if (b.type !== 'table') return b;
+    return { ...b, columns: b.columns.map(k => {
+      if (k.color || k.kind !== 'money') return k;
+      const m = k.label === 'المبلغ' ? /المصروفات/.test(head) ? 'exp' : /المقبوضات|المحصّل/.test(head) ? 'ok' : '' : k.label === 'القيمة' ? /شيك/.test(head) ? 'chq' : '' : /عمولة/.test(k.label) ? 'exp' : meanOf(k.label);
+      return C[m] ? { ...k, color: C[m] } : k;
+    }) };
+  }) };
+};
 const sf = (label, value, color, kind = 'money') => ({ label, value, kind, color, end: kind === 'money' ? 1 : 0 });
 const sumGrid = (...cols) => {
   const c = cols.map(a => a.filter(f => f && f.value !== '' && f.value != null)), n = Math.max(...c.map(a => a.length));
@@ -4514,6 +4529,7 @@ async function peDeliver(blob, name, text) {
   toast('نُزّل الملف. أرفقه في واتساب', 'info');
 }
 async function pePrint(doc, { loc, share, text, out, ...o } = {}) {
+  if (doc.type === 'statement') doc = colorCols(doc);
   if (peBusy) return; if (!window.PrintEngine) { toast('لم يُحمَّل محرك الطباعة. حدّث الصفحة', 'err'); return; }
   peBusy = true;
   try { await peFiles(); const c = peCfg(); if (loc && (loc.cur !== LOC.cur || c.org.currency.code !== LOC.cur)) c.org.currency = { code: loc.cur, label: curSym(loc.cur, loc.sy), decimals: CURS[loc.cur][2] }; const inp = { org: c.org, prefs: c.prefs, doc, vars: peVars(), ...o };
@@ -6833,15 +6849,15 @@ const ownZero = T => !(T.due > EPS || Math.abs(T.got) > EPS || T.exp > EPS || T.
 const ageTxt = b => b.map((v, i) => v > EPS ? AGB[i + 1] + ': ' + kdTxt(v) : '').filter(Boolean).join(' · ');
 function ownDoc(D, ver) {
   const M = (key, label) => ({ key, label, kind: 'money' }), T = D.T, ps = D.props;
-  const prow = p => ({ due: p.due, got: p.got, exp: p.exp, comm: p.how === 'none' ? 'يُحدد لاحقاً' : kdTxt(p.comm), net: p.net, late: p.late });
+  const prow = p => ({ due: p.due, got: p.got, exp: p.exp, comm: p.how === 'none' ? 'يُحدد لاحقاً' : p.comm, net: p.net, late: p.late });
   const vcols = (who, extra) => [{ key: 'd', label: 'التاريخ', kind: 'date' }, { key: 'n', label: 'السند', kind: 'ref' }, { key: 't', label: 'البيان', main: 1 }, { key: 'p', label: who }, { key: 'w', label: 'الوحدة' }, ...extra, M('a', 'المبلغ')];
   const vrows = a => a.map(q => ({ d: q.date, n: q.no, t: bidiD(q.t), p: q.who, w: q.w, x: q.doc, a: q.a }));
   const blocks = [
     // أربعة صفوف وثلاثة أعمدة: بيانات الكشف، ثم عمود الحساب (المقبوض ثم ما يُطرح منه ثم الصافي)، ثم المستحق والمتأخر لأنهما خارج الحساب
     { type: 'fields', cols: 3, items: (([own, mon, on, ver_, got, exp, comm, net, due, late], gap, c) => [own, c(got, '#007A33'), c(due, '#C75300'), mon, c(exp, '#7A0F35'), c(late, '#CC0000'), on, c(comm, '#7A0F35'), gap, ver_, c(net), gap])(peF([['المالك', D.owner], ['الشهر', monthName(D.month)], ['تاريخ الإعداد', D.on, 'date'], ['النسخة', ver ? 'مؤرشفة رقم ' + ver.ver + (ver.reason ? ' (إعادة إصدار: ' + ver.reason + ')' : '') : 'غير مؤرشفة'], ['المقبوض', T.got, 'money'], ['المصروفات', T.exp, 'money'], T.nocomm && !T.known ? ['العمولة', commAll(T)] : [T.nocomm ? 'العمولة (ولم تُحدد لبعض العقارات)' : 'العمولة', T.comm, 'money'], [netLbl(T), T.net, 'money'], ['المستحق', T.due, 'money'], ['المتأخر حتى ' + dmy(D.on), T.late, 'money']]), { blank: 1 }, (f, color) => ({ ...f, color, end: 1 })) },
     ...(ownZero(T) ? [{ type: 'note', text: 'لا توجد حركة على عقارات المالك في هذا الشهر.' }] : []),
-    { type: 'heading', text: 'ملخص العقارات' }, { type: 'table', columns: [{ key: 'k', label: 'العقار', main: 1 }, M('due', 'المستحق'), M('got', 'المقبوض'), M('exp', 'المصروفات'), { key: 'comm', label: 'العمولة' }, M('net', 'الصافي'), M('late', 'المتأخر')],
-      rows: ps.map(p => ({ k: p.name, ...prow(p) })), totals: { k: 'الإجمالي', due: T.due, got: T.got, exp: T.exp, comm: T.nocomm && !T.known ? 'يُحدد لاحقاً' : kdTxt(T.comm), net: T.net, late: T.late } }];
+    { type: 'heading', text: 'ملخص العقارات' }, { type: 'table', columns: [{ key: 'k', label: 'العقار', main: 1 }, M('due', 'المستحق'), M('got', 'المقبوض'), M('exp', 'المصروفات'), M('comm', 'العمولة'), M('net', 'الصافي'), M('late', 'المتأخر')],
+      rows: ps.map(p => ({ k: p.name, ...prow(p) })), totals: { k: 'الإجمالي', due: T.due, got: T.got, exp: T.exp, comm: T.nocomm && !T.known ? 'يُحدد لاحقاً' : T.comm, net: T.net, late: T.late } }];
   ps.forEach(p => {
     const lt = p.units.filter(u => u.late > EPS);
     blocks.push({ type: 'heading', text: p.name + ': الوحدات' }, { type: 'table', columns: [{ key: 'u', label: 'الوحدة' }, { key: 't', label: 'المستأجر', main: 1 }, M('due', 'المستحق'), M('got', 'المقبوض'), M('exp', 'المصروفات'), M('late', 'المتأخر')],
@@ -10553,7 +10569,7 @@ function linkTxn(id) { const x = S.txns[id]; if (!x) return; return linkDoc('t-'
 function linkLease(lid) { const l = S.leases[lid]; if (!l) return; return linkDoc(leaseDocId(lid), { kind: 'lease', title: noW('عقد إيجار', l), tenantId: l.tenantId, leaseId: lid, propId: unit(l.unitId)?.propId, ref: lid }); }
 function linkStmt() {
   if (stK !== 'tenant' || !stId || !stDoc) return; const l = dunLease(stId);
-  return linkSend({ kind: 'stmt', title: 'كشف حساب', tenantId: stId, leaseId: l && l.id, propId: l && unit(l.unitId)?.propId, doc: { type: 'statement', date: today(), verify: false, period: { from: stFrom, to: stTo }, ...stDoc } });
+  return linkSend({ kind: 'stmt', title: 'كشف حساب', tenantId: stId, leaseId: l && l.id, propId: l && unit(l.unitId)?.propId, doc: colorCols({ type: 'statement', date: today(), verify: false, period: { from: stFrom, to: stTo }, ...stDoc }) });
 }
 document.getElementById('mdlg').addEventListener('click', e => {
   const a = e.target.closest('[data-m]'); if (!a || a.getAttribute('aria-disabled') === 'true') return; const m = a.dataset.m;
