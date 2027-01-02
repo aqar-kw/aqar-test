@@ -14,6 +14,8 @@
 //   set_phone     مدير المنشأة يغيّر جوال موظف لا ينتمي لمنشأة أخرى
 //   login         الدخول عبر الخادم بالجوال أو البريد: قفل بعد المحاولات الخاطئة ورسالة خطأ واحدة وسجل دخول
 //   set_mode      صاحب النظام يبدّل وضع الأمان: dev (تطوير سهل) أو prod (تشغيل مشدد)
+//   team_add      مالك المنصة ينشئ حساب فريق بدور وكلمة سر مؤقتة (ملف 077). تغيير الدور والإيقاف ونقل الملكية دوال في القاعدة
+//   team_password مالك المنصة يعيد تعيين كلمة سر عضو: مؤقتة، ويُخرج من أجهزته
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
 const cors = {
@@ -123,6 +125,13 @@ Deno.serve(async (req) => {
     const { data } = await admin.from('app_config').select('v').eq('k', 'security_mode').maybeSingle();
     return data?.v === 'prod' ? 'prod' : 'dev';
   };
+  // حالة الحساب في فريق المنصة. بلا ملف 077 ليس أحد من الفريق، والخطأ المؤقت لا يُعامل كذلك
+  const teamFlags = async (uid: string): Promise<{ role: string | null; blocked: boolean; pending: boolean }> => {
+    const { data, error } = await admin.rpc('team_flags', { p_user: uid });
+    if (error && error.code !== 'PGRST202') throw new Busy(BUSY);
+    return data || { role: null, blocked: false, pending: false };
+  };
+  const teamDone = async (uid: string) => { const { error } = await admin.rpc('team_password_done', { p_user: uid }); if (error && error.code !== 'PGRST202') throw new Error('تغيّرت كلمة السر، وتعذّر تفعيل الصلاحية. أعد تغييرها'); };
   const saCount = async () => (await admin.from('profiles').select('id', { count: 'exact', head: true }).eq('is_super_admin', true)).count ?? 0;
 
   // إنشاء مستخدم جديد أو إيجاد الموجود بنفس الجوال
@@ -165,7 +174,8 @@ Deno.serve(async (req) => {
         caller ? admin.from('memberships').select('role').eq('user_id', caller.id).eq('active', true) : null]);
       const pub = { ready: sa > 0, phone: true }, roles = (ms?.data || []).map(x => x.role);
       // من سجّل نفسه في خدمة الدخول بلا عضوية يُعامل كالزائر
-      if (!caller || !(caller.sa || roles.length)) return json(pub);
+      const team = caller && !caller.sa && !roles.length ? !!(await teamFlags(caller.id)).role : false;
+      if (!caller || !(caller.sa || team || roles.length)) return json(pub);
       const rules = { ...pub, idle: MODES[m].idle, strong: MODES[m].strongPw };
       return json(caller.sa || roles.includes('manager') ? { ...rules, mode: m } : rules);
     }
@@ -209,7 +219,9 @@ Deno.serve(async (req) => {
         if (!ue) await admin.from('account_activity').delete().eq('user_id', uid).eq('kind', 'password').is('session_id', null).gte('at', t0);
         if (!ue) { const again = await tryPassword(authEmail!, await seal(pw), ip); if (again.error || !again.data?.session) return fail(BUSY, 503); sg = again.data; }
       }
-      const ok = !!(authEmail && sg?.session && !se);
+      let ok = !!(authEmail && sg?.session && !se);
+      // عضو فريق المنصة الموقوف: كلمة سره صحيحة ولا يدخل
+      if (ok && (await teamFlags(sg.user!.id)).blocked) { ok = false; await admin.auth.admin.signOut(sg.session!.access_token, 'local'); }
       const uid = ok ? sg.user!.id : (pr?.id ?? null);
       const newDevice = ok && !!device && !seen && any > 0;
       await admin.from('login_attempts').insert({ ident, ip, ok, ua, device, user_id: uid });
@@ -255,9 +267,39 @@ Deno.serve(async (req) => {
       if (!name) return fail('اكتب اسم المدير');
       const { data: sp } = await admin.from('profiles').select('is_super_admin').eq('phone', phone).maybeSingle();
       if (sp?.is_super_admin) return fail('هذا جوال صاحب النظام. استخدم رقماً آخر لمدير العميل');
+      if (await isTeamPhone()) return fail('هذا الجوال لحساب من فريق المنصة. استخدم رقماً آخر لمدير العميل');
       const u = await ensureUser(phone, b.password, name);
       const org = await newOrg(orgName, b.org_kind, u.id, trialDays);
       return json({ ok: true, org_id: org, existing_user: !u.created });
+    }
+
+    // رقم فريق المنصة لا يدخل حساب إدارة
+    async function isTeamPhone() {
+      const { data } = await admin.from('profiles').select('id').eq('phone', phone).maybeSingle();
+      return !!data && !!(await teamFlags(data.id)).role;
+    }
+
+    if (act === 'team_add' || act === 'team_password') {
+      if (!caller.sa) return fail('هذا لمالك المنصة فقط', 403);
+      const pp = pwProblem(b.password, MODES[await modeName()].strongPw); if (pp) return fail(pp);
+      const refuse = (e: { message?: string; code?: string }) => fail(e.code === 'PGRST202' ? 'يحتاج تحديث قاعدة البيانات (ملف 077)' : /[\u0600-\u06FF]/.test(e.message || '') ? e.message! : 'تعذّر الحفظ', e.code === '42501' ? 403 : 400);
+      if (act === 'team_add') {
+        if (!phone) return fail('رقم الجوال غير صحيح');
+        if (!name) return fail('اكتب الاسم');
+        const u = await ensureUser(phone, b.password, name);
+        // الرقم المسجّل مسبقاً لا يتحول لحساب فريق، فلا تتغير كلمة سر حساب قائم
+        if (!u.created) return fail('هذا الجوال مسجّل لحساب آخر');
+        const { error } = await admin.rpc('team_add', { p_by: caller.id, p_user: u.id, p_role: String(b.role || '') });
+        if (error) { await admin.auth.admin.deleteUser(u.id); return refuse(error); }
+        return json({ ok: true });
+      }
+      const uid = String(b.user_id || '');
+      // يُعلَّم الحساب ويُخرج أولاً، فإن تعذّر تغيير كلمة السر بقي بلا صلاحية حتى يغيّرها
+      const { error } = await admin.rpc('team_password_reset', { p_by: caller.id, p_user: uid });
+      if (error) return refuse(error);
+      const { error: e2 } = await admin.auth.admin.updateUserById(uid, { password: await (await sealer(admin))(String(b.password)) });
+      if (e2) return fail('تعذّر تغيير كلمة السر، أعد المحاولة');
+      return json({ ok: true });
     }
 
     // S12: كلمة السر الحالية تُفحص في الخادم مع القفل نفسه. يعيد رداً بالرفض أو بيانات الحساب
@@ -282,9 +324,12 @@ Deno.serve(async (req) => {
       const m = MODES[await modeName()];
       const pp = pwProblem(b.password, m.strongPw); if (pp) return fail(pp);
       const own = await checkOwn(m); if (own instanceof Response) return own;
+      const pending = (await teamFlags(caller.id)).pending;
+      if (pending && b.password === b.old) return fail('اختر كلمة سر غير المؤقتة');
       const { error } = await admin.auth.admin.updateUserById(caller.id, { password: await (await sealer(admin))(String(b.password)) });
       if (error) return fail('تعذّر تغيير كلمة السر');
       await audit(null, 'change_password', 'profiles', caller.id);
+      if (pending) await teamDone(caller.id);
       return json({ ok: true });
     }
 
@@ -300,6 +345,7 @@ Deno.serve(async (req) => {
       const np = await (await sealer(admin))(String(b.password)), { error } = await admin.auth.admin.updateUserById(caller.id, { password: np });
       if (error) return fail('تعذّر تغيير كلمة السر');
       await audit(null, 'reset_password', 'profiles', caller.id);
+      await teamDone(caller.id);
       const { data: sg } = await tryPassword(email, np, (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || null);
       return json({ ok: true, session: sg?.session ? { access_token: sg.session.access_token, refresh_token: sg.session.refresh_token } : null });
     }
@@ -366,6 +412,7 @@ Deno.serve(async (req) => {
 
     if (act === 'set_password' || act === 'set_phone') {
       const uid = String(b.user_id || ''), isPw = act === 'set_password';
+      if ((await teamFlags(uid)).role) return fail('هذا حساب من فريق المنصة، ويُدار من «إدارة المنصة»', 403);
       if (isPw) { const pp = pwProblem(b.password, MODES[await modeName()].strongPw); if (pp) return fail(pp); } else if (!phone) return fail('رقم الجوال غير صحيح');
       const { data: ms } = await admin.from('memberships').select('org_id').eq('user_id', uid);
       if (!ms?.length || !ms.some(x => x.org_id === org_id)) return fail('المستخدم ليس في حساب إدارتك', 404);

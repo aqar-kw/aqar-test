@@ -2700,7 +2700,7 @@ async function loadStaff() {
   const { data, error } = await SB.rpc('maint_staff', { p_org: SY.org });
   if (!error) MS = (data || []).map(r => ({ id: r.user_id, name: r.name, all: r.all_props, propIds: r.prop_ids || [] }));
 }
-const staffFor = pid => (CLOUD ? MS : U.list.filter(u => !['guard', 'viewer', 'sa'].includes(u.role)).map(u => ({ id: u.id, name: u.name, all: u.role === 'manager' || u.role === 'owner' || !(u.propIds || []).length, propIds: u.propIds || [] })))
+const staffFor = pid => (CLOUD ? MS : U.list.filter(u => !['guard', 'viewer', 'sa', 'pf'].includes(u.role)).map(u => ({ id: u.id, name: u.name, all: u.role === 'manager' || u.role === 'owner' || !(u.propIds || []).length, propIds: u.propIds || [] })))
   .filter(u => u.all || u.propIds.includes(pid));
 const asgOpts = (pid, cur, name) => { const l = staffFor(pid).map(u => ({ v: u.id, t: u.name + (u.id === U.cur ? ' (أنا)' : '') })); if (cur && !l.some(x => x.v === cur)) l.push({ v: cur, t: name || 'موظف' }); return l; };
 const phSrc = p => p.data ? (safeImg(p.data) ? ' src="' + p.data + '"' : '') : ' data-spath="' + esc(p.path) + '"';
@@ -2881,7 +2881,7 @@ const ICON = {
 const svg = (d, s = 18) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
 /* ---------- المستخدمون والأدوار (محلياً الآن، وتسجيل دخول حقيقي مع قاعدة البيانات) ---------- */
 let UK = LS + '-users';
-const ROLES = { owner: 'مالك النظام', staff: 'موظف', guard: 'حارس أو مندوب', manager: 'مدير', accountant: 'محاسب', maint: 'صيانة', viewer: 'مشاهد', sa: 'صاحب النظام' };
+const ROLES = { pf: 'فريق المنصة', owner: 'مالك النظام', staff: 'موظف', guard: 'حارس أو مندوب', manager: 'مدير', accountant: 'محاسب', maint: 'صيانة', viewer: 'مشاهد', sa: 'صاحب النظام' };
 let U = { list: [], cur: '' };
 function loadUsers() {
   try { U = JSON.parse(localStorage.getItem(UK) || 'null') || {}; } catch (e) { U = {}; }
@@ -3009,9 +3009,13 @@ async function axCheck(now) {
   } catch (e) {} finally { axBusy = false; }
 }
 const isOwner = () => ['owner', 'manager'].includes(me()?.role);
-const isSA = () => me()?.role === 'sa';
+// فريق المنصة بلا حساب إدارة: المالك (sa) وباقي الأدوار (pf). ما للمالك وحده يُفحص بـ isPOwner، والخادم هو الذي يفرض
+const isSA = () => { const r = me()?.role; return r === 'sa' || r === 'pf'; };
+const isPOwner = () => me()?.role === 'sa';
+const pcan = k => isPOwner() || (me()?.role === 'pf' && !!AU.pf?.perms?.includes(k));
+const platName = () => isPOwner() ? 'مالك المنصة' : pfUi.ROLE[AU.pf?.role] || 'فريق المنصة';
 // ساعات العمل لصاحب النظام وحده (وفي الوضع المحلي لمالك النظام)
-const showHours = () => CLOUD ? isSA() : isOwner();
+const showHours = () => CLOUD ? isPOwner() : isOwner();
 const myProps = () => isGuard() ? L('props').filter(p => (me().propIds || []).includes(p.id)) : L('props');
 // الحرف الأول من الاسم الأول والأخير (أ غ)، لأن الألف وحدها تُقرأ كأنها I
 const initial = n => { const w = String(n || '؟').trim().split(/\s+/).filter(Boolean); return w.length > 1 ? w[0].charAt(0) + w[w.length - 1].replace(/^ال(?=..)/, '').charAt(0) : (w[0] || '؟').charAt(0); };
@@ -3042,7 +3046,7 @@ function subSet(t) {
   $('#brandSub').textContent = subTxt(); const l = $('.lh-sub'); if (l) l.textContent = subTxt();
 }
 // قبل ملف القاعدة 036 لا تتغير الشاشات ولا تظهر الخانة
-async function subLoad() { const r = await SB.rpc('app_sub'); if (r.error) return; SUBD.ok = true; subSet(r.data); if (view === 'admin' && aTb === 'over' && !$('#subForm')) render(); }
+async function brandLoad() { const r = await SB.rpc('app_sub'); if (r.error) return; SUBD.ok = true; subSet(r.data); if (view === 'admin' && aTb === 'over' && !$('#subForm')) render(); }
 async function subSave(b) {
   const i = $('#subTxt'), v = i.value.trim().replace(/\s+/g, ' '); b.disabled = true;
   const r = await SB.rpc('sa_app_sub', { p_text: v === (CFG.brandSub || '') ? '' : v }); b.disabled = false;
@@ -3194,7 +3198,7 @@ document.addEventListener('keydown', e => {
 const reqCard = () => (AU.reqs || []).length ? `<section class="card pad"><h2>طلبات تغيير الباقة</h2><div class="ulist">${AU.reqs.map(r => `<button type="button" class="urow mrow" data-act="planReq" data-id="${esc(r.id)}"><span class="mi"><b>${esc(r.org)}</b><small>من ${esc(r.current_plan || 'بلا باقة')} إلى ${esc(r.plan)} (${CYC[r.cycle][0]}) · ${esc(dmy(String(r.at).slice(0, 10)))}</small></span><span class="ms">${st('vac', 'ينتظر قرارك')}</span></button>`).join('')}</div></section>` : '';
 const plansReload = msg => { closeForm(); AU.clients = null; AU.clientsAt = 0; render(); toast(msg); };
 function planEdit(id) {
-  if (!isSA()) return; const p = id ? (AU.plans || []).find(x => x.id === id) : { active: true, contact: false, sort: (AU.plans || []).length + 1, features: 'كل مزايا النظام' }; if (!p) return;
+  if (!isPOwner()) return; const p = id ? (AU.plans || []).find(x => x.id === id) : { active: true, contact: false, sort: (AU.plans || []).length + 1, features: 'كل مزايا النظام' }; if (!p) return;
   const n = v => v == null ? '' : String(v);
   openForm({ title: id ? 'تعديل باقة ' + p.name : 'باقة جديدة', values: { name: p.name || '', units: n(p.units_max), users: n(p.users_max), month: n(p.price_month), year: n(p.price_year), monthUsd: n(p.price_month_usd), yearUsd: n(p.price_year_usd), contact: p.contact ? '1' : '0', active: p.active ? '1' : '0', sort: n(p.sort), features: p.features || '' }, fields: [
     { k: 'name', label: 'اسم الباقة', req: 1 }, { k: 'units', label: 'حد الوحدات (فارغ = بلا حد)' }, { k: 'users', label: 'حد المستخدمين (فارغ = بلا حد)' },
@@ -3219,7 +3223,7 @@ async function trialSave() {
   if (error) return toast('تعذّر الحفظ', 'err'); AU.trialDays = d; toast('صارت مدة التجربة للعملاء الجدد ' + d + ' يوماً');
 }
 function planReq(id) {
-  const r = (AU.reqs || []).find(x => x.id === id); if (!r || !isSA()) return;
+  const r = (AU.reqs || []).find(x => x.id === id); if (!r || !isPOwner()) return;
   const decide = (ok, reply) => planRpc('sa_decide_request', { p_id: id, p_ok: ok, p_reply: reply || '' }).then(() => plansReload(ok ? 'صار ' + r.org + ' على باقة ' + r.plan : 'رُفض الطلب')).catch(e => { formWait(false); toast(planErr(e), 'err'); });
   openForm({ title: 'طلب باقة: ' + r.org, still: 1, values: { ok: '1' }, saveText: 'تنفيذ القرار', fields: [
     { k: '_i', type: 'info', rows: [['الباقة الحالية', r.current_plan || 'بلا باقة'], ['المطلوبة', r.plan + ' (' + CYC[r.cycle][0] + ')'], ['من', r.by_name || '-'], ['ملاحظته', r.note || '-']] },
@@ -3261,7 +3265,7 @@ async function cloudBoot() {
   let stored = false; try { stored = !!localStorage.getItem(LS0 + '-auth'); } catch (e) {}
   if (/[?&](code|error_description)=/.test(location.search)) stored = true;
   U = { list: [], cur: '' }; AU = { ...AU0, step: stored ? 'loading' : 'login' }; route();
-  subLoad().catch(() => {});
+  brandLoad().catch(() => {});
   try {
     const { data } = await SB.auth.getSession();
     // العودة من الدخول بحساب Google: تنظيف الرابط وإظهار أي خطأ
@@ -3302,9 +3306,14 @@ async function afterLogin(user) {
   AU.prof = p.data || {}; accStart(user);
   acctFn('status').then(x => { setSec(x); }).catch(() => {});
   AU.orgs = (m.data || []).filter(x => x.organizations).map(x => ({ ...x.organizations, role: x.role, propIds: x.prop_ids || [], all: x.all_props, perms: x.perms })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  // فريق المنصة (ملف 077): المالك، أو من لا حساب إدارة له وله دور. وبلا الملف لا أحد غير المالك
+  AU.pf = null;
+  if (AU.prof.is_super_admin || !(m.data || []).length) { const r = await SB.rpc('platform_me'); if (!r.error) AU.pf = r.data; }
+  pfUi.clear();
+  if (AU.pf && AU.pf.must_change) { U = { list: [], cur: '' }; AU.step = 'mustpw'; AU.err = ''; AU.busy = false; route(); return; }
   if (!AU.prof.is_super_admin) await Promise.all(AU.orgs.map(o => orgImages(o).catch(() => {})));
   // صاحب النظام حساب مستقل: يفتح على لوحته، لا على منشأة
-  if (AU.prof.is_super_admin) { supForget(); syStop(); AU.sup = null; U = { list: [{ id: user.id, name: AU.prof.full_name || 'صاحب النظام', role: 'sa', phone: AU.prof.phone || '' }], cur: user.id }; AU.step = 'in'; AU.org = null; AU.clients = null; LS = LS0; UK = LS + '-users'; COLS.forEach(c => S[c] = {}); C = null; closePanels(); route(); dbWatch(); return; }
+  if (AU.prof.is_super_admin || AU.pf) { supForget(); syStop(); AU.sup = null; aTb = 'over'; U = { list: [{ id: user.id, name: AU.prof.full_name || 'صاحب النظام', role: AU.prof.is_super_admin ? 'sa' : 'pf', phone: AU.prof.phone || '' }], cur: user.id }; AU.step = 'in'; AU.org = null; AU.clients = null; LS = LS0; UK = LS + '-users'; COLS.forEach(c => S[c] = {}); C = null; closePanels(); route(); brandLoad(); dbWatch(); return; }
   // المنشأة الموقوفة تحجبها قاعدة البيانات عن مستخدميها، فعضوية بلا منشأة ظاهرة = حساب موقوف
   if (!AU.orgs.length) { AU.step = (m.data || []).length ? 'suspended' : 'noorg'; AU.org = null; route(); return; }
   let last = ''; try { last = localStorage.getItem(LS0 + '-org') || ''; } catch (e) {}
@@ -3330,7 +3339,7 @@ async function pickOrg(id) {
   await loadMembers();
   const started = syStart(o, { ro: trialOver(o) || !OPW.some(k => opOk(o.role, AX.ops, k)), exp: trialOver(o), role: o.role });
   if (trialNote(o)) setTimeout(() => toast(trialNote(o), 'err'), 1200);
-  AU.step = 'in'; qc = { ...QC0 }; closePanels(); MC = {}; MS = []; route(); subLoad(); dbWatch(); loadContacts(); loadStaff(); setTimeout(photoMigrate, 20000);
+  AU.step = 'in'; qc = { ...QC0 }; closePanels(); MC = {}; MS = []; route(); brandLoad(); dbWatch(); loadContacts(); loadStaff(); setTimeout(photoMigrate, 20000);
   if (await started && !o.demo && o.role === 'manager' && hasDemo()) { const n = purgeDemo(); if (n) setTimeout(() => toast('حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية'), 800); }
 }
 async function loadMembers() {
@@ -3362,6 +3371,30 @@ async function doBoot() {
     if (error) throw new Error('أُنشئ الحساب، سجّل الدخول الآن');
     await afterLogin(data.user);
   } catch (e) { authBusy(false); AU.step = 'login'; route(); authErr(e.message); }
+}
+// تغيير كلمة السر المؤقتة ثم دخول جديد بها (التغيير يُنهي الجلسة)
+async function doMustPw() {
+  if (AU.busy) return;
+  const old = $('#m_old').value, p1 = $('#m_pass').value, p2 = $('#m_pass2').value, phone = AU.prof.phone;
+  if (!old) return authNeed('m_old', 'اكتب كلمة السر المؤقتة');
+  const pp = pwProblem(p1); if (pp) return authNeed('m_pass', pp);
+  if (p1 === old) return authNeed('m_pass', 'اختر كلمة سر غير المؤقتة');
+  if (p1 !== p2) return authNeed('m_pass2', 'كلمتا السر غير متطابقتين');
+  authErr(''); authBusy(true);
+  try { await acctFn('change_password', { old, password: p1, device: devId() }); }
+  catch (e) { authBusy(false); return /الحالية/.test(e.message) ? authNeed('m_old', 'كلمة السر المؤقتة غير صحيحة') : authErr(e.message); }
+  try {
+    const j = await acctFn('login', { phone, password: p1, device: devId() });
+    const { data, error } = await SB.auth.setSession(j.session); if (error) throw error;
+    saveRem(); touchAct(true); toast('تغيّرت كلمة السر ودخلت إلى حسابك'); await afterLogin(data.user);
+  } catch (e) { await SB.auth.signOut(OUT1); AU.user = null; AU.step = 'login'; authBusy(false); route(); toast('تغيّرت كلمة السر. ادخل بها الآن', 'ok'); }
+}
+// غيّر المالك دوري وأنا داخل: تتبعه الشاشة. والخادم يفرض الجديد من لحظته
+async function pfRefresh() {
+  const r = await SB.rpc('platform_me'); if (r.error || me()?.role !== 'pf') return;
+  if (!r.data || !r.data.active || r.data.must_change) { await cloudLogout(true); return; }
+  if (JSON.stringify(r.data.perms) === JSON.stringify(AU.pf?.perms) && r.data.role === AU.pf?.role) return;
+  AU.pf = r.data; pfUi.clear(); aTb = 'over'; if (formOpen()) closeForm(); route(); toast('غيّر مالك المنصة دورك، فحُدّثت الشاشة', 'info');
 }
 // الخروج لأي سبب (خمول، جهاز آخر، زر الخروج) لا يترك فوق صفحة الدخول نافذة ولا لوحة ولا ما فيها من بيانات (0.117.6)
 function shutAll() {
@@ -3558,14 +3591,14 @@ async function accPush() {
 // محرك «حسابي» يأخذه دائماً، فزر التفعيل لا يغيب إن فُتحت الصفحة قبل رد الخادم أو انقطع الاتصال
 function accPushA() {
   if (!CLOUD) return { why: 'تعمل إشعارات الجهاز بعد الدخول بحساب، لا في التجربة على هذا الجهاز.' };
-  if (!isSA() && !pushEv().length) return { why: 'إشعارات الجهاز لمستخدمي حساب الإدارة، ولا تعمل في دخول الدعم.' };
+  if (!isPOwner() && !pushEv().length) return { why: 'إشعارات الجهاز لمستخدمي حساب الإدارة، ولا تعمل في دخول الدعم.' };
   const go = k => async (...x) => { if (!ACC.push) await accPush(); if (!ACC.push) throw new Error('تعذّر الاتصال بالخادم، حاول مرة أخرى'); return ACC.push[k](...x); };
   return { events: pushEv(), status: async () => { const no = ACC.push ? '' : await accPush(); return no || ACC.push.status(); }, enable: go('enable'), disable: go('disable'), getEvents: go('getEvents'), setEvents: go('setEvents') };
 }
 const pushEv = () => isSA() || AU.sup || !AU.org ? [] : PUSH_EV.filter(e => isGuard() ? e[0] === 'late' : isMaint() ? e[0] === 'mnt' : e[0] !== 'apr' || me()?.role === 'manager');
 // من الضغط على إشعار الجهاز: تُفتح قائمة الإشعارات، ومن لا قائمة له تكفيه صفحته
 let bellAsk = location.hash === '#bell';
-function bellOpen() { if (!me()) { bellAsk = true; return; } bellAsk = false; if (isSA()) laLoad(); if (!(isGuard() || isMaint()) && panelK !== 'bell') openPanel('bell'); }
+function bellOpen() { if (!me()) { bellAsk = true; return; } bellAsk = false; if (isPOwner()) laLoad(); if (!(isGuard() || isMaint()) && panelK !== 'bell') openPanel('bell'); }
 async function accLoad() {
   const id = ACC.id, { data, error } = await SB.rpc('acc_me'); if (ACC.id !== id) return;
   if (error) { ACC.ok = !/PGRST202|42883/.test(error.code || ''); return; }
@@ -3593,7 +3626,8 @@ function accClose() { if (ACC.h) ACC.h.destroy(); ACC.h = ACC.host = null; }
 const pageWidth = v => document.documentElement.style.setProperty('--pgw', v ? v + 'px' : 'none');
 if (AE) { AE.use(LS0); const w = AE.prefs(LS0).width; if (w != null) pageWidth(+w); }
 
-const accTabs = () => ACC.h ? ACC.h.tabs.map(([k, t]) => `<button role="tab" aria-selected="${ACC.h.tab === k}" class="${ACC.h.tab === k ? 'on' : ''}" data-act="atab" data-id="${esc(k)}">${esc(t)}</button>`).join('') : '<button role="tab" aria-selected="true" class="on">بياناتي</button>';
+const accTabs = () => ACC.h ? ACC.h.tabs.map(([k, t]) => `<button role="tab" aria-selected="${ACC.h.tab === k}" class="${ACC.h.tab === k ? 'on' : ''}" data-act="atab" data-id="${esc(k)}">${esc(t)}</button>`).join('') + platTab() : '<button role="tab" aria-selected="true" class="on">بياناتي</button>' + platTab();
+const platTab = () => isSA() ? '<button role="tab" aria-selected="false" data-act="go" data-id="admin">إدارة المنصة</button>' : '';
 function vSecurity() {
   return `<h1>حسابي</h1><div class="tabs pg-tabs acc-tabs" role="tablist">${accTabs()}</div>
   <div class="bar">${CLOUD ? '<button type="button" class="btn gold" data-act="accSave" data-why="لا تغيير لحفظه" aria-disabled="true">حفظ</button><button type="button" class="btn alt" data-act="accUndo" data-why="لا تغيير للتراجع عنه" aria-disabled="true">تراجع</button>' : ''}${isGuard() || isSA() || isMaint() ? '' : '<a class="btn alt" href="#settings">الإعدادات</a>'}</div><div class="acc-host" id="accHost"></div>`;
@@ -3629,7 +3663,7 @@ function accAdapter() {
   if (SEC.phone) { const go = async (act, x) => { const phone = normPhone(x.phone); if (!phone) throw new Error('اكتب رقم الجوال صحيحاً مع مفتاح الدولة'); try { return await acctFn(act, { ...x, phone, device: devId() }); } catch (e) { throw /محاولات/.test(e.message) ? new Error(lockMsg(e.message)) : e; } };
     a.sendPhoneCode = (old, phone) => go('phone_code', { old, phone }); a.changePhone = async (old, phone, code) => '+' + (await go('change_phone', { old, phone, code })).phone; }
   if (mgr) a.getOrgLogins = async () => { const r = await SB.rpc('get_login_log', { p_org: AU.org.id, p_limit: 200 }); if (r.error) throw r.error; return (r.data || []).map(x => ({ ...x, name: x.full_name })); };
-  if (ACC.ok || isSA()) a.save = async ch => {
+  if (ACC.ok || isPOwner()) a.save = async ch => {
     const { custom, ...p } = ch;
     if (Object.keys(p).length) {
       if (!ACC.ok) throw new Error('حفظ بيانات الحساب يحتاج تحديث قاعدة البيانات (ملف 025)');
@@ -3652,7 +3686,7 @@ async function accMount() {
     adapter: accAdapter(), storageKey: LS0, deviceId: devId(), noTabs: true, noFoot: true, tab: aTab, theme: isDark() ? 'dark' : 'light',
     user: { name: u.name, phone: p.phone ? '+' + p.phone : '', email: realEmail(p.email) || '', ...ACC.me },
     systemName: CFG.brandName || 'كراء تك', nameEn: ACC.dev, quiet: ACC.dev, phonePh: 'مثال: 96500000000', onPhone: ph => { const d = ph.replace(/\D/g, ''); AU.prof = { ...AU.prof, phone: d }; const x = U.list.find(u => u.id === U.cur); if (x) x.phone = d; if (ACC.dev) SB.rpc('acc_activity_tag').then(() => {}, () => {}); },
-    info: [['الدور', (isSA() ? 'صاحب النظام' : ROLES[u.role]) || ''], ...(CLOUD && AU.org ? [...(multi ? [] : [['حساب الإدارة', AU.org.name]]), ['الاشتراك', orgTxt.textContent.replace(/(\d+)-(\d+)-(\d+)/, '$1/$2/$3')]] : [])],
+    info: [['الدور', (isSA() ? platName() : ROLES[u.role]) || ''], ...(CLOUD && AU.org ? [...(multi ? [] : [['حساب الإدارة', AU.org.name]]), ['الاشتراك', orgTxt.textContent.replace(/(\d+)-(\d+)-(\d+)/, '$1/$2/$3')]] : [])],
     orgs: multi ? AU.orgs.map(o => ({ id: o.id, name: o.name, current: !!AU.org && o.id === AU.org.id })) : null,
     onSwitchOrg: id => { closePanels(); U = { list: [], cur: '' }; AU.step = 'orgs'; route(); pickOrg(id); },
     emailHelp: 'تدخل به بدل رقم الجوال، وتستعيد كلمة السر برمز يصلك عليه.' + (CFG.auth && CFG.auth.google ? ' وإن كان بريد Gmail تدخل به بزر Google.' : ''),
@@ -3660,7 +3694,7 @@ async function accMount() {
       stamp2On: { def: 'out', opts: [['out', 'سندات الصرف'], ['in', 'سندات القبض'], ['all', 'الاثنين']] }, help: 'يُطبع التوقيع والختم الشخصي على السندات والحجوزات التي تسجّلها أنت، وختم الحالة مع التاريخ على السند غير الملغي. المقاس بالمليمتر هو مقاس الورق، والصورة هنا مكبّرة للوضوح. ما زاد عرضه عن خانته في السند (نحو 42 مم في A4 وA5 العرضي) يُصغَّر ليدخل فيها.' }, orgLogTitle: 'سجل دخول مستخدمي حساب الإدارة',
     idle: ACC.ok ? { min: 5, cap: ACC.me.cap || SEC.idle || 120, def: SEC.idle } : null, password: { min: 8, strong: SEC.strong },
     themes: { list: THEMES, value: curTheme(), set: setTheme }, widths: { presets: [1000, 1200, 1500, 1800], def: 1500, set: pageWidth }, install: standalone() ? null : installApp,
-    custom: isSA() ? [{ id: 'mode', into: 'security', title: 'وضع الأمان للنظام كله', values: { mode: SEC.mode },
+    custom: isPOwner() ? [{ id: 'mode', into: 'security', title: 'وضع الأمان للنظام كله', values: { mode: SEC.mode },
       help: 'تجربة وتطوير: قفل 5 دقائق بعد 10 محاولات خاطئة، ولا خروج عند الخمول إلا لمن اختاره، وكلمة السر 8 خانات. تشغيل فعلي: قفل 15 دقيقة بعد 5 محاولات، وخروج بعد 30 دقيقة بلا نشاط، وكلمة السر الجديدة بحروف وأرقام.',
       fields: [{ k: 'mode', label: 'الوضع', type: 'select', opts: [['dev', 'تجربة وتطوير (سهل)'], ['prod', 'تشغيل فعلي (مشدد)']] }],
       confirm: v => v.mode === SEC.mode ? '' : v.mode === 'prod' ? 'يطبق على كل المستخدمين فوراً: قفل أسرع، وخروج تلقائي بعد 30 دقيقة بلا نشاط، وكلمة سر قوية لكل كلمة سر جديدة.' : 'يخفف القفل ويلغي الخروج الإجباري عند الخمول وشروط قوة كلمة السر لكل المستخدمين.' }] : [],
@@ -3699,9 +3733,9 @@ async function laLoad() {
   laBell();
 }
 // تحديث اللوحة دون قطع كتابة في البحث أو الساعات
-function laDraw() { if (view === 'admin' && isSA() && !formOpen() && !document.activeElement?.matches('#main input')) render(); }
+function laDraw() { if (view === 'admin' && isPOwner() && !formOpen() && !document.activeElement?.matches('#main input')) render(); }
 // عدّاد الجرس، ونغمة عند زيادته بعد أول تحميل
-function laBell() { if (!isSA()) return; const n = ntfUnread(notifs()).length; if (AE && LA.n >= 0 && n > LA.n) AE.sound('notify'); LA.n = n; ntfDraw(); }
+function laBell() { if (!isPOwner()) return; const n = ntfUnread(notifs()).length; if (AE && LA.n >= 0 && n > LA.n) AE.sound('notify'); LA.n = n; ntfDraw(); }
 const laCnt = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : n % 100 >= 3 && n % 100 <= 10 ? n + ' ' + few : n + ' ' + many;
 // الرقم كاملاً (035) ليتصل بصاحبه، وقبل الملف آخر 4 أرقام. call: رابط اتصال في السجل، وفي الجرس نص لأن السطر كله زر
 const laWho = (x, call) => { const t = x.phone ? `<bdi dir="ltr">+${esc(x.phone)}</bdi>` : ''; return t ? (call ? `<a class="tel" href="tel:+${esc(x.phone)}" title="اتصال">${t}</a>` : t) : x.last4 ? 'رقم ينتهي بـ ' + esc(x.last4) : 'بريد إلكتروني'; };
@@ -3753,6 +3787,11 @@ const G_LOGO = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="tru
 function vAuth() {
   const s = AU.step, err = `<div class="err" id="aerr" role="alert">${esc(AU.err)}</div>`, brand = esc(CFG.brandName || '');
   const wrap = h => loginSplit(h);
+  // كلمة سر مؤقتة: لا يُفتح شيء قبل تغييرها، ويرى من أعادها ومتى
+  if (s === 'mustpw') { const pf = AU.pf || {}; return wrap(`<h1>غيّر كلمة السر المؤقتة</h1><p class="mute">${pf.why === 'reset' ? 'أعاد ' + esc(pf.why_by || 'مالك المنصة') + ' تعيين كلمة سرك' + (pf.why_at ? ' في ' + esc(dtTxt(pf.why_at)) : '') + '.' : 'أنشأ لك مالك المنصة هذا الحساب.'} لا يُفتح شيء قبل أن تختار كلمة سر خاصة بك.</p>
+    <form class="form flat" id="mustForm" novalidate>${pwField('m_old', 'كلمة السر المؤقتة', 'current-password')}${pwField('m_pass', 'كلمة السر الجديدة (' + pwHint() + ')', 'new-password')}${pwField('m_pass2', 'تأكيد كلمة السر', 'new-password')}
+    ${err}<button type="submit" class="btn big" data-t="تغيير كلمة السر والدخول">تغيير كلمة السر والدخول</button></form>
+    <div class="acts" style="margin-top:10px"><button type="button" class="btn alt" data-act="logout">خروج</button></div>`); }
   if (s === 'loading') return '<p class="boot-wait" role="status">جارٍ فتح النظام…</p>';
   if (s === 'boot') return wrap(`<h1>تجهيز النظام لأول مرة</h1><p class="mute">هذا الحساب يكون حساب صاحب النظام، ومنه تفتح حسابات العملاء وتتابعها. هذه الشاشة تظهر مرة واحدة فقط، وبعدها يدخل الجميع بالجوال وكلمة السر.</p>
     <form class="form flat" id="bootForm" novalidate><label for="b_code">رمز التجهيز (من محرر SQL، انظر دليل الموقع الجديد)<input id="b_code" autocomplete="off" required></label><label for="b_name">اسمك<input id="b_name" autocomplete="name" required></label>${phoneField('b_phone')}
@@ -3792,7 +3831,8 @@ async function dbPing() {
   let ok = navigator.onLine !== false;
   // 0.14.4: التحديث الدوري الناجح خلال آخر دقيقة ونصف دليل اتصال، فلا طلب زائد
   if (ok && !(SY.on && Date.now() - SY.at < 90000)) { netSilent = true; try { const { error } = await SB.from('profiles').select('id', { head: true, count: 'exact' }).eq('id', AU.user.id); ok = !error; } catch (e) { ok = false; } netSilent = false; }
-  if (ok && isSA() && !document.hidden) laLoad().catch(() => {});
+  if (ok && isPOwner() && !document.hidden) laLoad().catch(() => {});
+  if (ok && me()?.role === 'pf' && !document.hidden) pfRefresh().catch(() => {});
   if (ok !== DB_OK) { DB_OK = ok; if (me()) renderBars(); if (ok) { SY.rn = 0; syKick(1000 + Math.random() * 4000); } }
 }
 function dbWatch() { clearInterval(dbTimer); dbTimer = setInterval(dbPing, 60000); dbPing(); }
@@ -3826,9 +3866,17 @@ function loadClients() {
 }
 const kindT = c => c.kind === 'office' ? 'مكتب إدارة عقارات' : 'مالك عقار';
 function clientsReady() { if (AU.clients === null) loadClients(); return !!AU.clientsAt; }
+// تبويبات «إدارة المنصة» ومن يراها. والخادم يرفض ما ليس من صلاحيتك ولو طلبته
+const ADM_TABS = [['over', 'نظرة عامة'], ['plans', 'الباقات', 'plans.manage'], ['sec', 'الأمان والدخول', 'security.manage'], ['team', 'الفريق', 'team.manage'], ['log', 'سجل التدقيق', 'audit.read'], ['rec', 'فرض المخطط', 'security.manage'], ['bk', 'النسخ الاحتياطي', 'security.manage'], ['work', 'ساعات العمل', 'security.manage']];
+const pfUi = window.PFUI({ SB: () => SB, esc, st, toast, render, openForm, closeForm, formWait, bad, srvErr, confirmOp, emptyBox, pagedBox, dtTxt: s => dtTxt(s), normPhone, initial, acctFn,
+  myId: () => U.cur, here: () => view === 'admin', planName: id => (AU.plans || []).find(p => p.id === id)?.name, refresh: () => afterLogin(AU.user) });
 function vAdmin() {
-  if (LA.id !== ACC.id) { LA = { id: ACC.id, d: null, s: '', f: null, n: -1 }; laLoad().catch(() => {}); }
-  const tabs = `<h1>لوحة صاحب النظام</h1><div class="tabs pg-tabs" role="tablist">${[['over', 'نظرة عامة'], ['plans', 'الباقات'], ['sec', 'الأمان والدخول'], ['rec', 'فرض المخطط'], ['bk', 'النسخ الاحتياطي'], ['work', 'ساعات العمل']].map(([k, t]) => `<button role="tab" aria-selected="${aTb === k}" class="${aTb === k ? 'on' : ''}" data-act="admTab" data-id="${k}">${t}</button>`).join('')}</div>`;
+  if (isPOwner() && LA.id !== ACC.id) { LA = { id: ACC.id, d: null, s: '', f: null, n: -1 }; laLoad().catch(() => {}); }
+  const list = ADM_TABS.filter(t => !t[2] || pcan(t[2])); if (!list.some(t => t[0] === aTb)) aTb = 'over';
+  const tabs = `<h1>${isPOwner() ? 'لوحة صاحب النظام' : 'إدارة المنصة'}</h1><div class="tabs pg-tabs" role="tablist">${list.map(([k, t]) => `<button role="tab" aria-selected="${aTb === k}" class="${aTb === k ? 'on' : ''}" data-act="admTab" data-id="${k}">${t}</button>`).join('')}</div>`;
+  if (aTb === 'team') return tabs + pfUi.teamTab();
+  if (aTb === 'log') return tabs + pfUi.logTab();
+  if (!isPOwner()) return `${tabs}<section class="card pad"><h2>${esc(platName())}</h2><p>${esc(pfUi.TIP[AU.pf?.role] || '')}.</p>${pcan('ads.review') ? '<p class="mute">قسم مراجعة الإعلانات والفنيين يظهر هنا عند إضافته للنظام.</p>' : ''}</section>${pcan('metrics.read') ? pfUi.metrics() : ''}${pcan('content.edit') ? subCard() : ''}`;
   if (aTb === 'sec') return `${tabs}<div class="bar">${laBtns()}${SEC.mode === 'prod' ? '<button type="button" class="btn alt" data-act="secMode" data-id="dev" title="يخفف القفل ويلغي الخروج عند الخمول">وضع التجربة</button>' : '<button type="button" class="btn warn" data-act="secMode" data-id="prod" title="يشدد القفل ويفعّل الخروج عند الخمول لكل المستخدمين">تشغيل فعلي</button>'}</div>
     <div class="sa-two">${laHtml()}${secModeSection()}</div>${laLog()}`;
   if (aTb === 'rec') return tabs + rmSection();
@@ -4062,7 +4110,7 @@ const themeName = () => (THEMES.find(t => t[0] === curTheme()) || THEMES[0])[1];
 
 /* ---------- الإشعارات ---------- */
 function notifs() {
-  if (isSA()) return saNotifs();
+  if (isSA()) return isPOwner() ? saNotifs() : [];
   const t = today(), ids = new Set(myProps().map(p => p.id)), out = [];
   const inMine = l => ids.has(unit(l.unitId)?.propId);
   L('leases').filter(inMine).map(l => ({ l, a: lateA(l) })).filter(x => x.a > EPS).sort((a, b) => b.a - a.a).forEach(x => out.push({ g: 'late', l: x.l, a: x.a }));
@@ -4178,11 +4226,11 @@ let tbMore = false, ntfSeen = { org: '', n: 0 };
 const NAV = [['home', 'الرئيسية', 'home'], ['tenants', 'المستأجرون', 'users'], ['leases', 'العقود', 'file'], ['missing', 'بيانات ناقصة', 'navMissing'], ['money', 'المقبوضات والمصروفات', 'wallet'], ['maint', 'الصيانة', 'tool'], ['assets', 'الأصول', 'navAsset'], ['vendors', 'الموردون', 'navVendor'], ['approvals', 'طلبات الاعتماد', 'navApprove'], ['docs', 'المستندات', 'navDocs'], ['statements', 'الكشوف', 'chart'], ['sub', 'اشتراكي', 'navSub'], ['settings', 'الإعدادات', 'gear'], ['guide', 'دليل الاستخدام', 'help']];
 function verHtml() { const vd = dmy(CFG.versionDate); return `<span>الإصدار ${esc(CFG.version)}${vd ? ' · ' + esc(vd) : ''}</span>${showHours() ? `<span>≈ ${workTotal()} ساعة عمل</span>` : ''}`; }
 // عناصر القائمة حسب الدور: صاحب النظام لوحته وعملاؤه، والحارس التحصيل فقط
-const navItems = () => isSA() ? [['admin', 'لوحة صاحب النظام', ICON.chart], ['clients', 'العملاء', ICON.users]] : isGuard() ? [['collect', 'تحصيل سريع', TI.cash]] : isMaint() ? [['maint', 'الصيانة', ICON.tool], ['assets', 'الأصول', ICON.navAsset], ['guide', 'دليل الاستخدام', ICON.help]] : NAV.filter(([k]) => k !== 'sub' || subCan()).map(([k, t, ic]) => [k, t, ICON[ic]]);
+const navItems = () => isSA() ? isPOwner() ? [['admin', 'لوحة صاحب النظام', ICON.chart], ['clients', 'العملاء', ICON.users]] : [['admin', 'إدارة المنصة', ICON.chart]] : isGuard() ? [['collect', 'تحصيل سريع', TI.cash]] : isMaint() ? [['maint', 'الصيانة', ICON.tool], ['assets', 'الأصول', ICON.navAsset], ['guide', 'دليل الاستخدام', ICON.help]] : NAV.filter(([k]) => k !== 'sub' || subCan()).map(([k, t, ic]) => [k, t, ICON[ic]]);
 // شارة الزاوية كما في نظام الصرف: بيان الاتصال ومعرّف المشروع لصاحب النظام وحده، والإصدار للجميع
 function verBadge() {
   const ref = CLOUD ? dbRef() : '', short = ref.length > 14 ? ref.slice(0, 9) + '…' + ref.slice(-3) : ref;
-  const db = CLOUD && isSA() ? `<button type="button" class="db-l1" data-act="copyRef" title="${esc('مشروع قاعدة البيانات: ' + ref + ' — اضغط للنسخ')}"><span class="db-dot ${DB_OK ? 'ok' : 'bad'}"></span><span class="db-ref">${esc(short)}</span></button>` : '';
+  const db = CLOUD && isPOwner() ? `<button type="button" class="db-l1" data-act="copyRef" title="${esc('مشروع قاعدة البيانات: ' + ref + ' — اضغط للنسخ')}"><span class="db-dot ${DB_OK ? 'ok' : 'bad'}"></span><span class="db-ref">${esc(short)}</span></button>` : '';
   return db + verHtml();
 }
 function renderBars() {
@@ -4201,7 +4249,7 @@ function renderBars() {
     <div class="nav-ver" title="${esc(showHours() ? workTip() : '')}">${verHtml()}${nums.length ? `<div class="nav-sup">${esc(sup.label || 'للدعم الفني')}: ${nums.map(n => `<a href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' ')}</div>` : ''}</div>` : '';
   const mt = (k, t, ic, cls = '') => `<button type="button" class="mtab ${cls}${navKey === k ? ' on' : ''}" data-act="${k === 'more' ? 'more' : 'go'}" data-id="${k}">${cls ? `<span class="c">${svg(ic, 24)}</span>` : svg(ic, 22)}${t}</button>`;
   // الجوال كنظام الصرف: «القائمة» أول عنصر (أقصى اليمين) لأن القائمة تنفتح من اليمين، والرجوع بزر رجوع الهاتف نفسه
-  $('#mtabs').innerHTML = !u ? '' : mt('more', 'القائمة', TI.menu) + (isSA() ? mt('admin', 'لوحتي', ICON.chart) + mt('clients', 'العملاء', ICON.users) : isGuard() ? mt('collect', 'تحصيل سريع', TI.cash, 'main-t') : isMaint() ? mt('maint', 'الصيانة', ICON.tool, 'main-t') : mt('home', 'الرئيسية', ICON.home) + mt('collect', 'تحصيل سريع', TI.cash, 'main-t') + mt('tenants', 'المستأجرون', ICON.users) + mt('leases', 'العقود', ICON.file));
+  $('#mtabs').innerHTML = !u ? '' : mt('more', 'القائمة', TI.menu) + (isSA() ? mt('admin', 'لوحتي', ICON.chart) + (isPOwner() ? mt('clients', 'العملاء', ICON.users) : '') : isGuard() ? mt('collect', 'تحصيل سريع', TI.cash, 'main-t') : isMaint() ? mt('maint', 'الصيانة', ICON.tool, 'main-t') : mt('home', 'الرئيسية', ICON.home) + mt('collect', 'تحصيل سريع', TI.cash, 'main-t') + mt('tenants', 'المستأجرون', ICON.users) + mt('leases', 'العقود', ICON.file));
   const back = u ? `<button type="button" class="btn f-back" data-act="back">${svg(TI.back, 18)}رجوع</button>` : '';
   const ctx = (!u || isGuard() || isSA() || isMaint() ? '' : view === 'home' ? [['addIn', 'btn', '+ سند قبض'], ['addOut', 'btn', '+ سند صرف'], ['addTenant', 'btn alt', '+ مستأجر جديد']].map(([k, c, t]) => `<button type="button" class="${c}"${why(SY.ro ? RO_WHY : '')} data-act="${k}">${t}</button>`).join('') : '');
   // الجوال كنظام الصرف: أزرار الصفحة في سطر فوق أيقونات التنقل
@@ -6593,7 +6641,7 @@ async function mountAssistant() {
       webhookConfig: { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-qayam-token': AST.token || '' } },
       target: '#aqarAssistant', mode: 'window', loadPreviousSession: true, showWelcomeScreen: false,
       // هوية السائل مع كل رسالة: يسجّلها المسار، ويقيّد بها البحث في البيانات حين يأتي دور أسئلة البيانات
-      metadata: { app: 'aqar', version: CFG.version, userId: AU.user?.id || U.cur, userName: u.name || '', phone: u.phone || AU.prof?.phone || '', role: u.role, roleName: ROLES[u.role] || '', orgId: AU.org?.id || '', orgName: AU.org?.name || '' },
+      metadata: { app: 'aqar', version: CFG.version, userId: AU.user?.id || U.cur, userName: u.name || '', phone: u.phone || AU.prof?.phone || '', role: u.role, roleName: (u.role === 'pf' ? platName() : ROLES[u.role]) || '', orgId: AU.org?.id || '', orgName: AU.org?.name || '' },
       initialMessages: ['مرحباً 👋', ...(sig.length ? ['عندك ' + sig.map(g => g.t + ': ' + g.ls.length).join('، ') + '. تجدها كلها في «الكشوف ← المراجعة».'] : []), 'أنا مساعد النظام الذكي. اسألني عن أي خطوة لا تعرف كيف تتمّها.', 'لإرسال ملاحظة أو اقتراح عن النظام، ابدأ رسالتك بكلمة «ملاحظة» وسأسجّلها لصاحب النظام.'],
       i18n: { en: { title: 'مساعد النظام الذكي', subtitle: 'اسأل عن أي شيء في النظام.', footer: '', getStarted: 'محادثة جديدة', inputPlaceholder: 'اكتب سؤالك…', closeButtonTooltip: 'إغلاق' } }
     });
@@ -8024,12 +8072,12 @@ async function rmLoad() {
   RM = { l: error ? [] : data || [], miss: !!error && /PGRST202|42883|rec_modes/.test((error.code || '') + ' ' + (error.message || '')), err: !!error, g: g.error ? null : g.data, d: d.error ? null : d.data };
 }
 function egSet() {
-  if (!isSA()) return; const on = !RM.g;
+  if (!isPOwner()) return; const on = !RM.g;
   confirmOp({ op: 'sec', title: (on ? 'تفعيل' : 'إيقاف') + ' حماية التعديل المتزامن', rows: [['النتيجة', on ? 'يُرفض حفظ من عدّل على نسخة قديمة، ويرى من عدّل ومتى، في كل حسابات الإدارة فوراً' : 'يعود الحفظ الأخير ليغلب، وقد يُمسح تعديل موظف آخر دون تنبيه'], ['السجلات الموجودة', 'لا تتغير']], okText: on ? 'تفعيل' : 'إيقاف',
     onOk: async () => { const { error } = await SB.rpc('set_edit_guard', { p_on: on }); if (error) { toast('تعذّر التبديل', 'err'); return; } toast(on ? 'تعمل حماية التعديل المتزامن' : 'توقفت حماية التعديل المتزامن'); await rmLoad(); render(); } });
 }
 function dgSet() {
-  if (!isSA()) return; const on = !RM.d;
+  if (!isPOwner()) return; const on = !RM.d;
   confirmOp({ op: 'sec', title: (on ? 'تفعيل' : 'إيقاف') + ' منع التكرار', rows: [['النتيجة', on ? 'يرفض الخادم مستأجراً أو عقاراً مطابقاً لموجود إلا بقرار وسبب مكتوب، في كل حسابات الإدارة فوراً' : 'يبقى التنبيه في النماذج، والخادم يسجّل المطابق ولا يرفضه'], ['السجلات الموجودة', 'لا تتغير']], okText: on ? 'تفعيل' : 'إيقاف',
     onOk: async () => { const { error } = await SB.rpc('set_dup_guard', { p_on: on }); if (error) { toast('تعذّر التبديل', 'err'); return; } toast(on ? 'يعمل منع التكرار في الخادم' : 'توقف منع التكرار في الخادم'); await rmLoad(); render(); } });
 }
@@ -8042,7 +8090,7 @@ function rmSection() {
     ${tableBox(['الترتيب', 'النوع', 'الوضع', 'مخالفات قائمة', 'آخر تبديل', ''], RM.l.map(x => `<tr><td class="n">${x.ord}</td><td><b>${esc(x.title)}</b></td><td>${x.mode === 'reject' ? st('ok', 'يرفض المخالف') : st('vac', 'تسجيل فقط')}</td><td class="n">${x.open ?? '-'}</td><td class="n">${esc(dtTxt(x.at))}</td><td><button type="button" class="btn sm${x.mode === 'reject' ? ' del' : x === nx ? '' : ' alt'}" data-act="rmSet" data-id="${esc(x.col)}">${x.mode === 'reject' ? 'إيقاف' : 'تفعيل'}</button></td></tr>`).join(''), '', 'recmodes')}</section>${RM.g == null ? '' : `<section class="card pad"><div class="lrow"><span><b>حماية التعديل المتزامن</b> ${RM.g ? st('ok', 'تعمل') : st('late', 'موقوفة')}<span class="itip" role="button" tabindex="0" aria-label="شرح" data-tip="إن عدّل موظفان السجل نفسه معاً يُرفض حفظ الثاني ويرى من عدّل ومتى. عند الإيقاف يغلب الأخير كما كان قبل 0.67.0.">ⓘ</span></span><button type="button" class="btn sm${RM.g ? ' del' : ''}" data-act="egSet">${RM.g ? 'إيقاف' : 'تفعيل'}</button></div>${RM.d == null ? '' : `<div class="lrow"><span><b>منع التكرار</b> ${RM.d ? st('ok', 'يعمل') : st('vac', 'تسجيل فقط')}<span class="itip" role="button" tabindex="0" aria-label="شرح" data-tip="مستأجر بالهوية نفسها أو بالاسم والهاتف معاً، وعقار بالرقم الآلي نفسه أو بالاسم والمنطقة معاً: يرفضه الخادم إلا بقرار وسبب مكتوب. عند الإيقاف يبقى التنبيه في النماذج، ويُسجَّل المطابق في سجل التدقيق.">ⓘ</span></span><button type="button" class="btn sm${RM.d ? ' del' : ''}" data-act="dgSet">${RM.d ? 'إيقاف' : 'تفعيل'}</button></div>`}</section>`}`;
 }
 function rmSet(col) {
-  const x = (RM.l || []).find(r => r.col === col); if (!x || !isSA()) return; const on = x.mode !== 'reject';
+  const x = (RM.l || []).find(r => r.col === col); if (!x || !isPOwner()) return; const on = x.mode !== 'reject';
   confirmOp({ op: 'sec', title: (on ? 'تفعيل رفض المخالف: ' : 'إيقاف الرفض: ') + x.title, rows: [['النتيجة', on ? 'أي حفظ جديد يخالف مخطط هذا النوع يُرفض برسالة، في كل حسابات الإدارة فوراً' : 'يرجع النوع إلى التسجيل فقط فوراً، ولا يُرفض حفظ'], ['السجلات الموجودة', 'لا تتغير'], ...(on && x.open ? [['مخالفات قديمة', x.open + '، ولا توقف تعديل سجلاتها']] : [])], okText: on ? 'تفعيل' : 'إيقاف',
     onOk: async () => { const { error } = await SB.rpc('set_rec_mode', { p_col: col, p_mode: on ? 'reject' : 'log' }); if (error) { toast('تعذّر التبديل', 'err'); return; } toast(on ? 'صار الحفظ المخالف مرفوضاً' : 'رجع النوع إلى التسجيل فقط'); await rmLoad(); render(); } });
 }
@@ -9149,7 +9197,7 @@ function route() {
   if (docPre && h === 'docs') { dF = 'wait'; if (docPre !== 'all') dFl.type = docPre; } docPre = '';
   closePanels(); closeNav();
   if (!me()) { view = 'login'; propSel = null; closeDrawer(); render(); return; }
-  if (isSA()) { view = ['admin', 'clients', 'security'].includes(h) ? h : 'admin'; propSel = null; closeDrawer(); render(); scrollTo(0, 0); return; }
+  if (isSA()) { view = (isPOwner() ? ['admin', 'clients', 'security'] : ['admin', 'security']).includes(h) ? h : 'admin'; propSel = null; closeDrawer(); render(); scrollTo(0, 0); return; }
   if (isGuard() && h === 'security') { view = 'security'; propSel = null; closeDrawer(); render(); scrollTo(0, 0); return; }
   // الحارس: صفحة مستند عقاراته فقط (لرفع سنده الموقّع)
   if (isGuard() && /^d-[a-z0-9-]+$/.test(h)) { const d = docGet(h.slice(2)); if (d && d.src === 't' && myProps().some(p => p.id === d.propId)) { view = 'doc'; docSel = d.id; propSel = null; closeDrawer(); render(); scrollTo(0, 0); return; } }
@@ -9228,7 +9276,7 @@ document.addEventListener('change', e => {
   const map = { fmProp: () => fmProp = v, fmMonth: () => fmMonth = v, fmVoid: () => fmVoid = v, fMs: () => fMs = v, aprF: () => aprF = v, stId: () => stId = v, stFrom: () => stFrom = v, stTo: () => stTo = v, rvProp: () => rvProp = v, txProp: () => txProp = v, txBy: () => txBy = v, txPer: () => { txPer = v; if (v) txSpan(v); }, txFrom: () => { txFrom = v; txPer = ''; }, txTo: () => { txTo = v; txPer = ''; } };
   if (map[id]) { map[id](); render(); const el = document.getElementById(id); if (el) el.focus(); }
 });
-document.addEventListener('submit', e => { if (e.target.id === 'addForm') { e.preventDefault(); createProp(); } if (e.target.id === 'authForm') { e.preventDefault(); doLogin(); } if (e.target.id === 'subForm') { e.preventDefault(); subSave(e.submitter || e.target.querySelector('button')); } if (e.target.id === 'bootForm') { e.preventDefault(); doBoot(); } if (e.target.id === 'forgotForm') { e.preventDefault(); doForgot(); } if (e.target.id === 'resetForm') { e.preventDefault(); doReset(); } });
+document.addEventListener('submit', e => { if (e.target.id === 'addForm') { e.preventDefault(); createProp(); } if (e.target.id === 'authForm') { e.preventDefault(); doLogin(); } if (e.target.id === 'subForm') { e.preventDefault(); subSave(e.submitter || e.target.querySelector('button')); } if (e.target.id === 'bootForm') { e.preventDefault(); doBoot(); } if (e.target.id === 'forgotForm') { e.preventDefault(); doForgot(); } if (e.target.id === 'resetForm') { e.preventDefault(); doReset(); } if (e.target.id === 'mustForm') { e.preventDefault(); doMustPw(); } });
 $('#drawerBg').addEventListener('click', closeDrawer);
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !$('#dlg').open) { if (!$('#drawer').hidden) closeDrawer(); else closePanels(); }
@@ -9267,7 +9315,7 @@ document.addEventListener('click', e => {
     assistant: () => { closeNav(); openAssistant(); },
     navFold: () => { try { localStorage.setItem(LS + '-navmin', navMin() ? '' : '1'); } catch (e) {} const on = document.body.classList.toggle('nav-min'); const b = $('.nav-fold'); if (b) { b.title = on ? 'توسيع القائمة' : 'طيّ القائمة إلى أيقونات'; b.setAttribute('aria-expanded', String(!on)); } dispatchEvent(new Event('resize')); },
     pickOrg: () => pickOrg(id), copyRef: () => { const r = dbRef(), done = () => toast('نُسخ معرّف المشروع: ' + r); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(r).then(done).catch(done); else done(); }, switchOrg: async () => { if (!await accLeave()) return; closePanels(); U = { list: [], cur: '' }; AU.step = 'orgs'; route(); },
-    addMember: () => addMember(), editMember: () => editMember(id), addClient: () => addClient(), editClient: () => editClient(id), planAsk: () => planAsk(id), planCancel: () => planCancel(), planNew: () => planEdit(null), planEdit: () => planEdit(id), planReq: () => planReq(id), trialSave: () => trialSave(),
+    pfAdd: () => pfUi.add(), pfEdit: () => pfUi.edit(id), addMember: () => addMember(), editMember: () => editMember(id), addClient: () => addClient(), editClient: () => editClient(id), planAsk: () => planAsk(id), planCancel: () => planCancel(), planNew: () => planEdit(null), planEdit: () => planEdit(id), planReq: () => planReq(id), trialSave: () => trialSave(),
     forgotPw: () => { if (!CLOUD) { toast('اطلب من مالك النظام تغيير كلمة السر'); return; } AU.fEmail = AU.lt === 'email' && $('#a_email') ? $('#a_email').value.trim() : AU.fEmail || ''; AU.step = 'forgot'; AU.err = ''; route(); },
     lgBack: () => { AU.step = 'login'; AU.err = ''; route(); }, lgTab: () => { AU.lt = id; AU.err = ''; route(); const f = $(id === 'email' ? '#a_email' : '#a_phone'); if (f) f.focus(); },
     googleLogin: () => googleLogin(),
@@ -10899,7 +10947,7 @@ async function msgSave(mode) {
 }
 
 // النقطة 30: تبويب النسخ الاحتياطي (assets/backup.js)
-const BKUP = window.BKUI({ get SB() { return SB; }, CFG, esc, st, toast, render, confirmOp, openForm, closeForm, pagedBox, whenTxt, zipBlob, here: () => view === 'admin' && aTb === 'bk' && isSA() });
+const BKUP = window.BKUI({ get SB() { return SB; }, CFG, esc, st, toast, render, confirmOp, openForm, closeForm, pagedBox, whenTxt, zipBlob, here: () => view === 'admin' && aTb === 'bk' && isPOwner() });
 
 applyConfig();
 if (CLOUD) cloudBoot(); else { loadLocal(); aprLoad(); loadUsers(); route(); }

@@ -11,7 +11,7 @@ select pg_temp.chk('زائر لا يحفظ', pg_temp.err($$select public.sa_app_
 select pg_temp.chk('زائر لا يقرأ الإعدادات', pg_temp.err('select * from public.app_config') <> '');
 set local role authenticated;
 select pg_temp.as_user(2);
-select pg_temp.chk('غير صاحب النظام مرفوض', pg_temp.err($$select public.sa_app_sub('x')$$) = 'هذا لصاحب النظام فقط');
+select pg_temp.chk('غير صاحب النظام مرفوض', pg_temp.err($$select public.sa_app_sub('x')$$) = 'تعديل نصوص الصفحة ليس من صلاحيتك');
 select pg_temp.as_user(1);
 select pg_temp.chk('الحفظ يقص المسافات', public.sa_app_sub('  نظام إدارة   الإيجارات ') = 'نظام إدارة الإيجارات');
 select pg_temp.chk('أكثر من 40 حرفاً مرفوض', pg_temp.err($$select public.sa_app_sub(repeat('س', 41))$$) <> '');

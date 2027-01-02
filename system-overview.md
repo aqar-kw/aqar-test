@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.132.0 · **Last updated:** 2027-01-02
+> **Covers version:** 0.133.0 · **Last updated:** 2027-01-02
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -236,6 +236,7 @@ Status: 🟠 **Partly built** · 🔴 **Not built** · 🟣 **Postponed**
 
 - `organizations`; `profiles` for users; `memberships` for each user's role and assigned properties in each organization.
 - `support_grants`, `audit_log`, `login_attempts`, and `plans` and `subscriptions`.
+- `private.platform_team` and `private.platform_audit` (append-only, 0.133.0): platform staff roles (owner, manager, ad reviewer, content editor, metrics viewer), separate from client roles. Permissions are enforced in the database by `private.platform_can`; client accounts, subscriptions and security stay owner-only.
 - `records` holds all property data. Each row has the organization, record type, id, property and a JSON body.
 
 ### Record types in `records`
