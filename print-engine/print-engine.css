@@ -116,10 +116,11 @@
 .pe-cl{display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:1.5mm}
 .pe-cl>b{min-width:1.6em}
 .pe-fields{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));column-gap:4mm;break-inside:avoid}
-.pe-f{display:flex;gap:1.5mm;align-items:baseline;min-width:0;border-bottom:.4pt solid #b9b9b9;padding:.35mm 0}
+.pe-f{display:flex;flex-wrap:wrap;column-gap:1.5mm;align-items:baseline;min-width:0;border-bottom:.4pt solid #b9b9b9;padding:.35mm 0}
 .pe-f.wide{grid-column:1/-1}
 .pe-f>.k{flex:0 1 auto;font-size:.86em}
 .pe-f>.k::after{content:":"}
+.pe-nw{white-space:nowrap}
 .pe-f>.x{flex:1 1 0;overflow-wrap:break-word}
 .pe-amt{display:flex;align-items:center;gap:3mm;flex-wrap:wrap;border:.75pt solid var(--ac);padding:1mm 2.5mm;break-inside:avoid}
 .pe-amt .val{font-size:1.35em;font-weight:700;line-height:1.15}

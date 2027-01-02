@@ -16,7 +16,7 @@
   root.PrintEngine = api;
 })(typeof window !== 'undefined' ? window : globalThis, function (W) {
 'use strict';
-const VERSION = '1.25.2';
+const VERSION = '1.25.3';
 const D = W.document;
 
 /* ===== العملات والتفقيط =====
@@ -605,7 +605,9 @@ const stampOn = c => c.s.show.stamp && (c.g.stampMode === 'always' || c.target =
 function taxLabel(c) { const o = c.org; return `${o.taxName || 'الضريبة'}${o.taxRate != null ? ` ${o.taxRate}%` : ''}`; }
 function fieldHtml(c, f) {
   const v = f.text ? rich(c, f.text) : `<span class="pe-v">${val(c, f.value, f.kind)}</span>`;
-  return `<div class="pe-f${f.wide ? ' wide' : ''}"><span class="k">${text(c, f.label)}</span><span class="x">${v}</span></div>`;
+  // التاريخ داخل العنوان («المتأخر حتى 02-01-2027») لا ينقسم على سطرين
+  const k = text(c, f.label).replace(/[0-9٠-٩]{2}([-\/])[0-9٠-٩]{2}\1[0-9٠-٩]{4}/g, '<span class="pe-nw">$&</span>');
+  return `<div class="pe-f${f.wide ? ' wide' : ''}"><span class="k">${k}</span><span class="x">${v}</span></div>`;
 }
 /* العقود: تاريخ البداية ثم المدة، ولا يُعرض تاريخ الانتهاء */
 const expandFields = (c, items) => (items || []).flatMap(f => f.kind === 'term' ? [{ label: c.L.start, value: f.start, kind: 'date' }, { label: c.L.term, value: f.months, kind: 'months' }] : [f]).filter(f => f.text || f.value !== '' && f.value != null);
