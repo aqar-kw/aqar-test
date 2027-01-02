@@ -2140,3 +2140,5 @@ body.nav-open #aqarAssistant [class*="chat-window-toggle"]{display:none!importan
   body.nav-min .side .nav-top .nav-fold{flex:0 0 40px;width:auto}
   body.nav-min .side .nav-fold svg{transform:scaleX(-1)}
 }
+/* المبلغ والعدد داخل سطر الشرح في بطاقة الأرقام بحجم السطر نفسه، فلا تطول البطاقة وتطيل الصف */
+.kpi.kpi small b{display:inline;font-size:inherit;line-height:inherit}

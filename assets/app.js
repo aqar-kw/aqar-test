@@ -5531,12 +5531,12 @@ function vHome() {
   const kpis = `<div class="kpis home-k">
     <div class="kpi">${st('neu', 'إجمالي الوحدات')}<b>${n}</b><small>في ${ps.length} عقار</small></div>
     <div class="kpi">${st('ok', 'مؤجرة')}<b>${rented}</b><small>إشغال ${n ? Math.round(rented / n * 100) : 0}%</small></div>
-    <div class="kpi">${st('late', 'متأخرة بالإيجار')}<b>${T('late')}</b><small>متأخرات ${kdc(arr)}</small></div>
-    <div class="kpi">${st('vac', 'شاغرة')}<b>${T('vac')}</b><small>${vacRent ? 'غير محصل ' + kd0(vacRent) + ' ' + CUR + '/شهر' : 'جاهزة للتأجير'}</small></div>
-    <div class="kpi">${st('mnt', 'صيانة')}<b>${T('mnt')}</b><small>${L('maint').filter(m => m.status !== 'done').length} طلب مفتوح${(n => n ? ' · <b class="tx-late">' + n + ' متأخر</b>' : '')(L('maint').filter(mOver).length)}</small></div>
+    <div class="kpi">${st('late', 'متأخرة بالإيجار')}<b>${T('late')}</b><small>${kdc(arr)}</small></div>
+    <div class="kpi">${st('vac', 'شاغرة')}<b>${T('vac')}</b><small>${vacRent ? kd0(vacRent) + ' ' + CUR + ' شهرياً' : 'جاهزة للتأجير'}</small></div>
+    <div class="kpi">${st('mnt', 'صيانة')}<b>${T('mnt')}</b><small>${L('maint').filter(m => m.status !== 'done').length} مفتوح${(n => n ? ' · <b class="tx-late">' + n + ' متأخر</b>' : '')(L('maint').filter(mOver).length)}</small></div>
     ${T('dsp') ? `<div class="kpi">${st('dsp', 'نزاع')}<b>${T('dsp')}</b><small>${(() => { const h = L('units').filter(u => inDsp(u) && u.dispute.hearing >= today()).map(u => u.dispute.hearing).sort()[0]; return h ? 'أقرب جلسة ' + dmy(h) : 'وحدات عليها نزاع'; })()}</small></div>` : ''}
     ${T('held') ? `<div class="kpi">${st('held', HELD_S)}<b>${T('held')}</b><small>بانتظار تجديد أو تسليم</small></div>` : ''}
-    <div class="kpi">${st('col', 'تحصيل ' + MONTHS[new Date().getMonth()])}<b>${due ? Math.floor(LED.ratio(col, due)) : 0}%</b><small><span class="nw tx-col">${kd0(col)}</span> <span class="nw">من <b class="tx-due">${kd0(due)}</b> ${CUR}</span></small></div></div>`;
+    <div class="kpi">${st('col', 'تحصيل ' + MONTHS[new Date().getMonth()])}<b>${due ? Math.floor(LED.ratio(col, due)) : 0}%</b><small><span class="nw tx-col">${kd0(col)}</span> <span class="nw">من <b class="tx-due">${kd0(due)}</b></span></small></div></div>`;
   const C2 = 2 * Math.PI * 46;
   const cards = isInfo()
     ? `<div class="pcards">${stats.map(({ p, s }) => { const occ = s.n ? Math.round(s.rt / s.n * 100) : 0, cp = s.due ? Math.floor(LED.ratio(s.col, s.due)) : 0, pt = ptype(p);
