@@ -1873,8 +1873,13 @@ td .btn.alt,.lrow .btn.alt,.irow .btn.alt,.qc-row .btn.alt{border:2px solid colo
 #frm>h3{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .dlg-x{flex:0 0 40px;width:40px;height:40px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);font-size:24px;line-height:1}
 /* الرجوع بين النوافذ المتتابعة (0.126.0) */
-#frm h3 .dw-back{flex:0 0 70px;margin-inline-start:auto;width:70px;height:40px;padding:0;white-space:nowrap}
+#frm h3 .dw-back{flex:0 0 70px;order:1;width:70px;height:40px;padding:0;white-space:nowrap}
 .dh .bk-up.desk-none{display:none}
+/* 0.128.2: «رجوع» أقصى يسار رأس النافذة، وعلى يمين شعار العقار مباشرة إن وُجد */
+.dh:not(.dh-unit)>div:first-child{flex:1 1 0;min-width:0}
+.dh .bk-up{order:1}
+.dh>.dh-logo,.dh-top>.dh-logo{order:2}
+#frm h3:has(.dw-back,.dh-logo) .dlg-x{margin-inline-start:auto}
 /* صفوف الجداول أقصر ليظهر عدد أكبر */
 @media screen and (min-width:601px){.tbl tbody td{padding-top:4px;padding-bottom:4px}.tbl td .btn{margin-block:0}}
 /* البحث خانة ظاهرة في القوائم */
@@ -2020,7 +2025,7 @@ h1 .pl{width:48px;height:48px;vertical-align:-14px}h1 .pm{width:7px}
 .dh-logo{position:relative;align-self:stretch;flex:0 0 92px;min-height:64px;margin-inline-start:auto}
 .dh-logo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:left center}
 .dh-top>.dh-p{flex:1 1 0}
-#frm h3 .dh-logo{align-self:center;flex:0 0 40px;height:40px;min-height:0;order:1}
+#frm h3 .dh-logo{align-self:center;flex:0 0 40px;height:40px;min-height:0;order:2;margin-inline-start:0}
 @media print{.pm,.pl,.dh-logo{display:none!important}.pcard.haspc{border-inline-start:0}.pn[class*="pc-"]{color:inherit}}
 .pk-o.sel,.dd .pk-o.sel{box-shadow:inset 0 0 0 2px var(--info)}
 .lg-row .btn{min-width:0;flex:none;height:42px}
