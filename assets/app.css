@@ -2017,6 +2017,8 @@ h1 .pl{width:48px;height:48px;vertical-align:-14px}h1 .pm{width:7px}
 /* حجم النوافذ (0.119.0) */
 .rs-h,#drawerRs{display:none}
 @media (min-width:701px) and (pointer:fine){
+  /* البطاقة الجانبية تفتح بضعف أصغر عرض يُسحب إليه (360)، والمقاس المحفوظ بالسحب يغلبه */
+  .drawer{width:min(720px,calc(100vw - 60px))}
   .rs-h{display:block;position:absolute;left:0;bottom:0;width:18px;height:18px;cursor:nesw-resize;touch-action:none;z-index:5;background:linear-gradient(45deg,transparent 20%,var(--text) 20% 28%,transparent 28% 42%,var(--text) 42% 50%,transparent 50%);opacity:.55;border-radius:0 0 0 8px}
   #drawerRs:not([hidden]){display:block;position:fixed;top:0;bottom:0;width:10px;cursor:ew-resize;touch-action:none;z-index:42}
   #drawerRs:hover{background:color-mix(in srgb,var(--info) 45%,transparent)}

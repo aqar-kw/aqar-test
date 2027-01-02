@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.123.0 · **Last updated:** 2027-01-02
+> **Covers version:** 0.123.1 · **Last updated:** 2027-01-02
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -324,3 +324,5 @@ Attach this file or paste its text, then copy the question you need.
 - Receipts and payment vouchers use receipt-book wording; optional two copies on one A4 sheet.
 
 **0.41.0 paper documents:** replace a signed copy by creating a new version (old one kept), "needs re-signing" state (`d.redo`), side-by-side compare with the system original, zip download of tenant/property attachments (client-side), role limits on uploads (`canDocOn`), lazy migration of legacy base64 receipt photos to storage. No schema change.
+
+**0.123.1 side card:** on desktop the unit card and similar side cards open 720px wide (resizable by dragging the edge, size saved per device); full screen on phones.
