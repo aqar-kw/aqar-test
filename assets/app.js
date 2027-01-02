@@ -5387,7 +5387,8 @@ addEventListener('resize', ddPlace); window.visualViewport?.addEventListener('re
 addEventListener('hashchange', () => ddClose());
 document.addEventListener('close', () => ddClose(), true);
 /* ---------- لون العقار وشعاره (0.117.0): شريط جانبي بلون العقار (لا يمس لون الحالة) وشعار صغير بجانب اسمه ---------- */
-const PCOL = { navy: 'كحلي', brown: 'بني', olive: 'زيتوني', pink: 'وردي', indigo: 'نيلي', coal: 'فحمي' };
+const PCOL = { navy: 'كحلي', brown: 'بني', olive: 'زيتوني', pink: 'وردي', indigo: 'نيلي', coal: 'فحمي',
+  royal: 'أزرق ملكي', petrol: 'بترولي', plum: 'أرجواني', maroon: 'عنابي', slate: 'رصاصي مزرق', sand: 'رملي', brick: 'طوبي', forest: 'أخضر غابة', sky: 'سماوي', mustard: 'خردلي', aubergine: 'باذنجاني', choco: 'شوكولا' };
 const pcCls = p => p && PCOL[p.color] ? 'pc-' + p.color : '';
 const pLogo = p => p && safeImg(p.logo) ? p.logo : '';
 // الصورة تصغر حتى لا يزيد الشعار المحفوظ على 12 ألف حرف (نحو 9 كيلوبايت). المفرَّغ يبقى مفرَّغاً (PNG أو WebP)، وJPEG للمعتم فقط

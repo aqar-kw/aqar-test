@@ -1996,7 +1996,9 @@ label.btn input[type=file][data-pup]{display:none}
 
 /* لون العقار وشعاره (0.117.0) */
 .pc-navy{--pc:#1B2A6B}.pc-brown{--pc:#7A4426}.pc-olive{--pc:#6E6A00}.pc-pink{--pc:#C2186B}.pc-indigo{--pc:#6A2FB5}.pc-coal{--pc:#33383D}
+.pc-royal{--pc:#1D4ED8}.pc-petrol{--pc:#0F5C66}.pc-plum{--pc:#86198F}.pc-maroon{--pc:#7F1D3A}.pc-slate{--pc:#475E75}.pc-sand{--pc:#806236}.pc-brick{--pc:#A8432A}.pc-forest{--pc:#1F5C3A}.pc-sky{--pc:#0369A1}.pc-mustard{--pc:#8A6700}.pc-aubergine{--pc:#4A154B}.pc-choco{--pc:#4E2A1E}
 [data-theme="dark"] .pc-navy{--pc:#8F9BF0}[data-theme="dark"] .pc-brown{--pc:#D09A72}[data-theme="dark"] .pc-olive{--pc:#C7C244}[data-theme="dark"] .pc-pink{--pc:#FF77B7}[data-theme="dark"] .pc-indigo{--pc:#C29BFF}[data-theme="dark"] .pc-coal{--pc:#C3CBD3}
+[data-theme="dark"] .pc-royal{--pc:#7FA6FF}[data-theme="dark"] .pc-petrol{--pc:#5CC8D4}[data-theme="dark"] .pc-plum{--pc:#E58AEE}[data-theme="dark"] .pc-maroon{--pc:#F08CA6}[data-theme="dark"] .pc-slate{--pc:#A8C0D8}[data-theme="dark"] .pc-sand{--pc:#D9BE8C}[data-theme="dark"] .pc-brick{--pc:#F59A7E}[data-theme="dark"] .pc-forest{--pc:#7FD1A3}[data-theme="dark"] .pc-sky{--pc:#6CC4F2}[data-theme="dark"] .pc-mustard{--pc:#E6BE4A}[data-theme="dark"] .pc-aubergine{--pc:#C996CB}[data-theme="dark"] .pc-choco{--pc:#C89B8A}
 .pm{display:inline-block;width:5px;height:1.1em;vertical-align:-.2em;margin-inline-end:6px;border-radius:2px;background:var(--pc);flex:none}
 .pl{width:28px;height:28px;object-fit:contain;vertical-align:-9px;margin-inline-end:6px;border-radius:4px;flex:none}
 h1 .pl{width:48px;height:48px;vertical-align:-14px}h1 .pm{width:7px}
@@ -2014,6 +2016,7 @@ h1 .pl{width:48px;height:48px;vertical-align:-14px}h1 .pm{width:7px}
 .pl.pl-card{width:80px;height:80px;margin:0;flex:none;object-position:left center}
 /* أعلى بطاقة العقار بلونه، بدرجة داكنة ثابتة في الثيمين حتى يبقى الأبيض مقروءاً. بلا لون: لون النوع */
 .pc-navy{--pch:#1B2A6B}.pc-brown{--pch:#7A4426}.pc-olive{--pch:#5F5B00}.pc-pink{--pch:#A8145C}.pc-indigo{--pch:#5B279E}.pc-coal{--pch:#33383D}
+.pc-royal{--pch:#1D4ED8}.pc-petrol{--pch:#0F5C66}.pc-plum{--pch:#86198F}.pc-maroon{--pch:#7F1D3A}.pc-slate{--pch:#475E75}.pc-sand{--pch:#806236}.pc-brick{--pch:#A8432A}.pc-forest{--pch:#1F5C3A}.pc-sky{--pch:#0369A1}.pc-mustard{--pch:#8A6700}.pc-aubergine{--pch:#4A154B}.pc-choco{--pch:#4E2A1E}
 .pcard.haspc .phead{background:var(--pch)}
 .pcard.haspc .phead .pm{display:none}
 /* 0.127.0: لا لون عقار داخل النوافذ (ألوان الحالة تبقى)، وشعار العقار كبير أقصى يسار رأس النافذة بارتفاع أسطرها */

@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.128.4 · **Last updated:** 2027-01-02
+> **Covers version:** 0.129.0 · **Last updated:** 2027-01-02
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -185,7 +185,7 @@ A button blocked by permission or record state is dimmed on desktop (clicking it
 
 - On phones the device back button closes the topmost open layer first, then goes back a page, and asks before discarding unsaved typing.
 - Colour is used only where it tells states apart, in light tints; floors and property rows alternate.
-- Per-property colour and logo; the logo shows large in window headers and property cards, and the property colour is not shown inside windows (0.127.0).
+- Per-property colour (18 choices since 0.129.0) and logo; the logo shows large in window headers and property cards, and the property colour is not shown inside windows (0.127.0).
 - Unit cards (0.128.4): card size stays fixed and the text shrinks to fit; at the smallest size the long holdover status is shortened and a long tenant name is ellipsized.
 - Back between chained windows (0.126.0): after moving from a unit (or booking and similar) card to another window or page, the desktop Back button or the phone back button reopens that card. The desktop Back button sits at the far left of the window header, just right of the property logo when there is one (0.128.2).
 

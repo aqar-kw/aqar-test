@@ -1,5 +1,5 @@
 -- ============================================================================
--- نظام إدارة العقارات: إنشاء قاعدة البيانات من الصفر (الإصدار 0.126.0)
+-- نظام إدارة العقارات: إنشاء قاعدة البيانات من الصفر (الإصدار 0.129.0)
 -- ملف مولَّد تلقائياً بالأمر: bash tools/build-setup-sql.sh  (لا تعدّله يدوياً)
 -- المصدر: ملفات التغييرات المرقمة في مجلد supabase بترتيبها.
 --
@@ -11760,6 +11760,14 @@ select 'تم تطبيق ملف 073 بنجاح' as "النتيجة",
   (select count(*) from pg_trigger where tgname = 'zzz_rec_keys') = 1 as "سجل التأكيد",
   (select count(*) from private.rec_fields where col = 'keys') > 20 as "خانات المفاتيح",
   position('''keys''' in pg_get_functiondef('private.rec_write(uuid,text,text)'::regprocedure)) > 0 as "صلاحية الكتابة";
+
+
+-- ############################################################################
+-- من الملف: 074_prop_colors_more.sql
+-- ############################################################################
+
+-- 074: 12 لوناً إضافياً للعقار. يوسّع القيم المقبولة لخانة «لون العقار» فقط. يمكن تشغيله أكثر من مرة
+update private.rec_fields set vals = '{navy,brown,olive,pink,indigo,coal,royal,petrol,plum,maroon,slate,sand,brick,forest,sky,mustard,aubergine,choco}' where col = 'props' and path = 'color';
 
 
 -- ############################################################################
