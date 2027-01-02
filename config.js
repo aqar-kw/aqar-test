@@ -5,7 +5,7 @@
  */
 window.APP_CONFIG = {
   // رقم الإصدار، يُحدَّث مع كل تحديث ويُسجَّل في CHANGELOG.md
-  version: '0.132.0',
+  version: '0.133.0',
   versionDate: '2027-01-02',
 
   // بيئة الموقع: 'test' لموقع التجربة، 'production' لموقع الإنتاج
@@ -14,6 +14,7 @@ window.APP_CONFIG = {
   // الهوية
   brandName: 'كراء تك',
   brandMark: 'كِراء تك',            // شكل الاسم في الشريط العلوي وشاشة الدخول (بالكسرة)، فارغ = brandName
+  brandNameEn: 'Kiraatech',          // الاسم اللاتيني تحت العربي في الشريط العلوي
   brandSub: 'نظام إدارة العقارات',   // «وصف النظام» الافتراضي، ويغيّره صاحب النظام من لوحته (ملف القاعدة 036)
   logo: 'assets/logo.svg',          // مسار صورة الشعار مثل 'assets/logo.png'، فارغ = مربع "الشعار"
   logoFull: 'assets/logo-full.svg', // الشعار مع الاسم العربي واللاتيني لشاشة الدخول، فارغ = logo وتحته brandMark نصاً

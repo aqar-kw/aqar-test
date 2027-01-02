@@ -48,7 +48,7 @@ body{padding-top:var(--top-h);padding-right:var(--side-w);padding-bottom:calc(va
 .logo img{max-width:100%;max-height:100%;object-fit:contain}
 .logo.has-img{border:0}
 .brand-name{display:block;font-weight:700;font-size:var(--fs-h2);color:#fff;white-space:nowrap}
-.brand-sub{display:block;font-size:var(--fs-hint);color:#CFE3F2;font-weight:600;white-space:nowrap}
+.brand-en{display:block;font-size:var(--fs-hint);color:#F3DC94;font-weight:700;white-space:nowrap;text-align:right;line-height:1.3}
 .tools{display:flex;align-items:center;gap:6px}
 .seg{display:flex;border:1px solid rgba(255,255,255,.3);border-radius:6px;overflow:hidden}
 .seg button{height:38px;padding:0 12px;border:0;background:transparent;color:#fff;font-size:var(--fs-label);font-weight:600}
@@ -129,7 +129,6 @@ body{padding-top:var(--top-h);padding-right:var(--side-w);padding-bottom:calc(va
   body.nav-open .side{transform:none;box-shadow:-6px 0 24px rgba(0,0,0,.4)}
   .nav-ver{display:block!important}
   .tb-acc{display:flex}
-  .brand-sub{display:none}
   .main{padding:14px}
   .mtabs{display:flex;position:fixed;right:0;left:0;bottom:0;height:var(--foot-h);padding-bottom:var(--sab);box-sizing:border-box;z-index:25;background:var(--ink);border-top:1px solid rgba(255,255,255,.08)}
   .mtab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;background:transparent;color:#fff;font-size:var(--fs-xs);font-weight:600}
@@ -2101,8 +2100,13 @@ h1 .pl{width:48px;height:48px;vertical-align:-14px}h1 .pm{width:7px}
   body.nav-min .side .nav-list{padding-inline:6px}
   body.nav-min .side .nav-list span,body.nav-min .nav-uinfo{display:none}
   body.nav-min .side svg{width:22px;height:22px;flex-basis:22px}
-  body.nav-min .nav-foot{flex-direction:column;padding-inline:4px}
-  body.nav-min .nav-foot .nav-user{flex:none;justify-content:center}
+  /* أسفل القائمة بارتفاع واحد مطوية ومفتوحة: لو اختلف تغير طول القائمة فتحركت البنود */
+  .side .nav-foot{flex:0 0 64px;box-sizing:border-box}
+  body.nav-min .nav-foot{padding-inline:2px;gap:2px}
+  body.nav-min .nav-foot .nav-user{justify-content:center;padding-inline:0}
+  body.nav-min .nav-foot .nav-out{padding-inline:0;flex:0 0 28px}
+  body.nav-min .side .nav-foot .nav-user .tb-av{width:30px;height:30px;min-width:30px;min-height:30px;flex:0 0 30px;font-size:var(--fs-xs)}
+  body.nav-min .side .nav-foot .nav-out svg{width:18px;height:18px;flex-basis:18px}
   body.nav-min .f-ver{flex-basis:auto;padding:0 10px}
 }
 body.nav-open #aqarAssistant [class*="chat-window-toggle"]{display:none!important}
@@ -2138,15 +2142,18 @@ body.nav-open #aqarAssistant [class*="chat-window-toggle"]{display:none!importan
 }
 @media screen{.slist.pr-g .lrow{border-radius:0}}
 
-/* زر طيّ القائمة أيقونة بجانب «الرئيسية» */
+/* على الهاتف: الاسمان العربي والإنجليزي في سطر واحد واسم الصفحة تحتهما */
+@media (max-width:900px){
+  body:not(.has-org) .brand>span:last-child{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px}
+  .brand .brand-pg{flex:0 0 100%}
+}
+/* رأس القائمة: زر الطيّ وبجواره وصف النظام. ارتفاعه ثابت مطوية أو مفتوحة، فلا يتحرك أي بند */
+.nav-head{flex:0 0 auto;display:flex;align-items:center;gap:8px;height:52px;padding:0 12px;border-bottom:1px solid rgba(255,255,255,.14)}
+.nav-sys{min-width:0;font-size:var(--fs-body);font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (min-width:901px){
-  .side .nav-top{display:flex;align-items:center;gap:6px}
-  .side .nav-top>a{flex:1 1 auto;min-width:0}
-  .side .nav-top .nav-fold{justify-content:center;flex:0 0 40px;width:40px;padding:0;border:1px solid rgba(255,255,255,.22)}
-  body.nav-min .side .nav-top{flex-direction:column-reverse;align-items:stretch}
-  body.nav-min .side .nav-top>a{flex:0 0 auto}
-  body.nav-min .side .nav-top .nav-fold{flex:0 0 40px;width:auto}
-  body.nav-min .side .nav-fold svg{transform:scaleX(-1)}
+  .side .nav-head .nav-fold{justify-content:center;flex:0 0 40px;width:40px;padding:0;border:1px solid rgba(255,255,255,.22)}
+  body.nav-min .side .nav-sys{display:none}
+  body.nav-min .side .nav-head .nav-fold svg{transform:scaleX(-1)}
 }
 /* المبلغ والعدد داخل سطر الشرح في بطاقة الأرقام بحجم السطر نفسه، فلا تطول البطاقة وتطيل الصف */
 .kpi.kpi small b{display:inline;font-size:inherit;line-height:inherit}

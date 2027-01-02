@@ -3039,7 +3039,7 @@ const SUBK = () => LS0 + '-sub', SUBD = { ok: false };
 const subTxt = () => { let t = SUBD.t; if (!SUBD.ok) try { t = localStorage.getItem(SUBK()); } catch (e) {} return t || CFG.brandSub || ''; };
 function subSet(t) {
   SUBD.t = t || ''; try { t ? localStorage.setItem(SUBK(), t) : localStorage.removeItem(SUBK()); } catch (e) {}
-  $('#brandSub').textContent = subTxt(); const l = $('.lh-sub'); if (l) l.textContent = subTxt();
+  const n = $('.nav-sys'); if (n) n.textContent = n.title = subTxt(); const l = $('.lh-sub'); if (l) l.textContent = subTxt();
 }
 // قبل ملف القاعدة 036 لا تتغير الشاشات ولا تظهر الخانة
 async function subLoad() { const r = await SB.rpc('app_sub'); if (r.error) return; SUBD.ok = true; subSet(r.data); if (view === 'admin' && aTb === 'over' && !$('#subForm')) render(); }
@@ -3049,7 +3049,7 @@ async function subSave(b) {
   if (r.error) { toast('تعذّر الحفظ: ' + (r.error.message || 'حاول مرة أخرى'), 'err'); return; }
   subSet(r.data); i.value = subTxt(); toast('تم حفظ وصف النظام', 'ok');
 }
-const subCard = () => SUBD.ok ? `<section class="card pad"><h2>وصف النظام</h2><p class="mute">السطر الذي تحت «${esc(CFG.brandMark || CFG.brandName || '')}» في شاشة الدخول والشريط العلوي، ويراه كل العملاء. اتركه فارغاً ليرجع «${esc(CFG.brandSub || '')}».</p>
+const subCard = () => SUBD.ok ? `<section class="card pad"><h2>وصف النظام</h2><p class="mute">السطر الذي تحت «${esc(CFG.brandMark || CFG.brandName || '')}» في شاشة الدخول وأعلى القائمة الجانبية، ويراه كل العملاء. اتركه فارغاً ليرجع «${esc(CFG.brandSub || '')}».</p>
     <form class="la-row" id="subForm" novalidate><input type="text" id="subTxt" maxlength="40" value="${esc(subTxt())}" placeholder="${esc(CFG.brandSub || '')}" aria-label="وصف النظام"><button type="submit" class="btn">حفظ</button></form></section>` : '';
 function loginSplit(inner) {
   const name = CFG.brandMark || CFG.brandName || 'كراء تك', logo = CFG.logo || '', full = CFG.logoFull || '';
@@ -4195,7 +4195,7 @@ function renderBars() {
   syncAssistant();
   const sup = CFG.support || {}, nums = sup.numbers || [];
   document.body.classList.toggle('nav-min', !!u && navMin());
-  $('#nav').innerHTML = u ? `<div class="nav-list">${navItems().map(([k, t, ic], i) => { const a = `<a href="#${k}" class="${navKey === k ? 'on' : ''}" title="${esc(t)}">${svg(ic)}<span>${t}</span></a>`; return i ? a : `<div class="nav-top">${a}<button type="button" class="nav-fold" data-act="navFold" title="${navMin() ? 'توسيع القائمة' : 'طيّ القائمة إلى أيقونات'}" aria-label="طيّ القائمة" aria-expanded="${!navMin()}">${svg('M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM15 4v16M8 9l3 3-3 3')}</button></div>`; }).join('')}${AST.webhook ? `<button type="button" class="nav-ast" data-act="assistant" title="اسأل المساعد عن أي خطوة في النظام">${svg(TI.chat)}<span>المساعد الذكي</span></button>` : ''}</div>
+  $('#nav').innerHTML = u ? `<div class="nav-head"><button type="button" class="nav-fold" data-act="navFold" title="${navMin() ? 'توسيع القائمة' : 'طيّ القائمة إلى أيقونات'}" aria-label="طيّ القائمة" aria-expanded="${!navMin()}">${svg('M4 5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM15 4v16M8 9l3 3-3 3')}</button><b class="nav-sys" title="${esc(subTxt())}">${esc(subTxt())}</b></div><div class="nav-list">${navItems().map(([k, t, ic]) => `<a href="#${k}" class="${navKey === k ? 'on' : ''}" title="${esc(t)}">${svg(ic)}<span>${t}</span></a>`).join('')}${AST.webhook ? `<button type="button" class="nav-ast" data-act="assistant" title="اسأل المساعد عن أي خطوة في النظام">${svg(TI.chat)}<span>المساعد الذكي</span></button>` : ''}</div>
     <div class="nav-foot"><a href="#security" class="nav-user${navKey === 'security' ? ' on' : ''}" title="${esc('حسابي: ' + u.name)}">${avatar(u.id, u.name)}<span class="nav-uinfo"><span class="nav-uname">${esc(u.name)}</span><span class="nav-urole">${esc(ROLES[u.role] || '')}</span></span></a>
     <button type="button" class="nav-out" data-act="logout" title="خروج">${svg(TI.out)}خروج</button></div>
     <div class="nav-ver" title="${esc(showHours() ? workTip() : '')}">${verHtml()}${nums.length ? `<div class="nav-sup">${esc(sup.label || 'للدعم الفني')}: ${nums.map(n => `<a href="https://wa.me/${waNum(n)}" target="_blank" rel="noopener">${esc(n)}</a>`).join(' ')}</div>` : ''}</div>` : '';
@@ -4954,7 +4954,7 @@ function setPageTitle() {
   og.hidden = !(o && (o.name || o.logo));
   if (!og.hidden) og.innerHTML = `${o.logo ? `<span class="org-logo"><img src="${esc(o.logo)}" alt=""></span>` : ''}<span class="org-t"><b>${esc(o.name)}</b><span class="org-pg">${esc(t)}</span></span>`;
   $('#tbPage').textContent = t;
-  let bp = $('#brandPg'); if (!bp) { bp = document.createElement('span'); bp.id = 'brandPg'; bp.className = 'brand-pg'; $('#brandSub').after(bp); } bp.textContent = t;
+  let bp = $('#brandPg'); if (!bp) { bp = document.createElement('span'); bp.id = 'brandPg'; bp.className = 'brand-pg'; $('#brandEn').after(bp); } bp.textContent = t;
   document.body.classList.toggle('has-org', !og.hidden);
   document.title = (t ? t + ' · ' : '') + (CFG.brandName || '');
   // شريط العنوان الذي لم يبقَ فيه إلا العنوان المخفي (للطباعة) يُخفى على الشاشة حتى لا يترك فراغاً فوق المحتوى
@@ -10519,7 +10519,7 @@ if (history.state?.kb) history.replaceState(null, '');   // صفحة أعيد ت
 function applyConfig() {
   document.title = CFG.brandName || document.title;
   $('#brandName').textContent = CFG.brandMark || CFG.brandName || '';
-  $('#brandSub').textContent = subTxt();
+  $('#brandEn').textContent = CFG.brandNameEn || '';
   if (CFG.logo) { const lg = $('#logo'); lg.textContent = ''; lg.classList.add('has-img'); const im = new Image(); im.src = CFG.logo; im.alt = CFG.brandName || ''; lg.appendChild(im); }
   else $('#logo').textContent = 'الشعار';
   const c = CFG.colors || {}, rs = document.documentElement.style;
