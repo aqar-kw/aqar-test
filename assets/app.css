@@ -2115,7 +2115,8 @@ body.nav-open #aqarAssistant [class*="chat-window-toggle"]{display:none!importan
 .upc{--u:var(--hc)}
 [data-theme="dark"] .upc{--u:color-mix(in srgb,var(--hc) 45%,#fff)}
 .qc-row.upc .qn{color:var(--pc,var(--u))}
-.qc-row.qc-row.qc-row{background:var(--card);border:1px solid var(--cd-line)}
+/* صف التحصيل يبقى بخلفية حالته لكن أخف */
+.qc-row.qc-row.qc-row{--tint-big:4%;--line-big:32%}
 /* قائمة العقارات في الإعدادات: صفوف بالتناوب */
 .slist.pr-g .lrow{padding:6px 10px;border-radius:6px}
 .slist.pr-g .lrow a b,.slist.pr-g .lrow a .pn{color:var(--pc,var(--u))}
@@ -2127,10 +2128,4 @@ body.nav-open #aqarAssistant [class*="chat-window-toggle"]{display:none!importan
 .slist.pr-g .lrow:nth-child(even){background:transparent}
 .slist.pr-g .lrow:nth-child(4n+3),.slist.pr-g .lrow:nth-child(4n+4){background:var(--zb)}
 }
-@media screen and (min-width:1101px){
-.qc-res.qc-res{grid-template-columns:repeat(3,minmax(0,1fr))}
-.qc-row .qn{min-width:48px}
-.qc-row .qt{min-width:0}
-}
-@media screen and (min-width:1101px){.qc-row .qt b,.qc-row .qt small{white-space:normal;overflow:visible;text-overflow:clip}}
 @media screen{.slist.pr-g .lrow{border-radius:0}}
