@@ -610,7 +610,7 @@ function fieldHtml(c, f) {
   const v = f.text ? rich(c, f.text) : `<span class="pe-v">${val(c, f.value, f.kind)}</span>`;
   // التاريخ داخل العنوان («المتأخر حتى 02-01-2027») لا ينقسم على سطرين
   const k = text(c, f.label).replace(/[0-9٠-٩]{2}([-\/])[0-9٠-٩]{2}\1[0-9٠-٩]{4}/g, '<span class="pe-nw">$&</span>');
-  return `<div class="pe-f${f.wide ? ' wide' : ''}"${tone(f.color)}><span class="k">${k}</span><span class="x">${v}</span></div>`;
+  return `<div class="pe-f${f.wide ? ' wide' : ''}${f.end ? (Number(f.value) < 0 ? ' pe-al pe-neg' : ' pe-al') : ''}"${tone(f.color)}><span class="k">${k}</span><span class="x">${v}</span></div>`;
 }
 /* العقود: تاريخ البداية ثم المدة، ولا يُعرض تاريخ الانتهاء */
 const expandFields = (c, items) => (items || []).flatMap(f => f.kind === 'term' ? [{ label: c.L.start, value: f.start, kind: 'date' }, { label: c.L.term, value: f.months, kind: 'months' }] : [f]).filter(f => f.blank || f.text || f.value !== '' && f.value != null);

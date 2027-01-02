@@ -122,6 +122,9 @@
 .pe-f>.k::after{content:":"}
 .pe-nw{white-space:nowrap}
 .pe-f>.x{flex:1 1 0;overflow-wrap:break-word}
+/* أرقام العمود تحت بعضها: عنوان بعرض ثابت فتبدأ كل الأرقام من مكان واحد، ومكان قوس السالب محجوز للموجب */
+.pe-al>.k{flex:0 1 52%}
+.pe-al:not(.pe-neg) .pe-num::after{content:")";visibility:hidden}
 .pe-amt{display:flex;align-items:center;gap:3mm;flex-wrap:wrap;border:.75pt solid var(--ac);padding:1mm 2.5mm;break-inside:avoid}
 .pe-amt .val{font-size:1.35em;font-weight:700;line-height:1.15}
 .pe-amt .words{font-size:.86em}
