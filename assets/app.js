@@ -2178,13 +2178,14 @@ function uState(u) {
   if (l && x.k === 'ok') return { k: 'ok', t: (isBk(l) ? 'محجوزة' : x.via ? x.t : 'مؤجرة') + who };
   return { k: x.k, t: x.t };
 }
-const uOpt = (u, extra = '') => unitLabel(u) + extra + ' · ' + uState(u).t;
+// دور الصيانة لا تصله العقود، فلا تُكتب له حالة إيجار (كانت تظهر كل الوحدات «شاغرة»)
+const uOpt = (u, extra = '') => unitLabel(u) + extra + (isMaint() ? '' : ' · ' + uState(u).t);
 function unitLines(root = document) {
   root.querySelectorAll('select').forEach(sel => {
     if (!sel.dataset.pick && [...sel.options].some(o => optUnit(o.value))) { sel.dataset.pick = 'الوحدة'; pickSetup(); }
     const u = optUnit(sel.value);
     let el = sel.nextElementSibling?.classList.contains('u-st') ? sel.nextElementSibling : null;
-    if (!u) { el?.remove(); return; }
+    if (!u || isMaint()) { el?.remove(); return; }
     const x = uState(u), html = st(x.k, x.t);
     if (!el) { el = document.createElement('span'); el.className = 'u-st'; sel.after(el); }
     if (el.dataset.h !== html) { el.dataset.h = html; el.innerHTML = html; }
