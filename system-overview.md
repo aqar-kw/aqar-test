@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.122.3 · **Last updated:** 2027-01-02
+> **Covers version:** 0.123.0 · **Last updated:** 2027-01-02
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -112,6 +112,7 @@ Kiraatech (كراء تك) is a web system for managing rental property. It runs 
 - Exit package (0.83.0): move-in handover, move-out receipt with meter differences, electricity and water clearance, and final release, linked to the lease and printed together.
 - Scheduled encrypted off-server backups of the whole database and attachments, with retention, alerts, monthly integrity check and in-browser restore test (0.114.0, system owner only).
 - Dunning (0.113.0): three editable templates, a printable formal notice that cannot be sent until its text is approved, a late-days counter, a correspondence log and expiring PDF links; nothing is sent automatically (`assets/dun.js`, database file 067, record type `msgs`).
+- Keys and asset service dates (0.123.0, database file 073): record type `keys` (copies, holder, hand-over and return log); eviction with unreturned tenant keys warns, needs an explicit confirmation that is audited, and shows in the eviction bundle and final settlement. Assets gain `next` and `every` (months).
 - Missing data (0.112.0): owner types (person, company, heirs, agent) with a power-of-attorney expiry alert, optional guarantor per lease, required tenant papers with review states, a gate on new leases with an audited manager override, a "missing data" page, and a payment commitment rating always shown with on-time % and average delay days (`assets/papers.js`, database file 066). The database gate starts in log-only mode. Record types `owners` and `grnt` are added.
 - Printed lease.
 
@@ -205,7 +206,7 @@ Status: 🟠 **Partly built** · 🔴 **Not built** · 🟣 **Postponed**
 | **Checks** | 🟢 **Built** | Post-dated and returned checks with due alerts (0.91.0) |
 | **Workers and guards** | 🔴 **Not built** | Records, residency permits, salaries, advances and petty cash |
 | **Annual maintenance contracts** | 🔴 **Not built** | Elevators, AC and others, with renewal alerts |
-| **Suppliers, assets and keys** | 🔴 **Not built** | A register for each |
+| **Suppliers, assets and keys** | 🟢 **Built** | Supplier register (0.97.0), assets and maintenance contracts (0.111.0), asset service dates and key register (0.123.0) |
 | **Expense approval** | 🔴 **Not built** | Manager or owner approval above a set limit |
 | **Multiple owners** | 🔴 **Not built** | Ownership shares and distribution of net income |
 | **Fine-grained permissions** | 🔴 **Not built** | Choosing each operation per role, beyond the ready-made roles |
