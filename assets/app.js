@@ -3142,10 +3142,55 @@ function plansTab() {
   const ready = clientsReady(), ps = AU.plans, cs = AU.clients || [];
   if (!ready) return '<p>جارٍ التحميل…</p>';
   if (!ps) return `<p>${esc(AU.plansErr || 'تعذّر تحميل الباقات')}</p>`;
-  const row = p => `<tr><td class="n">${p.sort}</td><td><b>${esc(p.name)}</b></td><td>${esc(limTxt(p.units_max))}</td><td>${esc(limTxt(p.users_max))}</td><td>${esc(priceTxt({ month: p.price_month, contact: p.contact }, 'month'))}</td><td>${esc(priceTxt({ year: p.price_year, contact: p.contact }, 'year'))}</td><td>${esc(priceTxt({ monthUsd: p.price_month_usd, contact: p.contact }, 'month', 1))}</td><td>${esc(priceTxt({ yearUsd: p.price_year_usd, contact: p.contact }, 'year', 1))}</td><td class="n">${cs.filter(c => c.plan_id === p.id).length}</td><td>${p.active ? st('ok', 'معروضة') : st('ink', 'مخفية')}</td><td><button type="button" class="btn sm alt" data-act="planEdit" data-id="${esc(p.id)}">تعديل</button></td></tr>`;
+  const row = p => `<tr data-plan="${esc(p.id)}"><td class="n"><span class="drag-w"><button type="button" class="drag-h" title="اسحب لتغيير الترتيب" aria-label="اسحب لتغيير ترتيب ${esc(p.name)}، أو استخدم سهمي أعلى وأسفل"></button>${p.sort}</span></td><td><b>${esc(p.name)}</b></td><td>${esc(limTxt(p.units_max))}</td><td>${esc(limTxt(p.users_max))}</td><td>${esc(priceTxt({ month: p.price_month, contact: p.contact }, 'month'))}</td><td>${esc(priceTxt({ year: p.price_year, contact: p.contact }, 'year'))}</td><td>${esc(priceTxt({ monthUsd: p.price_month_usd, contact: p.contact }, 'month', 1))}</td><td>${esc(priceTxt({ yearUsd: p.price_year_usd, contact: p.contact }, 'year', 1))}</td><td class="n">${cs.filter(c => c.plan_id === p.id).length}</td><td>${p.active ? st('ok', 'معروضة') : st('ink', 'مخفية')}</td><td><button type="button" class="btn sm alt" data-act="planEdit" data-id="${esc(p.id)}">تعديل</button></td></tr>`;
   return `${reqCard()}<div class="bar"><button type="button" class="btn gold" data-act="planNew">+ باقة جديدة</button><span class="acts"><label class="field" style="flex-direction:row;align-items:center;gap:8px">مدة التجربة (يوم)<input id="trialDays" type="text" inputmode="numeric" value="${AU.trialDays || 92}" style="width:90px"></label><button type="button" class="btn" data-act="trialSave">حفظ المدة</button></span></div>
     ${tableBox(['الترتيب', 'الباقة', 'حد الوحدات', 'حد المستخدمين', 'الشهري (الكويت)', 'السنوي (الكويت)', 'الشهري ($)', 'السنوي ($)', 'العملاء', 'الظهور', ''], ps.map(row).join(''))}`;
 }
+// ترتيب الباقات بالسحب والترك (0.132.0): بالمقبض، بالفأرة أو اللمس أو سهمي لوحة المفاتيح. يُحفظ رقم كل باقة تغيّر مكانها
+let planSaving = false;
+function planDragOk(tb) {
+  if (planSaving) return false;
+  const ids = [...tb.rows].filter(r => r.dataset.plan && r.offsetParent).map(r => r.dataset.plan);
+  if (ids.join() === (AU.plans || []).map(p => p.id).join()) return true;
+  toast('أزل البحث أو الفرز أولاً ثم اسحب', 'err'); return false;
+}
+async function planOrder(ids) {
+  const by = new Map((AU.plans || []).map(p => [p.id, p])); if (planSaving || ids.length !== by.size || ids.every((id, k) => id === AU.plans[k].id)) return;
+  const list = ids.map(id => by.get(id)), changed = [];
+  list.forEach((p, k) => { if (p.sort !== k + 1) { p.sort = k + 1; changed.push(p); } });
+  AU.plans = list; planSaving = true; render();
+  try {
+    for (const p of changed) await planRpc('sa_plan_save', { p_id: p.id, p: { name: p.name, units: p.units_max, users: p.users_max, month: p.price_month, year: p.price_year,
+      ...('price_month_usd' in p ? { monthUsd: p.price_month_usd, yearUsd: p.price_year_usd } : {}), contact: !!p.contact, active: !!p.active, sort: p.sort, features: p.features || '' } });
+    toast('حُفظ ترتيب الباقات');
+  } catch (e) { toast(planErr(e), 'err'); AU.clients = null; AU.clientsAt = 0; render(); }
+  finally { planSaving = false; }
+}
+document.addEventListener('pointerdown', e => {
+  const h = e.target.closest && e.target.closest('.drag-h'); if (!h || e.button > 0) return;
+  const tr = h.closest('tr'), tb = tr.parentNode; if (!planDragOk(tb)) return;
+  e.preventDefault(); const before = [...tb.rows]; tr.classList.add('dragging');
+  const move = ev => {
+    if (!tr.isConnected) return;
+    const over = [...tb.rows].find(r => { if (r === tr) return false; const b = r.getBoundingClientRect(); return ev.clientY >= b.top && ev.clientY <= b.bottom; });
+    if (over) tb.insertBefore(tr, over.compareDocumentPosition(tr) & Node.DOCUMENT_POSITION_PRECEDING ? over.nextSibling : over);
+    if (ev.clientY < 110) scrollBy(0, -12); else if (ev.clientY > innerHeight - 90) scrollBy(0, 12);
+  };
+  const end = ev => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); tr.classList.remove('dragging');
+    if (!tr.isConnected) return;
+    if (ev.type === 'pointercancel') return before.forEach(r => tb.appendChild(r));
+    planOrder([...tb.rows].map(r => r.dataset.plan).filter(Boolean));
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+});
+document.addEventListener('keydown', e => {
+  const h = e.target.closest && e.target.closest('.drag-h'); if (!h || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+  e.preventDefault(); const tr = h.closest('tr'); if (!planDragOk(tr.parentNode)) return;
+  const ids = AU.plans.map(p => p.id), i = ids.indexOf(tr.dataset.plan), j = i + (e.key === 'ArrowUp' ? -1 : 1); if (i < 0 || j < 0 || j >= ids.length) return;
+  [ids[i], ids[j]] = [ids[j], ids[i]]; planOrder(ids);
+  const b = document.querySelector(`tr[data-plan="${CSS.escape(ids[j])}"] .drag-h`); if (b) b.focus();
+});
 const reqCard = () => (AU.reqs || []).length ? `<section class="card pad"><h2>طلبات تغيير الباقة</h2><div class="ulist">${AU.reqs.map(r => `<button type="button" class="urow mrow" data-act="planReq" data-id="${esc(r.id)}"><span class="mi"><b>${esc(r.org)}</b><small>من ${esc(r.current_plan || 'بلا باقة')} إلى ${esc(r.plan)} (${CYC[r.cycle][0]}) · ${esc(dmy(String(r.at).slice(0, 10)))}</small></span><span class="ms">${st('vac', 'ينتظر قرارك')}</span></button>`).join('')}</div></section>` : '';
 const plansReload = msg => { closeForm(); AU.clients = null; AU.clientsAt = 0; render(); toast(msg); };
 function planEdit(id) {

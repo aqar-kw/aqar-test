@@ -2159,3 +2159,10 @@ body.nav-open #aqarAssistant [class*="chat-window-toggle"]{display:none!importan
 .plan-f{margin:0;white-space:pre-line}
 .plan > :last-child:not(.plan-f):not(.facts){margin-top:auto}
 @media (max-width:700px){.plans{grid-template-columns:1fr;gap:6px}}
+/* مقبض سحب ترتيب الباقات (0.132.0) */
+.drag-w { display: inline-flex; align-items: center; gap: 8px; }
+.drag-h { width: 40px; height: 40px; flex: none; border: 1px solid currentColor; border-radius: 6px; background: transparent; color: inherit; cursor: grab; touch-action: none; user-select: none; }
+.drag-h::before { content: '\2630'; font-size: 18px; }
+tr.dragging > td { background: rgba(212, 175, 55, .28) !important; }
+tr.dragging .drag-h { cursor: grabbing; }
+@media print { .drag-h { display: none; } }
