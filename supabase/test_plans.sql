@@ -79,3 +79,17 @@ set role authenticated;
 select public.request_plan(:'org', :'pro', 'month');
 reset role;
 select public.sa_plan_save(:'pro', '{"name":"المحترف","units":"300","users":"15"}') from (select set_config('request.jwt.claim.sub', :'S', false)) x;
+\echo === 076: USD price saved; Kuwait sees KWD, another country sees USD
+select public.sa_plan_save(:'pro', '{"name":"المحترف","units":"300","users":"15","month":"","year":"","monthUsd":"5","yearUsd":""}') is not null from (select set_config('request.jwt.claim.sub', :'S', false)) x;
+update public.organizations set status='active' where id=:'org';
+set role authenticated;
+select set_config('request.jwt.claim.sub', :'A', false);
+select s->>'cur', s->'plans'->2->>'monthUsd' from public.my_subscription(:'org') s;
+reset role;
+update public.organizations set print_cfg = coalesce(print_cfg,'{}') || '{"loc":{"c":"SA"}}' where id=:'org';
+set role authenticated;
+select s->>'cur' from public.my_subscription(:'org') s;
+reset role;
+\echo === 076: an older page without USD keys keeps the USD price (5.00)
+select public.sa_plan_save(:'pro', '{"name":"المحترف","units":"300","users":"15"}') is not null from (select set_config('request.jwt.claim.sub', :'S', false)) x;
+select price_month_usd from public.plans where id=:'pro';

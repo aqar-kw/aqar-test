@@ -3086,9 +3086,10 @@ const ORG_ST = { trial: ['info', 'تجريبي'], active: ['ok', 'نشط'], grac
  * الأسعار والحدود كلها من القاعدة ويعدّلها صاحب النظام، ولا رقم منها هنا. السعر الفارغ «يُحدد لاحقاً».
  * planCard و priceTxt تعريف عرض الباقة الواحد، وتقرؤه صفحة الزائر (النقطة 36) من public_plans */
 const CYC = { month: ['شهري', 'شهرياً'], year: ['سنوي', 'سنوياً'] };
-const priceTxt = (p, c) => p[c] != null && p[c] !== '' ? kd(p[c]) + ' د.ك ' + CYC[c][1] : p.contact ? 'تواصل لمعرفة الأسعار' : 'يُحدد لاحقاً';
+// usd (ملف 076): خارج الكويت يُعرض سعر الدولار، ولا تحويل بين العملتين
+const priceTxt = (p, c, usd) => { const v = usd ? p[c + 'Usd'] : p[c]; return v != null && v !== '' ? (usd ? Number(v).toFixed(2) + ' $ ' : kd(v) + ' د.ك ') + CYC[c][1] : p.contact ? 'تواصل لمعرفة الأسعار' : 'يُحدد لاحقاً'; };
 const limTxt = v => v == null ? 'بلا حد' : String(v);
-const planCard = (p, foot = '') => `<section class="card pad plan"><h2>${esc(p.name)}</h2><dl class="facts">${factH('الوحدات', esc(limTxt(p.units)))}${factH('المستخدمون', esc(limTxt(p.users)))}${p.contact && p.month == null && p.year == null ? factH('السعر', esc(priceTxt(p, 'month'))) : factH('الشهري', esc(priceTxt(p, 'month'))) + factH('السنوي', esc(priceTxt(p, 'year')))}</dl>${p.features ? `<p class="plan-f">${esc(p.features)}</p>` : ''}${foot}</section>`;
+const planCard = (p, foot = '', usd) => `<section class="card pad plan"><h2>${esc(p.name)}</h2><dl class="facts">${factH('الوحدات', esc(limTxt(p.units)))}${factH('المستخدمون', esc(limTxt(p.users)))}${p.contact && (usd ? p.monthUsd == null && p.yearUsd == null : p.month == null && p.year == null) ? factH('السعر', esc(priceTxt(p, 'month', usd))) : factH('الشهري', esc(priceTxt(p, 'month', usd))) + factH('السنوي', esc(priceTxt(p, 'year', usd)))}</dl>${p.features ? `<p class="plan-f">${esc(p.features)}</p>` : ''}${foot}</section>`;
 const planErr = e => /[\u0600-\u06FF]/.test((e && e.message) || '') ? e.message : e && e.code === 'PGRST202' ? 'الباقات تحتاج تحديث قاعدة البيانات (ملف 075)' : 'تعذّر الاتصال. أعد المحاولة';
 async function planRpc(fn, args) { const { data, error } = await SB.rpc(fn, args); if (error) throw error; return data; }
 // اشتراكي: للمدير والمحاسب
@@ -3105,7 +3106,7 @@ function vSub() {
   if (Date.now() - subAt > 15000 || SUB.org !== AU.org?.id) { subAt = Date.now(); subLoad(); }
   const d = SUB.org === AU.org?.id ? SUB.d : null;
   if (!d) return `<div class="bar"><h1>اشتراكي</h1></div><p>${esc(SUB.err || 'جارٍ التحميل…')}</p>`;
-  const o = ORG_ST[d.status] || ['info', d.status], mgr = me().role === 'manager', cyc = d.cycle || '', cur = d.plan, q = d.request;
+  const o = ORG_ST[d.status] || ['info', d.status], mgr = me().role === 'manager', cyc = d.cycle || '', cur = d.plan, q = d.request, usd = d.cur === 'USD';
   const use = (used, lim) => lim == null ? esc(used + ' (بلا حد)') : st(used >= lim ? 'late' : 'ok', used + ' من ' + lim);
   const renew = d.status === 'trial' && d.trialEnds ? factH('نهاية التجربة', esc(dmy(d.trialEnds))) : factH('موعد التجديد', d.renews ? esc(dmy(d.renews)) : 'يُحدد لاحقاً');
   const reqBox = q && q.status === 'open' ? `<section class="card pad"><p style="margin:0 0 8px">${st('vac', 'طلبك ينتظر إدارة المنصة')} · باقة ${esc(q.name)} (${CYC[q.cycle][0]})</p>${mgr ? '<button type="button" class="btn alt" data-act="planCancel">إلغاء الطلب</button>' : ''}</section>`
@@ -3113,14 +3114,14 @@ function vSub() {
   const foot = p => cur && p.id === cur.id ? `<p style="margin:0">${st('ok', 'باقتك الحالية')}</p>${mgr && cyc ? `<button type="button" class="btn alt" data-act="planAsk" data-id="${esc(p.id)}">تغيير دورة الفوترة</button>` : ''}`
     : mgr ? `<button type="button" class="btn" data-act="planAsk" data-id="${esc(p.id)}">${!cur ? 'اطلب هذه الباقة' : p.units == null || (cur.units != null && p.units > cur.units) ? 'اطلب الترقية' : 'اطلب التخفيض'}</button>` : '';
   return `<div class="bar"><h1>اشتراكي</h1></div>
-    <section class="card pad"><dl class="facts">${factH('الباقة', cur ? esc(cur.name) : 'لم تُحدد بعد')}${factH('الحالة', st(o[0], o[1]))}${cur ? factH('السعر', esc(priceTxt(cur, cyc || 'month'))) : ''}${cyc ? factH('دورة الفوترة', CYC[cyc][0]) : ''}${d.start ? factH('تاريخ البدء', esc(dmy(d.start))) : ''}${renew}${factH('الوحدات', use(d.used.units, d.limits.units))}${factH('المستخدمون', use(d.used.users, d.limits.users))}</dl></section>
-    ${reqBox}<h2>الباقات</h2><div class="plans">${d.plans.map(p => planCard(p, foot(p))).join('')}</div>`;
+    <section class="card pad"><dl class="facts">${factH('الباقة', cur ? esc(cur.name) : 'لم تُحدد بعد')}${factH('الحالة', st(o[0], o[1]))}${cur ? factH('السعر', esc(priceTxt(cur, cyc || 'month', usd))) : ''}${cyc ? factH('دورة الفوترة', CYC[cyc][0]) : ''}${d.start ? factH('تاريخ البدء', esc(dmy(d.start))) : ''}${renew}${factH('الوحدات', use(d.used.units, d.limits.units))}${factH('المستخدمون', use(d.used.users, d.limits.users))}</dl></section>
+    ${reqBox}<h2>الباقات</h2><div class="plans">${d.plans.map(p => planCard(p, foot(p), usd)).join('')}</div>`;
 }
 function planAsk(id) {
   const d = SUB.d, p = d && d.plans.find(x => x.id === id); if (!p) return;
   const same = d.plan && d.plan.id === id;
   openForm({ title: 'طلب باقة ' + p.name, values: { cycle: same ? (d.cycle === 'year' ? 'month' : 'year') : d.cycle || 'month' }, saveText: 'إرسال الطلب', fields: [
-    { k: 'cycle', label: 'دورة الفوترة', type: 'select', opts: Object.entries(CYC).filter(([c]) => !same || c !== d.cycle).map(([v, t]) => ({ v, t: t[0] + ' · ' + priceTxt(p, v) })), full: 1 },
+    { k: 'cycle', label: 'دورة الفوترة', type: 'select', opts: Object.entries(CYC).filter(([c]) => !same || c !== d.cycle).map(([v, t]) => ({ v, t: t[0] + ' · ' + priceTxt(p, v, d.cur === 'USD') })), full: 1 },
     { k: 'note', label: 'ملاحظة (اختياري)', type: 'textarea' },
     ...(p.units != null && d.used.units > p.units ? [{ k: '_w', type: 'sep', label: 'عندك ' + d.used.units + ' وحدة وحد الباقة ' + p.units + '. لا يُحذف شيء، ويتوقف إضافة وحدات جديدة.' }] : [])],
     onSave: v => { formWait(true);
@@ -3141,18 +3142,19 @@ function plansTab() {
   const ready = clientsReady(), ps = AU.plans, cs = AU.clients || [];
   if (!ready) return '<p>جارٍ التحميل…</p>';
   if (!ps) return `<p>${esc(AU.plansErr || 'تعذّر تحميل الباقات')}</p>`;
-  const row = p => `<tr><td class="n">${p.sort}</td><td><b>${esc(p.name)}</b></td><td>${esc(limTxt(p.units_max))}</td><td>${esc(limTxt(p.users_max))}</td><td>${esc(priceTxt({ month: p.price_month, contact: p.contact }, 'month'))}</td><td>${esc(priceTxt({ year: p.price_year, contact: p.contact }, 'year'))}</td><td class="n">${cs.filter(c => c.plan_id === p.id).length}</td><td>${p.active ? st('ok', 'معروضة') : st('ink', 'مخفية')}</td><td><button type="button" class="btn sm alt" data-act="planEdit" data-id="${esc(p.id)}">تعديل</button></td></tr>`;
+  const row = p => `<tr><td class="n">${p.sort}</td><td><b>${esc(p.name)}</b></td><td>${esc(limTxt(p.units_max))}</td><td>${esc(limTxt(p.users_max))}</td><td>${esc(priceTxt({ month: p.price_month, contact: p.contact }, 'month'))}</td><td>${esc(priceTxt({ year: p.price_year, contact: p.contact }, 'year'))}</td><td>${esc(priceTxt({ monthUsd: p.price_month_usd, contact: p.contact }, 'month', 1))}</td><td>${esc(priceTxt({ yearUsd: p.price_year_usd, contact: p.contact }, 'year', 1))}</td><td class="n">${cs.filter(c => c.plan_id === p.id).length}</td><td>${p.active ? st('ok', 'معروضة') : st('ink', 'مخفية')}</td><td><button type="button" class="btn sm alt" data-act="planEdit" data-id="${esc(p.id)}">تعديل</button></td></tr>`;
   return `${reqCard()}<div class="bar"><button type="button" class="btn gold" data-act="planNew">+ باقة جديدة</button><span class="acts"><label class="field" style="flex-direction:row;align-items:center;gap:8px">مدة التجربة (يوم)<input id="trialDays" type="text" inputmode="numeric" value="${AU.trialDays || 92}" style="width:90px"></label><button type="button" class="btn" data-act="trialSave">حفظ المدة</button></span></div>
-    ${tableBox(['الترتيب', 'الباقة', 'حد الوحدات', 'حد المستخدمين', 'السعر الشهري', 'السعر السنوي', 'العملاء', 'الظهور', ''], ps.map(row).join(''))}`;
+    ${tableBox(['الترتيب', 'الباقة', 'حد الوحدات', 'حد المستخدمين', 'الشهري (الكويت)', 'السنوي (الكويت)', 'الشهري ($)', 'السنوي ($)', 'العملاء', 'الظهور', ''], ps.map(row).join(''))}`;
 }
 const reqCard = () => (AU.reqs || []).length ? `<section class="card pad"><h2>طلبات تغيير الباقة</h2><div class="ulist">${AU.reqs.map(r => `<button type="button" class="urow mrow" data-act="planReq" data-id="${esc(r.id)}"><span class="mi"><b>${esc(r.org)}</b><small>من ${esc(r.current_plan || 'بلا باقة')} إلى ${esc(r.plan)} (${CYC[r.cycle][0]}) · ${esc(dmy(String(r.at).slice(0, 10)))}</small></span><span class="ms">${st('vac', 'ينتظر قرارك')}</span></button>`).join('')}</div></section>` : '';
 const plansReload = msg => { closeForm(); AU.clients = null; AU.clientsAt = 0; render(); toast(msg); };
 function planEdit(id) {
   if (!isSA()) return; const p = id ? (AU.plans || []).find(x => x.id === id) : { active: true, contact: false, sort: (AU.plans || []).length + 1, features: 'كل مزايا النظام' }; if (!p) return;
   const n = v => v == null ? '' : String(v);
-  openForm({ title: id ? 'تعديل باقة ' + p.name : 'باقة جديدة', values: { name: p.name || '', units: n(p.units_max), users: n(p.users_max), month: n(p.price_month), year: n(p.price_year), contact: p.contact ? '1' : '0', active: p.active ? '1' : '0', sort: n(p.sort), features: p.features || '' }, fields: [
+  openForm({ title: id ? 'تعديل باقة ' + p.name : 'باقة جديدة', values: { name: p.name || '', units: n(p.units_max), users: n(p.users_max), month: n(p.price_month), year: n(p.price_year), monthUsd: n(p.price_month_usd), yearUsd: n(p.price_year_usd), contact: p.contact ? '1' : '0', active: p.active ? '1' : '0', sort: n(p.sort), features: p.features || '' }, fields: [
     { k: 'name', label: 'اسم الباقة', req: 1 }, { k: 'units', label: 'حد الوحدات (فارغ = بلا حد)' }, { k: 'users', label: 'حد المستخدمين (فارغ = بلا حد)' },
     { k: 'month', label: 'السعر الشهري د.ك (فارغ = يُحدد لاحقاً)' }, { k: 'year', label: 'السعر السنوي د.ك (فارغ = يُحدد لاحقاً)' },
+    ...(id && !('price_month_usd' in p) ? [] : [{ k: 'monthUsd', label: 'الشهري خارج الكويت $ (فارغ = يُحدد لاحقاً)' }, { k: 'yearUsd', label: 'السنوي خارج الكويت $ (فارغ = يُحدد لاحقاً)' }]),
     { k: 'contact', label: 'إن لم يُحدد سعر يظهر', type: 'select', opts: [{ v: '0', t: 'يُحدد لاحقاً' }, { v: '1', t: 'تواصل لمعرفة الأسعار' }] },
     { k: 'active', label: 'الظهور', type: 'select', opts: [{ v: '1', t: 'معروضة للعملاء' }, { v: '0', t: 'مخفية' }] }, { k: 'sort', label: 'الترتيب' },
     { k: 'features', label: 'المزايا', type: 'textarea' }],
@@ -3160,8 +3162,9 @@ function planEdit(id) {
       const dg = x => String(x || '').replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[٫,]/g, '.').trim();
       for (const k of ['units', 'users']) { v[k] = dg(v[k]); if (v[k] && !/^[1-9]\d{0,6}$/.test(v[k])) return bad(k, 'اكتب عدداً صحيحاً أكبر من صفر، أو اتركه فارغاً'); }
       for (const k of ['month', 'year']) { v[k] = dg(v[k]); if (v[k] && !/^\d{1,7}(\.\d{1,3})?$/.test(v[k])) return bad(k, 'اكتب السعر رقماً، أو اتركه فارغاً'); }
+      for (const k of ['monthUsd', 'yearUsd']) if (k in v) { v[k] = dg(v[k]); if (v[k] && !/^\d{1,7}(\.\d{1,2})?$/.test(v[k])) return bad(k, 'اكتب السعر رقماً، أو اتركه فارغاً'); }
       formWait(true);
-      planRpc('sa_plan_save', { p_id: id || null, p: { name: v.name, units: v.units, users: v.users, month: v.month, year: v.year, contact: v.contact === '1', active: v.active === '1', sort: dg(v.sort).replace(/\D/g, ''), features: v.features || '' } })
+      planRpc('sa_plan_save', { p_id: id || null, p: { name: v.name, units: v.units, users: v.users, month: v.month, year: v.year, monthUsd: v.monthUsd, yearUsd: v.yearUsd, contact: v.contact === '1', active: v.active === '1', sort: dg(v.sort).replace(/\D/g, ''), features: v.features || '' } })
         .then(() => plansReload('حُفظت الباقة: ' + v.name)).catch(e => { formWait(false); $('#ferr').textContent = planErr(e); });
       return 'wait'; } });
 }
