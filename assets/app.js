@@ -6819,12 +6819,13 @@ const ownZero = T => !(T.due > EPS || Math.abs(T.got) > EPS || T.exp > EPS || T.
 const ageTxt = b => b.map((v, i) => v > EPS ? AGB[i + 1] + ': ' + kdTxt(v) : '').filter(Boolean).join(' · ');
 function ownDoc(D, ver) {
   const M = (key, label) => ({ key, label, kind: 'money' }), T = D.T, ps = D.props;
+  const cn = Math.min(peCols(), 3); // ثلاثة أعمدة على الورق العرضي (طلبه)، واثنان على الطولي
   const prow = p => ({ due: p.due, got: p.got, exp: p.exp, comm: p.how === 'none' ? 'يُحدد لاحقاً' : kdTxt(p.comm), net: p.net, late: p.late });
   const vcols = (who, extra) => [{ key: 'd', label: 'التاريخ', kind: 'date' }, { key: 'n', label: 'السند', kind: 'ref' }, { key: 't', label: 'البيان', main: 1 }, { key: 'p', label: who }, { key: 'w', label: 'الوحدة' }, ...extra, M('a', 'المبلغ')];
   const vrows = a => a.map(q => ({ d: q.date, n: q.no, t: bidiD(q.t), p: q.who, w: q.w, x: q.doc, a: q.a }));
   const blocks = [
-    { type: 'fields', cols: peCols(), items: peF([['المالك', D.owner], ['الشهر', monthName(D.month)], ['تاريخ الإعداد', D.on, 'date'], ['النسخة', ver ? 'مؤرشفة رقم ' + ver.ver + (ver.reason ? ' (إعادة إصدار: ' + ver.reason + ')' : '') : 'غير مؤرشفة']]) },
-    { type: 'fields', cols: peCols(), items: peF([['المستحق', T.due, 'money'], ['المقبوض', T.got, 'money'], ['المصروفات', T.exp, 'money'], ['العمولة', commAll(T)], [netLbl(T), T.net, 'money'], ['المتأخر حتى ' + dmy(D.on), T.late, 'money']]) },
+    { type: 'fields', cols: cn, items: peF([['المالك', D.owner], ['الشهر', monthName(D.month)], ['تاريخ الإعداد', D.on, 'date'], ['النسخة', ver ? 'مؤرشفة رقم ' + ver.ver + (ver.reason ? ' (إعادة إصدار: ' + ver.reason + ')' : '') : 'غير مؤرشفة']]) },
+    { type: 'fields', cols: cn, items: peF([['المستحق', T.due, 'money'], ['المقبوض', T.got, 'money'], ['المصروفات', T.exp, 'money'], ['العمولة', commAll(T)], [netLbl(T), T.net, 'money'], ['المتأخر حتى ' + dmy(D.on), T.late, 'money']]) },
     ...(ownZero(T) ? [{ type: 'note', text: 'لا توجد حركة على عقارات المالك في هذا الشهر.' }] : []),
     { type: 'heading', text: 'ملخص العقارات' }, { type: 'table', columns: [{ key: 'k', label: 'العقار', main: 1 }, M('due', 'المستحق'), M('got', 'المقبوض'), M('exp', 'المصروفات'), { key: 'comm', label: 'العمولة' }, M('net', 'الصافي'), M('late', 'المتأخر')],
       rows: ps.map(p => ({ k: p.name, ...prow(p) })), totals: { k: 'الإجمالي', due: T.due, got: T.got, exp: T.exp, comm: T.nocomm && !T.known ? 'يُحدد لاحقاً' : kdTxt(T.comm), net: T.net, late: T.late } }];
@@ -6838,7 +6839,7 @@ function ownDoc(D, ver) {
     if (p.expenses.length) blocks.push({ type: 'heading', text: p.name + ': المصروفات' }, { type: 'table', columns: vcols('المستفيد', [{ key: 'x', label: 'المستند' }]), rows: vrows(p.expenses), totals: { t: 'الإجمالي', a: p.exp } });
     blocks.push({ type: 'note', text: p.name + ': العمولة ' + commT(p) + ' (' + commHow(p, D.rate) + '). الصافي = المقبوض ' + kdTxt(p.got) + ' − المصروفات ' + kdTxt(p.exp) + (p.how === 'none' ? '' : ' − العمولة ' + kdTxt(p.comm)) + ' = ' + kdc(p.net) + '.' });
   });
-  if (D.dep.in > EPS || D.dep.out > EPS || D.dep.held > EPS) blocks.push({ type: 'heading', text: 'التأمين (أمانة، خارج الصافي)' }, { type: 'fields', cols: peCols(), items: peF([['قُبض في الشهر', D.dep.in, 'money'], ['رُدّ أو خُصم', D.dep.out, 'money'], ['المحتفظ به آخر الشهر', D.dep.held, 'money']]) });
+  if (D.dep.in > EPS || D.dep.out > EPS || D.dep.held > EPS) blocks.push({ type: 'heading', text: 'التأمين (أمانة، خارج الصافي)' }, { type: 'fields', cols: cn, items: peF([['قُبض في الشهر', D.dep.in, 'money'], ['رُدّ أو خُصم', D.dep.out, 'money'], ['المحتفظ به آخر الشهر', D.dep.held, 'money']]) });
   blocks.push({ type: 'note', text: ownNote(D) }, { type: 'signatures', items: [{ label: 'المكتب', name: orgName(), org: true }, { label: 'المالك', name: D.owner === NOOWN ? '' : D.owner }] });
   return { title: 'كشف المالك: ' + D.owner + '، ' + monthName(D.month), period: { from: D.from, to: D.to }, blocks };
 }
