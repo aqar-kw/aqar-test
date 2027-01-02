@@ -5413,8 +5413,15 @@ function pmarks() {
     box.className = 'pn ' + c; box.innerHTML = (c ? '<i class="pm" aria-hidden="true"></i>' : '') + (lg ? `<img class="pl" src="${lg}" alt="">` : ''); box.append(t.slice(m.i));
     if (m.i) n.before(document.createTextNode(t.slice(0, m.i))); n.replaceWith(box);
     const card = box.closest('.pcard'); if (card && c) card.classList.add('haspc', c);
-    // في بطاقة العقار يحل الشعار مكان رسمة المبنى
-    const icon = card && lg && box.closest('.phead')?.querySelector('svg'); if (icon) { const im = box.querySelector('.pl'); im.className = 'pl pl-card'; icon.replaceWith(im); } });
+    // 0.127.0: في بطاقة العقار وفي رأس النافذة ينتقل الشعار كبيراً إلى أقصى اليسار (وفي البطاقة يحل محل رسمة المبنى)
+    if (!lg) return;
+    const head = card && box.closest('.phead');
+    if (head) { const im = box.querySelector('.pl'); im.className = 'pl pl-card'; head.querySelector('svg')?.remove(); head.append(im); return; }
+    const wh = box.closest('.drawer .dh, dialog h3'); if (!wh) return;
+    box.querySelector('.pl').remove();
+    const host = wh.querySelector('.dh-top') || wh;
+    if (host.querySelector('.dh-logo')) return;
+    const big = document.createElement('span'); big.className = 'dh-logo'; big.innerHTML = `<img src="${lg}" alt="">`; host.append(big); });
 }
 // خانتا اللون والشعار في «تعديل العقار»
 const swField = (f, val) => `<label for="f_${f.k}"><span><i class="pm pc-prev pc-${PCOL[val] ? val : 'none'}" aria-hidden="true"></i>${esc(f.label)}</span><select id="f_${f.k}" name="${f.k}" data-pcol><option value="">بدون</option>${Object.entries(PCOL).map(([k, t]) => `<option value="${k}"${val === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
