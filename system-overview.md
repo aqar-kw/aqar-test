@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.125.0 · **Last updated:** 2027-01-02
+> **Covers version:** 0.126.0 · **Last updated:** 2027-01-02
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -184,7 +184,7 @@ A button blocked by permission or record state is dimmed on desktop (clicking it
 ### Phone back button (0.101.1)
 
 - On phones the device back button closes the topmost open layer first, then goes back a page, and asks before discarding unsaved typing.
-- Back between chained windows (0.125.0): after moving from a unit (or booking and similar) card to another window or page, the desktop Back button or the phone back button reopens that card.
+- Back between chained windows (0.126.0): after moving from a unit (or booking and similar) card to another window or page, the desktop Back button or the phone back button reopens that card.
 
 ### Vendors and expense approval (0.99.0)
 
