@@ -2129,3 +2129,14 @@ body.nav-open #aqarAssistant [class*="chat-window-toggle"]{display:none!importan
 .slist.pr-g .lrow:nth-child(4n+3),.slist.pr-g .lrow:nth-child(4n+4){background:var(--zb)}
 }
 @media screen{.slist.pr-g .lrow{border-radius:0}}
+
+/* زر طيّ القائمة أيقونة بجانب «الرئيسية» */
+@media (min-width:901px){
+  .side .nav-top{display:flex;align-items:center;gap:6px}
+  .side .nav-top>a{flex:1 1 auto;min-width:0}
+  .side .nav-top .nav-fold{justify-content:center;flex:0 0 40px;width:40px;padding:0;border:1px solid rgba(255,255,255,.22)}
+  body.nav-min .side .nav-top{flex-direction:column-reverse;align-items:stretch}
+  body.nav-min .side .nav-top>a{flex:0 0 auto}
+  body.nav-min .side .nav-top .nav-fold{flex:0 0 40px;width:auto}
+  body.nav-min .side .nav-fold svg{transform:scaleX(-1)}
+}
