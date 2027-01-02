@@ -2,7 +2,7 @@
 
 > **Who is this for?** Anyone new to the system: a developer, a customer, or an AI assistant such as ChatGPT or Gemini. Read it to understand what exists, then suggest improvements.
 >
-> **Covers version:** 0.129.1 · **Last updated:** 2027-01-02
+> **Covers version:** 0.130.0 · **Last updated:** 2027-01-02
 >
 > **Updates:** revised with every release. The Arabic version, `نظرة-على-النظام.md`, is the reference if the two differ.
 >
@@ -214,7 +214,7 @@ Status: 🟠 **Partly built** · 🔴 **Not built** · 🟣 **Postponed**
 | **Expense approval** | 🔴 **Not built** | Manager or owner approval above a set limit |
 | **Multiple owners** | 🔴 **Not built** | Ownership shares and distribution of net income |
 | **Fine-grained permissions** | 🔴 **Not built** | Choosing each operation per role, beyond the ready-made roles |
-| **Subscriptions** | 🟠 **Partly built** | Trial period and account status exist. Remaining: plans, renewal and payment inside the system |
+| **Subscriptions** | 🟠 **Partly built** | Trial period, account status, plans with limits and change requests (0.130.0). Remaining: overdue escalation and in-system payment |
 | **AI assistant on customer data** | 🟣 **Postponed** | Today it only answers how-to questions, not questions about a customer's data |
 | **Google sign-in** | 🟠 **Partly built** | The button exists and is awaiting activation |
 | **Tenant portal and owner portal** | 🟣 **Postponed** | A separate login for each |

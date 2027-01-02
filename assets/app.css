@@ -2150,3 +2150,12 @@ body.nav-open #aqarAssistant [class*="chat-window-toggle"]{display:none!importan
 }
 /* المبلغ والعدد داخل سطر الشرح في بطاقة الأرقام بحجم السطر نفسه، فلا تطول البطاقة وتطيل الصف */
 .kpi.kpi small b{display:inline;font-size:inherit;line-height:inherit}
+
+/* الباقات (0.130.0) */
+.plans{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.plan{display:flex;flex-direction:column;gap:8px}
+.plan h2{margin:0}
+.plan .facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+.plan-f{margin:0;white-space:pre-line}
+.plan > :last-child:not(.plan-f):not(.facts){margin-top:auto}
+@media (max-width:700px){.plans{grid-template-columns:1fr;gap:6px}}

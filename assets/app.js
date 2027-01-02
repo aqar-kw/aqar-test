@@ -1716,12 +1716,12 @@ let formKeep = false;   // نافذة أعيد فتحها بما كتبه الم
 function closeForm() { if ($('#dlg').open) $('#dlg').close(); formState = null; }
 
 /* ---------- نافذة التأكيد: لا يُسجَّل قبض أو صرف أو عقد أو إخلاء إلا بعد «تأكيد» ---------- */
-const OPS = { noshot: ['vac', 'تغلق بلا صورة بعد؟'], apr: ['info', 'اعتماد مصروف'], book: ['info', 'حجز قصير'], in: ['ok', 'سند قبض'], out: ['exp', 'سند صرف'], lease: ['info', 'تأجير وحدة'], renew: ['info', 'تجديد عقد'], swap: ['info', 'عقد جديد بدل القديم'], edit: ['info', 'تعديل عقد'], evict: ['vac', 'إخلاء وحدة'], void: ['late', 'إلغاء سند'], sec: ['late', 'الأمان'], renum: ['info', 'إعادة ترقيم الوحدات'], split: ['info', 'تقسيم الوحدة'], dist: ['vac', 'مستحقات على المستأجرين'], move: ['vac', 'إنهاء إدارة العقار'], unarch: ['info', 'استرجاع من الأرشيف'], del: ['late', 'تأكيد الحذف'] };
+const OPS = { plan: ['vac', 'وصلت حد باقتك'], noshot: ['vac', 'تغلق بلا صورة بعد؟'], apr: ['info', 'اعتماد مصروف'], book: ['info', 'حجز قصير'], in: ['ok', 'سند قبض'], out: ['exp', 'سند صرف'], lease: ['info', 'تأجير وحدة'], renew: ['info', 'تجديد عقد'], swap: ['info', 'عقد جديد بدل القديم'], edit: ['info', 'تعديل عقد'], evict: ['vac', 'إخلاء وحدة'], void: ['late', 'إلغاء سند'], sec: ['late', 'الأمان'], renum: ['info', 'إعادة ترقيم الوحدات'], split: ['info', 'تقسيم الوحدة'], dist: ['vac', 'مستحقات على المستأجرين'], move: ['vac', 'إنهاء إدارة العقار'], unarch: ['info', 'استرجاع من الأرشيف'], del: ['late', 'تأكيد الحذف'] };
 let cOk = null, cNo = null;
 function confirmOp({ op, title, rows, amount, amountLabel, okText, onOk, noText, onNo }) {
   rows = [...rows, ...(op !== 'del' && (formState || {}).odds || []).map(x => ['حُفظ رغم التحذير', x.e.t + ': ' + kdc(x.e.a) + '. ' + x.e.u])];
   const [c, t] = OPS[op]; cOk = onOk; cNo = onNo;
-  $('#cbox').innerHTML = `<div class="cf-h c-${c}"><b>${esc(title || t)}</b><span>راجع البيانات. ${op === 'del' ? 'لن يتغير' : 'لن يُسجَّل'} شيء قبل الضغط على «${esc(okText || 'تأكيد')}».</span></div>
+  $('#cbox').innerHTML = `<div class="cf-h c-${c}"><b>${esc(title || t)}</b><span>${op === 'plan' ? 'لم يُضف شيء. اطلب ترقية الباقة لإضافة المزيد.' : `راجع البيانات. ${op === 'del' ? 'لن يتغير' : 'لن يُسجَّل'} شيء قبل الضغط على «${esc(okText || 'تأكيد')}».`}</span></div>
   ${amount != null ? `<div class="cf-amt c-${c}"><small>${esc(amountLabel || 'المبلغ')}</small>${kdc(amount)}${tafqHtml(amount)}</div>` : ''}
   <dl class="cf-rows">${rows.filter(r => r[1] !== '' && r[1] != null).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
   <div class="cf-acts"><button type="button" class="btn cf-ok c-${c}" data-cact="ok">${esc(okText || 'تأكيد')}</button><button type="button" class="btn alt" data-cact="no">${noText ? esc(noText) : op === 'del' && !bkPhone() ? 'رجوع' : 'إلغاء'}</button></div>`;
@@ -2454,7 +2454,7 @@ function editUnit(id, pid, floor) {
     { k: 'elec', label: 'رقم عداد الكهرباء' }, { k: 'notes', label: 'ملاحظات', type: 'textarea' }],
     // تاريخ الترخيص يظهر لشاليه أملاك الدولة وحده
     live: frm => { const x = frm.querySelector('#f_landTo'); if (x) x.closest('label').hidden = frm.querySelector('#f_land').value !== LAND_S; },
-    onSave: v => { const pv = prop(v.propId); if (!isCmp(pv)) delete v.bld; else if (!pv.blds.some(b => b.id === v.bld)) return bad('bld', 'اختر العمارة'); if (L('units').some(u => u.propId === v.propId && (u.bld || '') === (v.bld || '') && String(u.no) === String(v.no) && u.id !== id)) return bad('no', 'رقم الوحدة مكرر في ' + (v.bld ? 'هذه العمارة' : 'هذا العقار')); if (v.pk === 'assigned' && !v.link) return bad('link', 'اختر الوحدة التي يُخصص لها الموقف'); if (v.pk === 'assigned' && L('leases').some(l => l.unitId === id)) return bad('pk', 'على الموقف عقد منفصل، اجعله للإيجار أو احذف العقد'); if (v.pk && v.type !== 'موقف') v.type = 'موقف'; { const od = oddUnit(v, o, id); if (od) return od; } const nu = { ...o, ...v, ...oddRec(o), id: id || uid() }; if (nu.type !== o.type) DETS.forEach(d => { if (!DGRP[ucat(nu.type)].includes(d.k)) delete nu[d.k]; }); if (nu.land !== LAND_S || !nu.landTo) delete nu.landTo; save('units', nu); toast((id ? 'تم حفظ ' : 'تمت إضافة ') + svNm('units', nu) + (id && nu.type !== o.type && detsFor(nu.type).length ? '. تغيّر النوع: افتح «تعديل الوحدة» مرة أخرى لإضافة تفاصيل ' + nu.type : '')); },
+    onSave: v => { if (!id && !unitRoom(1)) return 'wait'; const pv = prop(v.propId); if (!isCmp(pv)) delete v.bld; else if (!pv.blds.some(b => b.id === v.bld)) return bad('bld', 'اختر العمارة'); if (L('units').some(u => u.propId === v.propId && (u.bld || '') === (v.bld || '') && String(u.no) === String(v.no) && u.id !== id)) return bad('no', 'رقم الوحدة مكرر في ' + (v.bld ? 'هذه العمارة' : 'هذا العقار')); if (v.pk === 'assigned' && !v.link) return bad('link', 'اختر الوحدة التي يُخصص لها الموقف'); if (v.pk === 'assigned' && L('leases').some(l => l.unitId === id)) return bad('pk', 'على الموقف عقد منفصل، اجعله للإيجار أو احذف العقد'); if (v.pk && v.type !== 'موقف') v.type = 'موقف'; { const od = oddUnit(v, o, id); if (od) return od; } const nu = { ...o, ...v, ...oddRec(o), id: id || uid() }; if (nu.type !== o.type) DETS.forEach(d => { if (!DGRP[ucat(nu.type)].includes(d.k)) delete nu[d.k]; }); if (nu.land !== LAND_S || !nu.landTo) delete nu.landTo; save('units', nu); toast((id ? 'تم حفظ ' : 'تمت إضافة ') + svNm('units', nu) + (id && nu.type !== o.type && detsFor(nu.type).length ? '. تغيّر النوع: افتح «تعديل الوحدة» مرة أخرى لإضافة تفاصيل ' + nu.type : '')); },
     delOp: UV, ...archBtn('units', id), onDelete: id && (() => { archMaint(m => m.unitId === id); remove('units', id); closeDrawer(); toast('تمت أرشفة ' + svNm('units', o) + '. تُسترجع من ' + ARCH_AT); }) });
 }
 function editDispute(id) {
@@ -2511,6 +2511,7 @@ function copyFloor(pid, f0) {
       if (up - mx > 60) return bad('upto', 'الحد 60 دوراً جديداً في المرة');
       const tgs = [...new Set([...(v.to || []), ...(up ? Array.from({ length: up - mx }, (_, k) => String(mx + 1 + k)) : [])])].filter(t => t !== String(v.src));
       if (!tgs.length) return bad('to', 'اختر دوراً واحداً على الأقل غير الدور المصدر');
+      if (!unitRoom(tgs.reduce((a, t) => a + Math.max(0, src.length - floorUnits(pid, t).length), 0))) return 'wait';
       const out = [], ex = new Set(pu.map(u => String(u.no))); let made = 0, upd = 0;
       tgs.forEach(t => {
         const tg = floorUnits(pid, t), need = Math.max(0, src.length - tg.length), nos = need ? floorNos(pid, t, need, ex, src[0]?.type) : []; let q = 0;
@@ -2527,6 +2528,7 @@ function addFloor(pid) {
     onSave: v => {
       const c = Math.floor(num(v.count)); if (c < 1 || c > 60) return bad('count', 'عدد الوحدات من 1 إلى 60');
       { const od = oddF('rent', oddRent(v.rent, usualRent(v.type, pid), v.type)); if (od) return od; }
+      if (!unitRoom(c)) return 'wait';
       const f = v.floor, n = /^\d+$/.test(f) ? +f : null, ex = new Set(pu.map(u => String(u.no))), us = []; let j = 1;
       if (n !== null && n > 0 || isGnd(f) && numCfg(prop(pid)).gnd === 'in') { const nos = newFloorNos(pid, n || 0, c, ex); if (nos.length < c) return bad('count', 'طريقة ترقيم العقار لا تكفي لهذا العدد (الحروف محدودة). غيّرها من «طريقة الترقيم»'); nos.forEach(no => us.push({ id: uid(), propId: pid, ...bx, no, type: v.type, floor: f, rent: v.rent || '' })); }
       else while (us.length < c && j < 2000) { const no = (v.type === 'محل' ? 'م' : f.replace(/^ال/, '').slice(0, 1)) + j; if (!ex.has(no)) us.push({ id: uid(), propId: pid, ...bx, no, type: v.type, floor: f, rent: v.rent || '' }); j++; }
@@ -2569,6 +2571,7 @@ function splitUnit(id) {
       const list = ps.flatMap(r => Array.from({ length: r.count }, () => r)), n = list.length;
       if (n < 2 || n > 12) return bad('parts__count', 'مجموع الوحدات الفرعية من 2 إلى 12 (الآن ' + n + ')');
       const names = splitNames(u, n, v.naming, list.map(r => r.type)), taken = new Set(L('units').filter(x => x.propId === u.propId && (x.bld || '') === (u.bld || '')).map(x => String(x.no)));
+      if (!unitRoom(n)) return 'wait';
       const dup = names.find(x => taken.has(x)); if (dup) return bad('naming', 'الرقم ' + dup + ' مستخدم في ' + (u.bld ? 'هذه العمارة' : 'هذا العقار') + '. اختر طريقة أسماء أخرى');
       for (const [i, p] of (v.parts || []).entries()) { const od = Math.floor(num(p.count)) > 0 && oddF('parts__rent', oddRent(p.rent, usualRent(p.type, u.propId), p.type), i); if (od) return od; }
       const oqs = ps.map(r => oddRec(null, r.i, r.count));
@@ -2869,7 +2872,7 @@ let VIEW = document.documentElement.getAttribute('data-view') || 'info';
 const isInfo = () => VIEW === 'info';
 const ICON = {
   navAsset: 'M4 4h16v16H4zM4 12h16M12 4v16M7.5 8h1M15.5 8h1M7.5 16h1M15.5 16h1',
-  navMissing: 'M12 4l9 16H3zM12 10v4M12 17h.01', navVendor: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4', navApprove: 'M5 4h14v16H5zM8.5 12l2.5 2.5 4.5-5', navDocs: 'M3 7h6l2 2h10v10H3z',
+  navSub: 'M3 6h18v12H3zM3 10h18M7 15h4', navMissing: 'M12 4l9 16H3zM12 10v4M12 17h.01', navVendor: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4M17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4', navApprove: 'M5 4h14v16H5zM8.5 12l2.5 2.5 4.5-5', navDocs: 'M3 7h6l2 2h10v10H3z',
   home: 'M3 11l9-8 9 8M5 10v10h14V10', help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6V14M12 17h.01', bld: 'M4 21V3h11v18M15 8h5v13M8 7h3M8 11h3M8 15h3M3 21h18', house: 'M3 11l9-7 9 7M5 10v10h5v-6h4v6h5V10',
   users: 'M16 20v-2a4 4 0 0 0-8 0v2M12 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M20 20v-2a3 3 0 0 0-2-3M4 20v-2a3 3 0 0 1 2-3', file: 'M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6',
   trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6', wallet: 'M3 7h18v12H3zM3 7l3-3h12M16 13h2', tool: 'M14 7a4 4 0 0 0 5 5l-8 8-3-3 8-8a4 4 0 0 0-2-2zM4 20l3-3', chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
@@ -2935,10 +2938,10 @@ const OPACT = { ownComm: [TC], finDmg: ['people.edit'], finUtil: ['people.edit']
   ppOk: ['docs.edit'], ppRej: ['docs.edit'], ppRv: ['docs.edit'], ppExp: ['docs.edit'], grnt: [PE_],
   docZip: ['docs.export'], expProps: ['props.export', 'people.export'], expProp: ['props.export', 'people.export'], mvXls: ['props.export', 'people.export'], export: ['props.export', 'people.export', 'txns.export', 'maint.export', 'docs.export'] };
 const canRest = () => canAddProp() && ['people', 'txns', 'maint', 'docs'].every(s => can(s + '.create'));
-const OPNAV = { collect: TC, maint: 'maint.view', assets: 'maint.view', mcontracts: 'maint.view', docs: 'docs.view' };
+const OPNAV = { sub: 'sub', collect: TC, maint: 'maint.view', assets: 'maint.view', mcontracts: 'maint.view', docs: 'docs.view' };
 // الحارس مستنداته من سنداته، والصيانة لا جدول لعرض قسمها
 const opAct = act => { const a = OPACT[act]; return !a || isSA() || (isGuard() && /^doc/.test(act) ? canAny('txns.create', 'txns.edit') && !a.includes(DV_) : a.every(can)); };
-const opNav = v => !OPNAV[v] || isSA() || ((v === 'maint' || v === 'mcontracts' || v === 'assets') && isMaint()) || (v === 'collect' && isGuard()) || can(OPNAV[v]);
+const opNav = v => v === 'sub' ? subCan() : !OPNAV[v] || isSA() || ((v === 'maint' || v === 'mcontracts' || v === 'assets') && isMaint()) || (v === 'collect' && isGuard()) || can(OPNAV[v]);
 const canAddProp = () => can(UC) && AX.all;
 function opCss() {
   let e = document.getElementById('opCss'); if (!e) { e = document.createElement('style'); e.id = 'opCss'; document.head.appendChild(e); }
@@ -3077,7 +3080,105 @@ const trialLeft = o => o && o.status === 'trial' && o.trial_ends_at ? Math.ceil(
 const trialOver = o => { const d = trialLeft(o); return d !== null && d <= 0; };
 const trialNote = o => { const d = trialLeft(o); if (d === null || d > GRACE_DAYS) return '';
   return d <= 0 ? 'انتهت التجربة ومهلتها: الحساب للاطلاع فقط' : 'انتهت التجربة. يبقى ' + (d === 1 ? 'يوم واحد' : d === 2 ? 'يومان' : d + ' أيام') + ' قبل أن يصير الحساب للاطلاع فقط'; };
-const ORG_ST = { trial: ['info', 'تجربة'], active: ['ok', 'فعّال'], grace: ['vac', 'مهلة سماح'], readonly: ['late', 'قراءة فقط'], suspended: ['late', 'موقوف'] };
+const ORG_ST = { trial: ['info', 'تجريبي'], active: ['ok', 'نشط'], grace: ['late', 'متأخر'], readonly: ['late', 'قراءة فقط'], suspended: ['late', 'موقوف'] };
+
+/* ---------- الباقات والاشتراكات (0.130.0، النقطة 32، ملف القاعدة 075) ----------
+ * الأسعار والحدود كلها من القاعدة ويعدّلها صاحب النظام، ولا رقم منها هنا. السعر الفارغ «يُحدد لاحقاً».
+ * planCard و priceTxt تعريف عرض الباقة الواحد، وتقرؤه صفحة الزائر (النقطة 36) من public_plans */
+const CYC = { month: ['شهري', 'شهرياً'], year: ['سنوي', 'سنوياً'] };
+const priceTxt = (p, c) => p[c] != null && p[c] !== '' ? kd(p[c]) + ' د.ك ' + CYC[c][1] : p.contact ? 'تواصل لمعرفة الأسعار' : 'يُحدد لاحقاً';
+const limTxt = v => v == null ? 'بلا حد' : String(v);
+const planCard = (p, foot = '') => `<section class="card pad plan"><h2>${esc(p.name)}</h2><dl class="facts">${factH('الوحدات', esc(limTxt(p.units)))}${factH('المستخدمون', esc(limTxt(p.users)))}${p.contact && p.month == null && p.year == null ? factH('السعر', esc(priceTxt(p, 'month'))) : factH('الشهري', esc(priceTxt(p, 'month'))) + factH('السنوي', esc(priceTxt(p, 'year')))}</dl>${p.features ? `<p class="plan-f">${esc(p.features)}</p>` : ''}${foot}</section>`;
+const planErr = e => /[\u0600-\u06FF]/.test((e && e.message) || '') ? e.message : e && e.code === 'PGRST202' ? 'الباقات تحتاج تحديث قاعدة البيانات (ملف 075)' : 'تعذّر الاتصال. أعد المحاولة';
+async function planRpc(fn, args) { const { data, error } = await SB.rpc(fn, args); if (error) throw error; return data; }
+// اشتراكي: للمدير والمحاسب
+const SUB = { org: '', d: null, err: '' };
+const subCan = () => CLOUD && !!AU.org && !!me() && !isSA() && ['manager', 'accountant'].includes(me().role);
+async function subLoad() {
+  if (!subCan()) return; const org = AU.org.id; if (SUB.org !== org) { SUB.org = org; SUB.d = null; SUB.err = ''; }
+  try { const d = await planRpc('my_subscription', { p_org: org }); if (SUB.org !== org) return; SUB.d = d; SUB.err = ''; }
+  catch (e) { if (SUB.org !== org) return; SUB.err = planErr(e); }
+  if (view === 'sub' && !formOpen()) render();
+}
+let subAt = 0;
+function vSub() {
+  if (Date.now() - subAt > 15000 || SUB.org !== AU.org?.id) { subAt = Date.now(); subLoad(); }
+  const d = SUB.org === AU.org?.id ? SUB.d : null;
+  if (!d) return `<div class="bar"><h1>اشتراكي</h1></div><p>${esc(SUB.err || 'جارٍ التحميل…')}</p>`;
+  const o = ORG_ST[d.status] || ['info', d.status], mgr = me().role === 'manager', cyc = d.cycle || '', cur = d.plan, q = d.request;
+  const use = (used, lim) => lim == null ? esc(used + ' (بلا حد)') : st(used >= lim ? 'late' : 'ok', used + ' من ' + lim);
+  const renew = d.status === 'trial' && d.trialEnds ? factH('نهاية التجربة', esc(dmy(d.trialEnds))) : factH('موعد التجديد', d.renews ? esc(dmy(d.renews)) : 'يُحدد لاحقاً');
+  const reqBox = q && q.status === 'open' ? `<section class="card pad"><p style="margin:0 0 8px">${st('vac', 'طلبك ينتظر إدارة المنصة')} · باقة ${esc(q.name)} (${CYC[q.cycle][0]})</p>${mgr ? '<button type="button" class="btn alt" data-act="planCancel">إلغاء الطلب</button>' : ''}</section>`
+    : q && q.status === 'declined' ? `<section class="card pad"><p style="margin:0">${st('late', 'لم يُقبل طلب باقة ' + q.name)}${q.reply ? ' · ' + esc(q.reply) : ''}</p></section>` : '';
+  const foot = p => cur && p.id === cur.id ? `<p style="margin:0">${st('ok', 'باقتك الحالية')}</p>${mgr && cyc ? `<button type="button" class="btn alt" data-act="planAsk" data-id="${esc(p.id)}">تغيير دورة الفوترة</button>` : ''}`
+    : mgr ? `<button type="button" class="btn" data-act="planAsk" data-id="${esc(p.id)}">${!cur ? 'اطلب هذه الباقة' : p.units == null || (cur.units != null && p.units > cur.units) ? 'اطلب الترقية' : 'اطلب التخفيض'}</button>` : '';
+  return `<div class="bar"><h1>اشتراكي</h1></div>
+    <section class="card pad"><dl class="facts">${factH('الباقة', cur ? esc(cur.name) : 'لم تُحدد بعد')}${factH('الحالة', st(o[0], o[1]))}${cur ? factH('السعر', esc(priceTxt(cur, cyc || 'month'))) : ''}${cyc ? factH('دورة الفوترة', CYC[cyc][0]) : ''}${d.start ? factH('تاريخ البدء', esc(dmy(d.start))) : ''}${renew}${factH('الوحدات', use(d.used.units, d.limits.units))}${factH('المستخدمون', use(d.used.users, d.limits.users))}</dl></section>
+    ${reqBox}<h2>الباقات</h2><div class="plans">${d.plans.map(p => planCard(p, foot(p))).join('')}</div>`;
+}
+function planAsk(id) {
+  const d = SUB.d, p = d && d.plans.find(x => x.id === id); if (!p) return;
+  const same = d.plan && d.plan.id === id;
+  openForm({ title: 'طلب باقة ' + p.name, values: { cycle: same ? (d.cycle === 'year' ? 'month' : 'year') : d.cycle || 'month' }, saveText: 'إرسال الطلب', fields: [
+    { k: 'cycle', label: 'دورة الفوترة', type: 'select', opts: Object.entries(CYC).filter(([c]) => !same || c !== d.cycle).map(([v, t]) => ({ v, t: t[0] + ' · ' + priceTxt(p, v) })), full: 1 },
+    { k: 'note', label: 'ملاحظة (اختياري)', type: 'textarea' },
+    ...(p.units != null && d.used.units > p.units ? [{ k: '_w', type: 'sep', label: 'عندك ' + d.used.units + ' وحدة وحد الباقة ' + p.units + '. لا يُحذف شيء، ويتوقف إضافة وحدات جديدة.' }] : [])],
+    onSave: v => { formWait(true);
+      planRpc('request_plan', { p_org: AU.org.id, p_plan: id, p_cycle: v.cycle, p_note: v.note || '' }).then(() => { closeForm(); toast('وصل طلب باقة ' + p.name + ' إلى إدارة المنصة'); subLoad(); })
+        .catch(e => { formWait(false); $('#ferr').textContent = planErr(e); });
+      return 'wait'; } });
+}
+const planCancel = () => confirmOp({ op: 'del', title: 'إلغاء طلب تغيير الباقة', rows: [['الباقة المطلوبة', SUB.d?.request?.name]], okText: 'تأكيد الإلغاء', onOk: () => planRpc('cancel_plan_request', { p_org: AU.org.id }).then(() => { toast('أُلغي الطلب'); subLoad(); }).catch(e => toast(planErr(e), 'err')) });
+// قبل إنشاء وحدات: القاعدة تفرض الحد، وهذا الفحص يمنع حفظ نصف العقار ويشرح الترقية
+function unitRoom(n = 1) {
+  const lim = CLOUD && AU.org && SUB.org === AU.org.id ? SUB.d?.limits?.units : null; if (lim == null || n <= 0) return true;
+  const used = Object.values(S.units).filter(u => !u.void).length; if (used + n <= lim) return true;
+  confirmOp({ op: 'plan', title: 'وصلت حد الوحدات في باقتك', rows: [['حد الباقة', String(lim)], ['عندك الآن', String(used)], ['تريد إضافة', String(n)], ['بياناتك', 'تبقى كما هي، لا يُحذف ولا يُخفى شيء']], okText: 'الباقات والترقية', onOk: () => { closeForm(); closeDrawer(); location.hash = 'sub'; } });
+  return false;
+}
+// صاحب النظام: الباقات ومدة التجربة وطلبات العملاء
+function plansTab() {
+  const ready = clientsReady(), ps = AU.plans, cs = AU.clients || [];
+  if (!ready) return '<p>جارٍ التحميل…</p>';
+  if (!ps) return `<p>${esc(AU.plansErr || 'تعذّر تحميل الباقات')}</p>`;
+  const row = p => `<tr><td class="n">${p.sort}</td><td><b>${esc(p.name)}</b></td><td>${esc(limTxt(p.units_max))}</td><td>${esc(limTxt(p.users_max))}</td><td>${esc(priceTxt({ month: p.price_month, contact: p.contact }, 'month'))}</td><td>${esc(priceTxt({ year: p.price_year, contact: p.contact }, 'year'))}</td><td class="n">${cs.filter(c => c.plan_id === p.id).length}</td><td>${p.active ? st('ok', 'معروضة') : st('ink', 'مخفية')}</td><td><button type="button" class="btn sm alt" data-act="planEdit" data-id="${esc(p.id)}">تعديل</button></td></tr>`;
+  return `${reqCard()}<div class="bar"><button type="button" class="btn gold" data-act="planNew">+ باقة جديدة</button><span class="acts"><label class="field" style="flex-direction:row;align-items:center;gap:8px">مدة التجربة (يوم)<input id="trialDays" type="text" inputmode="numeric" value="${AU.trialDays || 92}" style="width:90px"></label><button type="button" class="btn" data-act="trialSave">حفظ المدة</button></span></div>
+    ${tableBox(['الترتيب', 'الباقة', 'حد الوحدات', 'حد المستخدمين', 'السعر الشهري', 'السعر السنوي', 'العملاء', 'الظهور', ''], ps.map(row).join(''))}`;
+}
+const reqCard = () => (AU.reqs || []).length ? `<section class="card pad"><h2>طلبات تغيير الباقة</h2><div class="ulist">${AU.reqs.map(r => `<button type="button" class="urow mrow" data-act="planReq" data-id="${esc(r.id)}"><span class="mi"><b>${esc(r.org)}</b><small>من ${esc(r.current_plan || 'بلا باقة')} إلى ${esc(r.plan)} (${CYC[r.cycle][0]}) · ${esc(dmy(String(r.at).slice(0, 10)))}</small></span><span class="ms">${st('vac', 'ينتظر قرارك')}</span></button>`).join('')}</div></section>` : '';
+const plansReload = msg => { closeForm(); AU.clients = null; AU.clientsAt = 0; render(); toast(msg); };
+function planEdit(id) {
+  if (!isSA()) return; const p = id ? (AU.plans || []).find(x => x.id === id) : { active: true, contact: false, sort: (AU.plans || []).length + 1, features: 'كل مزايا النظام' }; if (!p) return;
+  const n = v => v == null ? '' : String(v);
+  openForm({ title: id ? 'تعديل باقة ' + p.name : 'باقة جديدة', values: { name: p.name || '', units: n(p.units_max), users: n(p.users_max), month: n(p.price_month), year: n(p.price_year), contact: p.contact ? '1' : '0', active: p.active ? '1' : '0', sort: n(p.sort), features: p.features || '' }, fields: [
+    { k: 'name', label: 'اسم الباقة', req: 1 }, { k: 'units', label: 'حد الوحدات (فارغ = بلا حد)' }, { k: 'users', label: 'حد المستخدمين (فارغ = بلا حد)' },
+    { k: 'month', label: 'السعر الشهري د.ك (فارغ = يُحدد لاحقاً)' }, { k: 'year', label: 'السعر السنوي د.ك (فارغ = يُحدد لاحقاً)' },
+    { k: 'contact', label: 'إن لم يُحدد سعر يظهر', type: 'select', opts: [{ v: '0', t: 'يُحدد لاحقاً' }, { v: '1', t: 'تواصل لمعرفة الأسعار' }] },
+    { k: 'active', label: 'الظهور', type: 'select', opts: [{ v: '1', t: 'معروضة للعملاء' }, { v: '0', t: 'مخفية' }] }, { k: 'sort', label: 'الترتيب' },
+    { k: 'features', label: 'المزايا', type: 'textarea' }],
+    onSave: v => {
+      const dg = x => String(x || '').replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[٫,]/g, '.').trim();
+      for (const k of ['units', 'users']) { v[k] = dg(v[k]); if (v[k] && !/^[1-9]\d{0,6}$/.test(v[k])) return bad(k, 'اكتب عدداً صحيحاً أكبر من صفر، أو اتركه فارغاً'); }
+      for (const k of ['month', 'year']) { v[k] = dg(v[k]); if (v[k] && !/^\d{1,7}(\.\d{1,3})?$/.test(v[k])) return bad(k, 'اكتب السعر رقماً، أو اتركه فارغاً'); }
+      formWait(true);
+      planRpc('sa_plan_save', { p_id: id || null, p: { name: v.name, units: v.units, users: v.users, month: v.month, year: v.year, contact: v.contact === '1', active: v.active === '1', sort: dg(v.sort).replace(/\D/g, ''), features: v.features || '' } })
+        .then(() => plansReload('حُفظت الباقة: ' + v.name)).catch(e => { formWait(false); $('#ferr').textContent = planErr(e); });
+      return 'wait'; } });
+}
+async function trialSave() {
+  const d = Math.round(num($('#trialDays').value)); if (!(d >= 1 && d <= 3650)) return need('#trialDays', 'اكتب عدد الأيام من 1 إلى 3650');
+  const { error } = await SB.from('platform_settings').upsert({ key: 'trial_days', value: d });
+  if (error) return toast('تعذّر الحفظ', 'err'); AU.trialDays = d; toast('صارت مدة التجربة للعملاء الجدد ' + d + ' يوماً');
+}
+function planReq(id) {
+  const r = (AU.reqs || []).find(x => x.id === id); if (!r || !isSA()) return;
+  const decide = (ok, reply) => planRpc('sa_decide_request', { p_id: id, p_ok: ok, p_reply: reply || '' }).then(() => plansReload(ok ? 'صار ' + r.org + ' على باقة ' + r.plan : 'رُفض الطلب')).catch(e => { formWait(false); toast(planErr(e), 'err'); });
+  openForm({ title: 'طلب باقة: ' + r.org, still: 1, values: { ok: '1' }, saveText: 'تنفيذ القرار', fields: [
+    { k: '_i', type: 'info', rows: [['الباقة الحالية', r.current_plan || 'بلا باقة'], ['المطلوبة', r.plan + ' (' + CYC[r.cycle][0] + ')'], ['من', r.by_name || '-'], ['ملاحظته', r.note || '-']] },
+    { k: 'ok', label: 'القرار', type: 'select', opts: [{ v: '1', t: 'قبول: تُطبَّق الباقة الآن' }, { v: '0', t: 'رفض' }], full: 1 },
+    { k: 'reply', label: 'رد للعميل (اختياري)', type: 'textarea' }],
+    onSave: v => { formWait(true); decide(v.ok === '1', v.reply); return 'wait'; } });
+}
 const isUuid = x => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(x));
 let SB = null;
 const AU0 = { step: 'loading', err: '', busy: false, user: null, prof: null, orgs: [], org: null, clients: null };
@@ -3181,7 +3282,7 @@ async function pickOrg(id) {
   await loadMembers();
   const started = syStart(o, { ro: trialOver(o) || !OPW.some(k => opOk(o.role, AX.ops, k)), exp: trialOver(o), role: o.role });
   if (trialNote(o)) setTimeout(() => toast(trialNote(o), 'err'), 1200);
-  AU.step = 'in'; qc = { ...QC0 }; closePanels(); MC = {}; MS = []; route(); dbWatch(); loadContacts(); loadStaff(); setTimeout(photoMigrate, 20000);
+  AU.step = 'in'; qc = { ...QC0 }; closePanels(); MC = {}; MS = []; route(); subLoad(); dbWatch(); loadContacts(); loadStaff(); setTimeout(photoMigrate, 20000);
   if (await started && !o.demo && o.role === 'manager' && hasDemo()) { const n = purgeDemo(); if (n) setTimeout(() => toast('حُذفت البيانات التجريبية (' + n + ' سجل) وبقيت بياناتك الحقيقية'), 800); }
 }
 async function loadMembers() {
@@ -3577,7 +3678,7 @@ function laLog() {
 function saNotifs() {
   const g = new Map(), from = Date.now() - 7 * 864e5;
   (LA.id === ACC.id && LA.f || []).forEach(x => { if (Date.parse(x.at) < from) return; const o = g.get(x.grp); if (o) { o.n++; o.lock = o.lock || x.lock; } else g.set(x.grp, { x, n: 1, lock: x.lock }); });
-  return [...[...g.values()].map(b => ({ g: 'bad', b })), ...ACC.close.map(c => ({ g: 'close', c })), ...saSoon().map(c => ({ g: 'trial', t: c }))];
+  return [...[...g.values()].map(b => ({ g: 'bad', b })), ...ACC.close.map(c => ({ g: 'close', c })), ...(AU.reqs || []).map(r => ({ g: 'preq', r })), ...saSoon().map(c => ({ g: 'trial', t: c }))];
 }
 const saSoon = () => (AU.clients || []).filter(c => c.status === 'trial' && c.trial_ends_at && new Date(c.trial_ends_at) - new Date() < 14 * 864e5);
 const laErr = e => toast('تعذّر: ' + (e && e.message || 'حاول مرة أخرى'), 'err');
@@ -3657,7 +3758,9 @@ async function allRows(make) {
 function loadClients() {
   AU.clients = [];
   (async () => {
-    const os = await allRows(() => SB.from('organizations').select('id,name,kind,status,trial_ends_at,created_at,demo').order('created_at', { ascending: false }).order('id'));
+    // أعمدة الباقة من ملف 075، وبدونه تُقرأ القائمة كما كانت. ولا تُقرأ صور الترويسة والشعار
+    const oq = x => allRows(() => SB.from('organizations').select('id,name,kind,status,trial_ends_at,created_at,demo' + x).order('created_at', { ascending: false }).order('id'));
+    const os = await oq(',plan_id,billing_cycle,sub_start,renews_on').catch(() => oq(''));
     const ms = await allRows(() => SB.from('memberships').select('org_id,user_id,role,active').neq('role', 'tenant').order('id'));
     const ids = [...new Set(ms.map(m => m.user_id))], ps = [];
     for (let n = 0; n < ids.length; n += 200) { const { data } = await SB.from('profiles').select('id,full_name,phone').in('id', ids.slice(n, n + 200)); ps.push(...(data || [])); }
@@ -3665,6 +3768,9 @@ function loadClients() {
     const gs = await allRows(() => SB.from('support_grants').select('org_id,level,ends_at,revoked_at').order('id'));
     const cn = await allRows(() => SB.rpc('org_counts').order('org_id')).catch(() => []); const cm = {}; cn.forEach(x => cm[x.org_id] = x);
     const no = (await SB.rpc('orgs_no_owner')).data || [];
+    const pl = await SB.from('plans').select('*').order('sort').order('created_at'); AU.plans = pl.error || (pl.data || []).some(x => !('units_max' in x)) ? null : pl.data; AU.plansErr = AU.plans ? '' : 'الباقات تحتاج تحديث قاعدة البيانات (ملف 075)';
+    AU.reqs = (await SB.rpc('sa_plan_requests')).data || [];
+    AU.trialDays = +((await SB.from('platform_settings').select('value').eq('key', 'trial_days').maybeSingle()).data?.value) || 92;
     AU.clients = (os || []).map(o => { const g = (gs || []).filter(x => x.org_id === o.id && supLive(x)).sort((a, b) => (b.ends_at ? 0 : 1) - (a.ends_at ? 0 : 1))[0]; const mm = (ms || []).filter(m => m.org_id === o.id && m.active); const mg = mm.find(m => m.role === 'manager'); return { ...o, sup: g || null, nProps: (cm[o.id] || {}).props || 0, nUnits: (cm[o.id] || {}).units || 0, users: mm.length, mgrId: mg ? mg.user_id : '', mgr: mg ? pm[mg.user_id] || {} : null }; });
     AU.clients.forEach(c => c.noOwner = no.includes(c.id));
     AU.clientsAt = Date.now(); render(); laBell();
@@ -3674,10 +3780,11 @@ const kindT = c => c.kind === 'office' ? 'مكتب إدارة عقارات' : '�
 function clientsReady() { if (AU.clients === null) loadClients(); return !!AU.clientsAt; }
 function vAdmin() {
   if (LA.id !== ACC.id) { LA = { id: ACC.id, d: null, s: '', f: null, n: -1 }; laLoad().catch(() => {}); }
-  const tabs = `<h1>لوحة صاحب النظام</h1><div class="tabs pg-tabs" role="tablist">${[['over', 'نظرة عامة'], ['sec', 'الأمان والدخول'], ['rec', 'فرض المخطط'], ['bk', 'النسخ الاحتياطي'], ['work', 'ساعات العمل']].map(([k, t]) => `<button role="tab" aria-selected="${aTb === k}" class="${aTb === k ? 'on' : ''}" data-act="admTab" data-id="${k}">${t}</button>`).join('')}</div>`;
+  const tabs = `<h1>لوحة صاحب النظام</h1><div class="tabs pg-tabs" role="tablist">${[['over', 'نظرة عامة'], ['plans', 'الباقات'], ['sec', 'الأمان والدخول'], ['rec', 'فرض المخطط'], ['bk', 'النسخ الاحتياطي'], ['work', 'ساعات العمل']].map(([k, t]) => `<button role="tab" aria-selected="${aTb === k}" class="${aTb === k ? 'on' : ''}" data-act="admTab" data-id="${k}">${t}</button>`).join('')}</div>`;
   if (aTb === 'sec') return `${tabs}<div class="bar">${laBtns()}${SEC.mode === 'prod' ? '<button type="button" class="btn alt" data-act="secMode" data-id="dev" title="يخفف القفل ويلغي الخروج عند الخمول">وضع التجربة</button>' : '<button type="button" class="btn warn" data-act="secMode" data-id="prod" title="يشدد القفل ويفعّل الخروج عند الخمول لكل المستخدمين">تشغيل فعلي</button>'}</div>
     <div class="sa-two">${laHtml()}${secModeSection()}</div>${laLog()}`;
   if (aTb === 'rec') return tabs + rmSection();
+  if (aTb === 'plans') return tabs + plansTab();
   if (aTb === 'bk') return tabs + BKUP.html();
   if (aTb === 'work') return `${tabs}<div class="bar"><button type="button" class="btn" data-act="saveWork">حفظ</button></div><section class="card pad"><h2>ساعات العمل على النظام</h2><p style="margin:0 0 8px">تظهر لك وحدك بجانب رقم الإصدار. ${esc(workTip()).replace(/\d\d-\d\d-\d{4}/g, '<span class="nw">$&</span>')}</p>
     <div class="acts"><label class="field" style="flex-direction:row;align-items:center;gap:8px">تعديل يدوي (ساعات)<input id="workBase" type="text" inputmode="numeric" value="${workAdj() || ''}" style="width:100px"></label></div></section>`;
@@ -3685,6 +3792,7 @@ function vAdmin() {
   const kpi = (k, c, t) => `<button type="button" class="kpi" data-act="clKpi" data-id="${k}" title="فتح العملاء: ${t}">${st(c, t)}<b>${ready ? cnt(k) : '…'}</b></button>`;
   return `${tabs}<div class="bar"><button type="button" class="btn gold" data-act="addClient">+ عميل جديد</button><a class="btn alt" href="#clients">كل العملاء</a></div>
     <div class="kpis sa-k">${kpi('', 'ink', 'العملاء')}${kpi('trial', 'info', 'في التجربة')}${kpi('active', 'ok', 'مشتركون')}${kpi('stop', 'late', 'موقوف أو محدود')}</div>
+    ${reqCard()}
     <section class="card pad"><h2>تجارب تنتهي خلال 14 يوماً</h2><p class="mute">لتجربة النظام كعميل: افتح عميلاً تجريبياً برقم جوال آخر، ثم اخرج وادخل بذلك الرقم.</p>
     ${soon.length ? `<div class="ulist">${soon.map(c => `<button class="urow mrow" data-act="editClient" data-id="${esc(c.id)}"><span class="tb-av ink">${esc(initial(c.name))}</span><span class="mi"><b>${esc(c.name)}</b><small>التجربة حتى ${esc(dmy(String(c.trial_ends_at).slice(0, 10)))}${c.mgr ? ' · ' + esc(c.mgr.full_name || '') + ' · <bdi dir="ltr">' + esc(showPhone(c.mgr.phone)) + '</bdi>' : ''}</small></span></button>`).join('')}</div>` : `<p style="margin:0">${ready ? 'لا توجد تجارب قريبة الانتهاء.' : 'جارٍ التحميل…'}</p>`}</section>
     ${ACC.close.length ? `<section class="card pad"><h2>طلبات إغلاق حساب</h2><div class="ulist">${ACC.close.map(c => `<div class="urow mrow"><span class="tb-av ink">${esc(initial(c.name))}</span><span class="mi"><b>${esc(c.name)}</b><small><bdi dir="ltr">${esc(showPhone(c.phone))}</bdi> · ${esc(dmy(String(c.at).slice(0, 10)))}${c.note ? ' · ' + esc(c.note) : ''}</small></span></div>`).join('')}</div></section>` : ''}${subCard()}`;
@@ -3695,18 +3803,21 @@ let clF = '';
 function vClients() {
   const ready = clientsReady(), all = AU.clients || [], cs = all.filter(CL_F[clF][1]);
   return `<div class="bar"><h1>العملاء</h1><button class="btn gold" data-act="addClient">+ عميل جديد</button></div>
-    ${!ready ? '<p>جارٍ التحميل…</p>' : all.length ? `<div class="fsel"><label>الحالة<select id="clF">${Object.entries(CL_F).map(([k, x]) => `<option value="${k}"${k === clF ? ' selected' : ''}>${x[0]}</option>`).join('')}</select></label></div>` + pagedBox(['العميل', 'النوع', 'المدير', 'الحجم', 'المستخدمون', 'فُتح', 'الحالة', 'إذن الدعم', ''], cs.map(c => { const s = ORG_ST[c.status] || ['info', c.status]; return `<tr><td><b>${esc(c.name)}</b>${c.demo ? '<small class="sub2">حساب إدارة تجريبي</small>' : ''}</td><td>${kindT(c)}</td><td><b>${esc(c.mgr ? c.mgr.full_name || '' : '-')}</b>${c.mgr ? `<small class="sub2"><bdi dir="ltr">${esc(showPhone(c.mgr.phone))}</bdi></small>` : ''}</td><td>${c.nProps} عقار<small class="sub2">${c.nUnits} وحدة</small></td><td class="n">${c.users}</td><td class="n">${esc(dmy(String(c.created_at).slice(0, 10)))}</td><td>${st(s[0], s[1])}${c.trial_ends_at ? `<small class="sub2" style="white-space:nowrap">التجربة حتى ${esc(dmy(String(c.trial_ends_at).slice(0, 10)))}</small>` : ''}</td><td>${c.sup ? st('ok', SUP_LV[c.sup.level || 'view'][0]) + `<small class="sub2">${c.sup.ends_at ? 'حتى ' + esc(dtTxt(c.sup.ends_at)) : 'دائم'}</small>` : st('info', 'لا يوجد')}</td><td><div class="acts">${c.sup ? `<button class="btn sm" data-act="openClient" data-id="${esc(c.id)}" title="يفتح بيانات العميل بمستوى الإذن الذي منحه، ويُسجَّل الاطلاع في سجل يراه العميل">فتح البيانات</button>` : ''}<button class="btn sm alt" data-act="editClient" data-id="${esc(c.id)}">تعديل</button>${c.noOwner ? `<button class="btn sm alt" data-act="orgOwner" data-id="${esc(c.id)}" title="لم يبقَ لهذا الحساب مالك مفعّل">استرداد المالك</button>` : ''}</div></td></tr>`; }), x => x, clF, null, 'clients')
+    ${!ready ? '<p>جارٍ التحميل…</p>' : all.length ? `<div class="fsel"><label>الحالة<select id="clF">${Object.entries(CL_F).map(([k, x]) => `<option value="${k}"${k === clF ? ' selected' : ''}>${x[0]}</option>`).join('')}</select></label></div>` + pagedBox(['العميل', 'النوع', 'المدير', 'الحجم', 'المستخدمون', 'الباقة', 'فُتح', 'الحالة', 'إذن الدعم', ''], cs.map(c => { const s = ORG_ST[c.status] || ['info', c.status]; return `<tr><td><b>${esc(c.name)}</b>${c.demo ? '<small class="sub2">حساب إدارة تجريبي</small>' : ''}</td><td>${kindT(c)}</td><td><b>${esc(c.mgr ? c.mgr.full_name || '' : '-')}</b>${c.mgr ? `<small class="sub2"><bdi dir="ltr">${esc(showPhone(c.mgr.phone))}</bdi></small>` : ''}</td><td>${c.nProps} عقار<small class="sub2">${c.nUnits} وحدة</small></td><td class="n">${c.users}</td><td>${esc((AU.plans || []).find(p => p.id === c.plan_id)?.name || 'بلا باقة')}${c.renews_on ? `<small class="sub2" style="white-space:nowrap">التجديد ${esc(dmy(c.renews_on))}</small>` : ''}</td><td class="n">${esc(dmy(String(c.created_at).slice(0, 10)))}</td><td>${st(s[0], s[1])}${c.trial_ends_at ? `<small class="sub2" style="white-space:nowrap">التجربة حتى ${esc(dmy(String(c.trial_ends_at).slice(0, 10)))}</small>` : ''}</td><td>${c.sup ? st('ok', SUP_LV[c.sup.level || 'view'][0]) + `<small class="sub2">${c.sup.ends_at ? 'حتى ' + esc(dtTxt(c.sup.ends_at)) : 'دائم'}</small>` : st('info', 'لا يوجد')}</td><td><div class="acts">${c.sup ? `<button class="btn sm" data-act="openClient" data-id="${esc(c.id)}" title="يفتح بيانات العميل بمستوى الإذن الذي منحه، ويُسجَّل الاطلاع في سجل يراه العميل">فتح البيانات</button>` : ''}<button class="btn sm alt" data-act="editClient" data-id="${esc(c.id)}">تعديل</button>${c.noOwner ? `<button class="btn sm alt" data-act="orgOwner" data-id="${esc(c.id)}" title="لم يبقَ لهذا الحساب مالك مفعّل">استرداد المالك</button>` : ''}</div></td></tr>`; }), x => x, clF, null, 'clients')
       : emptyBox('لا يوجد عملاء بعد.', '<button class="btn gold" data-act="addClient">+ افتح أول عميل</button>')}`;
 }
 function editClient(id) {
   const c = (AU.clients || []).find(x => x.id === id); if (!c) return;
 
-  openForm({ title: 'العميل: ' + c.name, values: { name: c.name, kind: c.kind, status: c.status, demo: c.demo ? '1' : '0', trial: c.trial_ends_at ? String(c.trial_ends_at).slice(0, 10) : '' }, fields: [
+  const plans = AU.plans || [];
+  openForm({ title: 'العميل: ' + c.name, values: { name: c.name, kind: c.kind, status: c.status, demo: c.demo ? '1' : '0', trial: c.trial_ends_at ? String(c.trial_ends_at).slice(0, 10) : '', plan: c.plan_id || '', cycle: c.billing_cycle || 'month', start: c.sub_start || '', renews: c.renews_on || '' }, fields: [
     { k: 'name', label: 'اسم حساب الإدارة', req: 1, full: 1 }, { k: 'kind', label: 'النوع', type: 'select', opts: [{ v: 'office', t: 'مكتب إدارة عقارات' }, { v: 'owner', t: 'مالك عقار' }] },
     { k: 'status', label: 'الحالة', type: 'select', opts: Object.entries(ORG_ST).map(([v, x]) => ({ v, t: x[1] })) },
     { k: 'demo', label: 'حساب إدارة تجريبي', type: 'select', opts: [{ v: '0', t: 'لا: عميل حقيقي' }, { v: '1', t: 'نعم: يظهر لها زر البيانات التجريبية' }], full: 1 },
     { k: 'trial', label: 'نهاية التجربة', type: 'date' }, { k: 'password', label: 'كلمة سر جديدة للمدير (اتركها فارغة إن لم تغيّرها)', type: 'text' },
-    ],
+    ...(AU.plans ? [{ k: '_pl', type: 'sep', label: 'الاشتراك · ' + c.nUnits + ' وحدة و' + c.users + ' مستخدم' }, { k: 'plan', label: 'الباقة', type: 'select', opts: [{ v: '', t: 'بلا باقة (بلا حدود)' }, ...plans.map(p => ({ v: p.id, t: p.name + ' · ' + limTxt(p.units_max) + ' وحدة' }))] },
+      { k: 'cycle', label: 'دورة الفوترة', type: 'select', opts: Object.entries(CYC).map(([v, t]) => ({ v, t: t[0] })) },
+      { k: 'start', label: 'تاريخ البدء (فارغ = اليوم)', type: 'date' }, { k: 'renews', label: 'موعد التجديد (فارغ = يُحسب)', type: 'date' }] : [])],
     onSave: v => {
       if (v.password && v.password.length < 8) return bad('password', 'كلمة السر 8 أحرف على الأقل');
       if (v.password && !c.mgrId) return 'لا يوجد مدير لهذا العميل';
@@ -3714,6 +3825,13 @@ function editClient(id) {
       (async () => {
         const { error } = await SB.from('organizations').update({ name: v.name, kind: v.kind, status: v.status, demo: v.demo === '1', trial_ends_at: v.trial ? v.trial + 'T23:59:59+03:00' : null }).eq('id', id);
         if (error) throw new Error('تعذّر الحفظ');
+        if (AU.plans && (v.plan || c.plan_id)) {
+          // تغيّرت الدورة أو البدء وبقي موعد التجديد القديم: يُحسب من جديد
+          const moved = v.cycle !== (c.billing_cycle || 'month') || v.start !== (c.sub_start || '');
+          const ren = moved && v.renews === (c.renews_on || '') ? addM(v.start || today(), v.cycle === 'year' ? 12 : 1) : v.renews;
+          const r = await SB.rpc('sa_set_subscription', { p_org: id, p_plan: v.plan || null, p_cycle: v.cycle, p_start: v.start || null, p_renews: ren || null });
+          if (r.error) throw new Error(planErr(r.error));
+        }
         if (v.password) await acctFn('set_password', { org_id: id, user_id: c.mgrId, password: v.password });
       })().then(() => { closeForm(); AU.clients = null; AU.clientsAt = 0; render(); toast(v.password ? 'تم حفظ العميل ' + v.name + ' وتغيير كلمة سر المدير' : 'تم حفظ العميل: ' + v.name); })
         .catch(e => { formWait(false); srvErr(e.message); });
@@ -3849,7 +3967,8 @@ function formWait(b) { const s = $('#frm button[type=submit]'), d = $('#frm [dat
 const TRIALS = [{ v: '7', t: 'أسبوع' }, { v: '14', t: 'أسبوعان' }, { v: '30', t: 'شهر' }, { v: '60', t: 'شهران' }, { v: '92', t: '3 أشهر' }, { v: 'custom', t: 'عدد أيام محدد' }];
 const trialTxt = d => { const x = TRIALS.find(t => +t.v === d); return x ? x.t : d + ' يوم'; };
 function addClient() {
-  openForm({ title: 'عميل جديد', values: { org_kind: 'office', trial: '92' }, saveText: 'فتح الحساب', fields: [
+  const td = AU.trialDays || 92, std = TRIALS.some(t => +t.v === td);
+  openForm({ title: 'عميل جديد', values: { org_kind: 'office', trial: std ? String(td) : 'custom', days: std ? '' : td }, saveText: 'فتح الحساب', fields: [
     { k: 'org_name', label: 'اسم حساب الإدارة', req: 1, full: 1 }, { k: 'org_kind', label: 'النوع', type: 'select', opts: [{ v: 'office', t: 'مكتب إدارة عقارات' }, { v: 'owner', t: 'مالك عقار' }], full: 1 },
     { k: 'name', label: 'اسم المدير', req: 1 }, { k: 'phone', label: 'جوال المدير', type: 'tel', req: 1 },
     { k: 'password', label: 'كلمة السر المؤقتة للمدير (8 أحرف على الأقل)', type: 'text', full: 1 },
@@ -3915,7 +4034,7 @@ function notifs() {
   return out;
 }
 // المقروء (0.37.0، كنظام الصرف): يُحفظ على هذا الجهاز لكل مستخدم ومنشأة. مفتاح الإشعار فيه تاريخه، والمتأخر يُحفظ بمبلغه، فيعود غير مقروء إذا تغيّر الموعد أو زاد المبلغ
-const ntfKey = n => n.g === 'asd' ? 'asd:' + n.a.id + ':' + n.d + (n.d < today() ? ':x' : '') : n.g === 'mc' ? 'mc:' + n.c.id + ':' + n.c.end + (n.c.end < today() ? ':x' : '') : n.g === 'apr' ? 'apr:' + n.a.id : n.g === 'bad' ? 'bad:' + n.b.x.grp + ':' + n.b.x.id : n.g === 'trial' ? 'trial:' + n.t.id + ':' + n.t.trial_ends_at : n.g === 'close' ? 'close:' + n.c.user_id + ':' + n.c.at : n.g === 'mnt' ? 'mnt:' + n.m.id : n.g === 'mine' ? 'mine:' + n.m.id + ':' + (mOver(n.m) ? n.m.due : '') : n.g === 'mntl' ? 'mntl:' + n.m.id + ':' + n.m.due : n.g === 'dsp' ? 'dsp:' + n.u.id + ':' + n.u.dispute.hearing : n.g === 'lic' ? 'lic:' + n.u.id + ':' + n.u.landTo + (n.u.landTo < today() ? ':x' : '') : n.g === 'end' || n.g === 'held' ? n.g + ':' + n.l.id + ':' + n.l.end : n.g === 'bkin' ? 'bkin:' + n.l.id + ':' + n.l.start : 'late:' + n.l.id;
+const ntfKey = n => n.g === 'preq' ? 'preq:' + n.r.id : n.g === 'asd' ? 'asd:' + n.a.id + ':' + n.d + (n.d < today() ? ':x' : '') : n.g === 'mc' ? 'mc:' + n.c.id + ':' + n.c.end + (n.c.end < today() ? ':x' : '') : n.g === 'apr' ? 'apr:' + n.a.id : n.g === 'bad' ? 'bad:' + n.b.x.grp + ':' + n.b.x.id : n.g === 'trial' ? 'trial:' + n.t.id + ':' + n.t.trial_ends_at : n.g === 'close' ? 'close:' + n.c.user_id + ':' + n.c.at : n.g === 'mnt' ? 'mnt:' + n.m.id : n.g === 'mine' ? 'mine:' + n.m.id + ':' + (mOver(n.m) ? n.m.due : '') : n.g === 'mntl' ? 'mntl:' + n.m.id + ':' + n.m.due : n.g === 'dsp' ? 'dsp:' + n.u.id + ':' + n.u.dispute.hearing : n.g === 'lic' ? 'lic:' + n.u.id + ':' + n.u.landTo + (n.u.landTo < today() ? ':x' : '') : n.g === 'end' || n.g === 'held' ? n.g + ':' + n.l.id + ':' + n.l.end : n.g === 'bkin' ? 'bkin:' + n.l.id + ':' + n.l.start : 'late:' + n.l.id;
 const ntfLs = k => LS0 + '-ntf-' + k + '-' + (CLOUD ? (AU.user?.id || '') + '-' + (AU.org?.id || '') : U.cur || '');
 const ntfRead = () => { try { return JSON.parse(localStorage.getItem(ntfLs('read')) || '{}') || {}; } catch (e) { return {}; } };
 const ntfNew = (n, rd) => { const v = rd[ntfKey(n)]; return v == null || n.g === 'late' && n.a > v + EPS; };
@@ -3938,6 +4057,7 @@ function bellHtml() {
   return `<div class="ntf-h"><h3>الإشعارات</h3>${lv ? `<button type="button" class="ntf-i" data-act="ntfSnd" title="صوت الإشعارات: ${lv[1]}. اضغط لتغييره">${svg(lv[0] ? TI.snd : TI.mute, 20)}<span>${lv[1]}</span></button>` : ''}<button type="button" class="ntf-i x" data-act="ntfX" title="إغلاق" aria-label="إغلاق">×</button></div>
   ${ns.length ? '' : `<p class="ntf-e">${all.length ? 'لا توجد إشعارات غير مقروءة' : 'لا توجد إشعارات'}</p>`}
   ${grp('bad', 'دخول خاطئ خلال 7 أيام', n => row(n, 'saGo', 'sec', `<span>${laWho(n.b.x)}<br><small>${n.b.x.known ? '' : 'غير مسجّل · '}<span class="nw">${esc(dtTxt(n.b.x.at))}</span></small></span>${st(n.b.lock ? 'late' : 'vac', n.b.lock ? 'قُفل الدخول' : laCnt(n.b.n, 'محاولة واحدة', 'محاولتان', 'محاولات', 'محاولة'))}`))}
+  ${grp('preq', 'طلبات تغيير الباقة', n => row(n, 'planReq', n.r.id, `<span>${esc(n.r.org)}<br><small>${esc(n.r.plan)} (${CYC[n.r.cycle][0]})</small></span>${st('vac', 'ينتظر قرارك')}`))}
   ${grp('trial', 'تجارب تنتهي خلال 14 يوماً', n => row(n, 'editClient', n.t.id, `<span>${esc(n.t.name)}</span>${st('vac', dmy(String(n.t.trial_ends_at).slice(0, 10)))}`))}
   ${grp('close', 'طلبات إغلاق حساب', n => row(n, isSA() ? 'saGo' : 'editMember', isSA() ? 'over' : n.c.user_id, `<span>${esc(n.c.name)}${n.c.note ? `<br><small>${esc(n.c.note)}</small>` : ''}</span>${st('late', 'يطلب الإغلاق')}`))}
   ${grp('bkin', 'دخول ضيوف اليوم وغداً', n => row(n, 'bk', n.l.id, who(n.l) + st(...bkState(n.l).slice(0, 1), n.l.start === today() ? 'اليوم' : 'غداً')))}
@@ -3979,7 +4099,7 @@ function searchHtml(q) {
   const row = (act, id, a, b, c = '') => `<button class="pi" data-act="${act}" data-id="${esc(id)}"><span>${a}<br><small>${b}</small></span>${c}</button>`;
   const seeAst = !isGuard() && opNav('assets'), as = seeAst ? L('assets').filter(a => nz(a.name + ' ' + mtName(a.type) + ' ' + (prop(a.propId)?.name || '')).includes(q)).slice(0, 8) : [];
   const ks = seeKeys() ? L('keys').filter(k => nz(k.name + ' ' + (k.holder || '') + ' ' + keyPlace(k)).includes(q)).slice(0, 8) : [];
-  const extra = (seeAst && q.length > 2 && nz('الأصول').includes(q) ? '<div class="pgrp">الصفحات</div>' + row('go', 'assets', 'الأصول', 'أصول كل العقارات ومواعيد صيانتها') : '')
+  const extra = (subCan() && q.length > 2 && ['اشتراكي', 'الباقات', 'باقتي', 'ترقية'].some(w => nz(w).includes(q)) ? '<div class="pgrp">الصفحات</div>' + row('go', 'sub', 'اشتراكي', 'باقتك واستهلاكها وطلب الترقية') : '') + (seeAst && q.length > 2 && nz('الأصول').includes(q) ? '<div class="pgrp">الصفحات</div>' + row('go', 'assets', 'الأصول', 'أصول كل العقارات ومواعيد صيانتها') : '')
     + (as.length ? '<div class="pgrp">الأصول</div>' + as.map(a => row('ast', a.id, esc(a.name), esc(mtName(a.type) + ' · ' + (prop(a.propId)?.name || '')))).join('') : '')
     + (ks.length ? '<div class="pgrp">المفاتيح</div>' + ks.map(k => row('key', k.id, esc(k.name), esc(keyPlace(k)), keySt(k))).join('') : '');
   const out = (ps.length ? '<div class="pgrp">العقارات</div>' + ps.map(p => row('openProp', p.id, esc(p.name), esc(ptype(p).t + (p.area ? ' · ' + p.area : '')))).join('') : '')
@@ -4007,10 +4127,10 @@ function renderTools() {
     + `<button type="button" class="tb-ico${on('theme')}" data-act="panel" data-id="theme" title="الثيم: ${themeName()}" aria-label="الثيم">${svg(isDark() ? TI.moon : TI.sun, 22)}${ml('الثيم: ' + themeName())}</button></div>`;
 }
 let tbMore = false, ntfSeen = { org: '', n: 0 };
-const NAV = [['home', 'الرئيسية', 'home'], ['tenants', 'المستأجرون', 'users'], ['leases', 'العقود', 'file'], ['missing', 'بيانات ناقصة', 'navMissing'], ['money', 'المقبوضات والمصروفات', 'wallet'], ['maint', 'الصيانة', 'tool'], ['assets', 'الأصول', 'navAsset'], ['vendors', 'الموردون', 'navVendor'], ['approvals', 'طلبات الاعتماد', 'navApprove'], ['docs', 'المستندات', 'navDocs'], ['statements', 'الكشوف', 'chart'], ['settings', 'الإعدادات', 'gear'], ['guide', 'دليل الاستخدام', 'help']];
+const NAV = [['home', 'الرئيسية', 'home'], ['tenants', 'المستأجرون', 'users'], ['leases', 'العقود', 'file'], ['missing', 'بيانات ناقصة', 'navMissing'], ['money', 'المقبوضات والمصروفات', 'wallet'], ['maint', 'الصيانة', 'tool'], ['assets', 'الأصول', 'navAsset'], ['vendors', 'الموردون', 'navVendor'], ['approvals', 'طلبات الاعتماد', 'navApprove'], ['docs', 'المستندات', 'navDocs'], ['statements', 'الكشوف', 'chart'], ['sub', 'اشتراكي', 'navSub'], ['settings', 'الإعدادات', 'gear'], ['guide', 'دليل الاستخدام', 'help']];
 function verHtml() { const vd = dmy(CFG.versionDate); return `<span>الإصدار ${esc(CFG.version)}${vd ? ' · ' + esc(vd) : ''}</span>${showHours() ? `<span>≈ ${workTotal()} ساعة عمل</span>` : ''}`; }
 // عناصر القائمة حسب الدور: صاحب النظام لوحته وعملاؤه، والحارس التحصيل فقط
-const navItems = () => isSA() ? [['admin', 'لوحة صاحب النظام', ICON.chart], ['clients', 'العملاء', ICON.users]] : isGuard() ? [['collect', 'تحصيل سريع', TI.cash]] : isMaint() ? [['maint', 'الصيانة', ICON.tool], ['assets', 'الأصول', ICON.navAsset], ['guide', 'دليل الاستخدام', ICON.help]] : NAV.map(([k, t, ic]) => [k, t, ICON[ic]]);
+const navItems = () => isSA() ? [['admin', 'لوحة صاحب النظام', ICON.chart], ['clients', 'العملاء', ICON.users]] : isGuard() ? [['collect', 'تحصيل سريع', TI.cash]] : isMaint() ? [['maint', 'الصيانة', ICON.tool], ['assets', 'الأصول', ICON.navAsset], ['guide', 'دليل الاستخدام', ICON.help]] : NAV.filter(([k]) => k !== 'sub' || subCan()).map(([k, t, ic]) => [k, t, ICON[ic]]);
 // شارة الزاوية كما في نظام الصرف: بيان الاتصال ومعرّف المشروع لصاحب النظام وحده، والإصدار للجميع
 function verBadge() {
   const ref = CLOUD ? dbRef() : '', short = ref.length > 14 ? ref.slice(0, 9) + '…' + ref.slice(-3) : ref;
@@ -5874,6 +5994,7 @@ function createProp(dup) {
   const plans = planAll(); { const be = plans.find(b => b.err); if (be) return err(bldTitle(be.name) + ': ' + be.err); }
   if (plans.some(b => !b.F.some(r => r[1].length))) return need('#add_floors', cmp ? 'اكتب عدد الأدوار والوحدات لكل عمارة' : 'اكتب عدد الأدوار والوحدات');
   if (plans.reduce((a, b) => a + b.F.reduce((x, r) => x + r[1].length, 0), 0) > 3000) return err('عدد الوحدات كبير جداً');
+  if (!unitRoom(plans.reduce((a, b) => a + b.F.reduce((x, r) => x + r[1].length, 0), 0))) return;
   // المشابه يُعرض قبل الإنشاء. والاسم المطابق حرفياً لا يُنشأ به عقاران: السندات والتقارير تُقرأ بالاسم
   if (!dup && addOdd()) return;
   if (!dup) { if (dupWait) return; dupWait = true; const same = L('props').some(p => p.name === addS.name.trim());
@@ -5937,6 +6058,7 @@ function bldAdd(pid) {
     { k: '_n', type: 'sep', label: 'الأرضي والسراديب والسطح تُضاف بعدها من «إضافة دور».' }],
     onSave: v => { const name = String(v.name || '').trim().slice(0, 20); if (p.blds.some(b => b.name === name)) return bad('name', 'يوجد عمارة بنفس الاسم'); const fl = Math.floor(num(v.floors)), per = Math.floor(num(v.per));
       if (fl < 1 || fl > 80 || per < 1 || per > 60) return fl < 1 || fl > 80 ? bad('floors', 'الأدوار من 1 إلى 80') : bad('per', 'الوحدات من 1 إلى 60'); const c = numCfg(p), e = numErr(c, fl, per, fl * per); if (e) return bad('per', e);
+      if (!unitRoom(fl * per)) return 'wait';
       const b = { id: uid(), name }, us = []; for (let f = 1; f <= fl; f++) for (let j = 1; j <= per; j++) us.push({ id: uid(), propId: pid, bld: b.id, no: unitNo(c, f, j, (f - 1) * per + j, per), type: v.type, floor: String(f), rent: v.rent || '' });
       S.props[pid] = { ...p, blds: [...p.blds, b] }; bldSel[pid] = b.id; saveMany('units', us); toast('تمت إضافة ' + bldTitle(name) + ' و' + us.length + ' وحدة'); } });
 }
@@ -6174,7 +6296,7 @@ function xfGet() {
   if (!isMgr()) { toast('استلام العقار يحتاج صلاحية المدير', 'info'); return; }
   if (!xfOn()) { toast('استلام العقار برمز يعمل مع قاعدة البيانات فقط', 'info'); return; }
   openForm({ title: 'استلام عقار برمز', saveText: 'عرض الملخص', fields: [{ k: 'code', label: 'رمز النقل من الجهة المسلِّمة', req: 1 }, { k: 'name', label: 'اسم العقار عندك (فارغ = كما هو)' }],
-    onSave: v => { formWait(true); xfRpc('transfer_preview', { p_code: v.code }).then(d => { closeForm(); xfIn = { code: v.code, name: v.name || d.name }; xfSum(d); }).catch(e => { formWait(false); srvErr(e.message); }); return 'wait'; } });
+    onSave: v => { formWait(true); xfRpc('transfer_preview', { p_code: v.code }).then(d => { closeForm(); xfIn = { code: v.code, name: v.name || d.name, units: d.units }; xfSum(d); }).catch(e => { formWait(false); srvErr(e.message); }); return 'wait'; } });
 }
 function xfSum(d) {
   const n = (k, t) => k ? k + ' ' + t : 'لا يوجد', m = v => num(v) > 0 ? kdc(num(v)) : 'لا يوجد';
@@ -6184,7 +6306,7 @@ function xfSum(d) {
   <div class="dacts"><button class="btn" data-act="xfOk">قبول واستلام</button><button class="btn no" data-act="xfNo">رفض</button></div></div>`);
 }
 async function xfAccept(b) {
-  if (!xfIn || b.disabled) return; const x = xfIn; b.disabled = true; b.textContent = 'لحظة…';
+  if (!xfIn || b.disabled || !unitRoom(num(xfIn.units))) return; const x = xfIn; b.disabled = true; b.textContent = 'لحظة…';
   let r; try { r = await xfRpc('transfer_accept', { p_code: x.code, p_name: x.name }); } catch (e) { b.disabled = false; b.textContent = 'قبول واستلام'; toast(e.message, 'err'); if (e.k === 'name exists') { closeDrawer(); xfGet(); } return; }
   xfIn = null; closeDrawer(); toast('استُلم العقار. جارٍ تحميل بياناته…');
   for (let i = 0; i < 20 && !S.props[r.prop]; i++) { await syPull(false, true).catch(() => {}); if (!S.props[r.prop]) await new Promise(z => setTimeout(z, 500)); }
@@ -7671,6 +7793,7 @@ function impSave() {
   // تغيّرت البيانات (من جهاز آخر) بعد عرض المراجعة: تُعرض من جديد قبل الحفظ
   const N = impCheck(IMP.raw, IMP.dec), vw = x => JSON.stringify(['props', 'units', 'leases'].map(k => x[k].map(y => [y.cells, y.errs, y.warns, y.act])));
   if (vw(N) !== vw(IMP)) { IMP = Object.assign(N, { file: IMP.file, raw: IMP.raw, dec: IMP.dec, skip: IMP.skip }); render(); toast('تغيّرت البيانات بعد المراجعة. راجع الصفوف ثم أكّد', 'info'); return; }
+  if (!unitRoom(IMP.units.filter(r => r.data && !(r.data.upd || r.data.updT)).length)) return;
   // العقود المنتهية في الملف (0.80.0): من ما زال في الوحدة يستمر إيجاره، وغيره يُسجَّل خارجاً بتاريخ النهاية. وما بعده عقد على وحدته لا يُسأل عنه
   const xl = IMP.leases.filter(r => r.data && r.data.l && r.data.l.end < today()), key = d => d.pn + '|' + d.bl + '|' + d.no;
   const xa = xl.filter(({ data: d }) => !IMP.leases.some(q => q.data && q.data.l && key(q.data) === key(d) && q.data.l.start > d.l.end) && !(d.U0.id && L('leases').some(l => l.unitId === d.U0.id && l.start > d.l.end)));
@@ -8910,7 +9033,7 @@ function docOff(id, fid) {
   openForm({ title: 'استبعاد ' + x.name, saveText: 'استبعاد', fields: [{ k: 'reason', label: 'السبب', type: 'textarea', req: 1 }],
     onSave: v => { if (!v.reason) return bad('reason', 'اكتب السبب'); docEdit(id, { files: d.files.map(f => f.id === fid ? { ...f, off: 1 } : f) }, 'استبعاد مرفق', x.name + ' · ' + v.reason); toast('تم استبعاد الملف ' + x.name + '، وبقي محفوظاً'); } });
 }
-const VIEWS = { missing: vMissing, docs: vDocs, doc: () => docHtml(docSel, vDoc), tenant: vTenant, admin: vAdmin, clients: vClients, login: vLogin, collect: () => qc.rcpt && S.txns[qc.rcpt] ? docHtml('t-' + qc.rcpt, vCollect) : vCollect(), home: vHome, mcontracts: vContracts, assets: vAssets, vendors: vVendors, approvals: vApprovals, add: vAdd, prop: vProp, tenants: vTenants, leases: vLeases, money: vMoney, maint: vMaint, statements: vStatements, fin: vFin, leasedoc: () => docHtml(leaseDocId(ldId), vLeaseDoc), bkdoc: () => docHtml(leaseDocId(bkdId), vBkDoc), settings: vSettings, setup: vSetup, imp: vImp, guide: vGuide, security: vSecurity };
+const VIEWS = { sub: vSub, missing: vMissing, docs: vDocs, doc: () => docHtml(docSel, vDoc), tenant: vTenant, admin: vAdmin, clients: vClients, login: vLogin, collect: () => qc.rcpt && S.txns[qc.rcpt] ? docHtml('t-' + qc.rcpt, vCollect) : vCollect(), home: vHome, mcontracts: vContracts, assets: vAssets, vendors: vVendors, approvals: vApprovals, add: vAdd, prop: vProp, tenants: vTenants, leases: vLeases, money: vMoney, maint: vMaint, statements: vStatements, fin: vFin, leasedoc: () => docHtml(leaseDocId(ldId), vLeaseDoc), bkdoc: () => docHtml(leaseDocId(bkdId), vBkDoc), settings: vSettings, setup: vSetup, imp: vImp, guide: vGuide, security: vSecurity };
 // بطاقات الوحدات: إن لم يتسع الدور لكل وحداته بعرض 132 بكسل للبطاقة، تُوزَّع على صفوف متساوية (8 = 4+4، 6 = 3+3)
 const UC_MIN = 132, UC_GAP = 8;
 // احتواء النص في بطاقة الوحدة (0.128.4): حجم البطاقة ثابت والخط يصغر ليتسع المبلغ والحالة واسم المستأجر.
@@ -9096,7 +9219,7 @@ document.addEventListener('click', e => {
     assistant: () => { closeNav(); openAssistant(); },
     navFold: () => { try { localStorage.setItem(LS + '-navmin', navMin() ? '' : '1'); } catch (e) {} const on = document.body.classList.toggle('nav-min'); const b = $('.nav-fold'); if (b) { b.title = on ? 'توسيع القائمة' : 'طيّ القائمة إلى أيقونات'; b.setAttribute('aria-expanded', String(!on)); } dispatchEvent(new Event('resize')); },
     pickOrg: () => pickOrg(id), copyRef: () => { const r = dbRef(), done = () => toast('نُسخ معرّف المشروع: ' + r); if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(r).then(done).catch(done); else done(); }, switchOrg: async () => { if (!await accLeave()) return; closePanels(); U = { list: [], cur: '' }; AU.step = 'orgs'; route(); },
-    addMember: () => addMember(), editMember: () => editMember(id), addClient: () => addClient(), editClient: () => editClient(id),
+    addMember: () => addMember(), editMember: () => editMember(id), addClient: () => addClient(), editClient: () => editClient(id), planAsk: () => planAsk(id), planCancel: () => planCancel(), planNew: () => planEdit(null), planEdit: () => planEdit(id), planReq: () => planReq(id), trialSave: () => trialSave(),
     forgotPw: () => { if (!CLOUD) { toast('اطلب من مالك النظام تغيير كلمة السر'); return; } AU.fEmail = AU.lt === 'email' && $('#a_email') ? $('#a_email').value.trim() : AU.fEmail || ''; AU.step = 'forgot'; AU.err = ''; route(); },
     lgBack: () => { AU.step = 'login'; AU.err = ''; route(); }, lgTab: () => { AU.lt = id; AU.err = ''; route(); const f = $(id === 'email' ? '#a_email' : '#a_phone'); if (f) f.focus(); },
     googleLogin: () => googleLogin(),
