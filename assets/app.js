@@ -8911,17 +8911,53 @@ function docOff(id, fid) {
 const VIEWS = { missing: vMissing, docs: vDocs, doc: () => docHtml(docSel, vDoc), tenant: vTenant, admin: vAdmin, clients: vClients, login: vLogin, collect: () => qc.rcpt && S.txns[qc.rcpt] ? docHtml('t-' + qc.rcpt, vCollect) : vCollect(), home: vHome, mcontracts: vContracts, assets: vAssets, vendors: vVendors, approvals: vApprovals, add: vAdd, prop: vProp, tenants: vTenants, leases: vLeases, money: vMoney, maint: vMaint, statements: vStatements, fin: vFin, leasedoc: () => docHtml(leaseDocId(ldId), vLeaseDoc), bkdoc: () => docHtml(leaseDocId(bkdId), vBkDoc), settings: vSettings, setup: vSetup, imp: vImp, guide: vGuide, security: vSecurity };
 // بطاقات الوحدات: إن لم يتسع الدور لكل وحداته بعرض 132 بكسل للبطاقة، تُوزَّع على صفوف متساوية (8 = 4+4، 6 = 3+3)
 const UC_MIN = 132, UC_GAP = 8;
+// احتواء النص في بطاقة الوحدة (0.128.4): حجم البطاقة ثابت والخط يصغر ليتسع المبلغ والحالة واسم المستأجر.
+// «منتهٍ والمستأجر باقٍ» يُختصر إلى «منتهٍ وباقٍ» إن لم يكفِ أصغر خط، والاسم يُقص بنقاط.
+const UC_FS = 12, UC_FS_LOW = 11;
+function shrink(el, avail, need, min) {
+  if (need() <= avail) return true;
+  const cs = getComputedStyle(el), base = parseFloat(cs.fontSize);
+  el.style.lineHeight = cs.lineHeight === 'normal' ? Math.round(base * 1.5) + 'px' : cs.lineHeight; // السطر يبقى بارتفاعه فلا يتغير طول البطاقة
+  let f = Math.max(min, Math.floor(base * avail / need() * 4) / 4);
+  el.style.fontSize = f + 'px';
+  while (need() > avail && f > min) el.style.fontSize = (f = Math.max(min, f - .25)) + 'px';
+  return need() <= avail;
+}
+const wideOf = el => { el.style.width = 'max-content'; el.style.maxWidth = 'none'; const w = el.getBoundingClientRect().width; el.style.width = el.style.maxWidth = ''; return w; };
+function fitText() {
+  document.querySelectorAll('.ucard').forEach(c => {
+    const top = c.querySelector('.top'), rent = c.querySelector('.rent'), s = c.querySelector(':scope>.st'), who = c.querySelector(':scope>.who');
+    const txt = s && [...s.childNodes].find(n => n.nodeType === 3);
+    if (txt && txt.data === HELD_S && s.dataset.short) txt.data = HELD;
+    [rent, s, who].forEach(x => { if (x) x.style.fontSize = x.style.lineHeight = ''; });
+    const W = top.getBoundingClientRect().width - .5; if (W <= 0) return; // نصف بكسل احتياط حتى لا تنزل النقطة لسطر
+    if (rent && rent.textContent) {
+      const col = getComputedStyle(top).flexDirection === 'column';
+      shrink(rent, col ? W : W - top.querySelector('.no').getBoundingClientRect().width - 4, () => rent.getBoundingClientRect().width, UC_FS_LOW);
+    }
+    if (s) {
+      // على الهاتف المبلغ في سطر مستقل، فيُقاس سطر الحالة بدونه
+      const ua = s.querySelector('.ua'), own = ua && getComputedStyle(s).flexWrap === 'wrap';
+      const need = () => { if (own) ua.style.display = 'none'; const w = wideOf(s); if (own) ua.style.display = ''; return w; };
+      if (!shrink(s, W, need, UC_FS) && txt && txt.data === HELD) {
+        txt.data = HELD_S; s.dataset.short = '1'; s.style.fontSize = s.style.lineHeight = ''; shrink(s, W, need, UC_FS_LOW);
+      } else if (need() > W) shrink(s, W, need, UC_FS_LOW);
+    }
+    if (who && who.textContent) shrink(who, W, () => wideOf(who), UC_FS);
+  });
+}
 function fitCards() {
   fitPick();
-  if (matchMedia('(max-width:700px)').matches) return;
+  if (matchMedia('(max-width:700px)').matches) { fitText(); return; }
   document.querySelectorAll('.ucards').forEach(g => {
     const per = +g.style.getPropertyValue('--per') || 5, max = Math.max(1, Math.floor((g.clientWidth + UC_GAP) / (UC_MIN + UC_GAP)));
     if (max >= per) { g.style.removeProperty('--pc'); return; }
     const rows = Math.ceil(per / max); g.style.setProperty('--pc', Math.ceil(per / rows));
   });
+  fitText();
 }
 if (window.ResizeObserver) new ResizeObserver(() => fitCards()).observe(document.getElementById('main'));
-if (document.fonts) document.fonts.ready.then(fitPick);
+if (document.fonts) document.fonts.ready.then(fitCards);
 function render() {
   C = null; locSync();
   if (window.splashDone && !(CLOUD && AU.step === 'loading')) splashDone();
