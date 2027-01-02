@@ -801,7 +801,7 @@ async function syReject(org, rej) {
       part.forEach(id => { if (got[id]) srvPut(c, id, got[id].data, got[id].rev); else { srvDel(c, id); if (qc.rcpt === id) { qc.rcpt = ''; qc.fresh = false; } } }); } }
   C = null; rej.forEach(o => { if (o.c === 'leases' && o.d && o.d.from && !S.leases[o.id]) swBack(o.d.from, o.id); }); locKeep();
   const o = rej.find(x => x.e) || rej[0], e = o.e || {}, nm = (COL1[o.c] + ' ' + ((o.d && ((!o.d.noTmp && o.d.no) || o.d.name || o.d.title)) || '')).trim(), fm = SV.q.find(m => m.form && m.org === org && rej.some(x => m.ks.has(x.c + '|' + x.id)) && ![...m.ks].some(k => chg.has(k))), more = rej.length > 1 ? ' (ومعه ' + (rej.length - 1) + ' سجل مرتبط أو مرفوض)' : '';
-  toast('لم يُحفظ ' + nm + more + ': ' + (/[\u0600-\u06FF]/.test(e.message || '') ? e.message : e.code === '23P01' ? 'الوحدة عليها عقد أو حجز آخر في هذه المدة سُجّل من جهاز آخر' : /receipt/.test(e.message || '') ? 'السند بعد يوم تسجيله لا يعدّله أو يلغيه إلا المدير' : e.code === '42501' ? 'ليست لديك صلاحية له، أو الحساب في وضع القراءة فقط' : 'رفضته قاعدة البيانات'), 'err', fm ? { act: svBack(fm.form) } : {});
+  toast('لم يُحفظ ' + nm + more + ': ' + (/[\u0600-\u06FF]/.test(e.message || '') ? e.message.replace('السند بعد يوم تسجيله لا يعدّله أو يلغيه إلا المدير', 'بعد يوم التسجيل لا يعدّل السند أو يلغيه إلا المدير ومالك النظام') : e.code === '23P01' ? 'الوحدة عليها عقد أو حجز آخر في هذه المدة سُجّل من جهاز آخر' : /receipt/.test(e.message || '') ? 'بعد يوم التسجيل لا يعدّل السند أو يلغيه إلا المدير ومالك النظام' : e.code === '42501' ? 'ليست لديك صلاحية له، أو الحساب في وضع القراءة فقط' : 'رفضته قاعدة البيانات'), 'err', fm ? { act: svBack(fm.form) } : {});
   if (!formOpen()) render(); else SY.dirty = true;
   return true;
 }
@@ -2398,12 +2398,12 @@ function txnInfo(id) {
   if (x.void) { toast('هذا السند ' + vdT(x.void) + ': ' + x.void.reason); return; }
   if (!canAny('txns.edit', 'txns.void')) { closeDrawer(); showReceipt(id); return; }
   if (S.docs['t-' + id] && S.docs['t-' + id].signed) { closeDrawer(); go('d-' + lastDoc('t-' + id)); return; }
-  const lk = !canVoid(x); if (lk && x.kind !== 'in') { toast('السند بعد يوم تسجيله لا يعدّله إلا المدير', 'info'); closeDrawer(); showReceipt(id); return; }
+  const lk = !canVoid(x); if (lk && x.kind !== 'in') { toast('بعد يوم التسجيل لا يعدّل السند إلا المدير ومالك النظام', 'info'); closeDrawer(); showReceipt(id); return; }
   openForm({ title: withNo(x.kind === 'in' ? 'سند قبض' : 'سند صرف', x.no) + ' · ' + kdc(x.amount) + ' · ' + dmy(x.date), values: x, saveText: 'حفظ', deleteText: 'إلغاء السند', extra: x.void ? null : { text: 'طباعة السند', fn: () => { closeDrawer(); showReceipt(id); } }, fields: [
     ...txMaintInfo(x),
-    ...(lk ? [{ k: '_lk', type: 'sep', label: 'بعد يوم تسجيل السند لا يعدّل باقي بياناته إلا المدير' }, { k: 'manualNo', label: 'رقم الإيصال اليدوي', full: 1 }] : [{ k: 'method', label: 'طريقة الدفع', type: 'select', opts: methOpts(x.method) }, { k: 'ref', label: 'رقم مرجعي / شيك' }, { k: 'bank', label: 'اسم البنك (للشيك)' }, ...(x.kind === 'in' ? [{ k: 'manualNo', label: 'رقم الإيصال اليدوي' }] : []), { k: 'note', label: 'البيان', type: 'textarea' }])],
+    ...(lk ? [{ k: '_lk', type: 'sep', label: 'بعد يوم التسجيل لا يعدّل باقي بياناته إلا المدير ومالك النظام' }, { k: 'manualNo', label: 'رقم الإيصال اليدوي', full: 1 }] : [{ k: 'method', label: 'طريقة الدفع', type: 'select', opts: methOpts(x.method) }, { k: 'ref', label: 'رقم مرجعي / شيك' }, { k: 'bank', label: 'اسم البنك (للشيك)' }, ...(x.kind === 'in' ? [{ k: 'manualNo', label: 'رقم الإيصال اليدوي' }] : []), { k: 'note', label: 'البيان', type: 'textarea' }])],
     onSave: v => { save('txns', { ...x, ...v }); toast(withNo('تم حفظ السند', x.no)); },
-    saveOp: 'txns.edit', delOp: 'txns.void', delChk: () => canVoid(x) ? '' : 'إلغاء السند بعد يوم تسجيله للمدير وحده. اطلب منه إلغاءه', onDelete: () => { setTimeout(() => voidTxn(id), 0); } });
+    saveOp: 'txns.edit', delOp: 'txns.void', delChk: () => canVoid(x) ? '' : 'إلغاء السند بعد يوم التسجيل للمدير ومالك النظام. اطلب من أحدهما إلغاءه', onDelete: () => { setTimeout(() => voidTxn(id), 0); } });
 }
 function voidTxn(id) {
   const x = S.txns[id]; if (!x || x.void) return;
@@ -3756,7 +3756,7 @@ function opsTable(role, ops) {
   const cell = (s, o) => { const k = s + '.' + o, x = opRule(role, k);
     if (!x) return `<td>${o === 'view' && s !== 'settings' ? '<b class="op-f" title="ثابت لهذا الدور">✓</b>' : '<span class="op-n">-</span>'}</td>`;
     const on = x === 'on' ? (ops || {})[k] !== false : (ops || {})[k] === true; return `<td><label title="${esc(opName(k))}"><input type="checkbox" name="ops" value="${k}" data-d="${x === 'on' ? 1 : 0}" aria-label="${esc(opName(k))}"${on ? ' checked' : ''}></label></td>`; };
-  const tip = 'العلامة ✓ عرض ثابت للدور. «إلغاء» تشمل الأرشفة. السند بعد يوم تسجيله، والخصم على العقد، والمستخدمون، ونقل إدارة العقار: للمدير وحده دائماً. «الإعدادات» هي اسم الشركة والشعار والطباعة وبنود العقد. منع «التصدير» يوقف Excel والملفات المضغوطة والنسخة الاحتياطية، ولا يمنع نسخ ما يظهر على الشاشة.';
+  const tip = 'العلامة ✓ عرض ثابت للدور. «إلغاء» تشمل الأرشفة. السند بعد يوم التسجيل: للمدير ومالك النظام دائماً. والخصم على العقد، والمستخدمون، ونقل إدارة العقار: للمدير وحده دائماً. «الإعدادات» هي اسم الشركة والشعار والطباعة وبنود العقد. منع «التصدير» يوقف Excel والملفات المضغوطة والنسخة الاحتياطية، ولا يمنع نسخ ما يظهر على الشاشة.';
   return `<div class="opt"><table><thead><tr><th>القسم <span class="itip" role="button" tabindex="0" data-tip="${esc(tip)}" aria-label="شرح">ⓘ</span></th>${OPS_O.map(o => `<th>${o[1]}</th>`).join('')}</tr></thead><tbody>${rows.map(([s, t]) => `<tr><th>${t}</th>${OPS_O.map(([o]) => cell(s, o)).join('')}</tr>`).join('')}</tbody></table></div>
     <div class="op-b"><b class="op-c"></b><button type="button" class="btn alt" data-opsreset="1">رجوع لأصل الدور</button></div>`;
 }
@@ -7657,7 +7657,7 @@ const GUIDE = [
     ['المستأجر أو العقار مسجَّل من قبل', 'إن شابه ما تكتبه سجلاً موجوداً تظهر نافذة فيها الموجود وسبب التشابه. «استخدام الموجود» يكمل العقد باسمه، ومنه المستأجر نفسه الذي يأخذ وحدة ثانية. و«إنشاء رغم التشابه» يحتاج سبباً مكتوباً. وإن كان السجل مكرراً فعلاً فالمدير يدمجه بزر «دمج مكرر» في بطاقة المستأجر أو في «بيانات العقار»: يرى ما سينتقل قبل التأكيد، ويتراجع من الإعدادات ← العقارات ← المؤرشفات.'],
     ['كيف أعرف أن الحفظ تم؟', 'تظهر رسالة خضراء باسم ما حُفظ بعد وصوله إلى قاعدة البيانات. بلا إنترنت تظهر «محفوظ على جهازك» ويُرسل تلقائياً عند عودة الاتصال. وإن رُفض الحفظ تظهر رسالة حمراء بالسبب، ومعها «فتح ما كتبته» لتصحيحه.'],
     ['سجل أُدخل بالخطأ', 'افتح «تعديل» العقار أو الوحدة أو المستأجر واضغط «أرشفة». إن كانت عليه عقود أو سندات فالزر «أرشفة قسرية» وهو للمدير وحده: راجع ما سيختفي واكتب السبب ثم أكّد. تبقى العقود والسندات محفوظة ومؤرشفة معه، ويرجع كل شيء كما كان من الإعدادات ← العقارات ← المؤرشفات.'],
-    ['السندات', 'سند القبض يرقّم «ق 52/2026» وسند الصرف «ص 14/2026». السند لا يُحذف، يُلغى مع ذكر السبب، والإلغاء بعد يومه للمالك فقط. زر «نسخ» في سند الصرف يفتح سنداً جديداً بنفس بياناته.'],
+    ['السندات', 'سند القبض يرقّم «ق 52/2026» وسند الصرف «ص 14/2026». السند لا يُحذف، يُلغى مع ذكر السبب، والإلغاء بعد يوم التسجيل للمدير ومالك النظام. زر «نسخ» في سند الصرف يفتح سنداً جديداً بنفس بياناته.'],
     ['المبلغ بالحروف', 'قف بالمؤشر على أي مبلغ (أو اضغطه في الجوال) يظهر مكتوباً بالحروف. والمبالغ السالبة تظهر بالأحمر بين قوسين.']]],
   ['الجداول والطباعة', [
     ['البحث والترتيب', 'كل جدول فيه بحث، وترتيب بالضغط على عنوان العمود. البحث يتجاهل الهمزات والتشكيل والأرقام الهندية، فـ«احمد» تجد «أحمد».'],
