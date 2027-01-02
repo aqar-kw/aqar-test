@@ -2347,7 +2347,7 @@ function bookingDrawer(id) {
   <div class="db"><dl class="facts" style="margin:0">${f('العقار / الوحدة', unitLabel(u))}${factH('الهاتف', tel ? `<a class="tel" href="tel:${esc(tel)}"><bdi dir="ltr">${esc(t.phone)}</bdi></a>` : '')}${f('الدخول', DAYN[pd(l.start).getDay()] + ' ' + dmy(l.start) + (l.bk.inT ? ' · ' + l.bk.inT : ''))}${f('الخروج', DAYN[pd(bkOut(l)).getDay()] + ' ' + dmy(bkOut(l)) + (l.bk.outT ? ' · ' + l.bk.outT : ''))}${f('الليالي', String(nights(l.start, bkOut(l))))}
   ${f('مبلغ الحجز', kdc(l.rent))}${f('المدفوع', kdc(paid))}${off ? f('أُلغي في', dmy(l.bk.cancel.date) + (l.bk.cancel.note ? ' · ' + l.bk.cancel.note : '')) + f('المحتفظ به', kdc(l.bk.cancel.keep || 0)) : f('المتبقي', r > EPS ? kdc(r) : 'لا يوجد', r > EPS ? (l.end < today() ? 'late' : 'vac') : 'ok')}${f('التأمين المسترد', l.deposit ? kdc(l.deposit) + (sec > 0 ? ' · محصّل ' + kd(sec) : '') : '')}${l.bk.secCut ? f('خُصم من التأمين', kdc(l.bk.secCut.amount) + ' · ' + l.bk.secCut.note) : ''}${f('أكمل رغم تنبيه أملاك الدولة', landTxt(l))}${f('ملاحظات', l.notes)}</dl>
   <div><b>السندات</b>${pays.length ? pays.map(x => `<div class="lrow"><span>${esc(dmy(x.date))} · ${esc(x.no)} · ${esc(x.cat)}</span><span class="acts">${st(x.kind === 'in' ? 'ok' : 'late', (x.kind === 'in' ? '' : '- ') + kd(x.amount))}<button class="btn sm alt" data-act="rcpt" data-id="${esc(x.id)}">السند</button></span></div>`).join('') : '<p class="mute" style="margin:4px 0">لا توجد دفعات بعد.</p>'}</div>
-  <div class="dacts">${dActs(A)}</div></div>`, () => bookingDrawer(id));
+  <div class="dacts">${dActs(A)}</div></div>`, () => bookingDrawer(id), ['bk', id]);
 }
 // 0.95.4: كل أزرار النافذة ظاهرة (بلا «المزيد»)، بترتيبها: الأكثر استعمالاً أولاً
 const dActs = B => B.join('');
@@ -3525,7 +3525,8 @@ async function accMount() {
 function onHash() {
   const to = location.hash;
   if (view === 'security' && to !== '#security' && ACC.h && ACC.h.isDirty()) { history.pushState(null, '', '#security'); closeNav(); accLeave().then(ok => { if (ok) location.hash = to; }); return; }
-  route();
+  const dw = history.state?.dw; route();
+  if (dw && me()) { dwStamp(null); dwShow(dw); }
 }
 const accLeave = async () => { if (!ACC.h || !ACC.h.isDirty()) return true; const ok = await ACC.h.canLeave(); if (ok) accClose(); return ok; };
 
@@ -6247,7 +6248,7 @@ function tabInfo(p) {
 
 /* ---------- لوحة تفاصيل الوحدة ---------- */
 let dRe = null; // 0.17.4: بطاقة مفتوحة تتحدث مع كل رسم للصفحة
-function openDrawer(html, re) { bkTyped.delete($('#drawer')); dRe = re || null; const was = !$('#drawer').hidden; $('#drawer').classList.remove('wide'); $('#drawer').innerHTML = html; $('#drawer').hidden = false; $('#drawerBg').hidden = false; if (!was) zmIn($('#drawer')); enhanceTables($('#drawer')); cnPut(); }
+function openDrawer(html, re, back) { bkTyped.delete($('#drawer')); dRe = re || null; dBack = back || null; const was = !$('#drawer').hidden; if (!was) dStack = []; $('#drawer').classList.remove('wide'); $('#drawer').innerHTML = html; $('#drawer').hidden = false; $('#drawerBg').hidden = false; if (!was) zmIn($('#drawer')); enhanceTables($('#drawer')); cnPut(); dwBtn(); }
 // حركة النوافذ (0.10.7، اقتراح المستخدم): النافذة تكبر من الزر الذي فُتحت منه، وتصغر راجعة إليه عند الإغلاق
 const ZM = { el: null, r: null };
 const zmRect = () => { const e = ZM.el; if (e && e.isConnected && e.offsetParent) { const r = e.getBoundingClientRect(); if (r.width) return r; } return ZM.r; };
@@ -6277,7 +6278,49 @@ function zmOut(box) { if (zmOff() || !box.animate || box.hidden) return; const v
 ['dlg', 'cdlg', 'xdlg', 'ddlg', 'idlg', 'ldlg'].forEach(id => { const d = document.getElementById(id); if (!d) return; const so = d.showModal.bind(d), co = d.close.bind(d);
   d.showModal = () => { so(); zmIn(d); };
   d.close = v => { if (d.open) zmOut(d); co(v); }; });
-function closeDrawer() { if (!$('#drawer').hidden) zmOut($('#drawer')); $('#drawer').hidden = true; $('#drawerBg').hidden = true; dRe = null; }
+function closeDrawer() { if (!$('#drawer').hidden) zmOut($('#drawer')); $('#drawer').hidden = true; $('#drawerBg').hidden = true; dRe = null; dBack = null; dStack = []; }
+/* الرجوع بين النوافذ المتتابعة (0.125.0): من بطاقة (وحدة، حجز، شيك، عقد صيانة...) إلى ما بعدها يبقى طريق العودة محفوظاً:
+   بطاقة إلى بطاقة: تسلسل dStack وزر «رجوع» في رأسها (وعلى الهاتف رجوع الجهاز). بطاقة إلى صفحة: تُكتب في خطوة السجل الحالية وتُفتح عند الرجوع إليها. بطاقة أُغلقت لنافذة إدخال: تعود عند إغلاقها */
+let dBack = null, dStack = [], dPend = null;
+const D_OPEN = { unit: id => unitDrawer(id), bk: id => bookingDrawer(id), chq: id => chqDrawer(id), pkg: id => pkgDrawer(id), vnd: id => vndDrawer(id), apr: id => aprDrawer(id), mc: id => mcDrawer(id), asset: id => assetDrawer(id), key: id => keyDrawer(id) };
+function dwShow(st) {
+  const [k, id, tab] = st.at(-1); D_OPEN[k](id); if ($('#drawer').hidden || !dBack || dBack[1] !== id) return;
+  if (k === 'unit' && tab && tab !== 'info') { udTab = tab; unitDrawer(id); }
+  dStack = st.slice(0, -1); dwBtn();
+}
+const dwPop = () => { if (dStack.length) dwShow(dStack); };
+function dwBtn() {
+  const h = $('#drawer .dh'); if (!h) return; h.querySelector('.dw-back')?.remove(); if (!dStack.length) return;
+  h.querySelector('.bk-up:not(.dw-back)')?.classList.add('desk-none');
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'bk-up dw-back desk-only'; b.textContent = 'رجوع'; b.title = 'الرجوع إلى النافذة السابقة';
+  b.addEventListener('click', dwPop);
+  const acts = h.querySelector('.dh-acts'), x = h.querySelector('.x'); if (acts) acts.prepend(b); else h.insertBefore(b, x);
+}
+// يُكتب طريق العودة في خطوة السجل الحالية قبل تنفيذ الزر، ويُمحى إن لم ينتقل المستخدم لصفحة أخرى
+const dwStamp = v => { const s = { ...(history.state || {}) }; if (v) s.dw = v; else delete s.dw; history.replaceState(s, ''); };
+document.addEventListener('click', e => {
+  const a = e.target.closest?.('#drawer [data-act]'); if (!a || !dBack || a.dataset.act === 'closeD' || a.disabled) return;
+  const rec = dBack[0] === 'unit' ? [...dBack, udTab] : dBack, st = [...dStack, rec], hash = location.hash, key = dBack.join();
+  dwStamp(st);
+  setTimeout(() => {
+    const open = !$('#drawer').hidden, dlg = $('#dlg').open;
+    if (location.hash !== hash) { dPend = null; return; } // انتقل لصفحة: العودة من خطوة السجل
+    dwStamp(null);
+    if (open && (!dBack || dBack.join() !== key)) { dStack = st; dwBtn(); } // بطاقة أخرى فوق الأولى
+    else if (!open && dlg) dPend = { st, hash };
+    if (dlg && (open || dPend)) dwForm();
+  }, 0);
+}, true);
+function dwForm() {
+  const h = $('#frm h3'); if (!h || h.querySelector('.dw-back')) return;
+  const x = h.querySelector('.dlg-x'); if (!x) return;
+  x.insertAdjacentHTML('beforebegin', '<button type="button" class="btn alt dw-back desk-only" data-fact="close" title="الرجوع إلى النافذة السابقة">رجوع</button>');
+}
+// نافذة الإدخال التي أغلقت البطاقة: تعود البطاقة بعد إغلاقها، إن لم تُفتح نافذة تالية
+document.addEventListener('close', () => { if (dPend) setTimeout(() => {
+  if (!dPend || document.querySelector('dialog[open]')) return; const p = dPend; dPend = null;
+  if (me() && location.hash === p.hash && $('#drawer').hidden) dwShow(p.st);
+}, 60); }, true);
 function unitDrawer(id) {
   if (udUnit !== id || $('#drawer').hidden) { udUnit = id; udTab = 'info'; dF = ''; dFl = DF0(); }
   const u = unit(id); if (!u) return; const s = uStatus(u), l = s.l, t = l && ten(l.tenantId), p = prop(u.propId), om = openMaint(u.id);
@@ -6318,7 +6361,7 @@ function unitDrawer(id) {
     indep(u) && !dd ? `<button class="btn alt" data-act="dspEdit" data-id="${esc(u.id)}">تسجيل نزاع</button>` : '',
     `<button class="btn alt" data-act="editUnit" data-id="${esc(u.id)}">تعديل الوحدة</button>`, indep(u) && !u.parentId && !u.pk && u.type !== 'موقف' ? `<button class="btn alt"${why(liveLease(u.id) ? 'على الوحدة عقد قائم. يتفتح التقسيم بعد إخلائها' : '')} data-act="splitUnit" data-id="${esc(u.id)}">تقسيم الوحدة</button>` : '', u.split ? `<button class="btn alt" data-act="unsplitUnit" data-id="${esc(u.id)}">إلغاء التقسيم</button>` : '',
     fEdit && !u.split && !u.parentId ? `<button class="btn alt"${why(unitUsed(u.id) ? 'على الوحدة عقود أو حركات أو مفاتيح مسجلة، فلا تُدمج' : '')} data-act="mergeUnit" data-id="${esc(u.id)}">دمج مع وحدة أخرى</button>` : ''].filter(Boolean);
-    return `<div class="dacts">${dActs(A)}</div>`; })()}`}</div>`, () => unitDrawer(id));
+    return `<div class="dacts">${dActs(A)}</div>`; })()}`}</div>`, () => unitDrawer(id), ['unit', id]);
 }
 
 
@@ -6615,7 +6658,7 @@ function chqDrawer(key) {
   openDrawer(`<div class="dh c-${CHQ_ST[k][0]}"><div><div style="font-size:var(--fs-label)">شيك إيجار</div><big>${esc(c.no)} · ${esc(c.bank)}</big><b>${kdc(c.amount)}</b></div></div>
   <div class="db"><p style="margin:0">${chqSt(l, c)}</p><dl class="facts" style="margin:0">${factH('المستأجر', esc(t.name || ''))}${factH('العقار / الوحدة', esc(unitLabel(unit(l.unitId))))}${factH('رقم العقد', esc(noS(l)))}${factH('تاريخ الاستحقاق', esc(dmy(c.due)))}${factH('سند القبض', rc ? esc(noS(rc)) : '')}${factH('تاريخ الارتجاع', c.bd ? esc(dmy(c.bd)) : '')}${factH('سبب الارتجاع', esc(c.why || ''))}${factH('بدل الشيك', of ? esc(of.no) : '')}${factH('استُبدل بالشيك', nx ? esc(nx.no) : '')}${factH('ملاحظة', esc(c.note || ''))}</dl>
   ${c.pic ? `<div class="rphoto"><img data-spath="${esc(c.pic)}" alt="صورة الشيك"></div>` : ''}
-  <div class="dacts">${k === 'due' || k === 'wait' ? b('chqCollect', 'تحصيل', 'btn', k === 'wait' ? 'يتفتح التحصيل يوم الاستحقاق ' + dmy(c.due) : '') : ''}${live || k === 'paid' ? b('chqBounce', 'مرتجع') : ''}${live || k === 'back' ? b('chqRepl', 'استبدال') : ''}${rc ? `<button class="btn alt" data-act="rcpt" data-id="${esc(rc.id)}">السند</button>` : ''}${live && t.phone ? `<a class="btn alt" data-log="rem|${esc(l.tenantId)}|${esc(l.id)}|" href="https://wa.me/${waNum(t.phone)}?text=${encodeURIComponent(chqMsg(l, c))}" target="_blank" rel="noopener">تذكير واتساب</a>` : ''}${ed && SY.on ? `<label class="btn alt" style="cursor:pointer">${c.pic ? 'تغيير الصورة' : 'إضافة صورة'}<input type="file" accept="image/*" class="chqPic" data-id="${esc(l.id + '|' + c.id)}" hidden></label>` : ''}<button class="btn alt" data-act="stmtTen" data-id="${esc(l.tenantId)}">كشف الحساب</button>${b('chqVoid', 'إلغاء الشيك', 'btn no', rc ? 'الشيك محصّل، ولا يُلغى' : chqNo(l))}</div></div>`, () => chqDrawer(key));
+  <div class="dacts">${k === 'due' || k === 'wait' ? b('chqCollect', 'تحصيل', 'btn', k === 'wait' ? 'يتفتح التحصيل يوم الاستحقاق ' + dmy(c.due) : '') : ''}${live || k === 'paid' ? b('chqBounce', 'مرتجع') : ''}${live || k === 'back' ? b('chqRepl', 'استبدال') : ''}${rc ? `<button class="btn alt" data-act="rcpt" data-id="${esc(rc.id)}">السند</button>` : ''}${live && t.phone ? `<a class="btn alt" data-log="rem|${esc(l.tenantId)}|${esc(l.id)}|" href="https://wa.me/${waNum(t.phone)}?text=${encodeURIComponent(chqMsg(l, c))}" target="_blank" rel="noopener">تذكير واتساب</a>` : ''}${ed && SY.on ? `<label class="btn alt" style="cursor:pointer">${c.pic ? 'تغيير الصورة' : 'إضافة صورة'}<input type="file" accept="image/*" class="chqPic" data-id="${esc(l.id + '|' + c.id)}" hidden></label>` : ''}<button class="btn alt" data-act="stmtTen" data-id="${esc(l.tenantId)}">كشف الحساب</button>${b('chqVoid', 'إلغاء الشيك', 'btn no', rc ? 'الشيك محصّل، ولا يُلغى' : chqNo(l))}</div></div>`, () => chqDrawer(key), ['chq', key]);
 }
 function chqPic(key, f) {
   const { l, c } = chqGet(key); if (!f || !c || !SY.on) return;
@@ -8292,7 +8335,7 @@ function pkgDrawer(id) {
     return `<div class="tl pk${h && !off ? '' : ' nil'}"><div class="tl-h"><b>${tt}</b>${st(...w)}</div>${h && !off ? `<dl class="facts">${pkgFacts(l, k, h).map(([a, b]) => factH(a, esc(b))).join('')}${d ? factH('المستند', docSt(d) + ' · ' + (d.files.length ? 'مرفقات ' + d.files.length : 'بلا نسخة مرفوعة')) : ''}${own ? '' : factH('المصدر', 'مسجّل على العقد السابق')}</dl>` : ''}
     <div class="acts">${k === 'rel' ? finBtn(l, 'btn' + (h && !off ? ' alt' : '')) : `<button class="btn${h && !off ? ' alt' : ''}"${why(SY.ro ? RO_WHY : d && d.signed && !off ? 'المستند موقّع، فلا يُعدَّل' : !can(PE_) ? permWhy([PE_]) : canDocEdit() ? '' : docWhy())} data-act="pkgForm" data-id="${esc(id)}" data-k="${k}">${h && !off ? 'تعديل' : 'تسجيل'}</button>`}${d ? `<button class="btn alt" data-act="doc" data-id="${esc(d.id)}">المستند والرفع</button>` : ''}</div></div>`; }).join('')}
   ${keysPkgHtml(l)}
-  <div class="dacts">${dActs([`<button class="btn"${why(ids.length ? '' : 'لا توجد أوراق جاهزة للطباعة في الحزمة بعد')} data-act="pkgPrint" data-id="${esc(id)}">طباعة الحزمة (${ids.length})</button>`, finBtn(l, 'btn'), evFixBtn(l, 'btn alt'), a > EPS ? `<button class="btn alt" data-act="collect" data-id="${esc(id)}">تحصيل المتبقي</button>` : '', !l.evicted && !l.moved && (leaseOn(l) || heldOn(l)) ? `<button class="btn no" data-act="evict" data-id="${esc(id)}">${heldOn(l) ? 'إنهاء وتسليم' : 'إخلاء الوحدة'}</button>` : '', `<button class="btn alt" data-act="leaseForms" data-id="${esc(id)}">نماذج أخرى</button>`, t ? `<button class="btn alt" data-act="tenant" data-id="${esc(t.id)}">بطاقة المستأجر</button>` : ''].filter(Boolean))}</div></div>`, () => pkgDrawer(id));
+  <div class="dacts">${dActs([`<button class="btn"${why(ids.length ? '' : 'لا توجد أوراق جاهزة للطباعة في الحزمة بعد')} data-act="pkgPrint" data-id="${esc(id)}">طباعة الحزمة (${ids.length})</button>`, finBtn(l, 'btn'), evFixBtn(l, 'btn alt'), a > EPS ? `<button class="btn alt" data-act="collect" data-id="${esc(id)}">تحصيل المتبقي</button>` : '', !l.evicted && !l.moved && (leaseOn(l) || heldOn(l)) ? `<button class="btn no" data-act="evict" data-id="${esc(id)}">${heldOn(l) ? 'إنهاء وتسليم' : 'إخلاء الوحدة'}</button>` : '', `<button class="btn alt" data-act="leaseForms" data-id="${esc(id)}">نماذج أخرى</button>`, t ? `<button class="btn alt" data-act="tenant" data-id="${esc(t.id)}">بطاقة المستأجر</button>` : ''].filter(Boolean))}</div></div>`, () => pkgDrawer(id), ['pkg', id]);
 }
 const pkgPrint = id => { const l = S.leases[id]; if (l) peDocsPrint(PKG.map(([k]) => pkgDoc(pkgRec(l, k))).filter(d => d && d.status !== 'cancelled' && !d.arch).map(d => d.id)); };
 function pkgForm(id, k) {
@@ -9554,7 +9597,7 @@ function vndDrawer(id) {
   <div class="db"><dl class="facts" style="margin:0">${factH('الجوال', v.phone ? `<bdi dir="ltr">${esc(showPhone(v.phone))}</bdi>` : '')}${money ? factH('بيانات الدفع', esc(v.pay || '')) : ''}${factH('ملاحظات', esc(v.notes || ''))}${factH('أسماء قديمة', esc((v.aliases || []).join('، ')))}${money ? factH('المصروف له', kdc(sum(x.tx, t => t.amount))) : ''}</dl>
   ${rows.length && money ? `<h3>السندات</h3>${tableBox(['السند', 'التاريخ', 'التصنيف', 'العقار', 'المبلغ'], rows.map(t => `<tr class="click" data-act="rcpt" data-id="${esc(t.id)}"><td><bdi>${esc(t.no || '-')}</bdi></td><td class="n">${esc(dmy(t.date))}</td><td>${esc(t.cat)}</td><td>${esc(prop(t.propId)?.name || '')}</td><td class="n">${kd(t.amount)}</td></tr>`).join(''))}` : ''}
   ${x.mt.length ? `<h3>طلبات الصيانة</h3>${tableBox(['الرقم', 'التاريخ', 'الطلب', 'العقار'], x.mt.slice(0, 30).map(m => `<tr><td><bdi>${esc(m.no || '-')}</bdi></td><td class="n">${esc(dmy(m.date))}</td><td>${esc(m.title)}</td><td>${esc(prop(m.propId)?.name || '')}</td></tr>`).join(''))}` : ''}
-  <div class="dacts"><button type="button" class="btn"${why(canVnd() ? '' : permWhy([isMaint() ? 'maint.edit' : 'txns.create']))} data-act="vndEdit" data-id="${esc(v.id)}">تعديل</button>${vList().length > 1 ? `<button type="button" class="btn alt"${why(mg ? '' : SY.ro ? RO_WHY : MGR_WHY)} data-act="vndMerge" data-id="${esc(v.id)}">دمج مكرر</button>` : ''}${mg ? merged.map(o => `<button type="button" class="btn alt" data-act="vndUnmerge" data-id="${esc(o.id)}">تراجع عن دمج ${esc(o.name)}</button>`).join('') : ''}</div></div>`, () => vndDrawer(id));
+  <div class="dacts"><button type="button" class="btn"${why(canVnd() ? '' : permWhy([isMaint() ? 'maint.edit' : 'txns.create']))} data-act="vndEdit" data-id="${esc(v.id)}">تعديل</button>${vList().length > 1 ? `<button type="button" class="btn alt"${why(mg ? '' : SY.ro ? RO_WHY : MGR_WHY)} data-act="vndMerge" data-id="${esc(v.id)}">دمج مكرر</button>` : ''}${mg ? merged.map(o => `<button type="button" class="btn alt" data-act="vndUnmerge" data-id="${esc(o.id)}">تراجع عن دمج ${esc(o.name)}</button>`).join('') : ''}</div></div>`, () => vndDrawer(id), ['vnd', id]);
 }
 function editVendor(id) {
   const o = id ? vGet(id) : {}; if (id && !o) return;
@@ -9728,7 +9771,7 @@ function aprDrawer(id) {
   const a = S.apr[id]; if (!a) return; const x = aprTx(a), m = a.maintId && S.maint[a.maintId];
   openDrawer(`<div class="dh c-${(APR_ST[aprK(a)] || APR_ST.pending)[0]}"><div><div style="font-size:var(--fs-label)">طلب اعتماد مصروف</div><big>${esc(a.payee || '-')}</big><b>${kdc(a.amount)}</b></div><button class="x" data-act="closeD" aria-label="إغلاق">×</button></div>
   <div class="db"><p style="margin:0">${aprSt(a)}</p><dl class="facts" style="margin:0">${factH('التاريخ', esc(dmy(a.date)))}${factH('التصنيف', esc(a.cat))}${a.over ? factH('الزيادة على المحصّل', st('late', kdc(a.over))) : ''}${factH('العقار', esc(prop(a.propId)?.name || ''))}${factH('الوحدة', a.unitId ? esc(unit(a.unitId)?.no || '') : '')}${factH('طريقة الدفع', esc(a.method || ''))}${factH('البيان', esc(a.note || ''))}${m ? factH('طلب الصيانة', esc((m.no ? m.no + ' · ' : '') + m.title)) : ''}${cGet(a.mcId) ? factH('عقد الصيانة', `<button type="button" class="btn sm alt" data-act="mc" data-id="${esc(a.mcId)}">${esc(mcTitle(cGet(a.mcId)))}</button>`) : ''}${factH('طلبه', esc((a.created?.by || '') + (a.created?.at ? ' · ' + whenTxt(a.created.at) : '')))}${a.dec ? factH(a.status === 'rejected' ? 'رفضه' : 'اعتمده', esc(a.dec.by + ' · ' + whenTxt(a.dec.at) + (a.self ? ' · اعتماد ذاتي' : ''))) : ''}${factH('سبب الرفض', esc(a.reason || ''))}${x ? factH('سند الصرف', `<bdi>${esc(x.no || '')}</bdi>`) : ''}</dl>
-  ${aprWait(a)}<div class="dacts">${a.status === 'pending' ? [['aprOk', 'btn', 'اعتماد'], ['aprNo', 'btn alt', 'رفض']].map(([k, c, t]) => `<button type="button" class="${c}"${why(aprNoWhy(a))} data-act="${k}" data-id="${esc(a.id)}">${t}</button>`).join('') : ''}${a.status === 'approved' && !x ? `<button type="button" class="btn"${why(SY.ro ? RO_WHY : can(TC) ? '' : permWhy([TC]))} data-act="aprRec" data-id="${esc(a.id)}">تسجيل سند الصرف</button>` : ''}${x ? `<button type="button" class="btn alt" data-act="rcpt" data-id="${esc(x.id)}">فتح السند</button>` : ''}${a.status === 'pending' && !SY.ro && (a.created?.byId === U.cur || isOwner()) ? `<button type="button" class="btn alt" data-act="aprCancel" data-id="${esc(a.id)}">إلغاء الطلب</button>` : ''}</div></div>`, () => aprDrawer(id));
+  ${aprWait(a)}<div class="dacts">${a.status === 'pending' ? [['aprOk', 'btn', 'اعتماد'], ['aprNo', 'btn alt', 'رفض']].map(([k, c, t]) => `<button type="button" class="${c}"${why(aprNoWhy(a))} data-act="${k}" data-id="${esc(a.id)}">${t}</button>`).join('') : ''}${a.status === 'approved' && !x ? `<button type="button" class="btn"${why(SY.ro ? RO_WHY : can(TC) ? '' : permWhy([TC]))} data-act="aprRec" data-id="${esc(a.id)}">تسجيل سند الصرف</button>` : ''}${x ? `<button type="button" class="btn alt" data-act="rcpt" data-id="${esc(x.id)}">فتح السند</button>` : ''}${a.status === 'pending' && !SY.ro && (a.created?.byId === U.cur || isOwner()) ? `<button type="button" class="btn alt" data-act="aprCancel" data-id="${esc(a.id)}">إلغاء الطلب</button>` : ''}</div></div>`, () => aprDrawer(id), ['apr', id]);
 }
 
 /* ---------- الإعدادات وعلامة المالك ---------- */
@@ -9865,7 +9908,7 @@ function mcDrawer(id) {
   ${money ? `<h3>الأقساط · صُرف ${kdc(sch.paid)} من ${kdc(c.amount)}</h3>${tableBox(['القسط', 'يستحق', 'المبلغ', 'الحالة', ''], sch.rows.map(r => `<tr><td class="n">${r.i} من ${sch.n}</td><td class="n">${esc(dmy(r.due))}</td><td class="n">${kd(r.amount)}</td><td>${instSt(r)}</td><td>${r.x ? `<button type="button" class="btn sm alt" data-act="rcpt" data-id="${esc(r.x.id)}">السند ${esc(noS(r.x))}</button>` : r.amount > 0 ? `<button type="button" class="btn sm"${why(!can(TC) ? permWhy([TC]) : over && !ok ? 'يُعتمد العقد أولاً' : '')} data-act="mcPay" data-id="${esc(c.id + '|' + r.i)}">صرف</button>` : ''}</td></tr>`).join(''))}` : ''}
   <h3>الزيارات والطلبات تحت العقد</h3>${vis.length ? tableBox(['التاريخ', 'الزيارة أو الطلب', 'الأصل', 'الحالة'], vis.map(m => `<tr${opAct('editMaint') ? ` class="click" data-act="editMaint" data-id="${esc(m.id)}"` : ''}><td class="n">${esc(dmy(m.date))}</td><td><b>${esc(m.title)}</b></td><td>${esc(astName(m.assetId) || '-')}</td><td>${mst(m)}</td></tr>`).join('')) : '<p class="mute">لم تُسجَّل زيارة بعد.</p>'}
   ${chain.length > 1 ? `<h3>فترات العقد</h3>${tableBox(['المدة', ...(money ? ['القيمة'] : []), 'الزيارات', 'الحالة'], chain.map(x => `<tr class="click" data-act="mc" data-id="${esc(x.id)}"><td class="n">${x.id === c.id ? '<b>' + esc(mcSpan(x)) + '</b>' : esc(mcSpan(x))}</td>${money ? `<td class="n">${kd(x.amount)}</td>` : ''}<td>${mcVisCell(x)}</td><td>${mcSt(x)}</td></tr>`).join(''))}` : ''}
-  ${docs.length || free.length ? `<h3>مستندات العقد</h3><div class="acts">${docs.map(d => `<button type="button" class="btn alt" data-act="doc" data-id="${esc(d.id)}">${esc(d.title + ' ' + (d.no || ''))}</button>`).join('')}${free.length ? `<button type="button" class="btn alt"${why(can('docs.edit') ? '' : permWhy(['docs.edit']))} data-act="mcLink" data-id="${esc(c.id)}">ربط مستند موجود</button>` : ''}</div>` : ''}</div>`, () => mcDrawer(id));
+  ${docs.length || free.length ? `<h3>مستندات العقد</h3><div class="acts">${docs.map(d => `<button type="button" class="btn alt" data-act="doc" data-id="${esc(d.id)}">${esc(d.title + ' ' + (d.no || ''))}</button>`).join('')}${free.length ? `<button type="button" class="btn alt"${why(can('docs.edit') ? '' : permWhy(['docs.edit']))} data-act="mcLink" data-id="${esc(c.id)}">ربط مستند موجود</button>` : ''}</div>` : ''}</div>`, () => mcDrawer(id), ['mc', id]);
 }
 
 /* ---------- العقد: إضافة وتعديل وتجديد ---------- */
@@ -9997,7 +10040,7 @@ function assetDrawer(id) {
   <div class="db"><div class="dacts"><button type="button" class="btn"${astWhy()} data-act="astEdit" data-id="${esc(id)}">تعديل</button><button type="button" class="btn alt"${why(can('maint.create') ? '' : permWhy(['maint.create']))} data-act="astReq" data-id="${esc(id)}">طلب صيانة</button><button type="button" class="btn alt"${why(canAsset() && can('maint.void') ? '' : permWhy(['maint.void']))} data-act="astVoid" data-id="${esc(id)}">أرشفة</button></div>
   <dl class="facts" style="margin:0">${factH('الصيانة القادمة', astNextCell(a))}${factH('تتكرر', num(a.every) ? 'كل ' + num(a.every) + ' شهر' : '')}${factH('آخر صيانة منجزة', astLast(a) ? esc(dmy(astLast(a))) : 'لا يوجد')}</dl>
   <h3>عقود الصيانة</h3>${cs.length ? tableBox(['المورد', 'المدة', 'الحالة'], cs.map(c => `<tr class="click" data-act="mc" data-id="${esc(c.id)}"><td><b>${esc(c.vendor || '')}</b></td><td class="n">${esc(mcSpan(c))}</td><td>${mcSt(c)}</td></tr>`).join('')) : '<p class="mute">لا يوجد عقد على هذا الأصل.</p>'}
-  <h3>الزيارات والطلبات</h3>${ms.length ? tableBox(['التاريخ', 'الطلب', 'الحالة'], ms.slice(0, 30).map(m => `<tr${opAct('editMaint') ? ` class="click" data-act="editMaint" data-id="${esc(m.id)}"` : ''}><td class="n">${esc(dmy(m.date))}</td><td><b>${esc(m.title)}</b></td><td>${mst(m)}</td></tr>`).join('')) : '<p class="mute">لا شيء بعد.</p>'}</div>`, () => assetDrawer(id));
+  <h3>الزيارات والطلبات</h3>${ms.length ? tableBox(['التاريخ', 'الطلب', 'الحالة'], ms.slice(0, 30).map(m => `<tr${opAct('editMaint') ? ` class="click" data-act="editMaint" data-id="${esc(m.id)}"` : ''}><td class="n">${esc(dmy(m.date))}</td><td><b>${esc(m.title)}</b></td><td>${mst(m)}</td></tr>`).join('')) : '<p class="mute">لا شيء بعد.</p>'}</div>`, () => assetDrawer(id), ['asset', id]);
 }
 function editAsset(id, propId) {
   const o = id ? S.assets[id] : null; if (id && !o) return; if (!canAsset()) return; closeDrawer();
@@ -10082,7 +10125,7 @@ function keyDrawer(id) {
   openDrawer(`<div class="dh c-${held ? 'vac' : 'ok'}"><div><div style="font-size:var(--fs-label)">مفتاح · ${esc(keyPlace(k))}</div><big>${esc(k.name)}</big></div><button class="x" data-act="closeD" aria-label="إغلاق">×</button></div>
   <div class="db"><div class="dacts">${held ? `<button type="button" class="btn"${keyWhy()} data-act="keyBack" data-id="${esc(id)}">استلام</button>` : `<button type="button" class="btn"${keyWhy()} data-act="keyGive" data-id="${esc(id)}">تسليم</button>`}<button type="button" class="btn alt"${keyWhy()} data-act="keyEdit" data-id="${esc(id)}">تعديل</button><button type="button" class="btn alt"${why(!canKeys() ? 'للمدير والمحاسب' : held ? 'يُستلم أولاً ثم يُؤرشف' : '')} data-act="keyVoid" data-id="${esc(id)}">أرشفة</button></div>
   <dl class="facts" style="margin:0">${factH('الحالة', keySt(k))}${factH('عدد النسخ', String(num(k.count)))}${held ? factH('من بحوزته', esc(k.holder || '')) + factH('تاريخ التسليم', esc(k.out ? dmy(k.out) : '')) : ''}${factH('ملاحظات', esc(k.note || ''))}</dl>
-  <h3>سجل الاستلام</h3>${log.length ? tableBox(['من كان بحوزته', 'العدد', 'سُلّم', 'استُلم'], log.map(x => `<tr><td><b>${esc(x.holder || '')}</b></td><td class="n">${num(x.n)}</td><td class="n">${esc(x.out ? dmy(x.out) : '-')}</td><td class="n">${esc(x.back ? dmy(x.back) : '-')}</td></tr>`).join('')) : '<p class="mute">لا شيء بعد.</p>'}</div>`, () => keyDrawer(id));
+  <h3>سجل الاستلام</h3>${log.length ? tableBox(['من كان بحوزته', 'العدد', 'سُلّم', 'استُلم'], log.map(x => `<tr><td><b>${esc(x.holder || '')}</b></td><td class="n">${num(x.n)}</td><td class="n">${esc(x.out ? dmy(x.out) : '-')}</td><td class="n">${esc(x.back ? dmy(x.back) : '-')}</td></tr>`).join('')) : '<p class="mute">لا شيء بعد.</p>'}</div>`, () => keyDrawer(id), ['key', id]);
 }
 function editKey(id, propId, unitId = '') {
   const o = id ? S.keys[id] : null; if (id && !o) return; if (!canKeys()) return; closeDrawer();
@@ -10159,6 +10202,7 @@ function bkOpen() {
     if (r.querySelector('.ui-back')) l.push('pe'); });
   if (document.body.classList.contains('nav-open')) l.push('nav');
   ['#drawer', '#tbPanel', '#searchFloat', '#msheet'].forEach(s => { const e = $(s); if (e && !e.hidden) l.push(e); });
+  if (!$('#drawer').hidden) dStack.forEach((_, i) => l.push('dw' + i));
   l.push(...document.querySelectorAll('.tt-pop, dialog[open], #tipBox'));
   const q = document.activeElement?.closest?.('.qf-p'); if (q) l.push(q);
   if (astParts().open) l.push('ast');
@@ -10176,6 +10220,7 @@ function bkShut(k) {
   const esc1 = () => k.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   if (k === 'login') { AU.step = 'login'; AU.err = ''; route(); }
   else if (typeof k === 'string' && /^su\d/.test(k)) suGo(SU.s - 1);
+  else if (typeof k === 'string' && /^dw\d/.test(k)) dwPop();
   else if (k === 'qc') { qc = { ...QC0, q: qc.q, prop: qc.prop, method: qc.method }; render(); scrollTo(0, 0); }
   else if (k === 'pe') bkRoots().forEach(r => r.querySelector('.ui-back')?.click());
   else if (k === 'nav') closeNav();

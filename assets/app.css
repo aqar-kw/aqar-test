@@ -1872,6 +1872,9 @@ td .btn.alt,.lrow .btn.alt,.irow .btn.alt,.qc-row .btn.alt{border:2px solid colo
 .subbar .sb-sub{height:41px}
 #frm>h3{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .dlg-x{flex:0 0 40px;width:40px;height:40px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--text);font-size:24px;line-height:1}
+/* الرجوع بين النوافذ المتتابعة (0.125.0) */
+#frm h3 .dw-back{flex:0 0 70px;margin-inline-start:auto;width:70px;height:40px;padding:0;white-space:nowrap}
+.dh .bk-up.desk-none{display:none}
 /* صفوف الجداول أقصر ليظهر عدد أكبر */
 @media screen and (min-width:601px){.tbl tbody td{padding-top:4px;padding-bottom:4px}.tbl td .btn{margin-block:0}}
 /* البحث خانة ظاهرة في القوائم */
